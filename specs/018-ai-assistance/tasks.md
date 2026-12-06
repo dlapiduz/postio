@@ -168,7 +168,7 @@ maintainer's decision (FR-071).
 
 ## Slice J: from your words (US11; C23 to C26)
 
-- [ ] T043 Filter rules from a sentence, read by the one rule loader, saved
+- [x] T043 Filter rules from a sentence, read by the one rule loader, saved
   on Return (FR-068).
 - [ ] T044 Commands from a sentence: a query and a command, shown, run on
   Return with their usual undo.

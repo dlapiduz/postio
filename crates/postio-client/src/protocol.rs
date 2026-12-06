@@ -514,6 +514,33 @@ pub enum RuleDay {
 }
 
 impl DigestRuleDraft {
+    /// A schedule that names no time is an `Err` sentence.
+    pub fn due(&self) -> Result<postio_config::Due, String> {
+        let at = self
+            .at
+            .with()
+            .second(0)
+            .subsec_nanosecond(0)
+            .build()
+            .unwrap_or(self.at);
+        use postio_config::Due;
+        use postio_model::listing::Cadence;
+        Ok(match (self.cadence, self.day) {
+            (Cadence::Daily, None) => Due::Daily { at },
+            (Cadence::Weekly, Some(RuleDay::Weekday(day))) => Due::Weekly { day, at },
+            (Cadence::Monthly, Some(RuleDay::OfMonth(day))) if (1..=28).contains(&day) => {
+                Due::Monthly { day, at }
+            }
+            (Cadence::Daily, Some(_)) => {
+                return Err("A daily digest comes every day, so it takes no day".to_owned());
+            }
+            (Cadence::Weekly, _) => return Err("A weekly digest needs a weekday".to_owned()),
+            (Cadence::Monthly, _) => {
+                return Err("A monthly digest needs a day from 1 to 28".to_owned());
+            }
+        })
+    }
+
     /// The one place a schedule becomes a cadence, a day and a time. `Err` is a sentence for the
     /// person.
     pub fn from_form(

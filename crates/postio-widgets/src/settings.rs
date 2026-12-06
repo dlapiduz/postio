@@ -312,6 +312,35 @@ fn note(class: &str) -> gtk::Label {
     label
 }
 
+fn clear(column: &gtk::Box) {
+    while let Some(child) = column.first_child() {
+        column.remove(&child);
+    }
+}
+
+fn in_words(rule: &postio_client::protocol::ProposedRule, held: Option<u32>) -> String {
+    use postio_client::protocol::ProposedRule;
+    match rule {
+        ProposedRule::Keep(entry) => postio_ui::filtering::keep_in_words(entry),
+        ProposedRule::Digest(draft) => {
+            let when = draft
+                .due()
+                .ok()
+                .map(|due| {
+                    postio_config::DigestRule::from_due(&draft.name, draft.queries.clone(), due)
+                })
+                .and_then(|rule| postio_ui::digest::rule_when(&rule))
+                .unwrap_or_default();
+            postio_ui::filtering::digest_in_words(
+                &draft.name,
+                &draft.queries,
+                &when,
+                held.unwrap_or(0),
+            )
+        }
+    }
+}
+
 fn note_with(class: &str, text: &str) -> gtk::Label {
     let label = note(class);
     label.set_label(text);
@@ -400,6 +429,19 @@ pub struct FilteringControls {
     pub stopped: gtk::Box,
     pub stopped_empty: gtk::Label,
     pub after_unsubscribe: SegmentedControl,
+    pub words: gtk::Entry,
+    pub words_state: gtk::Label,
+    pub words_rules: gtk::Box,
+    pub words_undo: gtk::Button,
+    pub words_pending: RefCell<Vec<postio_client::protocol::ProposedRule>>,
+    pub words_saved: RefCell<Vec<postio_client::protocol::ProposedRule>>,
+}
+
+type Asked = Box<dyn FnOnce(Option<postio_client::protocol::RulesProposal>)>;
+
+pub struct RulesInWords {
+    pub ask: Box<dyn Fn(String, Asked)>,
+    pub save: Box<dyn Fn(Vec<postio_client::protocol::ProposedRule>, bool)>,
 }
 
 pub struct ComposingControls {
@@ -472,6 +514,7 @@ mod imp {
         pub filtered_today: Cell<Option<u32>>,
         pub contact_rules: RefCell<Vec<postio_config::ContactRule>>,
         pub contact_take_back: RefCell<Option<ContactTakeBack>>,
+        pub rules_in_words: RefCell<Option<Rc<RulesInWords>>>,
         pub keymap: RefCell<postio_core::Keymap>,
         pub tag: gtk::Label,
         pub nav: gtk::ListBox,
@@ -618,6 +661,7 @@ mod imp {
                 filtered_today: Cell::new(None),
                 contact_rules: RefCell::default(),
                 contact_take_back: RefCell::default(),
+                rules_in_words: RefCell::default(),
                 keymap: RefCell::new(postio_core::Keymap::defaults().clone()),
                 tag: gtk::Label::new(None),
                 nav: gtk::ListBox::new(),
@@ -3733,6 +3777,72 @@ impl SettingsPanel {
         }
     }
 
+    /// `ask` reads a sentence into a proposal; `save` writes the rules, or takes them back when
+    /// its flag is false.
+    pub fn connect_rules_in_words(&self, seams: RulesInWords) {
+        *self.imp().rules_in_words.borrow_mut() = Some(Rc::new(seams));
+    }
+
+    fn ask_in_words(&self) {
+        use postio_ui::filtering as words;
+        let controls = self.ensure_filtering();
+        let sentence = controls.words.text().trim().to_owned();
+        if !controls.words_pending.borrow().is_empty() {
+            let rules = controls.words_pending.take();
+            self.write_rules(rules, true);
+            return;
+        }
+        let seams = self.imp().rules_in_words.borrow().clone();
+        let Some(seams) = seams.filter(|_| !sentence.is_empty()) else {
+            return;
+        };
+        let panel = self.downgrade();
+        (seams.ask)(
+            sentence,
+            Box::new(move |proposal| {
+                let Some(panel) = panel.upgrade() else {
+                    return;
+                };
+                let controls = panel.ensure_filtering();
+                clear(&controls.words_rules);
+                controls.words_undo.set_visible(false);
+                let Some(proposal) = proposal else {
+                    controls.words_state.set_label(words::WORDS_NOTHING);
+                    return;
+                };
+                for (rule, held) in proposal.rules.iter().zip(&proposal.matches) {
+                    controls.words_rules.append(&note_with(
+                        "postio-settings-filtering-words-rule",
+                        &in_words(rule, *held),
+                    ));
+                }
+                controls.words_state.set_label(words::WORDS_CONFIRM);
+                controls.words_pending.replace(proposal.rules);
+            }),
+        );
+    }
+
+    fn write_rules(&self, rules: Vec<postio_client::protocol::ProposedRule>, saving: bool) {
+        use postio_ui::filtering as words;
+        let controls = self.ensure_filtering();
+        let seams = self.imp().rules_in_words.borrow().clone();
+        let Some(seams) = seams else {
+            return;
+        };
+        (seams.save)(rules.clone(), saving);
+        clear(&controls.words_rules);
+        controls.words.set_text("");
+        controls.words_undo.set_visible(saving);
+        controls.words_state.set_label(if saving {
+            words::WORDS_SAVED
+        } else {
+            words::WORDS_UNDONE
+        });
+        controls
+            .words_saved
+            .replace(if saving { rules } else { Vec::new() });
+    }
+
     /// A person's pin or marker is theirs, not the file's to edit.
     pub fn connect_contact_take_back(
         &self,
@@ -3857,8 +3967,47 @@ impl SettingsPanel {
         after_unsubscribe_note.set_ellipsize(pango::EllipsizeMode::None);
         after_unsubscribe_note.set_wrap(true);
 
+        let words = gtk::Entry::new();
+        words.add_css_class("postio-settings-filtering-words");
+        words.set_placeholder_text(Some(filtering::WORDS_PLACEHOLDER));
+        words.update_property(&[gtk::accessible::Property::Label(filtering::WORDS_LABEL)]);
+        words.connect_activate(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move |_| panel.ask_in_words()
+        ));
+        words.connect_changed(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move |_| {
+                let controls = panel.ensure_filtering();
+                controls.words_pending.take();
+                clear(&controls.words_rules);
+            }
+        ));
+        let words_state = note("postio-settings-filtering-words-state");
+        let words_rules = gtk::Box::new(gtk::Orientation::Vertical, space::S1);
+        let words_undo = gtk::Button::with_label(filtering::WORDS_UNDO);
+        words_undo.add_css_class("postio-settings-filtering-words-undo");
+        words_undo.set_halign(gtk::Align::Start);
+        words_undo.set_visible(false);
+        words_undo.connect_clicked(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move |_| {
+                let rules = panel.ensure_filtering().words_saved.take();
+                panel.write_rules(rules, false);
+            }
+        ));
+
         let group = SettingsGroup::on(&imp.filtering_pane);
         group.control(switch.widget()).note(&state);
+        group.section(filtering::WORDS_LABEL);
+        group
+            .control(&words)
+            .control(&words_rules)
+            .note(&words_state)
+            .control(&words_undo);
         group.section(filtering::FILTERED);
         group.control(&count_row);
         group.note(&note_with(
@@ -3890,6 +4039,12 @@ impl SettingsPanel {
             stopped,
             stopped_empty,
             after_unsubscribe,
+            words,
+            words_state,
+            words_rules,
+            words_undo,
+            words_pending: RefCell::default(),
+            words_saved: RefCell::default(),
         });
         imp.filtering_controls.get().expect("just set")
     }

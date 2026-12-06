@@ -4,7 +4,7 @@
 use postio_client::protocol::{DigestPreview, DigestRuleDraft, RuleDay};
 use postio_config::{DigestRule, Due};
 use postio_core::Event;
-use postio_model::listing::{Cadence, StoreError};
+use postio_model::listing::StoreError;
 use postio_model::{AccountScope, MessageId};
 use postio_search::ResultOrder;
 use postio_search::facets::Scope;
@@ -159,29 +159,7 @@ pub(crate) async fn delete(inner: &Inner, name: String) -> Result<u32, StoreErro
 }
 
 fn due_of(draft: &DigestRuleDraft) -> Result<Due, StoreError> {
-    let at = draft
-        .at
-        .with()
-        .second(0)
-        .subsec_nanosecond(0)
-        .build()
-        .unwrap_or(draft.at);
-    Ok(match (draft.cadence, draft.day) {
-        (Cadence::Daily, None) => Due::Daily { at },
-        (Cadence::Weekly, Some(RuleDay::Weekday(day))) => Due::Weekly { day, at },
-        (Cadence::Monthly, Some(RuleDay::OfMonth(day))) if (1..=28).contains(&day) => {
-            Due::Monthly { day, at }
-        }
-        (Cadence::Daily, Some(_)) => {
-            return Err(StoreError::new(
-                "A daily digest comes every day, so it takes no day",
-            ));
-        }
-        (Cadence::Weekly, _) => return Err(StoreError::new("A weekly digest needs a weekday")),
-        (Cadence::Monthly, _) => {
-            return Err(StoreError::new("A monthly digest needs a day from 1 to 28"));
-        }
-    })
+    draft.due().map_err(StoreError::new)
 }
 
 const SAMPLE: u32 = 6;

@@ -245,6 +245,39 @@ fn stopped(sender: &str, kind: &str, well_formed: bool) -> Listed {
     }
 }
 
+pub const WORDS_LABEL: &str = "Write rules in words";
+
+pub const WORDS_PLACEHOLDER: &str = "Never filter my bank, digest the shop's newsletters weekly";
+
+pub const WORDS_NOTHING: &str =
+    "No rule came of that. Say it another way, and check a model is running on this computer.";
+
+pub const WORDS_CONFIRM: &str = "Press Return to save these rules";
+
+pub const WORDS_UNDONE: &str = "Rules taken back";
+
+pub const WORDS_SAVED: &str = "Rules saved";
+
+pub const WORDS_UNDO: &str = "Undo";
+
+/// A rule as the person reads it, before Return saves it.
+pub fn keep_in_words(entry: &str) -> String {
+    format!(
+        "Never filter mail from {}",
+        who(entry).unwrap_or_else(|| entry.to_owned())
+    )
+}
+
+/// `when` is `digest::rule_when`'s; `held` is how much recent mail the rule would have held.
+pub fn digest_in_words(name: &str, queries: &[String], when: &str, held: u32) -> String {
+    format!(
+        "Digest \"{name}\" ({}): {}, {}",
+        when.to_lowercase(),
+        queries.join(" or "),
+        crate::digest::holds(held),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -456,5 +489,26 @@ mod tests {
             ]
         );
         assert!(STOPPED_EMPTY.starts_with("None."));
+    }
+
+    #[test]
+    fn a_proposed_rule_reads_as_a_sentence() {
+        assert_eq!(
+            keep_in_words("@shop.example.com"),
+            "Never filter mail from everyone at shop.example.com"
+        );
+        assert_eq!(
+            keep_in_words("ada@example.com"),
+            "Never filter mail from ada@example.com"
+        );
+        assert_eq!(
+            digest_in_words(
+                "Shop news",
+                &["from:news@shop.example.com".to_owned()],
+                "Weekly, Saturday 09:00",
+                4
+            ),
+            "Digest \"Shop news\" (weekly, saturday 09:00): from:news@shop.example.com, holds 4"
+        );
     }
 }
