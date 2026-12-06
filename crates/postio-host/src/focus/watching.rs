@@ -1,6 +1,3 @@
-//! Background reading of mail nobody opened, for the watching features (spec 018 slice K): a
-//! question sent and left unanswered. Off until switched on; never on the UI path.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
