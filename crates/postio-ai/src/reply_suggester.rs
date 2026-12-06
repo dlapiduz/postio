@@ -1,6 +1,3 @@
-//! A suggested reply: paragraphs of plain text the person may take with `Tab`. The model sees the
-//! thread, the draft so far and the writer's name, and can express no link, quote or recipient.
-
 use std::sync::Arc;
 
 use postio_model::AccountId;
