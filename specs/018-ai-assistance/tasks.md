@@ -163,6 +163,9 @@ maintainer's decision (FR-071).
   and its drawing, and a reply in the thread's language; macOS's download sheet only on the person's gesture
   (FR-058).
 - [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
+  Done: the Rust half, audio read through the `SystemReader` seam as
+  `Transcript` units behind `[focus.model] transcription`. Left: the Mac's
+  Speech reader conforming, which tells an audio file by its type.
 - [ ] T042 Image descriptions through the Mac's model, attachments only
   (FR-070).
 

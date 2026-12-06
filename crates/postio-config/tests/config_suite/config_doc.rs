@@ -46,13 +46,13 @@ const ENTRIES: &[Entry] = &[
         path: "reader.zoom",
         kind: "integer",
         default: "100",
-        description: "How large messages are drawn, in percent: one of 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250 or 300. Another value loads as the nearest step.",
+        description: "Message size in percent: 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250 or 300; another value loads as the nearest.",
     },
     Entry {
         path: "sync.check_for_mail",
         kind: "string",
         default: "\"idle\"",
-        description: "How Postio learns about new mail: `idle` (hold an `IDLE` connection on INBOX for push delivery), `poll` (no `IDLE`, every mailbox reconciled on `poll_interval_secs`), or `manual` (never checks on its own).",
+        description: "How Postio learns of new mail: `idle` (push over `IDLE` on INBOX), `poll` (every mailbox each `poll_interval_secs`) or `manual` (never on its own).",
     },
     Entry {
         path: "sync.poll_interval_secs",
@@ -88,7 +88,7 @@ const ENTRIES: &[Entry] = &[
         path: "sync.max_inline_bytes",
         kind: "integer",
         default: "262144",
-        description: "The largest inline part fetched with the message's text. A `cid:` image under this size arrives with the body, so HTML mail reads offline; `0` turns this off.",
+        description: "The largest inline part fetched with the text. A `cid:` image under it arrives with the body, so HTML mail reads offline; `0` turns this off.",
     },
     Entry {
         path: "sync.initial_sync_messages",
@@ -324,6 +324,12 @@ const ENTRIES: &[Entry] = &[
         description: "Read the words in images and scanned PDFs, for search.",
     },
     Entry {
+        path: "focus.model.transcription",
+        kind: "boolean",
+        default: "false",
+        description: "Hear voice messages and audio attachments, for search.",
+    },
+    Entry {
         path: "focus.vault.path",
         kind: "string",
         default: "none (required)",
@@ -399,6 +405,7 @@ needs_action = true
 digest_summary = true
 like_this = true
 text_recognition = false
+transcription = false
 
 [focus.vault]
 path = \"~/Notes\"

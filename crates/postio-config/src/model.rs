@@ -32,6 +32,8 @@ pub struct FocusModel {
     pub embedding_model: String,
     #[serde(default)]
     pub text_recognition: bool,
+    #[serde(default)]
+    pub transcription: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -265,6 +267,18 @@ mod tests {
 
     fn section(text: &str) -> FocusModel {
         toml::from_str(text).expect("a model section")
+    }
+
+    #[test]
+    fn hearing_voice_messages_is_off_until_it_is_switched_on() {
+        assert!(!section("endpoint = \"system\"").transcription);
+        assert!(section("transcription = true").transcription);
+
+        let none: crate::FocusConfig = toml::from_str("").expect("no section");
+        assert!(!none.transcription());
+        let on: crate::FocusConfig =
+            toml::from_str("[model]\ntranscription = true").expect("a section");
+        assert!(on.transcription());
     }
 
     #[test]

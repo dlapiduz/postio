@@ -27,19 +27,19 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `zoom` | integer | `100` | How large messages are drawn, in percent: one of 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250 or 300. Another value loads as the nearest step. |
+| `zoom` | integer | `100` | Message size in percent: 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250 or 300; another value loads as the nearest. |
 
 ## `[sync]`
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `check_for_mail` | string | `"idle"` | How Postio learns about new mail: `idle` (hold an `IDLE` connection on INBOX for push delivery), `poll` (no `IDLE`, every mailbox reconciled on `poll_interval_secs`), or `manual` (never checks on its own). |
+| `check_for_mail` | string | `"idle"` | How Postio learns of new mail: `idle` (push over `IDLE` on INBOX), `poll` (every mailbox each `poll_interval_secs`) or `manual` (never on its own). |
 | `poll_interval_secs` | integer | `300` | Polling interval for folders without `IDLE`, in seconds. |
 | `max_connections` | integer | `5` | Maximum simultaneous IMAP connections per account. |
 | `sync_on_startup` | boolean | `true` | Start a sync as soon as the app opens. |
 | `body_fetch` | string | `"lazy"` | When message bodies are downloaded: `lazy` (headers first, bodies backfilled) or `eager`. |
 | `attachment_fetch` | string | `"on_open"` | When an attachment's bytes are downloaded: `on_open`, `eager`, or `never`. |
-| `max_inline_bytes` | integer | `262144` | The largest inline part fetched with the message's text. A `cid:` image under this size arrives with the body, so HTML mail reads offline; `0` turns this off. |
+| `max_inline_bytes` | integer | `262144` | The largest inline part fetched with the text. A `cid:` image under it arrives with the body, so HTML mail reads offline; `0` turns this off. |
 | `initial_sync_messages` | integer or string | `5000` | How many messages the first sync reaches back for, newest first, or `"all"` for everything the server has. |
 | `notify` | boolean | `true` | Master switch for desktop notifications on new mail. |
 | `notify_roles` | array of strings | `["inbox"]` | Which mailbox roles produce a notification when mail arrives in them. |
@@ -114,6 +114,7 @@ needs_action = true
 digest_summary = true
 like_this = true
 text_recognition = false
+transcription = false
 
 [focus.vault]
 path = "~/Notes"
@@ -158,6 +159,7 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
+| `transcription` | boolean | `false` | Hear voice messages and audio attachments, for search. |
 
 **Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section naming no usable model is reported and unused.
 

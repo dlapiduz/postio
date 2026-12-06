@@ -119,6 +119,7 @@ pub enum Location {
     Line(u32),
     Table { index: u32, row: u32 },
     ImageText,
+    Transcript,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
