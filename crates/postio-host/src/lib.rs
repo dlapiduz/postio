@@ -1930,6 +1930,9 @@ impl Inner {
             Req::SuggestReply { message, draft } => focus::suggest_reply(self, message, draft)
                 .await
                 .map_or_else(Resp::Failed, Resp::SuggestReply),
+            Req::Rewrite { style, text } => focus::rewrite(self, style, text)
+                .await
+                .map_or_else(Resp::Failed, Resp::Rewrite),
             Req::DigestSummary(delivery) => focus::digest_summary(self, delivery)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestSummary),

@@ -317,6 +317,10 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::SaveDraft
         | C::DiscardDraft
         | C::SuggestReply
+        | C::RewriteShorter
+        | C::RewriteFriendlier
+        | C::RewriteFormal
+        | C::FixGrammar
         | C::UseSuggestion
         | C::DismissSuggestion
         | C::AttachFile

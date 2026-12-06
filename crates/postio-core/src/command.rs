@@ -467,6 +467,10 @@ commands! {
     } => "digest_like_this",
 
     SuggestReply => "suggest_reply",
+    RewriteShorter => "rewrite_shorter",
+    RewriteFriendlier => "rewrite_friendlier",
+    RewriteFormal => "rewrite_formal",
+    FixGrammar => "fix_grammar",
     UseSuggestion => "use_suggestion",
     DismissSuggestion => "dismiss_suggestion",
 

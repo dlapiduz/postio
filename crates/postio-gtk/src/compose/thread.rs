@@ -6,13 +6,17 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk::prelude::*;
-use postio_ui::compose::{ChooserView, OlderReplyView};
+use postio_ui::compose::{ChooserView, OlderReplyView, Suggested};
 use postio_widgets::widgets::keyhint;
 use postio_widgets::widgets::space;
 use postio_widgets::widgets::{Kind, Size};
 
 type CardHandler = Rc<dyn Fn(postio_model::ForwardForm)>;
 type ActionHandler = Rc<dyn Fn(usize)>;
+const TAB: &str = "the editor's Tab, taken only while a suggestion is up";
+const ESC: &str = "Esc is Back, read as dismiss while a suggestion is up";
+
+type ChoiceHandler = Rc<dyn Fn(Option<usize>)>;
 
 pub struct ThreadParts {
     pub older: gtk::Box,
@@ -22,8 +26,9 @@ pub struct ThreadParts {
     older_actions: RefCell<Vec<String>>,
     pub suggestion: gtk::Box,
     suggestion_words: gtk::Box,
-    suggestion_shown: RefCell<Option<Vec<String>>>,
-    on_suggestion: RefCell<Option<ActionHandler>>,
+    suggestion_title: gtk::Label,
+    suggestion_shown: RefCell<Option<Vec<Vec<String>>>>,
+    on_suggestion: RefCell<Option<ChoiceHandler>>,
     pub chooser: gtk::Box,
     cards: gtk::Box,
     chooser_view: RefCell<Option<ChooserView>>,
@@ -104,6 +109,7 @@ impl ThreadParts {
             older_actions: RefCell::default(),
             suggestion,
             suggestion_words,
+            suggestion_title,
             suggestion_shown: RefCell::default(),
             on_suggestion: RefCell::default(),
             chooser,
@@ -186,60 +192,77 @@ impl ThreadParts {
         self.chooser.set_visible(true);
     }
 
-    pub fn connect_suggestion(&self, handler: impl Fn(usize) + 'static) {
+    pub fn connect_suggestion(&self, handler: impl Fn(Option<usize>) + 'static) {
         self.on_suggestion.replace(Some(Rc::new(handler)));
     }
 
-    pub fn show_suggestion(
-        self: &Rc<Self>,
-        paragraphs: Option<&[String]>,
-        keys: [Option<&str>; 2],
-    ) {
+    /// One choice shows as its paragraphs with Use and Dismiss; several show as one button each,
+    /// the first taking `Tab`.
+    pub fn show_suggestion(self: &Rc<Self>, suggested: Option<&Suggested>) {
         while let Some(child) = self.suggestion_words.first_child() {
             self.suggestion_words.remove(&child);
         }
-        let Some(paragraphs) = paragraphs else {
+        let Some(suggested) = suggested else {
             self.suggestion_shown.replace(None);
             self.suggestion.set_visible(false);
             return;
         };
-        for paragraph in paragraphs {
-            let text = gtk::Label::new(Some(paragraph));
-            text.set_xalign(0.0);
-            text.set_wrap(true);
-            text.set_selectable(false);
-            text.set_focusable(false);
-            self.suggestion_words.append(&text);
-        }
-        let hints = gtk::Box::new(gtk::Orientation::Horizontal, space::S3);
-        for (at, (label, key)) in [
-            postio_ui::compose::USE_SUGGESTION,
-            postio_ui::compose::DISMISS_SUGGESTION,
-        ]
-        .into_iter()
-        .zip(keys)
-        .enumerate()
-        {
-            let button = gtk::Button::new();
-            postio_widgets::widgets::button::style(&button, Kind::Ghost, Size::Regular);
-            button.set_child(Some(&keyhint::labelled(label, key)));
-            let weak = Rc::downgrade(self);
-            button.connect_clicked(move |_| {
+        self.suggestion_title.set_text(&suggested.title);
+        let press = |parts: &Rc<Self>, choice: Option<usize>| {
+            let weak = Rc::downgrade(parts);
+            move |_: &gtk::Button| {
                 if let Some(parts) = weak.upgrade() {
                     let handler = parts.on_suggestion.borrow().clone();
                     if let Some(handler) = handler {
-                        handler(at);
+                        handler(choice);
                     }
                 }
-            });
-            hints.append(&button);
+            }
+        };
+        let button = |label: &gtk::Widget, choice: Option<usize>| {
+            let button = gtk::Button::new();
+            postio_widgets::widgets::button::style(&button, Kind::Ghost, Size::Regular);
+            button.set_child(Some(label));
+            button.connect_clicked(press(self, choice));
+            button
+        };
+        let hints = gtk::Box::new(gtk::Orientation::Horizontal, space::S3);
+        if let [only] = suggested.choices.as_slice() {
+            for paragraph in only {
+                let text = gtk::Label::new(Some(paragraph));
+                text.set_xalign(0.0);
+                text.set_wrap(true);
+                text.set_selectable(false);
+                text.set_focusable(false);
+                self.suggestion_words.append(&text);
+            }
+            let used = postio_ui::hints::fixed("Tab", postio_ui::compose::USE_SUGGESTION, TAB);
+            let used = keyhint::labelled(&used.label, Some(&used.key));
+            hints.append(&button(used.upcast_ref(), Some(0)));
+        } else {
+            for (at, choice) in suggested.choices.iter().enumerate() {
+                let words = gtk::Label::new(Some(&choice.join(" ")));
+                words.set_xalign(0.0);
+                words.set_wrap(true);
+                let label = gtk::Box::new(gtk::Orientation::Horizontal, space::S2);
+                label.append(&words);
+                if at == 0 {
+                    label.append(&keyhint::cap(&postio_ui::hints::fixed("Tab", "", TAB).key));
+                }
+                self.suggestion_words
+                    .append(&button(label.upcast_ref(), Some(at)));
+            }
         }
+        let dismissed = postio_ui::hints::fixed("Esc", postio_ui::compose::DISMISS_SUGGESTION, ESC);
+        let dismissed = keyhint::labelled(&dismissed.label, Some(&dismissed.key));
+        hints.append(&button(dismissed.upcast_ref(), None));
         self.suggestion_words.append(&hints);
-        self.suggestion_shown.replace(Some(paragraphs.to_vec()));
+        self.suggestion_shown
+            .replace(Some(suggested.choices.clone()));
         self.suggestion.set_visible(true);
     }
 
-    pub fn suggestion(&self) -> Option<Vec<String>> {
+    pub fn suggestion(&self) -> Option<Vec<Vec<String>>> {
         self.suggestion_shown.borrow().clone()
     }
 

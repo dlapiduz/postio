@@ -40,7 +40,7 @@ impl Style {
 
 #[derive(Debug, Clone, Copy)]
 pub struct Rewrite<'a> {
-    pub account: AccountId,
+    pub account: Option<AccountId>,
     pub style: Style,
     pub text: &'a str,
 }
@@ -74,7 +74,7 @@ impl Rewriter {
             schema: &SCHEMA,
             instructions: ASKED,
             data: &data,
-            account: Some(rewrite.account),
+            account: rewrite.account,
         })?;
         read(&answer, rewrite)
     }
@@ -156,7 +156,7 @@ mod tests {
         )
         .with_transport(Arc::new(runtime.clone()));
         let found = Rewriter::new(Arc::new(client)).rewrite(&Rewrite {
-            account: AccountId::new(1),
+            account: Some(AccountId::new(1)),
             style,
             text,
         });

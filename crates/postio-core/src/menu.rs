@@ -324,6 +324,10 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::CaptureWrite
         | C::DigestLikeThis
         | C::SuggestReply
+        | C::RewriteShorter
+        | C::RewriteFriendlier
+        | C::RewriteFormal
+        | C::FixGrammar
         | C::UseSuggestion
         | C::DismissSuggestion => None,
     }

@@ -1605,11 +1605,14 @@ impl FocusWindow {
         compose.thread.connect_suggestion(glib::clone!(
             #[weak(rename_to = window)]
             self,
-            move |at| window.run_in_controller(if at == 0 {
-                CommandId::UseSuggestion
-            } else {
-                CommandId::DismissSuggestion
-            })
+            move |choice| match choice {
+                Some(at) => {
+                    if let Some(pane) = window.pane() {
+                        pane.feed().input(postio_focus::Input::UseChoice(at));
+                    }
+                }
+                None => window.run_in_controller(CommandId::DismissSuggestion),
+            }
         ));
         compose.thread.connect_unfold(glib::clone!(
             #[weak(rename_to = window)]
@@ -2347,16 +2350,24 @@ impl FocusWindow {
                         .input(postio_focus::Input::SuggestReply { draft });
                 }
             }
-            Intent::Suggestion(paragraphs) => {
-                if let Some(compose) = self.compose() {
-                    compose
-                        .thread
-                        .show_suggestion(paragraphs.as_deref(), [Some("Tab"), Some("Esc")]);
+            Intent::RewriteWanted(style) => {
+                if let (Some(compose), Some(pane)) = (self.compose(), self.pane()) {
+                    let (text, selection) = compose.composer().rewrite_source().unwrap_or_default();
+                    pane.feed().input(postio_focus::Input::Rewrite {
+                        style: *style,
+                        text,
+                        selection,
+                    });
                 }
             }
-            Intent::InsertSuggestion(paragraphs) => {
+            Intent::Suggestion(suggested) => {
                 if let Some(compose) = self.compose() {
-                    compose.composer().insert_suggestion(paragraphs);
+                    compose.thread.show_suggestion(suggested.as_ref());
+                }
+            }
+            Intent::InsertSuggestion(paragraphs, replacing) => {
+                if let Some(compose) = self.compose() {
+                    compose.composer().insert_suggestion(paragraphs, *replacing);
                 }
             }
             Intent::NewerMessages(ids) => self.show_newer(ids.as_deref()),

@@ -7,7 +7,7 @@ use postio_core::CommandId;
 use postio_model::thread_view::ThreadView;
 use postio_model::{DraftId, DraftState, ForwardForm, Forwarded, MessageId};
 use postio_ui::author::Author;
-use postio_ui::compose::{self as words, OlderReplyFacts};
+use postio_ui::compose::{self as words, OlderReplyFacts, Replacing, RewriteStyle, Suggested};
 use postio_ui::focus_target;
 
 use crate::cursor::Rows;
@@ -76,7 +76,8 @@ pub(crate) struct Compose {
     ending: Vec<u64>,
     replying: Option<MessageId>,
     suggesting: Option<u64>,
-    suggestion: Option<Vec<String>>,
+    rewriting: Option<(u64, RewriteStyle, bool)>,
+    suggestion: Option<Suggested>,
     no_account: bool,
     pub(crate) popped: bool,
 }
@@ -164,7 +165,11 @@ impl FocusController {
             CommandId::ForwardWhat2 => return self.forward_form_chosen(ForwardForm::Thread),
             CommandId::ForwardWhat3 => return self.forward_form_chosen(ForwardForm::Attachments),
             CommandId::SuggestReply => return self.suggestion_wanted(),
-            CommandId::UseSuggestion => return self.suggestion_used(),
+            CommandId::RewriteShorter => return self.rewrite_wanted(RewriteStyle::Shorter),
+            CommandId::RewriteFriendlier => return self.rewrite_wanted(RewriteStyle::Friendlier),
+            CommandId::RewriteFormal => return self.rewrite_wanted(RewriteStyle::MoreFormal),
+            CommandId::FixGrammar => return self.rewrite_wanted(RewriteStyle::Grammar),
+            CommandId::UseSuggestion => return self.suggestion_used(0),
             CommandId::DismissSuggestion => return self.suggestion_dismissed(),
             CommandId::ReplyToLatest => return self.reply_to_latest_asked(),
             CommandId::ShowNewer => return self.show_newer_toggled(),
@@ -185,6 +190,10 @@ impl FocusController {
                     | CommandId::ShowNewer
                     | CommandId::ExpandQuoted
                     | CommandId::SuggestReply
+                    | CommandId::RewriteShorter
+                    | CommandId::RewriteFriendlier
+                    | CommandId::RewriteFormal
+                    | CommandId::FixGrammar
                     | CommandId::UseSuggestion
                     | CommandId::DismissSuggestion
             )
@@ -535,6 +544,7 @@ impl FocusController {
         self.compose.thread = ThreadCompose::default();
         self.compose.replying = None;
         self.compose.suggesting = None;
+        self.compose.rewriting = None;
         self.compose.suggestion = None;
         self.compose.begun += 1;
         self.compose.open = Some(Composition {
@@ -546,6 +556,7 @@ impl FocusController {
 
     fn end_composition(&mut self) -> Vec<Step> {
         self.compose.suggesting = None;
+        self.compose.rewriting = None;
         self.compose.suggestion = None;
         let Some(ending) = self.compose.open.take() else {
             return Vec::new();
@@ -666,22 +677,43 @@ impl FocusController {
 }
 
 impl FocusController {
+    fn model_missing(
+        &self,
+        feature: postio_config::model::ModelFeature,
+        said: &str,
+    ) -> Option<Vec<Step>> {
+        self.states.config.model_for(feature).is_none().then(|| {
+            vec![Step::Show(Intent::Toast {
+                text: said.to_owned(),
+                kind: ToastKind::Notice,
+            })]
+        })
+    }
+
     fn suggestion_wanted(&mut self) -> Vec<Step> {
         if self.compose.replying.is_none() {
             return Vec::new();
         }
-        if self
-            .states
-            .config
-            .model_for(postio_config::model::ModelFeature::ReplySuggestion)
-            .is_none()
-        {
-            return vec![Step::Show(Intent::Toast {
-                text: words::SUGGEST_NEEDS_A_MODEL.to_owned(),
-                kind: ToastKind::Notice,
-            })];
+        if let Some(said) = self.model_missing(
+            postio_config::model::ModelFeature::ReplySuggestion,
+            words::SUGGEST_NEEDS_A_MODEL,
+        ) {
+            return said;
         }
         vec![Step::Show(Intent::SuggestReplyWanted)]
+    }
+
+    fn rewrite_wanted(&mut self, style: RewriteStyle) -> Vec<Step> {
+        if self.compose.open.is_none() {
+            return Vec::new();
+        }
+        if let Some(said) = self.model_missing(
+            postio_config::model::ModelFeature::Rewrite,
+            words::REWRITE_NEEDS_A_MODEL,
+        ) {
+            return said;
+        }
+        vec![Step::Show(Intent::RewriteWanted(style))]
     }
 
     pub(crate) fn suggestion_asked(&mut self, draft: String) -> Vec<Step> {
@@ -697,37 +729,106 @@ impl FocusController {
         })]
     }
 
+    pub(crate) fn rewrite_asked(
+        &mut self,
+        style: RewriteStyle,
+        text: String,
+        selection: bool,
+    ) -> Vec<Step> {
+        if self.compose.open.is_none() {
+            return Vec::new();
+        }
+        if text.trim().is_empty() {
+            return vec![Step::Show(Intent::Toast {
+                text: words::NOTHING_TO_REWRITE.to_owned(),
+                kind: ToastKind::Notice,
+            })];
+        }
+        let stamp = self.stamp();
+        self.compose.rewriting = Some((stamp, style, selection));
+        vec![Step::Ask(Request::Rewrite {
+            style,
+            text,
+            selection,
+            stamp,
+        })]
+    }
+
+    fn notice(text: String) -> Vec<Step> {
+        vec![Step::Show(Intent::Toast {
+            text,
+            kind: ToastKind::Notice,
+        })]
+    }
+
     pub(crate) fn suggestion_reply(
         &mut self,
         stamp: u64,
-        answer: Result<Option<Vec<String>>, String>,
+        answer: Result<Option<Vec<Vec<String>>>, String>,
     ) -> Vec<Step> {
         if self.compose.suggesting != Some(stamp) {
             return Vec::new();
         }
         self.compose.suggesting = None;
-        let notice = |text: String| {
-            vec![Step::Show(Intent::Toast {
-                text,
-                kind: ToastKind::Notice,
-            })]
-        };
         match answer {
-            Ok(Some(paragraphs)) => {
-                self.compose.suggestion = Some(paragraphs.clone());
-                vec![Step::Show(Intent::Suggestion(Some(paragraphs)))]
-            }
-            Ok(None) => notice(words::NO_SUGGESTION.to_owned()),
-            Err(error) => notice(error),
+            Ok(Some(choices)) if !choices.is_empty() => self.suggested(Suggested {
+                title: words::SUGGESTION_TITLE.to_owned(),
+                choices,
+                replacing: Replacing::Nothing,
+            }),
+            Ok(_) => Self::notice(words::NO_SUGGESTION.to_owned()),
+            Err(error) => Self::notice(error),
         }
     }
 
-    fn suggestion_used(&mut self) -> Vec<Step> {
-        let Some(paragraphs) = self.compose.suggestion.take() else {
+    pub(crate) fn rewrite_reply(
+        &mut self,
+        stamp: u64,
+        answer: Result<Option<String>, String>,
+    ) -> Vec<Step> {
+        let Some((asked, style, selection)) = self.compose.rewriting else {
             return Vec::new();
         };
+        if asked != stamp {
+            return Vec::new();
+        }
+        self.compose.rewriting = None;
+        match answer {
+            Ok(Some(text)) => self.suggested(Suggested {
+                title: style.title().to_owned(),
+                choices: vec![
+                    text.split("\n\n")
+                        .map(str::to_owned)
+                        .filter(|paragraph| !paragraph.trim().is_empty())
+                        .collect(),
+                ],
+                replacing: if selection {
+                    Replacing::Selection
+                } else {
+                    Replacing::Draft
+                },
+            }),
+            Ok(None) => Self::notice(words::NOTHING_TO_CHANGE.to_owned()),
+            Err(error) => Self::notice(error),
+        }
+    }
+
+    fn suggested(&mut self, suggested: Suggested) -> Vec<Step> {
+        self.compose.suggestion = Some(suggested.clone());
+        vec![Step::Show(Intent::Suggestion(Some(suggested)))]
+    }
+
+    pub(crate) fn suggestion_used(&mut self, choice: usize) -> Vec<Step> {
+        let Some(suggested) = self.compose.suggestion.as_ref() else {
+            return Vec::new();
+        };
+        let Some(paragraphs) = suggested.choices.get(choice).cloned() else {
+            return Vec::new();
+        };
+        let replacing = suggested.replacing;
+        self.compose.suggestion = None;
         vec![
-            Step::Show(Intent::InsertSuggestion(paragraphs)),
+            Step::Show(Intent::InsertSuggestion(paragraphs, replacing)),
             Step::Show(Intent::Suggestion(None)),
         ]
     }

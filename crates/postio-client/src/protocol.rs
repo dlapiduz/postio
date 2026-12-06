@@ -476,6 +476,10 @@ pub enum Req {
         message: MessageId,
         draft: String,
     },
+    Rewrite {
+        style: postio_ui::compose::RewriteStyle,
+        text: String,
+    },
     DigestPreview {
         queries: Vec<String>,
         since: jiff::Timestamp,
@@ -682,7 +686,8 @@ pub enum Resp {
     Surfaced(Vec<postio_model::listing::Surfaced>),
     DigestPreview(DigestPreview),
     DigestLikeThis(Option<LikeThisRule>),
-    SuggestReply(Option<Vec<String>>),
+    SuggestReply(Option<Vec<Vec<String>>>),
+    Rewrite(Option<String>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
     RawSource(Vec<u8>),
