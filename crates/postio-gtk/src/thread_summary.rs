@@ -8,6 +8,7 @@ use postio_widgets::widgets::space;
 pub struct SummaryCard {
     root: gtk::Box,
     said: RefCell<Vec<String>>,
+    keys: RefCell<String>,
 }
 
 impl Default for SummaryCard {
@@ -24,11 +25,16 @@ impl SummaryCard {
         SummaryCard {
             root,
             said: RefCell::default(),
+            keys: RefCell::default(),
         }
     }
 
     pub fn widget(&self) -> &gtk::Box {
         &self.root
+    }
+
+    pub fn keys_said(&self) -> String {
+        self.keys.borrow().clone()
     }
 
     pub fn said(&self) -> Vec<String> {
@@ -40,6 +46,7 @@ impl SummaryCard {
             self.root.remove(&child);
         }
         self.said.borrow_mut().clear();
+        self.keys.borrow_mut().clear();
         let Some(view) = view else {
             self.root.set_visible(false);
             return;
@@ -66,11 +73,19 @@ impl SummaryCard {
         if let Some(footer) = &view.footer {
             self.line(footer, Some("dim-label"));
         }
-        if let Some(back) = &view.back_key {
-            let hint = keyhint::labelled("Back", Some(back));
-            hint.set_halign(gtk::Align::Start);
-            self.root.append(&hint);
+        let keys = gtk::Box::new(gtk::Orientation::Horizontal, space::S3);
+        for (words, key) in &view.keys {
+            keys.append(&keyhint::labelled(words, Some(key)));
         }
+        self.keys.replace(
+            view.keys
+                .iter()
+                .map(|(words, key)| format!("{words} {key}"))
+                .collect::<Vec<_>>()
+                .join(" | "),
+        );
+        keys.set_halign(gtk::Align::Start);
+        self.root.append(&keys);
         self.root.set_visible(true);
     }
 

@@ -9,8 +9,8 @@ fn view(body: ThreadSummaryBody, footer: Option<&str>) -> ThreadSummaryView {
         message: MessageId::new(7),
         body,
         footer: footer.map(str::to_owned),
-        open_key: Some("Return".to_owned()),
-        back_key: Some("Escape".to_owned()),
+        keys: vec![("Back", "Escape".to_owned())],
+        reference: None,
     }
 }
 

@@ -67,6 +67,7 @@ pub struct OpenMessage {
     thread_bar: Rc<crate::thread_bar::ThreadBar>,
     banner: Rc<crate::thread_bar::OlderBanner>,
     summary: crate::thread_summary::SummaryCard,
+    reference: RefCell<Option<(MessageId, String)>>,
     new_reply: Rc<crate::thread_bar::OlderBanner>,
     match_banner: Rc<crate::thread_bar::MatchBanner>,
     subject: gtk::Label,
@@ -405,6 +406,7 @@ impl OpenMessage {
             thread_bar,
             banner,
             summary,
+            reference: RefCell::default(),
             new_reply,
             match_banner,
             subject,
@@ -569,6 +571,7 @@ impl OpenMessage {
                 if let Some(page) = weak.upgrade() {
                     page.show_fold_line();
                     page.highlight_marker();
+                    page.highlight_reference();
                 }
             }
         });
@@ -1341,6 +1344,37 @@ impl OpenMessage {
 
     pub fn set_thread_summary(&self, view: Option<&postio_focus::ThreadSummaryView>) {
         self.summary.set(view);
+        self.reference
+            .replace(view.and_then(|view| view.reference.clone()));
+        self.highlight_reference();
+    }
+
+    fn highlight_reference(&self) {
+        let cited = self.reference.borrow().clone();
+        let (Some((message, excerpt)), Some(shown)) = (cited, self.shown.get()) else {
+            self.reader.view().mark(None);
+            return;
+        };
+        let (Some(body), Some(document)) =
+            (self.body.borrow().clone(), self.reader.view().document())
+        else {
+            return;
+        };
+        if shown != message {
+            return;
+        }
+        let own = postio_body::own_text(&body);
+        let offset = own.find(&excerpt).map_or(0, |at| own[..at].chars().count());
+        let range = document.text.locate(postio_render::Excerpt {
+            text: &excerpt,
+            offset,
+            source_len: own.chars().count(),
+        });
+        self.reader.view().mark(range);
+    }
+
+    pub fn thread_summary_keys(&self) -> String {
+        self.summary.keys_said()
     }
 
     pub fn thread_summary_said(&self) -> Vec<String> {

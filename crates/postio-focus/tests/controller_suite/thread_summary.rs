@@ -180,19 +180,22 @@ fn references_are_walked_opened_and_left_with_the_keys_the_reader_already_has() 
     assert_eq!(focused, Some(1));
 
     let opened = run(&mut focus, CommandId::OpenMessage);
-    let ThreadSummaryBody::Passage { title, quote } =
-        drawn(&opened).flatten().expect("the passage").body
-    else {
+    let card = drawn(&opened).flatten().expect("the passage");
+    assert_eq!(
+        card.reference,
+        Some((MessageId::new(101), "passage 2".to_owned())),
+        "the message it quotes is the one to show, the passage the one to mark"
+    );
+    let ThreadSummaryBody::Passage { title, quote } = card.body else {
         panic!("a passage")
     };
     assert_eq!(title, "[2] Ada");
     assert_eq!(quote, "passage 2");
 
     let back = run(&mut focus, CommandId::Back);
-    assert!(matches!(
-        drawn(&back).flatten().expect("the summary again").body,
-        ThreadSummaryBody::Sections { .. }
-    ));
+    let again = drawn(&back).flatten().expect("the summary again");
+    assert!(matches!(again.body, ThreadSummaryBody::Sections { .. }));
+    assert_eq!(again.reference, None, "nothing is marked in the message");
     let closed = run(&mut focus, CommandId::Back);
     assert_eq!(drawn(&closed), Some(None), "the card is gone");
 }

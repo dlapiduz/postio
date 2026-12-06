@@ -7290,6 +7290,10 @@ impl FocusWindow {
             app.insert("focus.reading.chips".to_owned(), serde_json::json!(chips));
             let said = reading.thread_summary_said();
             app.insert(
+                "focus.summary.keys".to_owned(),
+                serde_json::json!(reading.thread_summary_keys()),
+            );
+            app.insert(
                 "focus.summary.first".to_owned(),
                 serde_json::json!(said.first().cloned().unwrap_or_default()),
             );

@@ -655,6 +655,16 @@ impl FocusController {
         Some(self.walk_show(target))
     }
 
+    pub(crate) fn walk_index_of(&self, message: MessageId) -> Option<usize> {
+        let walk = self.walk.as_ref()?;
+        let at = walk
+            .view
+            .members
+            .iter()
+            .position(|member| member.id == message)?;
+        (walk.at() != Some(at)).then_some(at)
+    }
+
     pub(crate) fn chip_clicked(&mut self, index: u32) -> Vec<Step> {
         let Some(walk) = self.walk.as_ref() else {
             return Vec::new();

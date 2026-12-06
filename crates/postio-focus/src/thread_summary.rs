@@ -14,8 +14,9 @@ pub struct ThreadSummaryView {
     pub message: MessageId,
     pub body: ThreadSummaryBody,
     pub footer: Option<String>,
-    pub open_key: Option<String>,
-    pub back_key: Option<String>,
+    /// What each key does here, as the registry binds it.
+    pub keys: Vec<(&'static str, String)>,
+    pub reference: Option<(MessageId, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,6 +101,7 @@ impl FocusController {
         if window.sent.is_some() && id != CommandId::SummariseThread {
             return None;
         }
+        let (mut cited, mut returning) = (false, None);
         let ready = matches!(window.state, State::Ready { .. });
         let count = match &window.state {
             State::Ready { synopsis, .. } => synopsis.statements.len(),
@@ -116,15 +118,41 @@ impl FocusController {
                 };
                 window.focused = (window.focused + by) % count.max(1);
             }
-            CommandId::OpenMessage if ready && !window.passage => window.passage = true,
-            CommandId::Back if window.passage => window.passage = false,
+            CommandId::OpenMessage if ready && !window.passage => {
+                window.passage = true;
+                cited = true;
+            }
+            CommandId::Back if window.passage => {
+                window.passage = false;
+                returning = Some(window.message);
+            }
             CommandId::Back | CommandId::SummariseThread => {
                 self.thread_summary = None;
                 return Some(vec![Step::Show(Intent::ThreadSummary(None))]);
             }
             _ => return None,
         }
-        Some(self.draw_thread_summary())
+        let mut steps = Vec::new();
+        let target = if cited {
+            self.cited_message()
+        } else {
+            returning
+        };
+        if let Some(index) = target.and_then(|message| self.walk_index_of(message)) {
+            steps.extend(self.walk_show(index));
+        }
+        steps.extend(self.draw_thread_summary());
+        Some(steps)
+    }
+
+    fn cited_message(&self) -> Option<MessageId> {
+        let window = self.thread_summary.as_ref()?;
+        let State::Ready { synopsis, .. } = &window.state else {
+            return None;
+        };
+        words::ordered(synopsis)
+            .get(window.focused)
+            .map(|statement| statement.reference.message)
     }
 
     pub(crate) fn put_thread_summary_away(&mut self) -> Option<Step> {
@@ -273,13 +301,40 @@ impl FocusController {
                 (body, Some(words::footer(model, synopsis)))
             }
         };
+        let ready = matches!(window.state, State::Ready { .. }) && window.sent.is_none();
+        let wanted: &[(&'static str, CommandId)] = if ready && !window.passage {
+            &[
+                ("Open", CommandId::OpenMessage),
+                ("Next", CommandId::NextInConversation),
+                ("Previous", CommandId::PrevInConversation),
+                ("What was sent", CommandId::ShowModelInput),
+                ("Close", CommandId::Back),
+            ]
+        } else {
+            &[("Back", CommandId::Back)]
+        };
+        let keys = wanted
+            .iter()
+            .filter_map(|(words, id)| Some((*words, hints::key(keymap, *id)?)))
+            .collect();
+        let reference = match (&window.state, window.passage) {
+            (State::Ready { synopsis, .. }, true) => words::ordered(synopsis)
+                .get(window.focused)
+                .map(|statement| {
+                    (
+                        statement.reference.message,
+                        statement.reference.excerpt.clone(),
+                    )
+                }),
+            _ => None,
+        };
         vec![Step::Show(Intent::ThreadSummary(Some(Box::new(
             ThreadSummaryView {
+                reference,
                 message: window.message,
                 body,
                 footer,
-                open_key: hints::key(keymap, CommandId::OpenMessage),
-                back_key: hints::key(keymap, CommandId::Back),
+                keys,
             },
         ))))]
     }

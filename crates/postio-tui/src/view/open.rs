@@ -432,8 +432,13 @@ fn summary_rows(rows: &mut Rows, summary: &postio_focus::ThreadSummaryView) {
     if let Some(footer) = &summary.footer {
         say(rows, footer.clone(), dim);
     }
-    if let Some(back) = &summary.back_key {
-        say(rows, format!("Back {}", cap(back)), dim);
+    let keys: Vec<String> = summary
+        .keys
+        .iter()
+        .map(|(words, key)| format!("{words} {}", cap(key)))
+        .collect();
+    if !keys.is_empty() {
+        say(rows, keys.join("  "), dim);
     }
 }
 
@@ -1310,8 +1315,8 @@ mod tests {
                 message: MessageId::new(6),
                 body,
                 footer: footer.map(str::to_owned),
-                open_key: Some("Return".to_owned()),
-                back_key: Some("Escape".to_owned()),
+                keys: vec![("Back", "Escape".to_owned())],
+                reference: None,
             })))
         };
         app.intent_for_tests(view(
