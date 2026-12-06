@@ -164,7 +164,12 @@ maintainer's decision (FR-071).
   "Translate" on a message and a reply in the thread's language, drawn as
   plain text; macOS's download sheet only on the person's gesture
   (FR-058).
-- [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
+- [ ] T041 Voice messages and audio attachments. Done: the Mac's half,
+  `PostioKit.SystemTranscription` over SpeechAnalyzer (installed languages
+  only, nothing downloaded). Left: audio read through T038's `SystemReader`
+  seam (an audio MIME type in, transcript units out, marked as a
+  transcript), so a recording is searchable and summarisable; behind the
+  `transcription` switch (off), or on demand.
 - [ ] T042 Image descriptions through the Mac's model, attachments only
   (FR-070).
 
