@@ -107,7 +107,7 @@ maintainer's decision (FR-071).
   keeping every full-text hit, under the counted budget.
 - [x] T025 The Mac's embeddings. `PostioKit.SystemEmbedding` over
   `NLEmbedding.sentenceEmbedding` (R3/R9's measurement), model id per
-  language and revision; `SystemEmbedder` behind the `Embedder` seam and
+  release and language (`macos27-sentence-en`); `SystemEmbedder` behind the `Embedder` seam and
   `SystemEmbedderFfi`, handed through `Session.openAt` and `FocusSetup` when
   `[focus.model]` names `system`. Stale vectors are judged by the family
   (`macos<major>-sentence-`); a message the system has no model for is
