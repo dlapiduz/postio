@@ -2626,6 +2626,15 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::GoToToday,
+        title: "Today",
+        default_binding: "g y",
+        alternate_bindings: &["mod+3"],
+        contexts: ctx(SECTIONED),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::CalendarDay,
         title: "Day",
         default_binding: "1",

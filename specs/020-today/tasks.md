@@ -37,7 +37,7 @@ the maintainer chooses them.
 
 - [x] T005 `postio-storage`: the Needs-you query, with a counted read at
   100,000 messages.
-- [ ] T006 `postio-core`: `go_to_today` (`mod+3`, `g y`); a storyboard seen
+- [x] T006 `postio-core`: `go_to_today` (`mod+3`, `g y`); a storyboard seen
   red on `main`.
 - [ ] T007 `postio-focus`: the Today surface: parts, cursor, the rule order,
   row verbs reusing Mail's commands.

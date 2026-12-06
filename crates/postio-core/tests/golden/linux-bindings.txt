@@ -262,6 +262,7 @@ calendar_previous	[
 calendar_next	]
 calendar_today	.
 go_to_mail	ctrl+1
+go_to_today	g y | ctrl+3
 calendar_day	1
 calendar_plan	2
 calendar_week	3

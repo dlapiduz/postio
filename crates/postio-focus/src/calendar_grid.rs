@@ -8,7 +8,7 @@ use postio_ui::calendar::screen::{self, Frame, GridView};
 
 use crate::cursor::Rows;
 use crate::feed::Step;
-use crate::{FocusController, Intent, Reply, Request};
+use crate::{FocusController, Intent, Reply, Request, SurfaceKind};
 
 pub(crate) const NOW_TIMER: u64 = 1 << 61;
 pub(crate) const DETAIL_STAMP: u64 = 1 << 60;
@@ -18,6 +18,7 @@ const DESIGN_WIDTH: f32 = 1440.0;
 pub enum Section {
     Mail,
     Calendar,
+    Today,
 }
 
 #[derive(Debug, Clone)]
@@ -256,7 +257,9 @@ impl FocusController {
     }
 
     pub fn section(&self) -> Section {
-        if self.grid_shown() && !self.calendar_popped() {
+        if self.surfaces.has(SurfaceKind::Today) {
+            Section::Today
+        } else if self.grid_shown() && !self.calendar_popped() {
             Section::Calendar
         } else {
             Section::Mail
@@ -729,6 +732,11 @@ impl FocusController {
                 Some(self.close_calendar())
             }
             C::GoToMail => Some(self.close_calendar()),
+            C::GoToToday => {
+                let mut steps = self.close_calendar();
+                steps.extend(self.open_today());
+                Some(steps)
+            }
             C::GoToCalendar => Some(Vec::new()),
             C::CheatSheet => None,
             id if crate::bar::goes(id) || crate::calendar::is_destination(id) => {

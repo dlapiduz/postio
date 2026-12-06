@@ -575,6 +575,7 @@ commands! {
     CalendarNext => "calendar_next",
     CalendarToday => "calendar_today",
     GoToMail => "go_to_mail",
+    GoToToday => "go_to_today",
     CalendarDay => "calendar_day",
     CalendarPlan => "calendar_plan",
     CalendarWeek => "calendar_week",

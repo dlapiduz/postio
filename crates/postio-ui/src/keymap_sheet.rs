@@ -180,6 +180,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CloseWindow
         | C::GoToCalendar
         | C::GoToMail
+        | C::GoToToday
         | C::GoToProposals => Some(G::GoAndFind),
 
         C::SaveSearch

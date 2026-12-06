@@ -59,7 +59,7 @@ pub enum SectionFfi {
 impl From<postio_focus::Section> for SectionFfi {
     fn from(section: postio_focus::Section) -> Self {
         match section {
-            postio_focus::Section::Mail => SectionFfi::Mail,
+            postio_focus::Section::Mail | postio_focus::Section::Today => SectionFfi::Mail,
             postio_focus::Section::Calendar => SectionFfi::Calendar,
         }
     }

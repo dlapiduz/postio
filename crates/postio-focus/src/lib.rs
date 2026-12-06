@@ -47,6 +47,7 @@ mod surface_host;
 mod surfaces;
 mod thread_expand;
 mod thread_menu;
+mod today;
 mod verbs;
 mod walk;
 
@@ -105,6 +106,7 @@ pub struct Capabilities {
     pub contacts_view: bool,
     pub calendar: bool,
     pub calendar_grids: bool,
+    pub today: bool,
     pub rules_list: bool,
 }
 
@@ -119,6 +121,7 @@ impl Policy {
                 contacts_view: true,
                 calendar: linux,
                 calendar_grids: true,
+                today: linux,
                 rules_list: !linux,
             },
         }
@@ -1234,6 +1237,7 @@ pub struct FocusController {
     contacts: Option<contacts::Contacts>,
     source: Option<source::Source>,
     calendar: Option<calendar::Calendar>,
+    today: Option<today::Today>,
     grids: calendar_grid::Grids,
     focused: Window,
     awaiting_activation: Vec<Window>,
@@ -1290,6 +1294,7 @@ impl FocusController {
             contacts: None,
             source: None,
             calendar: None,
+            today: None,
             grids: calendar_grid::Grids::default(),
             focused: Window::Main,
             awaiting_activation: Vec::new(),
@@ -2269,6 +2274,7 @@ impl FocusController {
             }
             CommandId::ContactPopover => return self.open_contact_popover(None, rows),
             CommandId::GoToCalendar => return self.open_calendar(),
+            CommandId::GoToToday => return self.open_today(),
             CommandId::GoToMail => return Vec::new(),
             CommandId::RenameFolder | CommandId::DeleteFolder => {
                 return self.folder_verb_in_view(id);
@@ -2403,6 +2409,9 @@ impl FocusController {
             }
             Some(SurfaceKind::Calendar) if self.calendar.is_some() => {
                 return self.calendar_command(id, rows);
+            }
+            Some(SurfaceKind::Today) if self.today.is_some() => {
+                return self.today_command(id, rows);
             }
             Some(SurfaceKind::ThreadMenu | SurfaceKind::Outline) => {
                 return self.thread_surface_command(id, rows);
@@ -2577,6 +2586,7 @@ impl FocusController {
             Some(SurfaceKind::ContactPopover) => Self::contact_popover_answers(id),
             Some(SurfaceKind::Contacts) => Self::contacts_answers(id),
             Some(SurfaceKind::Calendar) => Self::calendar_answers(id),
+            Some(SurfaceKind::Today) => Self::today_answers(id),
             Some(SurfaceKind::ThreadMenu | SurfaceKind::Outline) => {
                 Self::thread_surface_answers(id)
             }
@@ -2872,6 +2882,9 @@ impl FocusController {
         }
         if !self.surfaces.has(SurfaceKind::Calendar) && !self.calendar_popped() {
             self.calendar = None;
+        }
+        if !self.surfaces.has(SurfaceKind::Today) {
+            self.today = None;
         }
         self.forget_thread_surfaces();
     }

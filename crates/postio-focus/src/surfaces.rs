@@ -25,6 +25,7 @@ pub enum SurfaceKind {
     ContactPopover,
     Contacts,
     Calendar,
+    Today,
     Picker,
     RowMenu,
     ThreadMenu,
@@ -56,6 +57,7 @@ impl SurfaceKind {
             SurfaceKind::ContactPopover => KeyContext::ContactPopover,
             SurfaceKind::Contacts => KeyContext::Contacts,
             SurfaceKind::Calendar => KeyContext::Calendar,
+            SurfaceKind::Today => KeyContext::List,
             SurfaceKind::ThreadMenu => KeyContext::Reader,
             SurfaceKind::Outline => KeyContext::Outline,
             SurfaceKind::Source => KeyContext::Source,
@@ -84,6 +86,7 @@ impl SurfaceKind {
                 | SurfaceKind::ContactPopover
                 | SurfaceKind::Contacts
                 | SurfaceKind::Calendar
+                | SurfaceKind::Today
                 | SurfaceKind::ThreadMenu
                 | SurfaceKind::Outline
                 | SurfaceKind::Source
@@ -256,6 +259,7 @@ impl Surfaces {
             SurfaceKind::ContactPopover
             | SurfaceKind::Contacts
             | SurfaceKind::Calendar
+            | SurfaceKind::Today
             | SurfaceKind::ThreadMenu
             | SurfaceKind::Outline
             | SurfaceKind::Proposal => Route::Controller,
