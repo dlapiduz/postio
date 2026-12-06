@@ -18,17 +18,15 @@ impl<'a> TodayWhyRepository<'a> {
     pub async fn record(&self, message: MessageId, model: &str, line: &WhyLine) -> Result<()> {
         sql::execute(
             self.connection,
-            "INSERT INTO today_why (message_id, model, why, quote_start, quote_end)
-             VALUES (?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO today_why (message_id, model, why, quote)
+             VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT (message_id, model) DO UPDATE SET
-                 why = excluded.why, quote_start = excluded.quote_start,
-                 quote_end = excluded.quote_end",
+                 why = excluded.why, quote = excluded.quote",
             bind![
                 message.get(),
                 model.to_owned(),
                 line.why.clone(),
-                i64::try_from(line.quote.start).unwrap_or(i64::MAX),
-                i64::try_from(line.quote.end).unwrap_or(i64::MAX)
+                line.quote.clone()
             ],
         )
         .await?;
@@ -45,14 +43,13 @@ impl<'a> TodayWhyRepository<'a> {
         for message in messages {
             let rows = sql::all(
                 self.connection,
-                "SELECT why, quote_start, quote_end FROM today_why
+                "SELECT why, quote FROM today_why
                   WHERE message_id = ?1 AND model = ?2",
                 bind![message.get(), model.to_owned()],
                 |row| {
                     Ok(WhyLine {
                         why: row.text(0)?,
-                        quote: usize::try_from(row.col::<i64>(1)?).unwrap_or(0)
-                            ..usize::try_from(row.col::<i64>(2)?).unwrap_or(0),
+                        quote: row.text(1)?,
                     })
                 },
             )

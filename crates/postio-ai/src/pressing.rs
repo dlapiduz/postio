@@ -1,7 +1,6 @@
 use postio_classify::OwnText;
 use postio_model::AccountId;
 use serde_json::{Map, Value};
-use std::ops::Range;
 use std::sync::Arc;
 
 use crate::client::{AiError, Model, Question};
@@ -42,8 +41,7 @@ pub struct Pressed<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Why {
     pub why: String,
-    /// Characters of the message's own text.
-    pub quote: Range<usize>,
+    pub quote: String,
 }
 
 #[derive(Debug, Clone)]
@@ -81,10 +79,11 @@ fn read(answer: &Map<String, Value>, text: &str) -> Option<Why> {
     if why.is_empty() || why.contains('\n') {
         return None;
     }
-    let quote = span_of(answer.get("quote")?.as_str()?, &OwnText::new(text))?;
+    let quote = answer.get("quote")?.as_str()?.trim();
+    span_of(quote, &OwnText::new(text))?;
     Some(Why {
         why: why.to_owned(),
-        quote,
+        quote: quote.to_owned(),
     })
 }
 
@@ -126,13 +125,12 @@ mod tests {
     }
 
     #[test]
-    fn a_why_comes_with_the_span_of_the_sentence_it_quotes() {
+    fn a_why_comes_with_the_sentence_it_quotes() {
         let got = answered(&says("Asks for the slides before Thursday", ASK))
             .expect("an answer")
             .expect("a why");
-        let start = "Hi Ada,\n\n".chars().count();
         assert_eq!(got.why, "Asks for the slides before Thursday");
-        assert_eq!(got.quote, start..start + ASK.chars().count());
+        assert_eq!(got.quote, ASK);
     }
 
     #[test]

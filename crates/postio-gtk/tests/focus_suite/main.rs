@@ -895,6 +895,10 @@ const CASES: &[(&str, fn())] = &[
         marker_card::a_notice_s_card_draws_its_chip_in_the_secondary_ink as fn(),
     ),
     (
+        "marker_card::a_passage_the_model_quotes_is_highlighted_in_a_message_with_no_marker",
+        marker_card::a_passage_the_model_quotes_is_highlighted_in_a_message_with_no_marker as fn(),
+    ),
+    (
         "marker_card::the_card_dismisses_its_marker",
         marker_card::the_card_dismisses_its_marker as fn(),
     ),

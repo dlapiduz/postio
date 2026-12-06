@@ -81,7 +81,7 @@ mod tests {
                     messages[0],
                     postio_model::today::WhyLine {
                         why: "Asks for the slides".to_owned(),
-                        quote: 0..5,
+                        quote: "Send the slides.".to_owned(),
                     },
                 )]),
             }),

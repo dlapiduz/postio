@@ -461,6 +461,10 @@ pub enum Intent {
         total: u32,
         host: Host,
     },
+    Passage {
+        message: MessageId,
+        quote: String,
+    },
     OpenDigest {
         row: MessageId,
     },

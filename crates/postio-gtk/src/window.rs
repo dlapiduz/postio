@@ -2294,6 +2294,11 @@ impl FocusWindow {
             } => self.show_message(*message, *index, *total),
             // `j` onto a digest's row with a message open leaves the message up; the digest's
             // window opens with Enter. The controller's own copy of the digest is dropped.
+            Intent::Passage { message, quote } => {
+                if let Some(reading) = self.reading_dialog() {
+                    reading.show_passage(*message, quote.clone());
+                }
+            }
             Intent::OpenDigest { .. } => {
                 if let Some(pane) = self.pane() {
                     pane.feed()

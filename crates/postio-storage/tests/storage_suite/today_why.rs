@@ -22,7 +22,7 @@ async fn mail(
 fn line(why: &str) -> WhyLine {
     WhyLine {
         why: why.to_owned(),
-        quote: 9..54,
+        quote: "Could you send me the slides?".to_owned(),
     }
 }
 

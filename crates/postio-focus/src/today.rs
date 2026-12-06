@@ -18,6 +18,7 @@ pub(crate) struct Today {
     stamp: u64,
     loaded: bool,
     whys: std::collections::HashMap<postio_model::MessageId, String>,
+    quotes: std::collections::HashMap<postio_model::MessageId, String>,
     day: jiff::civil::Date,
 }
 
@@ -59,6 +60,7 @@ impl FocusController {
             stamp: 0,
             loaded: false,
             whys: std::collections::HashMap::new(),
+            quotes: std::collections::HashMap::new(),
             day: self.now().date(),
         });
         steps.extend(
@@ -138,6 +140,10 @@ impl FocusController {
         let Ok(lines) = lines else {
             return Vec::new();
         };
+        today.quotes = lines
+            .iter()
+            .map(|(message, line)| (*message, line.quote.clone()))
+            .collect();
         today.whys = lines
             .into_iter()
             .map(|(message, line)| (message, line.why))
@@ -326,7 +332,17 @@ impl FocusController {
             return Vec::new();
         };
         match key {
-            RowKey::Message(_) => self.today_verb(CommandId::OpenMessage),
+            RowKey::Message(message) => {
+                let mut steps = self.today_verb(CommandId::OpenMessage);
+                if let Some(quote) = self
+                    .today
+                    .as_ref()
+                    .and_then(|today| today.quotes.get(&message).cloned())
+                {
+                    steps.push(Step::Show(Intent::Passage { message, quote }));
+                }
+                steps
+            }
             RowKey::Event(event, start) => {
                 let entry = self.today.as_ref().and_then(|today| {
                     today

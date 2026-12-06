@@ -183,3 +183,35 @@ pub fn a_notice_s_card_draws_its_chip_in_the_secondary_ink() {
         );
     });
 }
+
+pub fn a_passage_the_model_quotes_is_highlighted_in_a_message_with_no_marker() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        let (message, _) = fixture
+            .file(
+                ("Lena Park", "lena@example.org"),
+                "Harbor API draft v3",
+                "Uploaded v3.",
+                5,
+            )
+            .await;
+        fixture
+            .write_body(message, &format!("Hi all,\n\n{SENTENCE}.\n\nLena\n"))
+            .await;
+        let (window, _client) = fixture.open().await;
+        support::rows_shown(&window, 1).await;
+        support::keys(&window, &["j"]);
+        support::press(&window, "Return", gtk::gdk::ModifierType::empty());
+        let reading = window.reading().expect("open");
+        assert!(crate::settle_until(async || reading.reader().view().document().is_some()).await);
+        assert!(reading.reader().view().highlight_rects().is_empty());
+
+        reading.show_passage(message, SENTENCE.to_owned());
+
+        assert!(
+            crate::settle_until(async || !reading.reader().view().highlight_rects().is_empty())
+                .await,
+            "the quoted passage was not highlighted"
+        );
+    });
+}

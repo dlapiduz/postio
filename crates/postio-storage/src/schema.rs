@@ -871,8 +871,7 @@ CREATE TABLE today_why (
     message_id   INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
     model        TEXT    NOT NULL,
     why          TEXT    NOT NULL,
-    quote_start  INTEGER NOT NULL,
-    quote_end    INTEGER NOT NULL,
+    quote        TEXT    NOT NULL,
     PRIMARY KEY (message_id, model)
 );
 ",

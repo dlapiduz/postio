@@ -394,7 +394,7 @@ fn once_the_rows_are_read_the_why_is_asked_for_them_and_fills_in_when_it_arrives
                     MessageId::new(1),
                     postio_model::today::WhyLine {
                         why: "Asks for the slides".to_owned(),
-                        quote: 0..5,
+                        quote: "Send the slides.".to_owned(),
                     },
                 )]),
             },
@@ -437,5 +437,55 @@ fn today_teaches_its_keys_in_a_footer_like_the_other_sections() {
     assert_eq!(
         labels,
         ["move", "open", "reply", "archive", "snooze", "back"]
+    );
+}
+
+#[test]
+fn pressing_a_row_with_a_why_opens_the_message_at_the_passage_it_quotes() {
+    let mut focus = linux();
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&asked).expect("Today reads the store");
+    let read = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(vec![mail(7, MarkerKind::Question, 0)]),
+                events: Ok(Vec::new()),
+            },
+        ),
+        &NoRows,
+    );
+    let (ticket, stamp, _) = asked_why(&read).expect("the why is asked");
+    let _ = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::TodayWhy {
+                stamp,
+                lines: Ok(vec![(
+                    MessageId::new(7),
+                    postio_model::today::WhyLine {
+                        why: "Asks for the slides".to_owned(),
+                        quote: "Could you send me the slides?".to_owned(),
+                    },
+                )]),
+            },
+        ),
+        &NoRows,
+    );
+
+    let opened = press(&mut focus, CommandId::OpenMessage);
+    assert!(shown(&opened).contains(&Intent::Passage {
+        message: MessageId::new(7),
+        quote: "Could you send me the slides?".to_owned(),
+    }));
+
+    let (mut focus, _) = opened_with(vec![mail(7, MarkerKind::Question, 0)]);
+    let plain = press(&mut focus, CommandId::OpenMessage);
+    assert!(
+        !shown(&plain)
+            .iter()
+            .any(|intent| matches!(intent, Intent::Passage { .. })),
+        "a row with no why opens as any message does"
     );
 }

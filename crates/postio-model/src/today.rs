@@ -20,5 +20,6 @@ pub struct NeedsYou {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WhyLine {
     pub why: String,
-    pub quote: std::ops::Range<usize>,
+    /// Found byte for byte in the message when the model answered.
+    pub quote: String,
 }
