@@ -710,7 +710,7 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
     let config = checked.config.expect("a config");
     for feature in postio_config::ModelFeature::ALL
         .into_iter()
-        .filter(|feature| feature.on_unless_switched_off())
+        .filter(|feature| *feature != postio_config::ModelFeature::Filing)
     {
         let Some(postio_config::ModelSource::Runtime { endpoint, model }) =
             config.focus.model_for(feature)
@@ -752,7 +752,7 @@ fn system_names_the_operating_systems_model_and_needs_no_model_name() {
     let config = checked.config.expect("a config");
     for feature in postio_config::ModelFeature::ALL
         .into_iter()
-        .filter(|feature| feature.on_unless_switched_off())
+        .filter(|feature| *feature != postio_config::ModelFeature::Filing)
     {
         assert_eq!(
             config.focus.model_for(feature),

@@ -49,11 +49,6 @@ impl ModelFeature {
         ModelFeature::LikeThis,
         ModelFeature::Filing,
     ];
-
-    /// Each feature's switch when the section does not say: on demand is on, background is off.
-    pub fn on_unless_switched_off(self) -> bool {
-        !matches!(self, ModelFeature::Filing)
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
