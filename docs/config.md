@@ -154,6 +154,8 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `needs_action` | boolean | `true` | Ask the model which mail asks a question or sets a to-do, in place of the built-in detector. The detector answers whenever the model does not. |
 | `digest_summary` | boolean | `true` | Have the model write each digest's summary, every statement citing the mail it came from. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
+| `thread_summary` | boolean | `true` | Offer "Summarise thread" (`S`), which asks the model for the thread's decisions, open questions and what is asked of you, each citing its message. |
+| `accounts` | table | `none` | Per-account switches, `[focus.model.accounts.<id>]` with the id of `[accounts.<id>]`. An account can switch a feature off with the same keys; it cannot turn on what the section turns off. |
 
 **Absent means off.** Without this section nothing connects to a model, and Postio never looks for one: the built-in detector marks questions and to-dos, and digests open on their list of mail. Postio ships and starts no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section that names no usable model is reported and used for nothing.
 

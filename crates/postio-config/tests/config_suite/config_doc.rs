@@ -306,6 +306,21 @@ const ENTRIES: &[Entry] = &[
         description: "Offer \"Digest mail like this\", which asks the model for a rule.",
     },
     Entry {
+        path: "focus.model.thread_summary",
+        kind: "boolean",
+        default: "true",
+        description: "Offer \"Summarise thread\" (`S`), which asks the model for the thread's \
+                       decisions, open questions and what is asked of you, each citing its message.",
+    },
+    Entry {
+        path: "focus.model.accounts",
+        kind: "table",
+        default: "none",
+        description: "Per-account switches, `[focus.model.accounts.<id>]` with the id of \
+                       `[accounts.<id>]`. An account can switch a feature off with the same \
+                       keys; it cannot turn on what the section turns off.",
+    },
+    Entry {
         path: "focus.vault.path",
         kind: "string",
         default: "none (required)",

@@ -26,8 +26,37 @@ pub struct FocusModel {
     pub digest_summary: bool,
     #[serde(default = "crate::yes")]
     pub like_this: bool,
+    #[serde(default = "crate::yes")]
+    pub thread_summary: bool,
+    /// Keyed by the account's id in `[accounts.<id>]`.
+    #[serde(default)]
+    pub accounts: std::collections::BTreeMap<String, AccountSwitches>,
     #[serde(flatten)]
     pub extras: Extras,
+}
+
+/// An account can only turn a feature off: its mail is never sent where the section is on and its
+/// own switch is off.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AccountSwitches {
+    pub needs_action: Option<bool>,
+    pub digest_summary: Option<bool>,
+    pub like_this: Option<bool>,
+    pub thread_summary: Option<bool>,
+    #[serde(flatten)]
+    pub extras: Extras,
+}
+
+impl AccountSwitches {
+    fn allows(&self, feature: ModelFeature) -> bool {
+        match feature {
+            ModelFeature::NeedsAction => self.needs_action,
+            ModelFeature::DigestSummary => self.digest_summary,
+            ModelFeature::LikeThis => self.like_this,
+            ModelFeature::ThreadSummary => self.thread_summary,
+        }
+        .unwrap_or(true)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -35,13 +64,15 @@ pub enum ModelFeature {
     NeedsAction,
     DigestSummary,
     LikeThis,
+    ThreadSummary,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 3] = [
+    pub const ALL: [ModelFeature; 4] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
+        ModelFeature::ThreadSummary,
     ];
 }
 
@@ -58,7 +89,16 @@ impl FocusModel {
             ModelFeature::NeedsAction => self.needs_action,
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
+            ModelFeature::ThreadSummary => self.thread_summary,
         }
+    }
+
+    pub fn switched_on_for(&self, feature: ModelFeature, account: &str) -> bool {
+        self.switched_on(feature)
+            && self
+                .accounts
+                .get(account)
+                .is_none_or(|switches| switches.allows(feature))
     }
 
     pub fn usable(&self) -> Result<ModelSource<'_>, ModelProblem> {

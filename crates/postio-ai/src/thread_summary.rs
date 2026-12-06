@@ -405,7 +405,7 @@ mod tests {
         let synopsis = summariser(&runtime).summarise(&sources).expect("an answer");
         assert_eq!((synopsis.used, synopsis.messages), (6, 8));
         assert!(!runtime.requests()[0].data().contains("The oldest message."));
-        assert_eq!(synopsis.coverage(), "Read from 6 of 8 messages");
+        assert_eq!(synopsis.coverage(), "From the last 6 of 8 messages");
     }
 
     #[test]

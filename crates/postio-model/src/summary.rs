@@ -77,14 +77,14 @@ impl ThreadSynopsis {
             .filter(move |statement| statement.kind == kind)
     }
 
-    /// "Read from 3 of 23 messages", or "Read all 4 messages".
+    /// "From the last 3 of 23 messages", or "All 4 messages".
     pub fn coverage(&self) -> String {
         if self.messages == 1 {
-            "Read the 1 message".to_owned()
+            "The 1 message".to_owned()
         } else if self.used >= self.messages {
-            format!("Read all {} messages", self.messages)
+            format!("All {} messages", self.messages)
         } else {
-            format!("Read from {} of {} messages", self.used, self.messages)
+            format!("From the last {} of {} messages", self.used, self.messages)
         }
     }
 }
@@ -186,9 +186,9 @@ mod tests {
             }
             .coverage()
         };
-        assert_eq!(read(3, 23), "Read from 3 of 23 messages");
-        assert_eq!(read(4, 4), "Read all 4 messages");
-        assert_eq!(read(1, 1), "Read the 1 message");
+        assert_eq!(read(3, 23), "From the last 3 of 23 messages");
+        assert_eq!(read(4, 4), "All 4 messages");
+        assert_eq!(read(1, 1), "The 1 message");
     }
 
     #[test]
