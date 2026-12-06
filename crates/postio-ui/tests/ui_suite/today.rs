@@ -1,0 +1,219 @@
+use jiff::tz::TimeZone;
+use postio_model::calendar::{AgendaEntry, EventStatus};
+use postio_model::ids::{AccountId, CalendarId, EventId, MessageId};
+use postio_model::listing::MarkerKind;
+use postio_model::today::NeedsYou;
+use postio_ui::today::{self, PartKind, RowKey};
+
+fn at(day: i8, hour: i8, minute: i8) -> jiff::Timestamp {
+    jiff::civil::date(2026, 12, day)
+        .at(hour, minute, 0, 0)
+        .to_zoned_datetime(TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+}
+
+fn now() -> jiff::Timestamp {
+    at(7, 9, 0)
+}
+
+fn mail(id: i64, kind: MarkerKind) -> NeedsYou {
+    NeedsYou {
+        message: MessageId::new(id),
+        thread: None,
+        account: AccountId::new(1),
+        kind,
+        due_at: None,
+        excerpt: None,
+        subject: Some(format!("Subject {id}")),
+        received_at: at(3, 10, 0) + jiff::SignedDuration::from_mins(id),
+        sender: Some("Quinn".to_owned()),
+        sender_address: Some("quinn@example.com".to_owned()),
+        sender_sent_count: 0,
+    }
+}
+
+fn event(id: i64, title: &str, start: jiff::Timestamp, minutes: i64) -> AgendaEntry {
+    AgendaEntry {
+        event: EventId::new(id),
+        calendar: CalendarId::new(1),
+        calendar_name: "Work".to_owned(),
+        colour: None,
+        title: title.to_owned(),
+        location: String::new(),
+        start,
+        end: start + jiff::SignedDuration::from_mins(minutes),
+        all_day: false,
+        floating: false,
+        recurrence_id: None,
+        status: EventStatus::Confirmed,
+        my_partstat: None,
+        queued: false,
+        conflict: false,
+    }
+}
+
+fn order(mut rows: Vec<NeedsYou>) -> Vec<i64> {
+    today::rule_order(&mut rows);
+    rows.iter().map(|row| row.message.get()).collect()
+}
+
+#[test]
+fn a_due_date_comes_first_soonest_first_then_questions_then_to_dos() {
+    let mut late = mail(1, MarkerKind::Todo);
+    late.due_at = Some(at(9, 12, 0));
+    let mut soon = mail(2, MarkerKind::Todo);
+    soon.due_at = Some(at(8, 12, 0));
+    let question = mail(3, MarkerKind::Question);
+    let todo = mail(4, MarkerKind::Todo);
+
+    assert_eq!(order(vec![todo, question, late, soon]), [2, 1, 3, 4]);
+}
+
+#[test]
+fn people_the_person_writes_to_most_come_before_the_oldest_mail() {
+    let mut often = mail(5, MarkerKind::Question);
+    often.sender_sent_count = 9;
+    let older = mail(1, MarkerKind::Question);
+    let newer = mail(2, MarkerKind::Question);
+
+    assert_eq!(order(vec![newer, often, older]), [5, 1, 2]);
+}
+
+#[test]
+fn the_order_is_the_same_whatever_order_the_store_answered_in() {
+    let rows: Vec<NeedsYou> = (1..=6)
+        .map(|id| {
+            let mut row = mail(
+                id,
+                if id % 2 == 0 {
+                    MarkerKind::Todo
+                } else {
+                    MarkerKind::Question
+                },
+            );
+            row.sender_sent_count = (id % 3) as u32;
+            row
+        })
+        .collect();
+    let mut reversed = rows.clone();
+    reversed.reverse();
+
+    assert_eq!(order(rows), order(reversed));
+}
+
+fn screen(needs: &[NeedsYou], events: &[AgendaEntry]) -> today::TodayScreen {
+    today::screen(&today::Inputs {
+        needs,
+        events,
+        now: now(),
+        zone: &TimeZone::UTC,
+        cursor: None,
+        loaded: true,
+    })
+}
+
+fn part(screen: &today::TodayScreen, kind: PartKind) -> &today::TodayPart {
+    screen
+        .parts
+        .iter()
+        .find(|part| part.kind == kind)
+        .unwrap_or_else(|| panic!("no {kind:?} part in {:?}", screen.parts))
+}
+
+#[test]
+fn with_nothing_to_do_each_part_says_so_and_on_the_way_is_hidden() {
+    let screen = screen(&[], &[]);
+    let kinds: Vec<PartKind> = screen.parts.iter().map(|part| part.kind).collect();
+    assert_eq!(kinds, [PartKind::NeedsYou, PartKind::Calendar]);
+    assert_eq!(
+        part(&screen, PartKind::NeedsYou).empty,
+        "Nothing is waiting on you."
+    );
+    assert_eq!(
+        part(&screen, PartKind::Calendar).empty,
+        "Nothing else today."
+    );
+}
+
+#[test]
+fn a_needs_you_row_names_what_is_asked_who_asked_and_what_is_due() {
+    let mut row = mail(1, MarkerKind::Question);
+    row.due_at = Some(at(7, 12, 0));
+    row.excerpt = Some("Can you send the slides?".to_owned());
+    let screen = screen(&[row], &[]);
+    let shown = &part(&screen, PartKind::NeedsYou).rows[0];
+
+    assert_eq!(shown.key, RowKey::Message(MessageId::new(1)));
+    assert_eq!(shown.title, "Subject 1");
+    assert_eq!(shown.detail, "Quinn · due today 12:00");
+    assert_eq!(shown.mark, "Question");
+}
+
+#[test]
+fn only_the_twenty_most_pressing_show_and_the_rest_are_counted() {
+    let rows: Vec<NeedsYou> = (1..=27).map(|id| mail(id, MarkerKind::Question)).collect();
+    let screen = screen(&rows, &[]);
+    let needs = part(&screen, PartKind::NeedsYou);
+
+    assert_eq!(needs.rows.len(), 21);
+    let more = needs.rows.last().expect("a last row");
+    assert_eq!(more.key, RowKey::More);
+    assert_eq!(more.title, "7 more are waiting on you");
+    assert_eq!(more.detail, "Show all");
+}
+
+#[test]
+fn the_calendar_part_holds_what_is_left_of_today_and_tomorrow_s_first() {
+    let over = event(1, "Standup", at(7, 8, 0), 30);
+    let running = event(2, "Design review", at(7, 8, 30), 60);
+    let later = event(3, "Vendor call", at(7, 15, 0), 45);
+    let tomorrow = event(4, "Planning", at(8, 10, 0), 60);
+    let after = event(5, "Retro", at(8, 14, 0), 60);
+    let screen = screen(&[], &[over, running, later, tomorrow, after]);
+    let titles: Vec<&str> = part(&screen, PartKind::Calendar)
+        .rows
+        .iter()
+        .map(|row| row.title.as_str())
+        .collect();
+
+    assert_eq!(titles, ["Design review", "Vendor call", "Planning"]);
+}
+
+#[test]
+fn an_event_says_when_it_is_and_whether_it_overlaps_another() {
+    let mut clash = event(1, "Vendor call", at(7, 15, 0), 45);
+    clash.conflict = true;
+    let mut holiday = event(2, "Out of office", at(7, 0, 0), 24 * 60);
+    holiday.all_day = true;
+    let screen = screen(&[], &[holiday, clash]);
+    let rows = &part(&screen, PartKind::Calendar).rows;
+
+    assert_eq!(rows[0].detail, "All day");
+    assert_eq!(rows[1].detail, "15:00–15:45 · overlaps another");
+}
+
+#[test]
+fn the_cursor_is_one_row_across_both_parts() {
+    let needs = [mail(1, MarkerKind::Question), mail(2, MarkerKind::Todo)];
+    let events = [event(3, "Vendor call", at(7, 15, 0), 45)];
+    let rows = today::row_count(&needs, &events, now(), &TimeZone::UTC);
+    assert_eq!(rows, 3);
+
+    let screen = today::screen(&today::Inputs {
+        needs: &needs,
+        events: &events,
+        now: now(),
+        zone: &TimeZone::UTC,
+        cursor: Some(2),
+        loaded: true,
+    });
+    let ringed: Vec<&str> = screen
+        .parts
+        .iter()
+        .flat_map(|part| part.rows.iter())
+        .filter(|row| row.cursor)
+        .map(|row| row.title.as_str())
+        .collect();
+    assert_eq!(ringed, ["Vendor call"]);
+}

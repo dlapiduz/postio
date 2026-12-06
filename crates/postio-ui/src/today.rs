@@ -1,0 +1,245 @@
+use jiff::tz::TimeZone;
+use postio_model::calendar::AgendaEntry;
+use postio_model::ids::{EventId, MessageId};
+use postio_model::listing::MarkerKind;
+use postio_model::today::NeedsYou;
+
+use crate::times;
+
+pub const NEEDS_YOU_SHOWN: usize = 20;
+
+pub const NEEDS_YOU_EMPTY: &str = "Nothing is waiting on you.";
+pub const CALENDAR_EMPTY: &str = "Nothing else today.";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartKind {
+    NeedsYou,
+    Calendar,
+}
+
+impl PartKind {
+    pub fn title(self) -> &'static str {
+        match self {
+            PartKind::NeedsYou => "Needs you",
+            PartKind::Calendar => "Calendar",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowKey {
+    Message(MessageId),
+    Event(EventId, jiff::Timestamp),
+    More,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodayRow {
+    pub key: RowKey,
+    pub title: String,
+    pub detail: String,
+    /// What the row asks (a question, a to-do) or is (an invitation); empty on an event.
+    pub mark: String,
+    pub cursor: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodayPart {
+    pub kind: PartKind,
+    pub rows: Vec<TodayRow>,
+    pub empty: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodayScreen {
+    pub parts: Vec<TodayPart>,
+    pub loaded: bool,
+}
+
+pub struct Inputs<'a> {
+    pub needs: &'a [NeedsYou],
+    pub events: &'a [AgendaEntry],
+    pub now: jiff::Timestamp,
+    pub zone: &'a TimeZone,
+    pub cursor: Option<usize>,
+    pub loaded: bool,
+}
+
+/// Due date first, soonest first; then questions before to-dos; then the people the person writes
+/// to most; then the oldest. The message id ends ties, so the same mail is in the same order
+/// tomorrow.
+pub fn rule_order(rows: &mut [NeedsYou]) {
+    rows.sort_by_key(|row| {
+        (
+            row.due_at.is_none(),
+            row.due_at,
+            kind_rank(row.kind),
+            std::cmp::Reverse(row.sender_sent_count),
+            row.received_at,
+            row.message,
+        )
+    });
+}
+
+fn kind_rank(kind: MarkerKind) -> u8 {
+    match kind {
+        MarkerKind::Question => 0,
+        MarkerKind::Invite | MarkerKind::NoReply => 1,
+        MarkerKind::Todo => 2,
+    }
+}
+
+pub fn row_count(
+    needs: &[NeedsYou],
+    events: &[AgendaEntry],
+    now: jiff::Timestamp,
+    zone: &TimeZone,
+) -> usize {
+    needs_rows(needs, now, zone).len() + todays_events(events, now, zone).len()
+}
+
+pub fn screen(inputs: &Inputs) -> TodayScreen {
+    let mut needs = needs_rows(inputs.needs, inputs.now, inputs.zone);
+    let mut events = event_rows(inputs.events, inputs.now, inputs.zone);
+    if let Some(at) = inputs.cursor {
+        for (place, row) in needs.iter_mut().chain(events.iter_mut()).enumerate() {
+            row.cursor = place == at;
+        }
+    }
+    TodayScreen {
+        parts: vec![
+            TodayPart {
+                kind: PartKind::NeedsYou,
+                rows: needs,
+                empty: NEEDS_YOU_EMPTY,
+            },
+            TodayPart {
+                kind: PartKind::Calendar,
+                rows: events,
+                empty: CALENDAR_EMPTY,
+            },
+        ],
+        loaded: inputs.loaded,
+    }
+}
+
+fn needs_rows(needs: &[NeedsYou], now: jiff::Timestamp, zone: &TimeZone) -> Vec<TodayRow> {
+    let mut rows: Vec<TodayRow> = needs
+        .iter()
+        .take(NEEDS_YOU_SHOWN)
+        .map(|row| TodayRow {
+            key: RowKey::Message(row.message),
+            title: row
+                .subject
+                .clone()
+                .unwrap_or_else(|| "(no subject)".to_owned()),
+            detail: needs_detail(row, now, zone),
+            mark: mark_of(row.kind).to_owned(),
+            cursor: false,
+        })
+        .collect();
+    if needs.len() > NEEDS_YOU_SHOWN {
+        rows.push(TodayRow {
+            key: RowKey::More,
+            title: format!("{} more are waiting on you", needs.len() - NEEDS_YOU_SHOWN),
+            detail: "Show all".to_owned(),
+            mark: String::new(),
+            cursor: false,
+        });
+    }
+    rows
+}
+
+fn mark_of(kind: MarkerKind) -> &'static str {
+    match kind {
+        MarkerKind::Question => "Question",
+        MarkerKind::Todo => "To-do",
+        MarkerKind::Invite => "Invitation",
+        MarkerKind::NoReply => "No reply yet",
+    }
+}
+
+fn needs_detail(row: &NeedsYou, now: jiff::Timestamp, zone: &TimeZone) -> String {
+    let who = row
+        .sender
+        .as_deref()
+        .or(row.sender_address.as_deref())
+        .unwrap_or_default();
+    let Some(due) = row.due_at else {
+        return who.to_owned();
+    };
+    let due_words = if due < now {
+        "overdue".to_owned()
+    } else {
+        let day = due.to_zoned_datetime(zone.clone());
+        let today = now.to_zoned_datetime(zone.clone()).date();
+        let when = if day.date() == today {
+            "today".to_owned()
+        } else if day.date() == today.tomorrow().unwrap_or(today) {
+            "tomorrow".to_owned()
+        } else {
+            day.strftime("%a %-d %b").to_string()
+        };
+        format!("due {when} {}", times::time(day.time()))
+    };
+    if who.is_empty() {
+        due_words
+    } else {
+        format!("{who} · {due_words}")
+    }
+}
+
+fn todays_events<'a>(
+    events: &'a [AgendaEntry],
+    now: jiff::Timestamp,
+    zone: &TimeZone,
+) -> Vec<&'a AgendaEntry> {
+    let today = now.to_zoned_datetime(zone.clone()).date();
+    let start_of = |date: jiff::civil::Date| {
+        date.to_zoned_datetime(zone.clone())
+            .map_or(jiff::Timestamp::MAX, |at| at.timestamp())
+    };
+    let tomorrow = today.tomorrow().unwrap_or(today);
+    let (tomorrow_start, after_start) = (
+        start_of(tomorrow),
+        start_of(tomorrow.tomorrow().unwrap_or(tomorrow)),
+    );
+    let mut sorted: Vec<&AgendaEntry> = events.iter().collect();
+    sorted.sort_by_key(|entry| (entry.start, entry.event));
+    let mut shown: Vec<&AgendaEntry> = sorted
+        .iter()
+        .copied()
+        .filter(|entry| entry.start < tomorrow_start && entry.end > now)
+        .collect();
+    shown.extend(
+        sorted
+            .into_iter()
+            .find(|entry| entry.start >= tomorrow_start && entry.start < after_start),
+    );
+    shown
+}
+
+fn event_rows(events: &[AgendaEntry], now: jiff::Timestamp, zone: &TimeZone) -> Vec<TodayRow> {
+    todays_events(events, now, zone)
+        .into_iter()
+        .map(|entry| {
+            let when = if entry.all_day {
+                "All day".to_owned()
+            } else {
+                let clock = |at: jiff::Timestamp| at.to_zoned_datetime(zone.clone()).time();
+                times::span(clock(entry.start), clock(entry.end))
+            };
+            TodayRow {
+                key: RowKey::Event(entry.event, entry.start),
+                title: entry.title.clone(),
+                detail: if entry.conflict {
+                    format!("{when} · overlaps another")
+                } else {
+                    when
+                },
+                mark: String::new(),
+                cursor: false,
+            }
+        })
+        .collect()
+}

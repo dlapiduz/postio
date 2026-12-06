@@ -20,6 +20,8 @@ use super::messages::{
 use super::{from_millis, require_persisted, to_millis};
 
 use crate::error::{Error, Result};
+pub use postio_model::today::NeedsYou;
+
 use crate::repository::MessageRepository;
 use crate::sql::{self, Bind as _, RowExt as _, bind};
 use crate::store::Connection;
@@ -300,21 +302,6 @@ fn slice(membership: Membership, mailbox: &str) -> String {
 }
 
 const NOTICE_DAY: jiff::SignedDuration = jiff::SignedDuration::from_hours(24);
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NeedsYou {
-    pub message: MessageId,
-    pub thread: Option<ThreadId>,
-    pub account: AccountId,
-    pub kind: MarkerKind,
-    pub due_at: Option<jiff::Timestamp>,
-    pub excerpt: Option<String>,
-    pub subject: Option<String>,
-    pub received_at: jiff::Timestamp,
-    pub sender: Option<String>,
-    pub sender_address: Option<String>,
-    pub sender_sent_count: u32,
-}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Marked {
