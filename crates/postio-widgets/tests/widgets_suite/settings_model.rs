@@ -173,7 +173,9 @@ pub fn the_model_pane_says_why_filing_stopped_while_the_switch_is_on() {
     pump();
     assert_eq!(
         shown(&panel, class),
-        [words::filing_stopped_notice(true, true).expect("said")]
+        [
+            "Filing by the model stopped because you corrected its filing. Turn Filing off and on to start it again."
+        ]
     );
     panel.set_text(SAMPLE);
     pump();

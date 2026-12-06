@@ -310,6 +310,13 @@ fn emit_filed(inner: &Inner, filed: Vec<postio_session::focus::WaitedFiling>) {
     }
 }
 
+/// Host tests watch the timer across several ticks; the timer's own clock is the host runtime's.
+const TICK: std::time::Duration = if cfg!(test) {
+    std::time::Duration::from_millis(100)
+} else {
+    postio_runtime::POLL_INTERVAL
+};
+
 fn due_timer(
     inner: &Arc<Inner>,
     config: Arc<RwLock<FocusConfig>>,
@@ -339,7 +346,7 @@ fn due_timer(
             let database = inner.wiring.database.clone();
             let mut marked = None;
             let mut standing: Option<Vec<postio_model::ReminderId>> = None;
-            let mut tick = tokio::time::interval(postio_runtime::POLL_INTERVAL);
+            let mut tick = tokio::time::interval(TICK);
             let mut filing_was_on = false;
             let mut filing_noted = None;
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);

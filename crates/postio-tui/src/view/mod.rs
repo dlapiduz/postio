@@ -852,8 +852,11 @@ mod tests {
             );
         }
         let screen = screen(200, 30, &app);
-        let said = postio_ui::model_settings::filing_stopped_notice(true, true).expect("said");
-        assert!(screen.contains(said), "{said} missing:\n{screen}");
+        assert!(
+            screen.contains("Filing by the model stopped because you corrected its filing."),
+            "the reason is missing:\n{screen}"
+        );
+        assert!(screen.contains("Turn Filing off and on to start it again."));
     }
 
     #[test]
