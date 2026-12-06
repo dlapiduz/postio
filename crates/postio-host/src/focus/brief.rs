@@ -44,7 +44,19 @@ pub(crate) async fn catch_me_up(inner: &Inner) -> Result<CatchUpReply, StoreErro
             } => {
                 covered += 1;
                 model.get_or_insert(written_by);
-                statements.extend(synopsis.statements);
+                let named = |statement: &ThreadStatement| {
+                    read.iter()
+                        .find(|source| source.message == statement.reference.message)
+                        .map_or_else(
+                            || statement.text.clone(),
+                            |source| format!("{}: {}", source.sender, statement.text),
+                        )
+                };
+                statements.extend(synopsis.statements.iter().map(|statement| {
+                    let mut named_line = statement.clone();
+                    named_line.text = named(statement);
+                    named_line
+                }));
                 sources.extend(read);
             }
             ThreadSummaryReply::NotAnswering { at } => {
