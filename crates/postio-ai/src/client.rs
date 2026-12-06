@@ -232,7 +232,6 @@ pub struct Embedding {
     pub model: String,
 }
 
-/// Where a vector came from is the implementation's business: the person's runtime today.
 pub trait Embedder: Send + Sync + std::fmt::Debug {
     /// The vector's length is whatever the model returns, never empty.
     fn embed(&self, text: &str, account: Option<AccountId>) -> Result<Embedding, AiError>;
