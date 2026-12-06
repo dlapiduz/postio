@@ -8,6 +8,7 @@ mod catch_up;
 pub(crate) mod contacts_move;
 pub(crate) mod digests;
 mod due;
+mod embedding;
 pub(crate) mod filtered;
 pub(crate) mod model;
 mod mute;
@@ -23,6 +24,7 @@ use std::sync::{Arc, RwLock};
 #[cfg(test)]
 pub(crate) use catch_up::FILED_THROUGH;
 pub(crate) use due::{deliver_due, fire_reminders, settle_answers, settle_replied};
+pub(crate) use embedding::{earlier_about, meaning_of, progress as embedding_progress};
 pub(crate) use rules::like_this;
 pub(crate) use summary::digest_summary;
 pub(crate) use surfaced::surfaced;
@@ -132,6 +134,7 @@ pub struct FocusHandle {
     marking: Arc<AtomicBool>,
     config: Arc<RwLock<FocusConfig>>,
     pub(crate) models: Arc<model::Models>,
+    pub(crate) meanings: Arc<embedding::QueryVectors>,
 }
 
 impl FocusHandle {
@@ -250,6 +253,7 @@ impl Host {
                     marking,
                     config,
                     models,
+                    meanings: Arc::default(),
                 };
                 *focus = Some(handle.clone());
                 handle
@@ -299,6 +303,7 @@ fn due_timer(
 ) -> tokio::task::AbortHandle {
     let inner = Arc::clone(inner);
     let summarising = Arc::new(AtomicBool::new(false));
+    let embedding = Arc::new(AtomicBool::new(false));
     let runtime = inner.runtime().clone();
     runtime
         .spawn(async move {
@@ -385,6 +390,7 @@ fn due_timer(
                 }
                 // Written in the background so the row never waits for the model.
                 summary::summarise_in_background(&inner, &models, &config, &summarising);
+                embedding::embed_in_background(&inner, &models, &config, &embedding);
                 match settle_answers(&database, jiff::Timestamp::now()).await {
                     Ok(settled) => {
                         for (account, message) in settled {

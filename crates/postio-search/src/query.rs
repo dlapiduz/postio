@@ -366,6 +366,27 @@ impl ParsedQuery {
         self.tokens.is_empty()
     }
 
+    /// What a search by meaning must still obey: the filters and the words ruled out, never the
+    /// words wanted.
+    #[must_use]
+    pub fn predicates(&self) -> ParsedQuery {
+        let tokens = self
+            .tokens
+            .iter()
+            .filter(|token| match &token.kind {
+                TokenKind::Filter(_) => true,
+                TokenKind::Text(term) => term.negated,
+                TokenKind::Partial(_) => false,
+            })
+            .cloned()
+            .collect();
+        ParsedQuery {
+            tokens,
+            forgiving: false,
+            ..self.clone()
+        }
+    }
+
     pub fn filters(&self) -> impl Iterator<Item = &Clause> {
         self.tokens.iter().filter_map(|token| match &token.kind {
             TokenKind::Filter(clause) => Some(clause),

@@ -85,9 +85,9 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 | `reading` | string | `"dialog"` | Where Enter opens a message in Focus: `dialog`, over the list, or `pane`, beside it. A window narrower than 980 px uses the dialog whatever this says. F8 switches it. |
 | `after_unsubscribe` | string | `"archive"` | What the notice after you unsubscribe (M) offers to do with the mail that list already sent: `archive` or `delete`. Either is one undoable action, and nothing moves unless you press the notice's button. |
 
-Focus's settings: what it files away, what it holds into digests, and the model and vault it may use. The desktop app and the terminal are Focus and read them; the macOS app reads none of them. The contract they are built to is [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).
+Focus's settings: what it files away, what it holds into digests, and the model and vault it may use. The desktop app and the terminal read them; the macOS app reads none. The contract they are built to is [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).
 
-Focus writes to this file itself, when a sender is restored, a marker kind is stopped, or a digest rule changes. Everything it does not own is kept as written. A running app picks the change up as it would an edit in `$EDITOR`.
+Focus writes to this file itself (restoring a sender, stopping a marker kind, making or removing a digest rule), the way the settings window saves: what it does not own is kept as written. A running app picks the change up as it would an edit in `$EDITOR`.
 
 Every table below, filled in:
 
@@ -158,12 +158,14 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `needs_action` | boolean | `true` | Ask the model which mail asks a question or sets a to-do; the detector answers when it does not. |
 | `digest_summary` | boolean | `true` | Have the model write each digest's summary, citing the mail each statement came from. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
+| `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
+| `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
-| `follow_ups` | boolean | `false` | Bring back a question you sent that got no answer, with a line saying so. |
-| `scam_warnings` | boolean | `false` | Warn on a message from a stranger that asks for a password or a payment. |
-| `gist` | boolean | `false` | Show a one-line gist under the subject of a long message. |
+| `follow_ups` | boolean | `false` | Bring back a sent question nobody answered. |
+| `scam_warnings` | boolean | `false` | Warn when a stranger asks for a password or payment. |
+| `gist` | boolean | `false` | A one-line gist under a long message's subject. |
 
-**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos, and digests open on their list of mail. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section that names no usable model is reported and used for nothing.
+**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section naming no usable model is reported and unused.
 
 ## `[focus.vault]`
 

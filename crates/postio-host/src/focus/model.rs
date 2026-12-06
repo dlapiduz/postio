@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use postio_ai::{Client, Model, NeedsActionModel, System, SystemModel, Transport};
+use postio_ai::{Client, Embedder, Model, NeedsActionModel, System, SystemModel, Transport};
 use postio_config::{FocusConfig, ModelEndpoint, ModelFeature, ModelSource};
 use postio_model::egress::EgressSink;
 
@@ -20,6 +20,7 @@ pub(crate) struct Models {
     transport: Option<Arc<dyn Transport>>,
     egress: Arc<dyn EgressSink>,
     client: Mutex<Option<(ModelEndpoint, String, Arc<Client>)>>,
+    embedder: Mutex<Option<(ModelEndpoint, String, Arc<Client>)>>,
     system: Option<Arc<dyn SystemModel>>,
     asked_of_system: Mutex<Option<Arc<System>>>,
 }
@@ -40,6 +41,7 @@ impl Models {
             transport,
             egress,
             client: Mutex::new(None),
+            embedder: Mutex::new(None),
             system,
             asked_of_system: Mutex::new(None),
         }
@@ -68,6 +70,24 @@ impl Models {
         let client = Arc::new(client);
         *kept = Some((endpoint, model.to_owned(), Arc::clone(&client)));
         Some(client as Arc<dyn Model>)
+    }
+
+    pub(crate) fn embedder(&self, config: &FocusConfig) -> Option<Arc<dyn Embedder>> {
+        let (endpoint, model) = config.embedding()?;
+        let mut kept = self.embedder.lock().expect("never poisoned");
+        if let Some((kept_endpoint, kept_model, client)) = &*kept
+            && *kept_endpoint == endpoint
+            && kept_model == model
+        {
+            return Some(Arc::clone(client) as Arc<dyn Embedder>);
+        }
+        let mut client = Client::new(endpoint.clone(), model).with_egress(Arc::clone(&self.egress));
+        if let Some(transport) = &self.transport {
+            client = client.with_transport(Arc::clone(transport));
+        }
+        let client = Arc::new(client);
+        *kept = Some((endpoint, model.to_owned(), Arc::clone(&client)));
+        Some(client as Arc<dyn Embedder>)
     }
 
     fn system(&self, feature: ModelFeature) -> Option<Arc<dyn Model>> {
