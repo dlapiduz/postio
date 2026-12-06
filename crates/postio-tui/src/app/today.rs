@@ -105,4 +105,45 @@ mod tests {
         assert_ne!(app.focus(), Focus::Today);
         assert!(app.today().is_none());
     }
+
+    #[test]
+    fn an_order_shows_its_status_arrival_and_items_once_the_model_has_read_the_mail() {
+        let mut app = app((100, 30));
+        update(&mut app, press('g'));
+        let effects = update(&mut app, press('y'));
+        serve_focus(&mut app, effects, |request| match request {
+            Request::Today { stamp, .. } => Some(Reply::Today {
+                stamp: *stamp,
+                needs: Ok(Vec::new()),
+                events: Ok(Vec::new()),
+                orders: Ok(vec![postio_model::Order {
+                    id: postio_model::OrderId::new(1),
+                    account: AccountId::new(1),
+                    domain: "lamp-shop.example.test".to_owned(),
+                    number: Some("4821".to_owned()),
+                    status: postio_model::OrderStatus::Shipped,
+                    status_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
+                    latest: MessageId::new(55),
+                    dismissed_at: None,
+                }]),
+            }),
+            Request::OrderReading { stamp, .. } => Some(Reply::OrderReading {
+                stamp: *stamp,
+                lines: Ok(vec![(
+                    postio_model::OrderId::new(1),
+                    postio_model::OrderWords {
+                        arrival: "arrive on Friday 12 June".to_owned(),
+                        items: "a desk lamp".to_owned(),
+                    },
+                )]),
+            }),
+            _ => None,
+        });
+        let shown = screen(120, 30, &app);
+        assert!(shown.contains("lamp-shop.example.test"), "{shown}");
+        assert!(
+            shown.contains("Shipped \u{b7} arrive on Friday 12 June \u{b7} a desk lamp"),
+            "{shown}"
+        );
+    }
 }

@@ -720,7 +720,7 @@ fn an_order_row_draws_what_the_mail_says_about_arrival_when_it_is_read() {
                     postio_model::OrderId::new(1),
                     postio_model::OrderWords {
                         arrival: "arrive on Friday 12 June".to_owned(),
-                        items: String::new(),
+                        items: "a desk lamp".to_owned(),
                     },
                 )]),
             },
@@ -731,6 +731,10 @@ fn an_order_row_draws_what_the_mail_says_about_arrival_when_it_is_read() {
     let screen = drawn(&filled).expect("redrawn");
     let detail = on_the_way(&screen);
     assert!(detail.contains("arrive on Friday 12 June"), "{detail}");
+    assert!(
+        detail.ends_with("a desk lamp"),
+        "the items sit beside the arrival: {detail}"
+    );
     assert!(
         detail.contains("Shipped") || detail.contains("shipped"),
         "{detail}"

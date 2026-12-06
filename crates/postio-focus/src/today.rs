@@ -227,8 +227,14 @@ impl FocusController {
         };
         today.readings = lines
             .into_iter()
-            .filter(|(_, words)| !words.arrival.is_empty())
-            .map(|(order, words)| (order, words.arrival))
+            .map(|(order, words)| {
+                let said: Vec<_> = [words.arrival, words.items]
+                    .into_iter()
+                    .filter(|part| !part.is_empty())
+                    .collect();
+                (order, said.join(" \u{b7} "))
+            })
+            .filter(|(_, said)| !said.is_empty())
             .collect();
         self.draw_today()
     }
