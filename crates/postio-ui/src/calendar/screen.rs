@@ -389,27 +389,35 @@ pub fn is_all_day(event: &Occurrence) -> bool {
 }
 
 pub fn sections(keymap: &Keymap, calendar: bool) -> Vec<SectionTab> {
-    let chord = |id: CommandId| {
-        keymap
-            .bindings(id)
+    let selected = if calendar {
+        CommandId::GoToCalendar
+    } else {
+        CommandId::GoToMail
+    };
+    let mut tabs = all_sections(keymap, selected);
+    tabs.truncate(2);
+    tabs
+}
+
+/// Mail, Calendar and Today, the one whose command is `selected` marked.
+pub fn all_sections(keymap: &Keymap, selected: CommandId) -> Vec<SectionTab> {
+    [
+        ("Mail", CommandId::GoToMail),
+        ("Calendar", CommandId::GoToCalendar),
+        (crate::today::TITLE, CommandId::GoToToday),
+    ]
+    .into_iter()
+    .map(|(label, command)| SectionTab {
+        label: label.to_owned(),
+        command,
+        key: keymap
+            .bindings(command)
             .iter()
             .find(|key| !key.contains(' '))
-            .cloned()
-    };
-    vec![
-        SectionTab {
-            label: "Mail".to_owned(),
-            command: CommandId::GoToMail,
-            key: chord(CommandId::GoToMail),
-            selected: !calendar,
-        },
-        SectionTab {
-            label: "Calendar".to_owned(),
-            command: CommandId::GoToCalendar,
-            key: chord(CommandId::GoToCalendar),
-            selected: calendar,
-        },
-    ]
+            .cloned(),
+        selected: command == selected,
+    })
+    .collect()
 }
 
 fn axis() -> TimeAxis {

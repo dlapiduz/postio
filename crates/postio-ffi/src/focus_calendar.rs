@@ -54,13 +54,15 @@ impl From<WindowFfi> for postio_focus::Window {
 pub enum SectionFfi {
     Mail,
     Calendar,
+    Today,
 }
 
 impl From<postio_focus::Section> for SectionFfi {
     fn from(section: postio_focus::Section) -> Self {
         match section {
-            postio_focus::Section::Mail | postio_focus::Section::Today => SectionFfi::Mail,
+            postio_focus::Section::Mail => SectionFfi::Mail,
             postio_focus::Section::Calendar => SectionFfi::Calendar,
+            postio_focus::Section::Today => SectionFfi::Today,
         }
     }
 }
@@ -452,6 +454,11 @@ impl Session {
             ));
     }
 
+    pub fn focus_today_point(&self, index: u32) {
+        self.focus_driver()
+            .input(postio_focus::Input::TodayPoint(index));
+    }
+
     pub fn focus_calendar_pick_day(&self, day: i32) {
         self.focus_driver()
             .input(postio_focus::Input::CalendarPickDay(day));
@@ -459,8 +466,12 @@ impl Session {
 
     pub fn focus_sections(&self) -> Vec<SectionTabFfi> {
         let driver = self.focus_driver();
-        let calendar = driver.section() == postio_focus::Section::Calendar;
-        screen::sections(&driver.keymap(), calendar)
+        let selected = match driver.section() {
+            postio_focus::Section::Mail => postio_core::CommandId::GoToMail,
+            postio_focus::Section::Calendar => postio_core::CommandId::GoToCalendar,
+            postio_focus::Section::Today => postio_core::CommandId::GoToToday,
+        };
+        screen::all_sections(&driver.keymap(), selected)
             .into_iter()
             .map(|tab| SectionTabFfi {
                 label: tab.label,

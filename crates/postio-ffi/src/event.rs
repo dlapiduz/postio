@@ -541,6 +541,9 @@ pub enum UiEvent {
     FocusCalendar {
         screen: crate::focus_calendar::CalendarScreenFfi,
     },
+    FocusToday {
+        screen: crate::focus_today::TodayScreenFfi,
+    },
     FocusOpenInBrowser {
         url: String,
     },

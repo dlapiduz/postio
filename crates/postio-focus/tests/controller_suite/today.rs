@@ -78,11 +78,18 @@ fn calendar_and_today_replace_each_other() {
 }
 
 #[test]
-fn a_mac_without_the_surface_yet_ignores_the_key() {
+fn a_mac_opens_today_as_linux_does() {
     let mut focus = FocusController::new(Policy::for_platform(Platform::Apple));
+    assert!(
+        focus.answers(CommandId::GoToToday),
+        "the Mac's list hands the key over"
+    );
     let effects = press(&mut focus, CommandId::GoToToday);
-    assert!(shown(&effects).is_empty(), "{effects:?}");
-    assert_eq!(focus.top_surface(), None);
+    assert!(
+        shown(&effects).contains(&Intent::Section(Section::Today)),
+        "{effects:?}"
+    );
+    assert_eq!(focus.top_surface(), Some(SurfaceKind::Today));
 }
 
 fn mail(id: i64, kind: MarkerKind, sent: u32) -> NeedsYou {

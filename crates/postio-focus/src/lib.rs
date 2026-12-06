@@ -121,7 +121,7 @@ impl Policy {
                 contacts_view: true,
                 calendar: linux,
                 calendar_grids: true,
-                today: linux,
+                today: true,
                 rules_list: !linux,
             },
         }
@@ -2689,6 +2689,7 @@ impl FocusController {
                 | CommandId::OpenContacts
                 | CommandId::GoToCalendar
                 | CommandId::GoToMail
+                | CommandId::GoToToday
                 | CommandId::ContactsSuggestions
         ) || bar::goes(id)
             || compose::compose_key(id)
