@@ -470,6 +470,8 @@ pub enum Req {
     DigestSummary(postio_model::DeliveryId),
     EmbeddingProgress,
     EarlierAbout(MessageId),
+    Watched(MessageId),
+    DismissWarning(MessageId),
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
     DigestPreview {
@@ -535,6 +537,14 @@ impl DigestRuleDraft {
             at,
         })
     }
+}
+
+/// What the person's model noticed about one message, each only when its switch is on and it
+/// found something; the warning is a sentence of the message itself, never a verdict of safety.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Watched {
+    pub warning: Option<String>,
+    pub gist: Option<String>,
 }
 
 /// Queries in the one language, never text a model wrote.
@@ -679,6 +689,7 @@ pub enum Resp {
     DigestPreview(DigestPreview),
     DigestLikeThis(Option<LikeThisRule>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
+    Watched(Watched),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),

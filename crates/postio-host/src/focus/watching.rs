@@ -5,15 +5,24 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use postio_ai::FollowUps;
+use postio_ai::{FollowUps, Gists, ScamWarnings};
 use postio_classify::OwnText;
 use postio_config::{FocusConfig, ModelFeature};
+use postio_model::listing::StoreError;
 use postio_model::{MessageBody, MessageId};
-use postio_storage::repository::{MessageRepository, ReminderRepository, Watch, WatchRepository};
+use postio_storage::repository::{
+    CorrespondentRepository, MessageRepository, ReminderRepository, Watch, WatchRepository,
+};
 use postio_storage::{Store, WritePriority};
 
 use super::model::Models;
 use crate::Inner;
+
+const WATCHED: [ModelFeature; 3] = [
+    ModelFeature::FollowUps,
+    ModelFeature::ScamWarnings,
+    ModelFeature::Gist,
+];
 
 const BATCH: u32 = 8;
 
@@ -27,7 +36,10 @@ pub(crate) fn watch_in_background(
     config: &FocusConfig,
     busy: &Arc<AtomicBool>,
 ) {
-    if models.client(config, ModelFeature::FollowUps).is_none() {
+    if !WATCHED
+        .iter()
+        .any(|feature| models.client(config, *feature).is_some())
+    {
         return;
     }
     if busy.swap(true, Ordering::AcqRel) {
@@ -40,83 +52,138 @@ pub(crate) fn watch_in_background(
         Arc::clone(busy),
     );
     inner.runtime().clone().spawn(async move {
-        match follow_up_owed(&inner.wiring.database, &models, &config).await {
+        match watch_owed(&inner.wiring.database, &models, &config).await {
             Ok(0) => {}
-            Ok(set) => tracing::debug!(set, "Focus set follow-up reminders"),
-            Err(error) => tracing::warn!(%error, "Focus could not read its sent mail: {error}"),
+            Ok(kept) => tracing::debug!(kept, "Focus kept what its model noticed"),
+            Err(error) => tracing::warn!(%error, "Focus could not read its mail: {error}"),
         }
         busy.store(false, Ordering::Release);
     });
 }
 
-async fn follow_up_owed(
+async fn watch_owed(
     database: &Store,
     models: &Models,
     config: &FocusConfig,
 ) -> Result<usize, postio_storage::Error> {
-    let Some(client) = models.client(config, ModelFeature::FollowUps) else {
-        return Ok(0);
-    };
-    let follow_ups = FollowUps::new(client);
-    let mut set = 0;
-    loop {
-        let owed = {
-            let reader = database.read().await?;
-            WatchRepository::new(&reader)
-                .owed(Watch::FollowUp, jiff::Timestamp::now() - REACH, BATCH)
-                .await?
+    let mut kept = 0;
+    for (watch, feature) in [
+        (Watch::FollowUp, ModelFeature::FollowUps),
+        (Watch::Scam, ModelFeature::ScamWarnings),
+        (Watch::Gist, ModelFeature::Gist),
+    ] {
+        let Some(client) = models.client(config, feature) else {
+            continue;
         };
-        if owed.is_empty() {
-            return Ok(set);
-        }
-        for message in owed {
-            super::yield_to_reads(database).await;
-            match follow_up_one(database, &follow_ups, message).await? {
-                Looked::Unavailable => return Ok(set),
-                Looked::Set => set += 1,
-                Looked::Left => {}
+        let asking = Asking {
+            follow_ups: FollowUps::new(Arc::clone(&client)),
+            scams: ScamWarnings::new(Arc::clone(&client)),
+            gists: Gists::new(client),
+        };
+        loop {
+            let owed = {
+                let reader = database.read().await?;
+                WatchRepository::new(&reader)
+                    .owed(watch, jiff::Timestamp::now() - REACH, BATCH)
+                    .await?
+            };
+            if owed.is_empty() {
+                break;
             }
-            tokio::time::sleep(BREATHER).await;
+            for message in owed {
+                super::yield_to_reads(database).await;
+                match look(database, &asking, watch, message).await? {
+                    Looked::Unavailable => return Ok(kept),
+                    Looked::Kept => kept += 1,
+                    Looked::Left => {}
+                }
+                tokio::time::sleep(BREATHER).await;
+            }
         }
     }
+    Ok(kept)
+}
+
+struct Asking {
+    follow_ups: FollowUps,
+    scams: ScamWarnings,
+    gists: Gists,
 }
 
 enum Looked {
-    Set,
+    Kept,
     Left,
     Unavailable,
 }
 
-async fn follow_up_one(
+enum Noticed {
+    FollowUp(bool),
+    Warning(Option<String>),
+    Gist(Option<(String, String)>),
+}
+
+async fn look(
     database: &Store,
-    follow_ups: &FollowUps,
+    asking: &Asking,
+    watch: Watch,
     message: MessageId,
 ) -> Result<Looked, postio_storage::Error> {
-    let (row, text) = {
+    let (row, text, stranger) = {
         let reader = database.read().await?;
         let messages = MessageRepository::new(&reader);
         let Some(row) = messages.get(message).await? else {
             return Ok(Looked::Left);
+        };
+        let stranger = match (watch, row.from.first()) {
+            (Watch::Scam, Some(from)) => {
+                !CorrespondentRepository::new(&reader).wrote_to(from).await?
+            }
+            (Watch::Scam, None) => false,
+            _ => true,
         };
         let body = messages.body(message).await?.map(|body| MessageBody {
             text: body.text,
             html: body.html,
         });
         let text = match body {
-            Some(body) => tokio::task::spawn_blocking(move || postio_body::own_text(&body))
-                .await
-                .unwrap_or_default(),
-            None => String::new(),
+            Some(body) if stranger => {
+                tokio::task::spawn_blocking(move || postio_body::own_text(&body))
+                    .await
+                    .unwrap_or_default()
+            }
+            _ => String::new(),
         };
-        (row, text)
+        (row, text, stranger)
     };
-    let asked = {
-        let (follow_ups, text, account) = (follow_ups.clone(), text, row.account_id);
-        tokio::task::spawn_blocking(move || follow_ups.asked(&OwnText::new(&text), Some(account)))
-            .await
-            .ok()
-    };
-    let Some(Ok(asked)) = asked else {
+    let account = row.account_id;
+    let asking = (
+        asking.follow_ups.clone(),
+        asking.scams.clone(),
+        asking.gists.clone(),
+    );
+    let noticed = tokio::task::spawn_blocking(move || {
+        let own = OwnText::new(&text);
+        if !stranger {
+            return Ok(Noticed::Warning(None));
+        }
+        Ok::<_, postio_classify::Unavailable>(match watch {
+            Watch::FollowUp => Noticed::FollowUp(asking.0.asked(&own, Some(account))?.is_some()),
+            Watch::Scam => Noticed::Warning(
+                asking
+                    .1
+                    .warns(&own, Some(account))?
+                    .map(|span| own.excerpt(&span)),
+            ),
+            Watch::Gist => Noticed::Gist(
+                asking
+                    .2
+                    .of(&own, Some(account))?
+                    .map(|gist| (gist.line, own.excerpt(&gist.span))),
+            ),
+        })
+    })
+    .await;
+    let Ok(Ok(noticed)) = noticed else {
         return Ok(Looked::Unavailable);
     };
     let connection = database.connect_background().await?;
@@ -124,23 +191,62 @@ async fn follow_up_one(
         .write_gate()
         .acquire(WritePriority::Background)
         .await;
-    let watch = WatchRepository::new(&connection);
+    let store = WatchRepository::new(&connection);
     let now = jiff::Timestamp::now();
     let mut looked = Looked::Left;
-    if let (Some(_), Some(thread)) = (asked, row.thread_id) {
-        let reminders = ReminderRepository::new(&connection);
-        if !watch.answered(thread, message).await? && reminders.standing(thread).await?.is_none() {
-            reminders
-                .set(
-                    thread,
-                    message,
-                    row.received_at + postio_ai::FOLLOW_UP_WAIT,
-                    now,
-                )
-                .await?;
-            looked = Looked::Set;
+    match noticed {
+        Noticed::FollowUp(true) => {
+            if let Some(thread) = row.thread_id {
+                let reminders = ReminderRepository::new(&connection);
+                if !store.answered(thread, message).await?
+                    && reminders.standing(thread).await?.is_none()
+                {
+                    reminders
+                        .set(
+                            thread,
+                            message,
+                            row.received_at + postio_ai::FOLLOW_UP_WAIT,
+                            now,
+                        )
+                        .await?;
+                    looked = Looked::Kept;
+                }
+            }
         }
+        Noticed::Warning(Some(quote)) => {
+            store.warn(message, &quote, now).await?;
+            looked = Looked::Kept;
+        }
+        Noticed::Gist(Some((line, quote))) => {
+            store.keep_gist(message, &line, &quote, now).await?;
+            looked = Looked::Kept;
+        }
+        Noticed::FollowUp(false) | Noticed::Warning(None) | Noticed::Gist(None) => {}
     }
-    watch.checked(&[message], Watch::FollowUp, now).await?;
+    store.checked(&[message], watch, now).await?;
     Ok(looked)
+}
+
+pub(crate) async fn watched(
+    inner: &Inner,
+    message: MessageId,
+) -> Result<postio_client::protocol::Watched, StoreError> {
+    let reader = inner.wiring.database.read().await?;
+    let store = WatchRepository::new(&reader);
+    Ok(postio_client::protocol::Watched {
+        warning: store.warning(message).await?,
+        gist: store.gist(message).await?,
+    })
+}
+
+pub(crate) async fn dismiss_warning(inner: &Inner, message: MessageId) -> Result<(), StoreError> {
+    let connection = inner.wiring.database.connect_background().await?;
+    let _permit = connection
+        .write_gate()
+        .acquire(WritePriority::Background)
+        .await;
+    WatchRepository::new(&connection)
+        .dismiss(message, jiff::Timestamp::now())
+        .await?;
+    Ok(())
 }

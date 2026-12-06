@@ -29,6 +29,7 @@ pub(crate) use embedding::{earlier_about, meaning_of, progress as embedding_prog
 pub(crate) use rules::like_this;
 pub(crate) use summary::digest_summary;
 pub(crate) use surfaced::surfaced;
+pub(crate) use watching::{dismiss_warning, watched};
 
 use postio_config::FocusConfig;
 use postio_sync::{FilingPass, FocusFiling};

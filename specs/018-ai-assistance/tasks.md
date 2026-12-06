@@ -198,12 +198,16 @@ maintainer's decision (FR-071).
   Done: the `scam_warnings` switch (off); `postio_ai::ScamWarnings` (the
   sentence that asks, byte-exact; no way to say "safe"); the labelled set,
   its measurement, and the host using the Mac's model for it only with a
-  passing record. Left: asking it of mail from a sender never written to
-  and the dismissable line on the message (FR-064); the Mac's measurement
-  run, `evaluate_scam_warnings`, and its row in the record.
+  passing record; the background scan asking it only of inbox mail from
+  an address the person never wrote to, keeping the sentence that asks, and
+  `dismiss_warning`. The Mac's measurement on macOS 27.2 fails (9 of 24
+  scams left unanswered), so no row is recorded and the host keeps the Mac's
+  model off for it; a runtime the person runs is theirs. Left: drawing the
+  line on the message in each app.
 - [ ] T049 The gist line under a long message's subject (background, off).
   Done: the `gist` switch (off); `postio_ai::Gists` (a line of at most 140
   characters for a message over 600, kept only with its passage found
   byte for byte, D4); the host serves it on the Mac's model with no record,
-  since it writes rather than marks. Left: asking it in the background and
-  keeping the line; drawing it in place of the snippet.
+  since it writes rather than marks; the background scan keeping the line
+  for inbox mail over 600 characters. Left: drawing it in place of the
+  snippet in each app.

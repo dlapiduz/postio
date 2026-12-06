@@ -1051,3 +1051,113 @@ fn with_follow_ups_off_sent_mail_is_not_read_and_nothing_connects() {
         assert_eq!(runtime.connections(), 0);
     }
 }
+
+const CODE: &str = "Send me the code from your phone today or your account will be closed.";
+
+fn received_from(world: &World, address: &'static str, text: &str) -> postio_model::MessageId {
+    letter_from_tove(world, saturday_noon(), text, |message| {
+        message.from = vec![postio_model::EmailAddress::new(Some("Sender"), address)];
+    })
+}
+
+fn warning_on(world: &World, message: postio_model::MessageId) -> Option<String> {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::WatchRepository::new(&connection)
+            .warning(message)
+            .await
+            .expect("a read")
+    })
+}
+
+fn gist_of(world: &World, message: postio_model::MessageId) -> Option<String> {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::WatchRepository::new(&connection)
+            .gist(message)
+            .await
+            .expect("a read")
+    })
+}
+
+#[test]
+fn a_stranger_who_asks_for_a_code_is_warned_about_and_a_correspondent_is_not_asked() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (to_bram, _) = sent_to_bram(&world, "Hi Bram,\n\nThanks.", 5);
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::CorrespondentRepository::new(&connection)
+            .record_sent(world.account, &[to_bram])
+            .await
+            .expect("recorded");
+    });
+    let stranger = received_from(&world, "help@example.net", &format!("Hello,\n\n{CODE}\n"));
+    let friend = received_from(&world, "bram@example.org", &format!("Hello,\n\n{CODE}\n"));
+    let runtime = FakeRuntime::always(Reply::content(format!(
+        r#"{{"kind":"scam","quote":"{CODE}"}}"#
+    )));
+
+    focus_with(&world, following_up("scam_warnings = true"), &runtime);
+
+    assert_eq!(
+        eventually(&world, || warning_on(&world, stranger)).as_str(),
+        CODE
+    );
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(
+        warning_on(&world, friend),
+        None,
+        "somebody the person writes to"
+    );
+    assert_eq!(runtime.requests().len(), 1, "only the stranger was asked");
+}
+
+#[test]
+fn a_dismissed_warning_goes_and_does_not_come_back() {
+    let world = World::new();
+    let stranger = received_from(&world, "help@example.net", &format!("Hello,\n\n{CODE}\n"));
+    let runtime = FakeRuntime::always(Reply::content(format!(
+        r#"{{"kind":"scam","quote":"{CODE}"}}"#
+    )));
+    focus_with(&world, following_up("scam_warnings = true"), &runtime);
+    eventually(&world, || warning_on(&world, stranger));
+
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world
+        .rt
+        .block_on(client.dismiss_warning(stranger))
+        .expect("dismissed");
+
+    assert_eq!(
+        world
+            .rt
+            .block_on(client.watched(stranger))
+            .expect("a read")
+            .warning,
+        None
+    );
+}
+
+#[test]
+fn a_long_message_gets_its_gist_and_a_short_one_is_not_asked() {
+    let world = World::new();
+    let passage = "The venue is booked for Friday and the rooms are paid.";
+    let long = format!("Hi,\n\n{passage} {}\n", "More about the plans. ".repeat(40));
+    let message = received_from(&world, "bram@example.org", &long);
+    let short = received_from(&world, "bram@example.org", "Thanks, see you.");
+    let runtime = FakeRuntime::always(Reply::content(format!(
+        r#"{{"gist":"The venue is booked.","quote":"{passage}"}}"#
+    )));
+
+    focus_with(&world, following_up("gist = true"), &runtime);
+
+    assert_eq!(
+        eventually(&world, || gist_of(&world, message)).as_str(),
+        "The venue is booked."
+    );
+    assert_eq!(gist_of(&world, short), None);
+    assert_eq!(runtime.requests().len(), 1, "a short message is never sent");
+}

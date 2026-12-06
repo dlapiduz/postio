@@ -96,3 +96,78 @@ async fn a_thread_is_answered_only_by_mail_that_is_not_the_person_s_own() {
     repository.create(&mut reply).await.expect("received");
     assert!(watch.answered(thread.id, asked).await.expect("a read"));
 }
+
+#[tokio::test]
+async fn received_mail_is_owed_to_the_scam_and_gist_watches_and_a_warning_is_kept_until_dismissed()
+{
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (sent, received) = sent_and_received(&connection).await;
+    MessageRepository::new(&connection)
+        .set_body(
+            received,
+            &postio_storage::repository::StoredBody {
+                text: Some("Send the code today.".to_owned()),
+                html: None,
+                headers: None,
+                headers_truncated: false,
+                encoding_problems: false,
+            },
+            postio_model::BodyState::Full,
+        )
+        .await
+        .expect("a body");
+    let watch = WatchRepository::new(&connection);
+
+    for which in [Watch::Scam, Watch::Gist] {
+        assert_eq!(
+            watch.owed(which, day(2), 10).await.expect("a read"),
+            vec![received],
+            "{which:?}: received mail only, never the person's own"
+        );
+    }
+    assert_eq!(
+        watch.owed(Watch::Scam, day(5), 10).await.expect("a read"),
+        vec![]
+    );
+    assert!(!sent.is_empty());
+
+    assert_eq!(watch.gist(received).await.expect("a read"), None);
+    watch
+        .keep_gist(
+            received,
+            "She wants the code.",
+            "Send the code today.",
+            day(6),
+        )
+        .await
+        .expect("kept");
+    assert_eq!(
+        watch.gist(received).await.expect("a read").as_deref(),
+        Some("She wants the code.")
+    );
+    assert_eq!(watch.warning(received).await.expect("a read"), None);
+    watch
+        .warn(received, "Send the code today.", day(6))
+        .await
+        .expect("kept");
+    assert_eq!(
+        watch.warning(received).await.expect("a read").as_deref(),
+        Some("Send the code today.")
+    );
+    watch.dismiss(received, day(7)).await.expect("dismissed");
+    assert_eq!(
+        watch.warning(received).await.expect("a read"),
+        None,
+        "a dismissed warning is not shown"
+    );
+    watch
+        .warn(received, "Send the code today.", day(8))
+        .await
+        .expect("kept again");
+    assert_eq!(
+        watch.warning(received).await.expect("a read"),
+        None,
+        "and not made again"
+    );
+}
