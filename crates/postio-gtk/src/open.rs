@@ -68,6 +68,8 @@ pub struct OpenMessage {
     banner: Rc<crate::thread_bar::OlderBanner>,
     summary: crate::thread_summary::SummaryCard,
     reference: RefCell<Option<(MessageId, String)>>,
+    /// Only a mark this card drew is taken away: a marker's sentence is another feature's.
+    reference_marked: Cell<bool>,
     new_reply: Rc<crate::thread_bar::OlderBanner>,
     match_banner: Rc<crate::thread_bar::MatchBanner>,
     subject: gtk::Label,
@@ -407,6 +409,7 @@ impl OpenMessage {
             banner,
             summary,
             reference: RefCell::default(),
+            reference_marked: Cell::new(false),
             new_reply,
             match_banner,
             subject,
@@ -1352,7 +1355,9 @@ impl OpenMessage {
     fn highlight_reference(&self) {
         let cited = self.reference.borrow().clone();
         let (Some((message, excerpt)), Some(shown)) = (cited, self.shown.get()) else {
-            self.reader.view().mark(None);
+            if self.reference_marked.replace(false) {
+                self.reader.view().mark(None);
+            }
             return;
         };
         let (Some(body), Some(document)) =
@@ -1370,6 +1375,7 @@ impl OpenMessage {
             offset,
             source_len: own.chars().count(),
         });
+        self.reference_marked.set(range.is_some());
         self.reader.view().mark(range);
     }
 
