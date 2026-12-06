@@ -56,6 +56,19 @@ impl<'a> EmbeddingRepository<'a> {
         Ok(u64::try_from(count).unwrap_or_default())
     }
 
+    pub async fn holds_at_most(&self, model: &str, cap: u64) -> Result<bool> {
+        let counted: i64 = sql::scalar(
+            self.connection,
+            "SELECT count(*) FROM (SELECT 1 FROM message_embeddings WHERE model = ?1 LIMIT ?2)",
+            bind![
+                model,
+                i64::try_from(cap.saturating_add(1)).unwrap_or(i64::MAX)
+            ],
+        )
+        .await?;
+        Ok(u64::try_from(counted).unwrap_or_default() <= cap)
+    }
+
     /// Messages whose body is here and that have no vector, newest first.
     pub async fn unembedded(&self, account: AccountId, limit: u32) -> Result<Vec<MessageId>> {
         sql::all(

@@ -1470,3 +1470,15 @@ mod quick_add {
         assert_eq!(length("Call thursday 12:30 for 45 min"), Length::Typed);
     }
 }
+
+#[test]
+fn what_a_search_by_meaning_must_obey_is_the_filters_and_the_words_ruled_out() {
+    let query = parse("from:ada lease -spam", jiff::civil::date(2026, 12, 6));
+    let kept = query.predicates();
+    assert_eq!(kept.filters().count(), 1);
+    let words: Vec<(&str, bool)> = kept
+        .text_terms()
+        .map(|term| (term.value.as_str(), term.negated))
+        .collect();
+    assert_eq!(words, [("spam", true)]);
+}

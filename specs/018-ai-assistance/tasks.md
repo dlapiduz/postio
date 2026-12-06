@@ -103,7 +103,7 @@ maintainer's decision (FR-071).
 - [x] T022 `postio-storage`: `message_embeddings` (`vector8`, model id).
 - [x] T023 Host: the embedding backfill job, throttled like body backfill,
   with progress in Settings; deletion with the switch or a new model.
-- [ ] T024 `postio-index`: the hybrid merge (reciprocal rank fusion),
+- [x] T024 `postio-index`: the hybrid merge (reciprocal rank fusion),
   keeping every full-text hit, under the counted budget.
 - [ ] T025 `postio-ffi`, Mac: `SystemEmbedder` over `NLContextualEmbedding`,
   installed assets only, model id with its revision.
