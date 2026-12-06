@@ -24,8 +24,8 @@ public final class PostioSession {
     public static func open() throws -> PostioSession {
         PostioSession(
             inner: try Session.openAt(
-                storePath: nil, systemModel: SystemModels.provided(), systemReader: nil,
-                translator: nil))
+                storePath: nil, systemModel: SystemModels.provided(),
+                systemReader: AppleSystemReader(), translator: AppleTranslator()))
     }
 
     /// `false` for an unknown word, and always outside a demo build.
