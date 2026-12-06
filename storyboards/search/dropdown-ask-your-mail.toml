@@ -31,6 +31,6 @@ expect  = "The focus ring moves down from Show all onto the Ask your mail row; t
 [[step]]
 id      = "answer"
 key     = "Return"
-settle  = { until = { app.focus.dropdown.rows = "The first match opens with this. | Ravi Iyer · Memo: the Atlas budget for Q4 | Show 1 result" } }
+settle  = { until = { app.focus.dropdown.rows = "The Atlas budget memo opens with this. | Ravi Iyer · Memo: the Atlas budget for Q4 | Show 1 result" } }
 check   = { overlay.kind = "finder", keyboard.region = "search" }
-expect  = "An Answer section appears above the top hits: one statement, its passage under it, the sender and [1] beside it. Return on it opens that message."
+expect  = "An Answer section appears above the top hits: one statement with the sender and its passage beside it and [1] at the right, the focus ring on it. Return on it opens that message."

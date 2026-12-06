@@ -2178,14 +2178,15 @@ impl FocusController {
             steps.extend(self.show_all_results());
             return steps;
         };
-        let rows = statements
+        let rows: Vec<(u64, postio_client::protocol::AskedStatement)> = statements
             .into_iter()
             .map(|statement| (self.bar.token(), statement))
             .collect();
+        let first = rows.first().map(|(token, _)| *token);
         if let Some(drop) = self.bar.drop.as_mut() {
             drop.ask = Some(Asking::Answered(rows));
         }
-        vec![self.bar.draw(None)]
+        vec![self.bar.draw(first)]
     }
 
     fn drop_run(&mut self, action: Action, rows: &dyn Rows) -> Vec<Step> {

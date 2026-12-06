@@ -3147,6 +3147,15 @@ mod dropdown {
         }
     }
 
+    fn ask_section<'a>(view: &'a DropdownView) -> Option<&'a postio_focus::DropdownSection> {
+        view.sections.iter().find(|section| {
+            section
+                .rows
+                .iter()
+                .any(|row| text(&row.title) == "Ask your mail")
+        })
+    }
+
     fn section<'a>(
         view: &'a DropdownView,
         title: &str,
@@ -3160,24 +3169,24 @@ mod dropdown {
         let mut plain = mac_search();
         let _ = opened(&mut plain, &rows);
         let effects = typed(&mut plain, "when is the dentist appointment?", &rows);
-        assert!(
-            try_dropdown(&effects).is_none_or(|view| section(&view, "Ask your mail").is_none())
-        );
+        assert!(try_dropdown(&effects).is_none_or(|view| ask_section(&view).is_none()));
 
         let mut focus = mac_search();
         suggesting(&mut focus);
         let _ = opened(&mut focus, &rows);
         let effects = typed(&mut focus, "atlas budget", &rows);
         assert!(
-            section(&dropdown(&effects), "Ask your mail").is_none(),
+            ask_section(&dropdown(&effects)).is_none(),
             "no question mark"
         );
 
         let effects = typed(&mut focus, "when is the dentist appointment?", &rows);
         let view = dropdown(&effects);
         assert_eq!(
-            view.sections.last().map(|section| section.title.as_str()),
-            Some("Ask your mail"),
+            view.sections
+                .last()
+                .map(|section| text(&section.rows[0].title)),
+            Some("Ask your mail".to_owned()),
             "the last row: {view:?}"
         );
         assert!(
@@ -3193,10 +3202,7 @@ mod dropdown {
         suggesting(&mut focus);
         let _ = opened(&mut focus, &rows);
         let effects = typed(&mut focus, "when is the dentist appointment?", &rows);
-        let token = section(&dropdown(&effects), "Ask your mail")
-            .expect("offered")
-            .rows[0]
-            .token;
+        let token = ask_section(&dropdown(&effects)).expect("offered").rows[0].token;
 
         let effects = focus.handle_on(Input::BarRun(token), &rows);
         let request = asked(&effects)
@@ -3210,7 +3216,7 @@ mod dropdown {
         assert_eq!(request.lane(), Some(Lane::Ask));
         let waiting = dropdown(&effects);
         assert!(
-            section(&waiting, "Ask your mail").is_some_and(|section| !section.rows[0].selectable),
+            ask_section(&waiting).is_some_and(|section| !section.rows[0].selectable),
             "the row waits, and cannot be run twice: {waiting:?}"
         );
 
@@ -3233,10 +3239,14 @@ mod dropdown {
         let answered = section(&view, "Answer").expect("an Answer section");
         assert_eq!(text(&answered.rows[0].title), "Thursday 3 Dec at 15:00.");
         assert_eq!(answered.rows[0].right.as_deref(), Some("[1]"));
-        assert_eq!(answered.rows[0].folder.as_deref(), Some("Dr Okafor"));
         assert_eq!(
             text(&answered.rows[0].detail),
-            "confirmed for Thursday 3 Dec at 15:00"
+            "Dr Okafor \u{b7} confirmed for Thursday 3 Dec at 15:00"
+        );
+        assert_eq!(
+            view.select,
+            Some(answered.rows[0].token),
+            "Return opens the cited message, not the results"
         );
 
         let opened_message = focus.handle_on(Input::BarRun(answered.rows[0].token), &rows);
@@ -3253,10 +3263,7 @@ mod dropdown {
         suggesting(&mut focus);
         let _ = opened(&mut focus, &rows);
         let effects = typed(&mut focus, "when is the dentist appointment?", &rows);
-        let token = section(&dropdown(&effects), "Ask your mail")
-            .expect("offered")
-            .rows[0]
-            .token;
+        let token = ask_section(&dropdown(&effects)).expect("offered").rows[0].token;
         let effects = focus.handle_on(Input::BarRun(token), &rows);
         let effects = answer(
             &mut focus,
@@ -3293,10 +3300,7 @@ mod dropdown {
         suggesting(&mut focus);
         let _ = opened(&mut focus, &rows);
         let effects = typed(&mut focus, "when is the dentist appointment?", &rows);
-        let token = section(&dropdown(&effects), "Ask your mail")
-            .expect("offered")
-            .rows[0]
-            .token;
+        let token = ask_section(&dropdown(&effects)).expect("offered").rows[0].token;
         let asking = focus.handle_on(Input::BarRun(token), &rows);
         let _ = typed(
             &mut focus,

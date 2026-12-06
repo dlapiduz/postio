@@ -628,7 +628,7 @@ fn ask_section(ask: Option<&Asking>) -> Option<DropdownSection> {
         Asking::Answered(_) => return None,
     };
     Some(DropdownSection {
-        title: words::ASK_MAIL.to_owned(),
+        title: String::new(),
         note: None,
         note_key: None,
         rows: vec![DropdownRow {
@@ -661,8 +661,11 @@ fn answer_section(ask: Option<&Asking>) -> Option<DropdownSection> {
                 token: *token,
                 kind: DropdownRowKind::Hit,
                 title: vec![Run::plain(statement.text.clone())],
-                detail: vec![Run::plain(statement.excerpt.clone())],
-                folder: Some(statement.sender.clone()),
+                detail: vec![Run::plain(format!(
+                    "{} \u{b7} {}",
+                    statement.sender, statement.excerpt
+                ))],
+                folder: None,
                 right: Some(format!("[{}]", statement.number)),
                 key: None,
                 selectable: true,

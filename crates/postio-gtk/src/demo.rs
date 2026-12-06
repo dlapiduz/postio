@@ -153,7 +153,7 @@ fn scripted_model() -> postio_ai::fake::FakeRuntime {
             let query = if words.contains("juno") {
                 "from:juno has:attachment"
             } else {
-                "is:unread"
+                ""
             };
             return Reply::content(serde_json::json!({ "query": query }).to_string());
         }
@@ -172,9 +172,14 @@ fn scripted_model() -> postio_ai::fake::FakeRuntime {
             return Reply::Status(400);
         };
         if asking {
+            let (cited, text) = blocks
+                .iter()
+                .copied()
+                .find(|(_, text)| text.contains("Atlas"))
+                .unwrap_or((first, opening));
             return Reply::content(
                 serde_json::json!({ "statements": [
-                    { "kind": "context", "statement": "The first match opens with this.", "message": first, "passage": opening_of(opening) },
+                    { "kind": "context", "statement": "The Atlas budget memo opens with this.", "message": cited, "passage": opening_of(text) },
                 ] })
                 .to_string(),
             );
