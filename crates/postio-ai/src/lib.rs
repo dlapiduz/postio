@@ -6,6 +6,7 @@
 //! whose switch in that section is on. With no section, no client exists
 //! and nothing connects anywhere.
 
+mod attachment_summary;
 mod client;
 pub mod evaluation;
 #[cfg(any(test, feature = "test-support"))]
@@ -20,6 +21,7 @@ mod system;
 mod translate;
 mod transport;
 
+pub use attachment_summary::{AttachmentSummariser, MAX_PASSAGES, PASSAGE_CHARS, Passage};
 pub use client::{AiError, Client, Embedder, Embedding, Model, Question, RETRY_AFTER};
 pub use filing::FilingModel;
 pub use like_this::{Candidate, Example, LikeThis, MAX_CANDIDATES};

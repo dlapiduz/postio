@@ -8,6 +8,7 @@ mod a11y_sweep;
 mod across_apps;
 mod add_account_running;
 mod archive_frames;
+mod attachment_summary;
 mod bar;
 mod body_lands;
 mod buttons;
@@ -1338,6 +1339,19 @@ const CASES: &[(&str, fn())] = &[
     (
         "registry_parity::every_offered_command_that_is_whole_reaches_a_handler",
         registry_parity::every_offered_command_that_is_whole_reaches_a_handler as fn(),
+    ),
+    (
+        "attachment_summary::the_chooser_offers_whats_in_it_only_while_its_switch_has_a_model_behind_it",
+        attachment_summary::the_chooser_offers_whats_in_it_only_while_its_switch_has_a_model_behind_it
+            as fn(),
+    ),
+    (
+        "attachment_summary::pressing_it_with_nothing_to_say_tells_the_person_so",
+        attachment_summary::pressing_it_with_nothing_to_say_tells_the_person_so as fn(),
+    ),
+    (
+        "attachment_summary::a_summary_lists_each_statement_with_the_page_it_came_from",
+        attachment_summary::a_summary_lists_each_statement_with_the_page_it_came_from as fn(),
     ),
     (
         "save_attachments::save_in_the_chooser_writes_the_part_where_the_person_chose",

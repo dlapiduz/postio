@@ -99,6 +99,10 @@ pub enum Input {
         name: String,
         found: Result<postio_client::protocol::ListMailFound, String>,
     },
+    Summarised {
+        name: String,
+        found: Result<Option<postio_model::summary::AttachmentSummary>, String>,
+    },
     Source {
         message: postio_model::MessageId,
         view: Result<postio_ui::source::SourceView, String>,
@@ -166,6 +170,10 @@ pub enum Effect {
     DesktopNotify {
         title: String,
         body: String,
+    },
+    Summarise {
+        attachment: postio_model::ids::AttachmentId,
+        name: String,
     },
     SavePart {
         message: postio_model::MessageId,
@@ -1002,6 +1010,18 @@ impl App {
     pub(crate) fn set_reading_for_tests(&mut self, reading: crate::conversation::Reading) {
         self.reading = Some(reading);
         self.focus = Focus::Reader;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn hold_attachment_for_tests(
+        &mut self,
+        part: postio_model::Attachment,
+        summaries: bool,
+    ) {
+        self.features.attachment_summary = summaries;
+        if let Some(reading) = self.reading.as_mut() {
+            reading.shown.parts.push(part);
+        }
     }
 
     pub fn selection(&self) -> &postio_ui::selection::SelectionState {
@@ -2939,6 +2959,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             Ok(name) => vec![Effect::ReadListMail { message, name }],
             Err(reason) => app.say(&reason),
         },
+        Input::Summarised { name, found } => app.summarised(&name, found.ok().flatten()),
         Input::ListMail { name, found, .. } => app.confirm_unsubscribed(&name, found.ok()),
         Input::Addressed {
             message,

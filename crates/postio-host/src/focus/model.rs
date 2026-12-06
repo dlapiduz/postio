@@ -93,7 +93,9 @@ impl Models {
         let measured = match feature {
             ModelFeature::NeedsAction => Some("needs_action"),
             ModelFeature::Filing => Some("filing"),
-            ModelFeature::DigestSummary | ModelFeature::LikeThis => None,
+            ModelFeature::DigestSummary
+            | ModelFeature::LikeThis
+            | ModelFeature::AttachmentSummary => None,
         };
         if let Some(feature) = measured
             && !postio_ai::evaluation::passed(feature, &provided.identity())

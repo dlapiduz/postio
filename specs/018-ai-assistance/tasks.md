@@ -160,7 +160,9 @@ maintainer's decision (FR-071).
   as units with a page). Done: the `SystemReader` seam, `SystemReaderFfi`,
   the indexer, the `text_recognition` switch and source-marked text
   (FR-065). Left: `SystemReading` conforming to `SystemReaderFfi`.
-- [ ] T039 "What's in this attachment": a summary with page references.
+- [x] T039 "What's in this attachment": a summary with page references.
+  Done: `AttachmentSummariser` (D4), the request, its switch, `W` in the
+  terminal's attachment menu and a button in GTK's chooser. Left: the Mac's drawing.
 - [ ] T040 Translation. Done: the Mac's half, `PostioKit.SystemTranslation`
   (a text's language by NaturalLanguage; translation over installed pairs
   only, never a download). Done: `Translator`, `TranslatorFfi`, `Session.can_translate` and
@@ -168,6 +170,9 @@ maintainer's decision (FR-071).
   and its drawing, and a reply in the thread's language; macOS's download sheet only on the person's gesture
   (FR-058).
 - [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
+  Done: the Rust half, audio read through the `SystemReader` seam as
+  `Transcript` units behind `[focus.model] transcription`. Left: the Mac's
+  Speech reader conforming, which tells an audio file by its type.
 - [ ] T042 Image descriptions through the Mac's model, attachments only
   (FR-070).
 

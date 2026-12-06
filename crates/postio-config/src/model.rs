@@ -26,12 +26,16 @@ pub struct FocusModel {
     pub digest_summary: bool,
     #[serde(default = "crate::yes")]
     pub like_this: bool,
+    #[serde(default = "crate::yes")]
+    pub attachment_summary: bool,
     #[serde(default)]
     pub semantic_search: bool,
     #[serde(default)]
     pub embedding_model: String,
     #[serde(default)]
     pub text_recognition: bool,
+    #[serde(default)]
+    pub transcription: bool,
     #[serde(default)]
     pub filing: bool,
     #[serde(flatten)]
@@ -43,14 +47,16 @@ pub enum ModelFeature {
     NeedsAction,
     DigestSummary,
     LikeThis,
+    AttachmentSummary,
     Filing,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 4] = [
+    pub const ALL: [ModelFeature; 5] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
+        ModelFeature::AttachmentSummary,
         ModelFeature::Filing,
     ];
 }
@@ -68,6 +74,7 @@ impl FocusModel {
             ModelFeature::NeedsAction => self.needs_action,
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
+            ModelFeature::AttachmentSummary => self.attachment_summary,
             ModelFeature::Filing => self.filing,
         }
     }
@@ -367,6 +374,18 @@ mod tests {
 
     fn section(text: &str) -> FocusModel {
         toml::from_str(text).expect("a model section")
+    }
+
+    #[test]
+    fn hearing_voice_messages_is_off_until_it_is_switched_on() {
+        assert!(!section("endpoint = \"system\"").transcription);
+        assert!(section("transcription = true").transcription);
+
+        let none: crate::FocusConfig = toml::from_str("").expect("no section");
+        assert!(!none.transcription());
+        let on: crate::FocusConfig =
+            toml::from_str("[model]\ntranscription = true").expect("a section");
+        assert!(on.transcription());
     }
 
     #[test]
