@@ -8,7 +8,7 @@ use postio_model::summary::{DigestSummary, SummaryReference, SummaryStatement};
 use postio_model::{AccountId, MessageId};
 use serde_json::{Map, Value};
 
-use crate::client::{AiError, Client, Question};
+use crate::client::{AiError, Model, Question};
 use crate::schema::{Field, Kind, Schema};
 
 /// The most messages one summary is written from; the rest stay in the plain list.
@@ -28,11 +28,11 @@ pub struct Source<'a> {
 
 #[derive(Debug, Clone)]
 pub struct Summariser {
-    client: Arc<Client>,
+    client: Arc<dyn Model>,
 }
 
 impl Summariser {
-    pub fn new(client: Arc<Client>) -> Self {
+    pub fn new(client: Arc<dyn Model>) -> Self {
         Self { client }
     }
 
@@ -171,6 +171,7 @@ mod tests {
     use postio_config::ModelEndpoint;
 
     use super::*;
+    use crate::Client;
     use crate::fake::{FakeRuntime, Reply};
 
     const LEDGER: &str = "The council voted 7 to 2 to fund the rail link. \
@@ -216,6 +217,30 @@ mod tests {
             serde_json::json!({ "statements": rows }).to_string(),
         ));
         summariser(&runtime).summarise(&sources(), 2)
+    }
+
+    #[derive(Debug)]
+    struct Answering(Value);
+
+    impl crate::Model for Answering {
+        fn ask(&self, question: &Question<'_>) -> Result<serde_json::Map<String, Value>, AiError> {
+            Ok(question.schema.check(self.0.clone())?)
+        }
+    }
+
+    #[test]
+    fn a_summariser_asks_whichever_model_it_is_given() {
+        let model = Answering(serde_json::json!({ "statements": [row(
+            "Your town",
+            "The council funded the rail link.",
+            1,
+            "voted 7 to 2 to fund the rail link",
+        )] }));
+        let summary = Summariser::new(Arc::new(model))
+            .summarise(&sources(), 2)
+            .expect("a summary");
+        assert_eq!(summary.statements.len(), 1);
+        assert_eq!(summary.statements[0].reference.message, MessageId::new(11));
     }
 
     #[test]

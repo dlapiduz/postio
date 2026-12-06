@@ -33,7 +33,7 @@ M"). Every other slice is held until the maintainer schedules it.
 - [x] T001 `postio-config`: `endpoint = "system"` names the operating
   system's model, a `ModelSource` beside the runtime's endpoint, and needs no
   `model` name. Validation accepts it (FR-050, FR-051).
-- [ ] T002 `postio-ai`: a `Model` trait that `Client` implements, the
+- [x] T002 `postio-ai`: a `Model` trait that `Client` implements, the
   features (`Summariser`, `LikeThis`, `NeedsActionModel`) taking
   `Arc<dyn Model>`, and `AiError::Declined` (R9).
 - [ ] T003 `postio-ai`: `System`, a `Model` over the `SystemModel` the app

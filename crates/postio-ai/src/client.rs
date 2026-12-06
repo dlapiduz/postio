@@ -32,6 +32,8 @@ pub enum AiError {
     Status(u16),
     #[error("the model's answer did not keep to its schema: {0}")]
     Malformed(String),
+    #[error("the model would not answer this question")]
+    Declined,
 }
 
 impl From<SchemaError> for AiError {
@@ -46,6 +48,12 @@ pub struct Question<'a> {
     pub instructions: &'a str,
     pub data: &'a str,
     pub account: Option<AccountId>,
+}
+
+/// What a feature asks: the person's runtime or the operating system's model. An answer is
+/// returned only once it keeps to the question's schema.
+pub trait Model: Send + Sync + std::fmt::Debug {
+    fn ask(&self, question: &Question<'_>) -> Result<Map<String, Value>, AiError>;
 }
 
 pub struct Client {
@@ -94,39 +102,6 @@ impl Client {
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
-    }
-
-    pub fn ask(&self, question: &Question<'_>) -> Result<Map<String, Value>, AiError> {
-        // Schemas stay flat: small local models keep to that and `Schema::check` can hold it fully.
-        if !question.schema.is_flat() {
-            return Err(AiError::Malformed(
-                "the question's schema is not flat".to_owned(),
-            ));
-        }
-        if self.resting() {
-            return Err(AiError::Down);
-        }
-        match self.exchange(question) {
-            Ok(content) => {
-                let answer: Value = serde_json::from_str(&content)
-                    .map_err(|_| AiError::Malformed("the answer is not JSON".to_owned()))?;
-                let checked = question.schema.check(answer);
-                tracing::debug!(
-                    schema = question.schema.name,
-                    kept_to_it = checked.is_ok(),
-                    "the model answered"
-                );
-                Ok(checked?)
-            }
-            Err(error) => {
-                tracing::debug!(schema = question.schema.name, %error, "the model did not answer: {error}");
-                if error == AiError::Down || matches!(error, AiError::Status(_)) {
-                    *self.down_until.lock().expect("never poisoned") =
-                        Some(Instant::now() + RETRY_AFTER);
-                }
-                Err(error)
-            }
-        }
     }
 
     fn resting(&self) -> bool {
@@ -217,6 +192,41 @@ impl Client {
                 EgressOutcome::Failed
             },
         });
+    }
+}
+
+impl Model for Client {
+    fn ask(&self, question: &Question<'_>) -> Result<Map<String, Value>, AiError> {
+        // Schemas stay flat: small local models keep to that and `Schema::check` can hold it fully.
+        if !question.schema.is_flat() {
+            return Err(AiError::Malformed(
+                "the question's schema is not flat".to_owned(),
+            ));
+        }
+        if self.resting() {
+            return Err(AiError::Down);
+        }
+        match self.exchange(question) {
+            Ok(content) => {
+                let answer: Value = serde_json::from_str(&content)
+                    .map_err(|_| AiError::Malformed("the answer is not JSON".to_owned()))?;
+                let checked = question.schema.check(answer);
+                tracing::debug!(
+                    schema = question.schema.name,
+                    kept_to_it = checked.is_ok(),
+                    "the model answered"
+                );
+                Ok(checked?)
+            }
+            Err(error) => {
+                tracing::debug!(schema = question.schema.name, %error, "the model did not answer: {error}");
+                if error == AiError::Down || matches!(error, AiError::Status(_)) {
+                    *self.down_until.lock().expect("never poisoned") =
+                        Some(Instant::now() + RETRY_AFTER);
+                }
+                Err(error)
+            }
+        }
     }
 }
 

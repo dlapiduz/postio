@@ -15,7 +15,7 @@ mod schema;
 mod summary;
 mod transport;
 
-pub use client::{AiError, Client, Question, RETRY_AFTER};
+pub use client::{AiError, Client, Model, Question, RETRY_AFTER};
 pub use like_this::{Candidate, Example, LikeThis, MAX_CANDIDATES};
 pub use needs_action::NeedsActionModel;
 pub use schema::{Field, Kind, Schema, SchemaError};

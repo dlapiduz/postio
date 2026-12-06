@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use postio_ai::{Client, NeedsActionModel, Transport};
+use postio_ai::{Client, Model, NeedsActionModel, Transport};
 use postio_config::{FocusConfig, ModelEndpoint, ModelFeature};
 use postio_model::egress::EgressSink;
 
@@ -34,7 +34,7 @@ impl Models {
         &self,
         config: &FocusConfig,
         feature: ModelFeature,
-    ) -> Option<Arc<Client>> {
+    ) -> Option<Arc<dyn Model>> {
         let postio_config::ModelSource::Runtime { endpoint, model } = config.model_for(feature)?
         else {
             return None;
@@ -44,7 +44,7 @@ impl Models {
             && *kept_endpoint == endpoint
             && kept_model == model
         {
-            return Some(Arc::clone(client));
+            return Some(Arc::clone(client) as Arc<dyn Model>);
         }
         let mut client = Client::new(endpoint.clone(), model).with_egress(Arc::clone(&self.egress));
         if let Some(transport) = &self.transport {
@@ -52,7 +52,7 @@ impl Models {
         }
         let client = Arc::new(client);
         *kept = Some((endpoint, model.to_owned(), Arc::clone(&client)));
-        Some(client)
+        Some(client as Arc<dyn Model>)
     }
 
     pub(crate) fn needs_action(&self, config: &FocusConfig) -> Option<Arc<NeedsActionModel>> {
