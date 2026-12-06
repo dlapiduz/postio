@@ -105,12 +105,14 @@ maintainer's decision (FR-071).
   with progress in Settings; deletion with the switch or a new model.
 - [x] T024 `postio-index`: the hybrid merge (reciprocal rank fusion),
   keeping every full-text hit, under the counted budget.
-- [ ] T025 The Mac's embeddings. Done: `PostioKit.SystemEmbedding` over
+- [x] T025 The Mac's embeddings. `PostioKit.SystemEmbedding` over
   `NLEmbedding.sentenceEmbedding` (R3/R9's measurement), model id per
-  language and revision. Left: a `SystemEmbedder` behind the `Embedder` seam
-  and its foreign trait, handed to the backfill job (T023) when
-  `[focus.model]` names `system`; the merge compares a query only with
-  vectors of its own model id.
+  release and language (`macos27-sentence-en`); `SystemEmbedder` behind the `Embedder` seam and
+  `SystemEmbedderFfi`, handed through `Session.openAt` and `FocusSetup` when
+  `[focus.model]` names `system`. Stale vectors are judged by the family
+  (`macos<major>-sentence-`); a message the system has no model for is
+  skipped, not asked again; the merge compares a query only with vectors of
+  its own model id.
 
 ## Slice E: ask your mail (US5; FR-025)
 
@@ -124,13 +126,14 @@ maintainer's decision (FR-071).
 - [x] T028 `postio-ai`: the filing question behind `ModelLayer::filter`; a
   filing set (Inbox or Filtered) for E1, measured against the rules, and
   `.contentTagging` against `.general`.
-- [ ] T029 Filing by the model. Done: the `filing` switch (off); arrivals
+- [x] T029 Filing by the model. Done: the `filing` switch (off); arrivals
   the rules leave queued for the model; a background pass asking only about
   what every guard and rule leaves open, outside the write gate; the reason
   naming the layer; E1's record gating the Mac's model; the person's
   corrections stopping it over 30 days (US8.4); the queue emptied when the
-  switch goes off. Left: Settings saying why it stopped, and turning the
-  switch off and on starting it again.
+  switch goes off; Settings saying why it stopped, and turning the switch off
+  and on starting it again (corrections count only since it last came on).
+  Left: the Mac pane drawing the sentence.
 
 ## Slice G: meaning (US7; C2, C15)
 

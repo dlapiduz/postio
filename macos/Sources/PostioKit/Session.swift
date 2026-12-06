@@ -25,7 +25,7 @@ public final class PostioSession {
         PostioSession(
             inner: try Session.openAt(
                 storePath: nil, systemModel: SystemModels.provided(), systemReader: nil,
-                translator: nil))
+                systemEmbedder: AppleSystemEmbedder(), translator: nil))
     }
 
     /// `false` for an unknown word, and always outside a demo build.

@@ -44,6 +44,7 @@ pub struct FocusSetup {
     filing: Option<Arc<dyn FilingPass>>,
     model_transport: Option<Arc<dyn postio_ai::Transport>>,
     system_model: Option<Arc<dyn postio_ai::SystemModel>>,
+    system_embedding: Option<Arc<dyn postio_ai::SystemEmbedding>>,
     /// Nothing is moved without it, so a test never reads the machine's own.
     remote_images: Option<std::path::PathBuf>,
 }
@@ -81,6 +82,12 @@ impl FocusSetup {
     /// What `endpoint = "system"` asks. Without it, `system` names no model.
     pub fn with_system_model(mut self, model: Arc<dyn postio_ai::SystemModel>) -> Self {
         self.system_model = Some(model);
+        self
+    }
+
+    /// What `endpoint = "system"` embeds with. Without it, `system` names no embedder.
+    pub fn with_system_embedding(mut self, embedding: Arc<dyn postio_ai::SystemEmbedding>) -> Self {
+        self.system_embedding = Some(embedding);
         self
     }
 
@@ -235,6 +242,7 @@ impl Host {
                     setup.model_transport.clone(),
                     self.inner.wiring.egress.clone(),
                     setup.system_model.clone(),
+                    setup.system_embedding.clone(),
                 ));
                 let handle = FocusHandle {
                     body_stage: body::spawn(
@@ -312,6 +320,12 @@ fn emit_filed(inner: &Inner, filed: Vec<postio_session::focus::WaitedFiling>) {
     }
 }
 
+const TICK: std::time::Duration = if cfg!(test) {
+    std::time::Duration::from_millis(100)
+} else {
+    postio_runtime::POLL_INTERVAL
+};
+
 fn due_timer(
     inner: &Arc<Inner>,
     config: Arc<RwLock<FocusConfig>>,
@@ -341,8 +355,9 @@ fn due_timer(
             let database = inner.wiring.database.clone();
             let mut marked = None;
             let mut standing: Option<Vec<postio_model::ReminderId>> = None;
-            let mut tick = tokio::time::interval(postio_runtime::POLL_INTERVAL);
+            let mut tick = tokio::time::interval(TICK);
             let mut filing_was_on = false;
+            let mut filing_noted = None;
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
@@ -376,6 +391,20 @@ fn due_timer(
                     tracing::warn!(%error, "Focus could not empty the model's queue: {error}");
                 }
                 filing_was_on = filing_on;
+                if filing_noted != Some(filing_on) {
+                    match postio_session::focus::note_filing_switch(
+                        &database,
+                        filing_on,
+                        jiff::Timestamp::now(),
+                    )
+                    .await
+                    {
+                        Ok(()) => filing_noted = Some(filing_on),
+                        Err(error) => {
+                            tracing::warn!(%error, "Focus could not note the Filing switch: {error}");
+                        }
+                    }
+                }
                 if let Some(model) = models.filing(&config)
                     && !filing_by_model.swap(true, Ordering::AcqRel)
                 {

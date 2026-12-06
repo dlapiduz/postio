@@ -2476,6 +2476,7 @@ mod tests {
             unread: 41,
             has_action: 7,
             filtered_today: 186,
+            ..Default::default()
         };
         let (client, fake) = client(vec![Ok(Resp::FocusCounts(counts))]);
         assert_eq!(client.focus_counts().await, Ok(counts));

@@ -2668,9 +2668,35 @@ impl Inner {
     }
 
     async fn earlier_about(&self, message: postio_model::MessageId) -> Resp {
-        let ids = match focus::earlier_about(self, message).await {
+        use postio_model::listing::StoreError;
+        use postio_storage::repository::{ThreadOrder, ThreadRepository};
+        let nearest = match focus::earlier_about(self, message).await {
             Ok(ids) => ids,
             Err(error) => return Resp::Failed(error),
+        };
+        let newest = async {
+            let reader = self.wiring.database.read().await?;
+            let threads = ThreadRepository::new(&reader);
+            let messages = postio_storage::repository::MessageRepository::new(&reader);
+            let mut ids = Vec::new();
+            for id in nearest {
+                let thread = messages.get(id).await?.and_then(|row| row.thread_id);
+                let named = match thread {
+                    Some(thread) => threads
+                        .messages(thread, ThreadOrder::Newest)
+                        .await?
+                        .first()
+                        .map_or(id, |row| row.id),
+                    None => id,
+                };
+                ids.push(named);
+            }
+            Ok::<_, postio_storage::Error>(ids)
+        }
+        .await;
+        let ids = match newest {
+            Ok(ids) => ids,
+            Err(error) => return Resp::Failed(StoreError::from(error)),
         };
         self.wiring
             .store
