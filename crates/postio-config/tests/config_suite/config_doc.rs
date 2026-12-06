@@ -274,10 +274,9 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.endpoint",
         kind: "string",
         default: "none (required)",
-        description: "Where the model runs, on this computer only: \
-                       `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, \
-                       `http://localhost:<port>/v1`, `unix:` and a socket's absolute path, or \
-                       `system`, the operating system's model. Anything else is refused.",
+        description: "Where the model runs, on this computer: `http://127.0.0.1:<port>/v1` \
+                       (or `[::1]`, `localhost`), `unix:<socket path>`, or `system`, the \
+                       operating system's model. Anything else is refused.",
     },
     Entry {
         path: "focus.model.model",
@@ -289,13 +288,13 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.needs_action",
         kind: "boolean",
         default: "true",
-        description: "Ask the model which mail asks or sets a to-do.",
+        description: "Mark questions and to-dos.",
     },
     Entry {
         path: "focus.model.digest_summary",
         kind: "boolean",
         default: "true",
-        description: "Have the model summarise each digest, citing its mail.",
+        description: "Summarise each digest, citing its mail.",
     },
     Entry {
         path: "focus.model.like_this",
@@ -307,25 +306,25 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.thread_summary",
         kind: "boolean",
         default: "true",
-        description: "Offer \"Summarise thread\" (`S`).",
+        description: "Summarise thread.",
     },
     Entry {
         path: "focus.model.query_suggestion",
         kind: "boolean",
         default: "true",
-        description: "Suggest queries",
+        description: "Suggested queries.",
     },
     Entry {
         path: "focus.model.ask_mail",
         kind: "boolean",
         default: "true",
-        description: "Answer a question",
+        description: "Ask your mail.",
     },
     Entry {
         path: "focus.model.accounts",
         kind: "table",
         default: "none",
-        description: "Per-address switches off.",
+        description: "Per-address, off only.",
     },
     Entry {
         path: "focus.model.semantic_search",
@@ -344,6 +343,12 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "false",
         description: "Read the words in images and scanned PDFs, for search.",
+    },
+    Entry {
+        path: "focus.model.filing",
+        kind: "boolean",
+        default: "false",
+        description: "File new mail no rule decides; unsure mail stays put.",
     },
     Entry {
         path: "focus.vault.path",
@@ -483,9 +488,8 @@ const PROSE: &[(&str, &str)] = &[
         "**Absent means off.** Without this section nothing connects to a \
          model: the built-in detector marks questions and to-dos. Postio ships no model. It uses \
          the one you run, through the OpenAI-compatible `/chat/completions`, \
-         or with `system` Apple Intelligence in the Mac app, where \
-         needs-action markers stay with the detector. A section naming no \
-         usable model is reported and unused.\n",
+         or with `system` Apple Intelligence in the Mac app. A section that names no \
+         usable model is reported and used for nothing.\n",
     ),
     (
         "focus.vault",

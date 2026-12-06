@@ -41,6 +41,8 @@ pub struct FocusModel {
     pub embedding_model: String,
     #[serde(default)]
     pub text_recognition: bool,
+    #[serde(default)]
+    pub filing: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -53,6 +55,7 @@ pub struct AccountSwitches {
     pub digest_summary: Option<bool>,
     pub like_this: Option<bool>,
     pub thread_summary: Option<bool>,
+    pub filing: Option<bool>,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -64,6 +67,7 @@ impl AccountSwitches {
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
             ModelFeature::ThreadSummary => self.thread_summary,
+            ModelFeature::Filing => self.filing,
             ModelFeature::QuerySuggestion | ModelFeature::AskMail => None,
         }
         .unwrap_or(true)
@@ -75,16 +79,18 @@ pub enum ModelFeature {
     NeedsAction,
     DigestSummary,
     LikeThis,
+    Filing,
     ThreadSummary,
     QuerySuggestion,
     AskMail,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 6] = [
+    pub const ALL: [ModelFeature; 7] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
+        ModelFeature::Filing,
         ModelFeature::ThreadSummary,
         ModelFeature::QuerySuggestion,
         ModelFeature::AskMail,
@@ -104,6 +110,7 @@ impl FocusModel {
             ModelFeature::NeedsAction => self.needs_action,
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
+            ModelFeature::Filing => self.filing,
             ModelFeature::ThreadSummary => self.thread_summary,
             ModelFeature::QuerySuggestion => self.query_suggestion,
             ModelFeature::AskMail => self.ask_mail,

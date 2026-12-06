@@ -150,20 +150,21 @@ A rule that does not validate is not applied; the others still are. Validation r
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `endpoint` | string | `none (required)` | Where the model runs, on this computer only: `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, `http://localhost:<port>/v1`, `unix:` and a socket's absolute path, or `system`, the operating system's model. Anything else is refused. |
+| `endpoint` | string | `none (required)` | Where the model runs, on this computer: `http://127.0.0.1:<port>/v1` (or `[::1]`, `localhost`), `unix:<socket path>`, or `system`, the operating system's model. Anything else is refused. |
 | `model` | string | `none (required)` | The model's name, as the runtime serves it; none for `system`. |
-| `needs_action` | boolean | `true` | Ask the model which mail asks or sets a to-do. |
-| `digest_summary` | boolean | `true` | Have the model summarise each digest, citing its mail. |
+| `needs_action` | boolean | `true` | Mark questions and to-dos. |
+| `digest_summary` | boolean | `true` | Summarise each digest, citing its mail. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
-| `thread_summary` | boolean | `true` | Offer "Summarise thread" (`S`). |
-| `query_suggestion` | boolean | `true` | Suggest queries |
-| `ask_mail` | boolean | `true` | Answer a question |
-| `accounts` | table | `none` | Per-address switches off. |
+| `thread_summary` | boolean | `true` | Summarise thread. |
+| `query_suggestion` | boolean | `true` | Suggested queries. |
+| `ask_mail` | boolean | `true` | Ask your mail. |
+| `accounts` | table | `none` | Per-address, off only. |
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
+| `filing` | boolean | `false` | File new mail no rule decides; unsure mail stays put. |
 
-**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section naming no usable model is reported and unused.
+**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app. A section that names no usable model is reported and used for nothing.
 
 ## `[focus.vault]`
 

@@ -42,6 +42,7 @@ mod drafts;
 mod embeddings;
 mod encryption;
 mod expiry;
+mod filing_model_queue;
 mod filing_waits;
 mod filter_decisions;
 mod focus_classified;
