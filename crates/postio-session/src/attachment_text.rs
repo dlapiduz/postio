@@ -31,11 +31,26 @@ pub fn spawn_attachment_indexer(
     runtime: &tokio::runtime::Handle,
     reader: Option<Arc<dyn postio_extract::SystemReader>>,
 ) -> tokio::task::JoinHandle<()> {
+    spawn_attachment_indexer_hearing(database, blobs, events, runtime, reader, None)
+}
+
+/// With `transcriber`, spoken attachments are read too (the transcription switch).
+pub fn spawn_attachment_indexer_hearing(
+    database: Store,
+    blobs: BlobStore,
+    events: Option<postio_core::bridge::EventStream>,
+    runtime: &tokio::runtime::Handle,
+    reader: Option<Arc<dyn postio_extract::SystemReader>>,
+    transcriber: Option<Arc<dyn postio_extract::SystemReader>>,
+) -> tokio::task::JoinHandle<()> {
     runtime.spawn(async move {
-        let extractor = match reader {
-            Some(reader) => Extractor::locate().with_reader(reader),
-            None => Extractor::locate(),
-        };
+        let mut extractor = Extractor::locate();
+        if let Some(reader) = reader {
+            extractor = extractor.with_reader(reader);
+        }
+        if let Some(transcriber) = transcriber {
+            extractor = extractor.with_transcription(transcriber);
+        }
         if let Err(error) = index_local_attachments_with(&database, &blobs, &extractor).await {
             tracing::warn!(%error, "the attachment indexer's pass failed: {error}");
         }
@@ -154,8 +169,17 @@ async fn settle_recognition(
     } else {
         postio_index::index::forget_recognised_text(&connection).await?
     };
-    if changed > 0 {
-        tracing::info!(changed, "text recognition settled with its switch");
+    let heard = if extractor.transcribes() {
+        postio_index::index::requeue_untranscribed(&connection).await?
+    } else {
+        postio_index::index::forget_transcribed_text(&connection).await?
+    };
+    if changed + heard > 0 {
+        tracing::info!(
+            changed,
+            heard,
+            "reading by the system settled with its switches"
+        );
     }
     Ok(())
 }
@@ -266,10 +290,14 @@ async fn index_batch(
     connection.execute_batch("BEGIN IMMEDIATE").await?;
     let mut indexed = 0usize;
     for (attachment, result, via) in &extracted {
-        let written = if via == &Via::Recognised {
-            postio_index::index::index_recognised_text(&connection, *attachment, result).await
-        } else {
-            postio_index::index::index_attachment_text(&connection, *attachment, result).await
+        let written = match via {
+            Via::Recognised => {
+                postio_index::index::index_recognised_text(&connection, *attachment, result).await
+            }
+            Via::Transcribed => {
+                postio_index::index::index_transcribed_text(&connection, *attachment, result).await
+            }
+            _ => postio_index::index::index_attachment_text(&connection, *attachment, result).await,
         };
         match written {
             Ok(true) => indexed += 1,

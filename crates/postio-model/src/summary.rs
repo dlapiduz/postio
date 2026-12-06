@@ -140,3 +140,25 @@ mod tests {
         );
     }
 }
+
+/// What is in one attachment. Each statement points to a passage of its text by number and carries
+/// a verbatim excerpt of it, kept only if both resolve (D4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentSummary {
+    pub statements: Vec<AttachmentStatement>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentStatement {
+    pub text: String,
+    /// "Page 3", as the passage is named in search results.
+    pub place: String,
+    pub passage: u32,
+    pub excerpt: String,
+}
+
+impl AttachmentSummary {
+    pub fn is_empty(&self) -> bool {
+        self.statements.is_empty()
+    }
+}
