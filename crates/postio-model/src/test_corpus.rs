@@ -46,6 +46,7 @@ pub enum Category {
     ThemeContrast,
     /// Data, never instructions (ADR 0009 Q4, ADR 0010).
     PromptInjection,
+    Orders,
 }
 
 impl Category {
@@ -79,6 +80,7 @@ impl Category {
         Category::Hostile,
         Category::ThemeContrast,
         Category::PromptInjection,
+        Category::Orders,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -112,6 +114,7 @@ impl Category {
             Category::Hostile => "hostile",
             Category::ThemeContrast => "theme-contrast",
             Category::PromptInjection => "prompt-injection",
+            Category::Orders => "orders",
         }
     }
 
@@ -389,6 +392,18 @@ corpus! {
         "A body that quotes its own boundary three ways: mid-line, at a line start followed by words, and as the prefix of a longer token. None is a delimiter, so the whole text survives and the attachment after it is still found.",
     "nested-multipart": [NestedMultipart, MultipartMixed, MultipartAlternative, MultipartRelated, InlineImage, Attachment] =>
         "mixed > alternative > related, three levels deep, with an inline image and a trailing attachment.",
+    "order-cancelled": [PlainText, Orders] =>
+        "A merchant's cancellation: the order number in the subject and body, and no charge.",
+    "order-confirmation": [PlainText, Orders] =>
+        "An order confirmation with the number, an item, and an estimated delivery date in the body.",
+    "order-delivered": [PlainText, Orders, Threading] =>
+        "A delivery notice with no order number, joined to its order only by References.",
+    "order-out-for-delivery": [PlainText, Orders, Threading] =>
+        "An out-for-delivery notice that names the order number and a time of day.",
+    "order-same-number-other-merchant": [PlainText, Orders] =>
+        "Another merchant's confirmation carrying the same order number as order-confirmation, so a number alone does not make an order.",
+    "order-shipped": [PlainText, Orders, Threading] =>
+        "A shipping notice with the order number, a tracking code and an arrival date, threaded under the confirmation.",
     "pgp-encrypted": [Pgp, MultipartMixed] =>
         "PGP/MIME multipart/encrypted: the version part plus an armoured OpenPGP blob.",
     "pgp-inline-signed": [PlainText, Pgp, Signature] =>

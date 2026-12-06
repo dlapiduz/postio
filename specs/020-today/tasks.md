@@ -23,14 +23,14 @@ the maintainer chooses them.
 
 ## Slice A: orders data (US2)
 
-- [ ] T001 [P] Corpus fixtures for one order's life: confirmation, shipped,
+- [x] T001 [P] Corpus fixtures for one order's life: confirmation, shipped,
   out for delivery, delivered; a cancelled order; two merchants with the same
   number (`/add-fixture`).
-- [ ] T002 `postio-classify/data/orders.toml`: phrases to status and number
+- [x] T002 `postio-classify/data/orders.toml`: phrases to status and number
   patterns, validated at build time, with a load error that names the entry.
-- [ ] T003 `postio-storage`: `orders` and `order_events` by migration, and
+- [x] T003 `postio-storage`: `orders` and `order_events` by migration, and
   their repository (record, gather, dismiss, undo, leave after delivery).
-- [ ] T004 `postio-sync`: record an order event at filing, gathering by
+- [x] T004 `postio-sync`: record an order event at filing, gathering by
   sender domain and number, else by thread; spans kept.
 
 ## Slice B: Today, rules only (US1, US3)

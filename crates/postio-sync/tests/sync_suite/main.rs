@@ -19,6 +19,7 @@ mod full_resync_writes;
 mod initial;
 mod interactive_under_load;
 mod loopback;
+mod orders_filing;
 mod rename_folder;
 mod resync;
 mod resync_interactive_write;

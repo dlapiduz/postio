@@ -2,6 +2,7 @@ mod actions;
 mod attaching;
 mod attachment_extraction;
 mod attachment_index_pass;
+mod attachment_recognition;
 mod auto_empty;
 mod backfill_policy;
 mod body_failed_reading;

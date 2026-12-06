@@ -113,6 +113,7 @@ model = "a-small-model"
 needs_action = true
 digest_summary = true
 like_this = true
+text_recognition = false
 
 [focus.vault]
 path = "~/Notes"
@@ -151,11 +152,12 @@ A rule that does not validate is not applied, and the other rules still are. Val
 |---|---|---|---|
 | `endpoint` | string | `none (required)` | Where the model runs, on this computer only: `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, `http://localhost:<port>/v1`, `unix:` and a socket's absolute path, or `system`, the operating system's model. Anything else is refused. |
 | `model` | string | `none (required)` | The model's name, as the runtime serves it; none for `system`. |
-| `needs_action` | boolean | `true` | Ask the model which mail asks a question or sets a to-do, in place of the built-in detector. The detector answers whenever the model does not. |
-| `digest_summary` | boolean | `true` | Have the model write each digest's summary, every statement citing the mail it came from. |
+| `needs_action` | boolean | `true` | Ask the model which mail asks a question or sets a to-do; the detector answers when it does not. |
+| `digest_summary` | boolean | `true` | Have the model write each digest's summary, citing the mail each statement came from. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
+| `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
 
-**Absent means off.** Without this section nothing connects to a model, and Postio never looks for one: the built-in detector marks questions and to-dos, and digests open on their list of mail. Postio ships and starts no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section that names no usable model is reported and used for nothing.
+**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos, and digests open on their list of mail. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section that names no usable model is reported and used for nothing.
 
 ## `[focus.vault]`
 

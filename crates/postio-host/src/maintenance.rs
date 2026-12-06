@@ -18,6 +18,7 @@ pub fn spawn_idle_passes(wiring: &Wiring) {
         wiring.blobs.clone(),
         wiring.events.subscribe("attachment-indexer"),
         &wiring.runtime,
+        None,
     );
     postio_session::signature::spawn_signature_checker(
         wiring.database.clone(),

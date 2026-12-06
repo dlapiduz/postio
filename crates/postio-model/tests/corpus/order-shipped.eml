@@ -1,0 +1,18 @@
+From: Harbor Goods <orders@harbor.example.test>
+To: Ada Norwood <ada@example.com>
+Subject: Your order #100482 has shipped
+Date: Tue, 9 Jun 2026 07:40:00 +0000
+Message-ID: <ship-100482@harbor.example.test>
+In-Reply-To: <conf-100482@harbor.example.test>
+References: <conf-100482@harbor.example.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Your order has shipped.
+
+Order number: 100482
+Tracking: EXTEST0099100482
+Arriving Thursday, 11 June by 8 pm.
+
+Follow the parcel from the link on your orders page.
