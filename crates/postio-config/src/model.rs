@@ -302,6 +302,7 @@ pub fn patch_model(text: &str, choice: &ModelChoice) -> crate::Result<String> {
                 needs_action: true,
                 digest_summary: true,
                 like_this: true,
+                text_recognition: false,
                 extras: Extras::new(),
             };
             match named.usable() {
