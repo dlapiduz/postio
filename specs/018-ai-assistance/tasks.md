@@ -132,8 +132,8 @@ maintainer's decision (FR-071).
   naming the layer; E1's record gating the Mac's model; the person's
   corrections stopping it over 30 days (US8.4); the queue emptied when the
   switch goes off; Settings saying why it stopped, and turning the switch off
-  and on starting it again (corrections count only since it last came on).
-  Left: the Mac pane drawing the sentence.
+  and on starting it again (corrections count only since it last came on),
+  in GTK, the terminal and the Mac's Model pane.
 
 ## Slice G: meaning (US7; C2, C15)
 
