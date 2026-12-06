@@ -578,7 +578,6 @@ pub(crate) fn words(
                 .collect(),
         });
     }
-    sections.extend(suggested_section(suggested));
     if landed.found() > 0 {
         sections.push(show_all_section(landed, None, keymap));
     } else {
@@ -591,6 +590,7 @@ pub(crate) fn words(
         row.detail = vec![Run::plain(words::NOTHING_DETAIL)];
         sections.push(section);
     }
+    sections.extend(suggested_section(suggested));
     DropdownView {
         state: DropdownState::Words,
         ghost: None,
