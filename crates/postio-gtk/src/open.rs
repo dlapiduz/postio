@@ -120,6 +120,7 @@ pub struct OpenMessage {
     marker: RefCell<Option<(MessageId, postio_model::listing::MarkerSummary)>>,
     dots: RefCell<Vec<(String, String)>>,
     card: RefCell<Option<gtk::Box>>,
+    translated: RefCell<Option<gtk::Label>>,
     body: Rc<RefCell<Option<MessageBody>>>,
     capture: Cell<bool>,
     dwell: RefCell<Option<glib::SourceId>>,
@@ -442,6 +443,7 @@ impl OpenMessage {
             marker: RefCell::default(),
             dots: RefCell::default(),
             card: RefCell::default(),
+            translated: RefCell::default(),
             body: Rc::default(),
             capture: Cell::new(false),
             dwell: RefCell::default(),
@@ -1108,6 +1110,7 @@ impl OpenMessage {
         self.set_foreign_draft(false);
         self.revealed.set(None);
         self.body.replace(None);
+        self.translated.replace(None);
         self.show_marker_card(message);
         self.header_card.clear();
         self.account_said.replace(None);
@@ -1923,6 +1926,47 @@ impl OpenMessage {
 
     pub fn shown(&self) -> Option<MessageId> {
         self.shown.get()
+    }
+
+    pub fn translated_said(&self) -> Option<String> {
+        self.translated
+            .borrow()
+            .as_ref()
+            .map(|note| note.text().to_string())
+    }
+
+    /// Plain text, drawn over the message: the stored message and its body are not touched.
+    pub fn show_translation(&self, message: MessageId, text: &str) {
+        if self.shown.get() != Some(message) {
+            return;
+        }
+        let note = gtk::Label::new(Some(postio_ui::translation::TRANSLATED_NOTE));
+        note.add_css_class("dim-label");
+        note.add_css_class("caption");
+        note.set_xalign(0.0);
+        note.set_margin_top(rhythm::SENDER_TO_CARD);
+        self.reader
+            .set_under_header(Some(note.upcast_ref::<gtk::Widget>()));
+        self.translated.replace(Some(note));
+        let words = MessageBody {
+            text: Some(text.to_owned()),
+            html: None,
+        };
+        let prepared = postio_ui::reader::document::prepare_treated(
+            &words,
+            self.reader.remote_images_for(None),
+        );
+        self.reader.render_prepared(&words, None, Some(prepared));
+    }
+
+    /// `Esc` after a translation: the original is read again.
+    pub fn show_original(&self, message: MessageId) {
+        if self.translated.take().is_none() || self.shown.get() != Some(message) {
+            return;
+        }
+        self.show_marker_card(message);
+        self.body.replace(None);
+        self.load(message, self.generation.get());
     }
 
     pub fn body_text(&self) -> String {

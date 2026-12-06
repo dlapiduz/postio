@@ -2143,6 +2143,11 @@ impl FocusController {
         self.surfaces.top().is_some()
     }
 
+    /// The host gave a translator, so `t` is offered on an open message.
+    pub fn offer_translation(&mut self) {
+        self.policy.caps.translate = true;
+    }
+
     /// Forget a translation that never came, so the same key asks again.
     pub fn stop_translating(&mut self, message: MessageId) {
         self.surfaces.stop_translating(message);

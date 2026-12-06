@@ -22,6 +22,7 @@ path = "src/main.rs"
 # Off by default: the seeds and the in-memory store are test-support code and must not reach a
 # normal build.
 demo = [
+    "postio-host/storyboard-model",
     "dep:postio-demo",
     "dep:postio-index",
     "dep:postio-storage",
@@ -70,6 +71,7 @@ postio-workspace-hack.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true
+postio-ai.workspace = true
 postio-account = { workspace = true, features = ["test-server"] }
 postio-dav.workspace = true
 postio-index.workspace = true

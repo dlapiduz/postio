@@ -2201,6 +2201,24 @@ impl FocusWindow {
         }
     }
 
+    fn translate(&self, message: MessageId) {
+        let (Some(pane), Some(reading)) = (self.pane(), self.reading()) else {
+            return;
+        };
+        let feed = pane.feed().clone();
+        let client = feed.client();
+        let target =
+            postio_ui::translation::language_from_environment(|name| std::env::var(name).ok());
+        glib::spawn_future_local(async move {
+            // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the translator blocks on the
+            // host's own threads (ADR 0041).
+            match client.translate_message(message, target).await {
+                Ok(Some(Ok(shown))) => reading.show_translation(message, &shown.text),
+                _ => feed.stop_translating(message),
+            }
+        });
+    }
+
     fn show_intent(&self, intent: &postio_focus::Intent) {
         use postio_focus::Intent;
         match intent {
@@ -2342,6 +2360,12 @@ impl FocusWindow {
                     compose.composer().resume(draft.as_ref().clone());
                     compose.sync_forwarded(self.expand_quoted_cap().as_deref());
                     self.note_replying_to(in_reply_to);
+                }
+            }
+            Intent::Translate { message } => self.translate(*message),
+            Intent::TranslationCleared { message } => {
+                if let Some(reading) = self.reading() {
+                    reading.show_original(*message);
                 }
             }
             Intent::CloseSurface(kind) => self.close_surface(*kind),
@@ -2897,6 +2921,18 @@ impl FocusWindow {
             #[weak(rename_to = window)]
             self,
             move |intent| window.show_intent(intent)
+        ));
+        glib::spawn_future_local(glib::clone!(
+            #[strong]
+            feed,
+            #[strong]
+            client,
+            async move {
+                // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
+                if client.can_translate().await == Ok(true) {
+                    feed.offer_translation();
+                }
+            }
         ));
         feed.input(postio_focus::Input::Keymap(self.keymap()));
         feed.input(postio_focus::Input::Config(
