@@ -324,6 +324,12 @@ const ENTRIES: &[Entry] = &[
         description: "Warn on a message from a stranger that asks for a password or a payment.",
     },
     Entry {
+        path: "focus.model.gist",
+        kind: "boolean",
+        default: "false",
+        description: "Show a one-line gist under the subject of a long message.",
+    },
+    Entry {
         path: "focus.vault.path",
         kind: "string",
         default: "none (required)",
@@ -401,6 +407,7 @@ like_this = true
 text_recognition = false
 follow_ups = false
 scam_warnings = false
+gist = false
 
 [focus.vault]
 path = \"~/Notes\"
@@ -440,8 +447,8 @@ const PROSE: &[(&str, &str)] = &[
     ),
     (
         "focus.digests",
-        "One table per rule. The file's order is the order the rules are \
-         matched in, and the first rule that matches holds the message. Mail \
+        "One table per rule, matched in file order; the first match holds \
+         the message. Mail \
          with an invitation, a question or a to-do in it is never held, and \
          neither is a thread you have written in.\n\
          \n\

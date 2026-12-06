@@ -116,6 +116,7 @@ like_this = true
 text_recognition = false
 follow_ups = false
 scam_warnings = false
+gist = false
 
 [focus.vault]
 path = "~/Notes"
@@ -142,7 +143,7 @@ Validation reports an entry that is not an address or a whole domain, or a stopp
 | `day` | string or integer | `unset` | A weekday for a weekly rule (`saturday`), a day from 1 to 28 for a monthly one, and absent for a daily one. |
 | `at` | string | `none (required)` | The local time it comes due, as `HH:MM`. |
 
-One table per rule. The file's order is the order the rules are matched in, and the first rule that matches holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.
+One table per rule, matched in file order; the first match holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.
 
 **When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery, or after the rule was made, in the local time zone. Days are calendar days, so a weekly digest keeps its time across clock changes. A skipped time is pushed forward by the gap; a repeated one comes due once. Monthly days stop at 28, so every month has one. A delivery due while Focus was closed is made once when it opens; one with nothing held is not made.
 
@@ -160,6 +161,7 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
 | `follow_ups` | boolean | `false` | Bring back a question you sent that got no answer, with a line saying so. |
 | `scam_warnings` | boolean | `false` | Warn on a message from a stranger that asks for a password or a payment. |
+| `gist` | boolean | `false` | Show a one-line gist under the subject of a long message. |
 
 **Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos, and digests open on their list of mail. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section that names no usable model is reported and used for nothing.
 

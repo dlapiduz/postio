@@ -194,3 +194,8 @@ maintainer's decision (FR-071).
   and the dismissable line on the message (FR-064); the Mac's measurement
   run, `evaluate_scam_warnings`, and its row in the record.
 - [ ] T049 The gist line under a long message's subject (background, off).
+  Done: the `gist` switch (off); `postio_ai::Gists` (a line of at most 140
+  characters for a message over 600, kept only with its passage found
+  byte for byte, D4); the host serves it on the Mac's model with no record,
+  since it writes rather than marks. Left: asking it in the background and
+  keeping the line; drawing it in place of the snippet.

@@ -12,7 +12,7 @@ pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
         ModelFeature::NeedsAction => Some("needs_action"),
         ModelFeature::FollowUps => Some("follow_ups"),
         ModelFeature::ScamWarnings => Some("scam_warnings"),
-        ModelFeature::DigestSummary | ModelFeature::LikeThis => None,
+        ModelFeature::DigestSummary | ModelFeature::LikeThis | ModelFeature::Gist => None,
     }
 }
 

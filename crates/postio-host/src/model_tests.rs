@@ -552,11 +552,12 @@ fn follow_ups_use_the_person_s_runtime_when_its_switch_is_on() {
 #[test]
 fn a_feature_that_marks_mail_has_a_record_name_and_one_that_writes_has_none() {
     use crate::focus::model::recorded_as;
-    use postio_config::ModelFeature::{DigestSummary, FollowUps, NeedsAction, ScamWarnings};
+    use postio_config::ModelFeature::{DigestSummary, FollowUps, Gist, NeedsAction, ScamWarnings};
     assert_eq!(recorded_as(NeedsAction), Some("needs_action"));
     assert_eq!(recorded_as(FollowUps), Some("follow_ups"));
     assert_eq!(recorded_as(ScamWarnings), Some("scam_warnings"));
     assert_eq!(recorded_as(DigestSummary), None);
+    assert_eq!(recorded_as(Gist), None);
 }
 
 #[test]
@@ -582,4 +583,19 @@ fn scam_warnings_use_the_person_s_runtime_when_its_switch_is_on() {
             .is_some()
     );
     assert!(models.client(&watching(url, ""), ScamWarnings).is_none());
+}
+
+#[test]
+fn the_gist_needs_no_record_because_it_must_point_into_its_message() {
+    use postio_config::ModelFeature::Gist;
+    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+    assert!(
+        models
+            .client(&watching("system", "gist = true"), Gist)
+            .is_some()
+    );
+    assert!(
+        models.client(&watching("system", ""), Gist).is_none(),
+        "off until switched on"
+    );
 }

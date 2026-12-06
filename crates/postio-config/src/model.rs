@@ -32,6 +32,8 @@ pub struct FocusModel {
     pub follow_ups: bool,
     #[serde(default)]
     pub scam_warnings: bool,
+    #[serde(default)]
+    pub gist: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -43,6 +45,7 @@ pub enum ModelFeature {
     LikeThis,
     FollowUps,
     ScamWarnings,
+    Gist,
 }
 
 impl ModelFeature {
@@ -54,7 +57,11 @@ impl ModelFeature {
     ];
 
     /// Background features over mail nobody pointed at: off until the person switches them on.
-    pub const WATCHING: [ModelFeature; 2] = [ModelFeature::FollowUps, ModelFeature::ScamWarnings];
+    pub const WATCHING: [ModelFeature; 3] = [
+        ModelFeature::FollowUps,
+        ModelFeature::ScamWarnings,
+        ModelFeature::Gist,
+    ];
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +79,7 @@ impl FocusModel {
             ModelFeature::LikeThis => self.like_this,
             ModelFeature::FollowUps => self.follow_ups,
             ModelFeature::ScamWarnings => self.scam_warnings,
+            ModelFeature::Gist => self.gist,
         }
     }
 
@@ -309,12 +317,31 @@ mod tests {
     }
 
     #[test]
+    fn the_gist_is_off_until_switched_on() {
+        use crate::model::ModelFeature::Gist;
+        let config = |text: &str| -> crate::FocusConfig { toml::from_str(text).expect("a config") };
+        assert!(!section("endpoint = \"system\"").gist);
+        assert!(section("gist = true").gist);
+        assert!(
+            config("[model]\nendpoint = \"system\"")
+                .model_for(Gist)
+                .is_none()
+        );
+        assert_eq!(
+            config("[model]\nendpoint = \"system\"\ngist = true").model_for(Gist),
+            Some(ModelSource::System)
+        );
+    }
+
+    #[test]
     fn the_switch_is_kept_when_the_section_is_written_back() {
-        let on = section("text_recognition = true\nfollow_ups = true\nscam_warnings = true");
+        let on = section(
+            "text_recognition = true\nfollow_ups = true\nscam_warnings = true\ngist = true",
+        );
         let written = toml::to_string(&on).expect("written");
         let back = section(&written);
         assert!(
-            back.text_recognition && back.follow_ups && back.scam_warnings,
+            back.text_recognition && back.follow_ups && back.scam_warnings && back.gist,
             "{written}"
         );
     }
