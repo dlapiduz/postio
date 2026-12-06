@@ -233,7 +233,6 @@ pub struct Embedding {
 }
 
 pub trait Embedder: Send + Sync + std::fmt::Debug {
-    /// The vector's length is whatever the model returns, never empty.
     fn embed(&self, text: &str, account: Option<AccountId>) -> Result<Embedding, AiError>;
 }
 
