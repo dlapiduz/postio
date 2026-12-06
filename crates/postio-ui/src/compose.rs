@@ -27,6 +27,17 @@ mod tests {
 
 pub const NO_REMOTE_IMAGE: &str = "There's no image to download in this message";
 
+pub const WRITE_FIRST: &str = "Write the message first; a subject is suggested from its body";
+
+pub const NO_SUBJECT: &str = "The model had no subject to suggest";
+
+pub const YOUR_MODEL: &str = "your model";
+
+/// What sits beside a suggestion that is not yet text: where it came from and the two keys.
+pub fn suggestion_keys(source: &str) -> String {
+    format!("Suggestion from {source} \u{b7} Tab use \u{b7} Esc dismiss")
+}
+
 pub const NOT_ATTACHED_YET: &str = "Not attached yet";
 
 pub const DOWNLOAD_AND_ATTACH: &str = "Download and attach";

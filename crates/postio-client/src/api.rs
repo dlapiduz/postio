@@ -226,6 +226,7 @@ impl Req {
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
             Req::DigestLikeThis(_) => "DigestLikeThis",
+            Req::ComposeSubject { .. } => "ComposeSubject",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
             Req::TakeBackFilter { .. } => "TakeBackFilter",
@@ -2115,6 +2116,20 @@ impl Client {
             Req::DigestLikeThis(message),
             "a rule for mail like this",
             only!(Resp::DigestLikeThis),
+        )
+        .await
+    }
+
+    /// A subject for what was written, `None` when no model answers or the switch is off.
+    pub async fn compose_subject(
+        &self,
+        account: postio_model::AccountId,
+        text: String,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::ComposeSubject { account, text },
+            "a subject",
+            only!(Resp::ComposeSubject),
         )
         .await
     }

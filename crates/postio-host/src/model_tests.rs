@@ -822,3 +822,58 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_e
         "the query was embedded once and then remembered"
     );
 }
+
+fn composing_with(subject: bool) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\ndigest_summary = false\nlike_this = false\n\
+         compose_subject = {subject}\ncompose_checks = false\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+#[test]
+fn a_subject_is_asked_for_from_the_body_alone_and_never_kept() {
+    let world = World::new();
+    let runtime = FakeRuntime::always(Reply::content(r#"{"subject":"Slides for Thursday"}"#));
+    focus_with(&world, composing_with(true), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let subject = world
+        .rt
+        .block_on(client.compose_subject(
+            world.account,
+            "Hi Quinn,\n\nHere are the slides.".to_owned(),
+        ))
+        .expect("a read");
+
+    assert_eq!(subject.as_deref(), Some("Slides for Thursday"));
+    let asked = runtime.requests();
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].data().contains("Here are the slides."));
+    assert!(
+        !asked[0].data().contains("test@example.com"),
+        "nothing of the account goes along"
+    );
+}
+
+#[test]
+fn with_the_subject_switch_off_nothing_connects() {
+    let world = World::new();
+    let runtime = FakeRuntime::always(Reply::content(r#"{"subject":"x y z"}"#));
+    focus_with(&world, composing_with(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let subject = world
+        .rt
+        .block_on(client.compose_subject(world.account, "Hello there.".to_owned()))
+        .expect("a read");
+
+    assert_eq!(subject, None);
+    assert_eq!(runtime.connections(), 0);
+}

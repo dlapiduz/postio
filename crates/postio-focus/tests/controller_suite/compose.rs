@@ -781,3 +781,170 @@ fn on_the_mac_pop_out_leaves_the_composer_where_it_is() {
     );
     assert_eq!(focus.key_context(), KeyContext::Composer);
 }
+
+fn with_model(subject: bool) -> postio_config::FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         compose_subject = {subject}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+fn the_draft_wanted(effects: &[Effect]) -> Option<postio_focus::DraftEdit> {
+    shown(effects).into_iter().find_map(|intent| match intent {
+        Intent::ComposerDraftWanted(edit) => Some(edit),
+        _ => None,
+    })
+}
+
+fn written(text: &str) -> Box<postio_model::Draft> {
+    let mut draft = postio_model::Draft::new(AccountId::new(1));
+    draft.body.text = Some(text.to_owned());
+    Box::new(draft)
+}
+
+fn subject_asked(effects: &[Effect]) -> Option<(Ticket, u64, AccountId, String)> {
+    asked(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::ComposeSubject {
+                composition,
+                account,
+                text,
+            } => Some((ticket, composition, account, text)),
+            _ => None,
+        })
+}
+
+fn suggested(effects: &[Effect]) -> Option<(String, String)> {
+    shown(effects).into_iter().find_map(|intent| match intent {
+        Intent::SubjectSuggested { text, source } => Some((text, source)),
+        _ => None,
+    })
+}
+
+fn composing_with_model(subject: bool) -> (FocusController, List) {
+    let mut focus = linux();
+    let _ = focus.handle(Input::Config(with_model(subject)));
+    let rows = List::received(1);
+    landed(&mut focus, &rows);
+    composing(&mut focus, &rows);
+    (focus, rows)
+}
+
+#[test]
+fn without_a_model_or_with_its_switch_off_the_composer_offers_no_subject() {
+    for subject in [false] {
+        let (mut focus, rows) = composing_with_model(subject);
+        let effects = run(&mut focus, CommandId::SuggestSubject, &rows);
+        assert!(the_draft_wanted(&effects).is_none());
+    }
+    let mut focus = linux();
+    let rows = List::received(1);
+    landed(&mut focus, &rows);
+    composing(&mut focus, &rows);
+    let effects = run(&mut focus, CommandId::SuggestSubject, &rows);
+    assert!(the_draft_wanted(&effects).is_none(), "no model section");
+}
+
+#[test]
+fn a_subject_is_asked_from_the_body_and_comes_back_as_a_suggestion_not_a_draft_edit() {
+    let (mut focus, rows) = composing_with_model(true);
+
+    let wanted = run(&mut focus, CommandId::SuggestSubject, &rows);
+    let edit = the_draft_wanted(&wanted).expect("the draft is asked for");
+    assert_eq!(edit, postio_focus::DraftEdit::SuggestSubject);
+
+    let given = focus.handle_on(
+        Input::ComposerDraft(edit, written("Here are the slides for Thursday.")),
+        &rows,
+    );
+    let (ticket, composition, account, text) = subject_asked(&given).expect("the model is asked");
+    assert_eq!(text, "Here are the slides for Thursday.");
+    assert_eq!(account, AccountId::new(1));
+    assert!(
+        saved(&given).is_none(),
+        "asking is not an edit of the draft"
+    );
+
+    let answered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ComposeSubject {
+                composition,
+                subject: Ok(Some("Slides for Thursday".to_owned())),
+            },
+        ),
+        &rows,
+    );
+    assert_eq!(
+        suggested(&answered),
+        Some(("Slides for Thursday".to_owned(), "a-small-model".to_owned()))
+    );
+    assert!(
+        timers(&answered).is_empty(),
+        "no autosave is armed by a suggestion"
+    );
+}
+
+#[test]
+fn nothing_is_asked_of_an_empty_body_and_an_answer_for_another_composition_is_dropped() {
+    let (mut focus, rows) = composing_with_model(true);
+    let wanted = run(&mut focus, CommandId::SuggestSubject, &rows);
+    let edit = the_draft_wanted(&wanted).expect("asked");
+    let empty = focus.handle_on(Input::ComposerDraft(edit, written("  ")), &rows);
+    assert!(subject_asked(&empty).is_none());
+    assert!(
+        toasts(&empty)
+            .iter()
+            .any(|(text, _)| text.contains("Write")),
+        "{:?}",
+        toasts(&empty)
+    );
+
+    let given = focus.handle_on(
+        Input::ComposerDraft(edit, written("Some words here.")),
+        &rows,
+    );
+    let (ticket, composition, ..) = subject_asked(&given).expect("asked");
+    let stale = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ComposeSubject {
+                composition: composition + 1,
+                subject: Ok(Some("Late answer".to_owned())),
+            },
+        ),
+        &rows,
+    );
+    assert!(suggested(&stale).is_none());
+}
+
+#[test]
+fn a_model_with_no_subject_to_offer_says_so() {
+    let (mut focus, rows) = composing_with_model(true);
+    let wanted = run(&mut focus, CommandId::SuggestSubject, &rows);
+    let edit = the_draft_wanted(&wanted).expect("asked");
+    let given = focus.handle_on(
+        Input::ComposerDraft(edit, written("Some words here.")),
+        &rows,
+    );
+    let (ticket, composition, ..) = subject_asked(&given).expect("asked");
+    let answered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ComposeSubject {
+                composition,
+                subject: Ok(None),
+            },
+        ),
+        &rows,
+    );
+    assert!(suggested(&answered).is_none());
+    assert!(
+        toasts(&answered)
+            .iter()
+            .any(|(text, _)| text.contains("subject"))
+    );
+}

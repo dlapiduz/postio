@@ -25,7 +25,7 @@ use std::sync::{Arc, RwLock};
 pub(crate) use catch_up::FILED_THROUGH;
 pub(crate) use due::{deliver_due, fire_reminders, settle_answers, settle_replied};
 pub(crate) use embedding::{earlier_about, meaning_of, progress as embedding_progress};
-pub(crate) use rules::like_this;
+pub(crate) use rules::{compose_subject, like_this};
 pub(crate) use summary::digest_summary;
 pub(crate) use surfaced::surfaced;
 

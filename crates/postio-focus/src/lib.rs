@@ -597,6 +597,10 @@ pub enum Intent {
     NewerMessages(Option<Vec<MessageId>>),
     QuotedExpanded(bool),
     ComposerDraftWanted(DraftEdit),
+    SubjectSuggested {
+        text: String,
+        source: String,
+    },
     ComposerDraft(Box<postio_model::Draft>),
     ProposalsWaiting(Option<String>),
     ProposalReview(Option<Box<postio_ui::proposal::ReviewView>>),
@@ -607,6 +611,7 @@ pub enum Intent {
 pub enum DraftEdit {
     ForwardForm(postio_model::ForwardForm),
     ReplyToLatest,
+    SuggestSubject,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -824,6 +829,11 @@ pub enum Request {
     EventDetail {
         cursor: postio_model::calendar::AgendaCursor,
         stamp: u64,
+    },
+    ComposeSubject {
+        composition: u64,
+        account: postio_model::AccountId,
+        text: String,
     },
     CalendarRange {
         from: jiff::Timestamp,
@@ -1121,6 +1131,10 @@ pub enum Reply {
     CalendarRange {
         stamp: u64,
         answer: Result<Vec<postio_model::calendar::RangeOccurrence>, String>,
+    },
+    ComposeSubject {
+        composition: u64,
+        subject: Result<Option<String>, String>,
     },
     EventConflict(Result<Option<Box<postio_model::calendar::EventConflict>>, String>),
     ConflictResolved(Result<(), String>),
@@ -1546,6 +1560,7 @@ impl FocusController {
                 | Reply::AgendaPage { .. }
                 | Reply::EventDetail { .. }
                 | Reply::CalendarRange { .. }
+                | Reply::ComposeSubject { .. }
                 | Reply::EventConflict(_)
                 | Reply::ConflictResolved(_)
                 | Reply::Calendars { .. }
@@ -2907,6 +2922,10 @@ impl FocusController {
             | Reply::EventConflict(_)
             | Reply::ConflictResolved(_)) => self.grid_reply(reply),
             reply @ Reply::Calendars { .. } => self.calendars_read(reply),
+            Reply::ComposeSubject {
+                composition,
+                subject,
+            } => self.subject_read(composition, subject),
             Reply::CalendarSync { stamp, answer } => self.calendar_sync_read(stamp, answer),
             Reply::CalendarOffers(answer) => self.calendar_offers_read(answer),
             Reply::TurnedOn(answer) => self.calendars_turned_on(answer),

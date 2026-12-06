@@ -160,6 +160,7 @@ impl FocusController {
             CommandId::ReplyToLatest => return self.reply_to_latest_asked(),
             CommandId::ShowNewer => return self.show_newer_toggled(),
             CommandId::ExpandQuoted => return self.quoted_toggled(),
+            CommandId::SuggestSubject => return self.subject_wanted(),
             _ => {}
         }
         self.compose_verb(id, rows).unwrap_or_default()
@@ -175,6 +176,7 @@ impl FocusController {
                     | CommandId::ForwardWhat3
                     | CommandId::ShowNewer
                     | CommandId::ExpandQuoted
+                    | CommandId::SuggestSubject
             )
     }
 
@@ -418,7 +420,72 @@ impl FocusController {
         vec![Step::Ask(match edit {
             DraftEdit::ForwardForm(form) => Request::SetForwardForm { draft, form },
             DraftEdit::ReplyToLatest => Request::ReplyToLatest { draft },
+            DraftEdit::SuggestSubject => return self.subject_asked(&draft),
         })]
+    }
+
+    fn subject_wanted(&mut self) -> Vec<Step> {
+        let on = self
+            .states
+            .config
+            .model_for(postio_config::ModelFeature::ComposeSubject)
+            .is_some();
+        if !on || self.compose.open.is_none() {
+            return Vec::new();
+        }
+        vec![Step::Show(Intent::ComposerDraftWanted(
+            DraftEdit::SuggestSubject,
+        ))]
+    }
+
+    fn subject_asked(&mut self, draft: &postio_model::Draft) -> Vec<Step> {
+        let Some(open) = self.compose.open.as_ref() else {
+            return Vec::new();
+        };
+        let text = draft
+            .body
+            .text
+            .as_deref()
+            .or(draft.body_markdown.as_deref())
+            .unwrap_or_default();
+        if text.trim().is_empty() {
+            return vec![Step::Show(Intent::Toast {
+                text: words::WRITE_FIRST.to_owned(),
+                kind: ToastKind::Notice,
+            })];
+        }
+        vec![Step::Ask(Request::ComposeSubject {
+            composition: open.number,
+            account: draft.account_id,
+            text: text.to_owned(),
+        })]
+    }
+
+    pub(crate) fn subject_read(
+        &mut self,
+        composition: u64,
+        subject: Result<Option<String>, String>,
+    ) -> Vec<Step> {
+        if self.compose.open.as_ref().map(|open| open.number) != Some(composition) {
+            return Vec::new();
+        }
+        match subject {
+            Ok(Some(text)) => {
+                let source = match self
+                    .states
+                    .config
+                    .model_for(postio_config::ModelFeature::ComposeSubject)
+                {
+                    Some(postio_config::ModelSource::Runtime { model, .. }) => model.to_owned(),
+                    _ => words::YOUR_MODEL.to_owned(),
+                };
+                vec![Step::Show(Intent::SubjectSuggested { text, source })]
+            }
+            Ok(None) | Err(_) => vec![Step::Show(Intent::Toast {
+                text: words::NO_SUBJECT.to_owned(),
+                kind: ToastKind::Notice,
+            })],
+        }
     }
 
     pub(crate) fn forwarded(

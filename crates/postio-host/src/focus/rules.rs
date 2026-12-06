@@ -346,3 +346,27 @@ async fn recent(
         found.hits.iter().map(|hit| hit.message_id).collect(),
     ))
 }
+
+pub(crate) async fn compose_subject(
+    inner: &Inner,
+    account: postio_model::AccountId,
+    text: String,
+) -> Option<String> {
+    let config = inner.wiring.focus.config()?;
+    let models = inner
+        .focus
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|focus| std::sync::Arc::clone(&focus.models))?;
+    let composing = models.composing(&config, postio_config::ModelFeature::ComposeSubject)?;
+    tokio::task::spawn_blocking(move || {
+        composing.subject(&postio_ai::Written {
+            text: &text,
+            account: Some(account),
+        })
+    })
+    .await
+    .ok()?
+    .ok()?
+}

@@ -1227,6 +1227,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::SuggestSubject,
+        title: "Suggest a subject",
+        // Offered only with a model (`ModelFeature::ComposeSubject`), which the registry does not read.
+        default_binding: "mod+shift+j",
+        contexts: Context::Composer.as_set(),
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::QuoteBlock,
         title: "Quote block",
         default_binding: "mod+shift+9",

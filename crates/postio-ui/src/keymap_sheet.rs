@@ -347,6 +347,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::BulletList
         | C::NumberedList
         | C::InsertLink
+        | C::SuggestSubject
         | C::QuoteBlock
         | C::ShowNewer
         | C::ExpandQuoted

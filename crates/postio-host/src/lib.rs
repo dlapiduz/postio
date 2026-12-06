@@ -1924,6 +1924,9 @@ impl Inner {
                     }
                 },
             },
+            Req::ComposeSubject { account, text } => {
+                Resp::ComposeSubject(focus::compose_subject(self, account, text).await)
+            }
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),

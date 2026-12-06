@@ -93,7 +93,10 @@ impl Models {
         let measured = match feature {
             ModelFeature::NeedsAction => Some("needs_action"),
             ModelFeature::Filing => Some("filing"),
-            ModelFeature::DigestSummary | ModelFeature::LikeThis => None,
+            ModelFeature::DigestSummary
+            | ModelFeature::LikeThis
+            | ModelFeature::ComposeSubject
+            | ModelFeature::ComposeChecks => None,
         };
         if let Some(feature) = measured
             && !postio_ai::evaluation::passed(feature, &provided.identity())
@@ -105,6 +108,15 @@ impl Models {
             Arc::new(System::new(Arc::clone(provided)).with_egress(Arc::clone(&self.egress)))
         });
         Some(Arc::clone(system) as Arc<dyn Model>)
+    }
+
+    pub(crate) fn composing(
+        &self,
+        config: &FocusConfig,
+        feature: ModelFeature,
+    ) -> Option<Arc<postio_ai::Composing>> {
+        self.client(config, feature)
+            .map(|client| Arc::new(postio_ai::Composing::new(client)))
     }
 
     pub(crate) fn filing(&self, config: &FocusConfig) -> Option<Arc<FilingModel>> {

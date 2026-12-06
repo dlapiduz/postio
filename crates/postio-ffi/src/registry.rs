@@ -293,6 +293,7 @@ pub const INTERCEPTED: &[postio_core::CommandId] = {
         C::NumberedList,
         C::QuoteBlock,
         C::InsertLink,
+        C::SuggestSubject,
         C::CopyFields,
         C::Send,
         C::SaveDraft,

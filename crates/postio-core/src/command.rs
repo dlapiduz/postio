@@ -296,6 +296,7 @@ commands! {
     BulletList => "bullet_list",
     NumberedList => "numbered_list",
     InsertLink => "insert_link",
+    SuggestSubject => "suggest_subject",
     QuoteBlock => "quote_block",
     Strikethrough => "strikethrough",
     InlineCode => "inline_code",
