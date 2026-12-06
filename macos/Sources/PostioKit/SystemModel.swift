@@ -23,6 +23,12 @@ public enum SystemModels {
 
 @available(macOS 26.0, *)
 final class AppleSystemModel: SystemModelFfi {
+    private let model: SystemLanguageModel
+
+    init(useCase: SystemLanguageModel.UseCase = .general) {
+        model = SystemLanguageModel(useCase: useCase)
+    }
+
     func isAvailable() -> Bool {
         if case .available = SystemLanguageModel.default.availability {
             return true
@@ -38,12 +44,13 @@ final class AppleSystemModel: SystemModelFfi {
         -> String
     {
         let generation = try SystemSchema.generation(fromJSON: schema)
+        let model = self.model
         let outcome = Outcome()
         let done = DispatchSemaphore(value: 0)
         let task = Task.detached {
             do {
                 let session = LanguageModelSession(
-                    model: .default, tools: [], instructions: instructions)
+                    model: model, tools: [], instructions: instructions)
                 let response = try await session.respond(to: data, schema: generation)
                 outcome.settle(.success(response.content.jsonString))
             } catch {
