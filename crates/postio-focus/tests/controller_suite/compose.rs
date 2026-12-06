@@ -835,11 +835,9 @@ fn composing_with_model(subject: bool) -> (FocusController, List) {
 
 #[test]
 fn without_a_model_or_with_its_switch_off_the_composer_offers_no_subject() {
-    for subject in [false] {
-        let (mut focus, rows) = composing_with_model(subject);
-        let effects = run(&mut focus, CommandId::SuggestSubject, &rows);
-        assert!(the_draft_wanted(&effects).is_none());
-    }
+    let (mut focus, rows) = composing_with_model(false);
+    let effects = run(&mut focus, CommandId::SuggestSubject, &rows);
+    assert!(the_draft_wanted(&effects).is_none(), "its switch is off");
     let mut focus = linux();
     let rows = List::received(1);
     landed(&mut focus, &rows);
