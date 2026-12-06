@@ -97,7 +97,7 @@ maintainer's decision (FR-071).
 
 ## S1 and slice D: semantic search (US3; FR-022, FR-023)
 
-- [ ] T020 S1 spike: the `vector8` scan at 100,000 and 250,000 messages at
+- [x] T020 S1 spike: the `vector8` scan at 100,000 and 250,000 messages at
   768 dimensions; verdict appended to R3.
 - [ ] T021 `postio-ai`: the `Embedder` seam; the runtime's `/v1/embeddings`.
 - [ ] T022 `postio-storage`: `message_embeddings` (`vector8`, model id).
