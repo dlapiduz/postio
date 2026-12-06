@@ -161,3 +161,22 @@ pub fn a_file_that_says_system_selects_nothing_and_says_why() {
     );
     window.destroy();
 }
+
+pub fn the_model_pane_says_why_filing_stopped_while_the_switch_is_on() {
+    let on = SAMPLE.replace("needs_action = false", "filing = true");
+    let Some((window, panel)) = panel_with_text(&on) else {
+        return;
+    };
+    let class = "postio-settings-model-filing-stopped";
+    assert!(shown(&panel, class).is_empty());
+    panel.set_model_filing_stopped(true);
+    pump();
+    assert_eq!(
+        shown(&panel, class),
+        [words::filing_stopped_notice(true, true).expect("said")]
+    );
+    panel.set_text(SAMPLE);
+    pump();
+    assert!(shown(&panel, class).is_empty(), "the switch is off");
+    window.destroy();
+}

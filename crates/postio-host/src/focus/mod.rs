@@ -341,6 +341,7 @@ fn due_timer(
             let mut standing: Option<Vec<postio_model::ReminderId>> = None;
             let mut tick = tokio::time::interval(postio_runtime::POLL_INTERVAL);
             let mut filing_was_on = false;
+            let mut filing_noted = None;
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
@@ -374,6 +375,20 @@ fn due_timer(
                     tracing::warn!(%error, "Focus could not empty the model's queue: {error}");
                 }
                 filing_was_on = filing_on;
+                if filing_noted != Some(filing_on) {
+                    match postio_session::focus::note_filing_switch(
+                        &database,
+                        filing_on,
+                        jiff::Timestamp::now(),
+                    )
+                    .await
+                    {
+                        Ok(()) => filing_noted = Some(filing_on),
+                        Err(error) => {
+                            tracing::warn!(%error, "Focus could not note the Filing switch: {error}");
+                        }
+                    }
+                }
                 if let Some(model) = models.filing(&config)
                     && !filing_by_model.swap(true, Ordering::AcqRel)
                 {

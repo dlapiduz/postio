@@ -232,3 +232,48 @@ async fn the_person_s_corrections_stop_the_model_once_it_does_worse_than_the_rul
         "three in thirteen against one in ten is"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn turning_filing_off_and_on_counts_the_corrections_afresh() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    filed_by(
+        &connection,
+        account.id,
+        inbox,
+        FilterLayer::Model,
+        6,
+        3,
+        100,
+    )
+    .await;
+    let stopped = async |now| {
+        postio_session::focus::model_filing_stopped(&database, now)
+            .await
+            .expect("a read")
+    };
+    postio_session::focus::note_filing_switch(&database, true, at(0))
+        .await
+        .expect("noted");
+    assert!(stopped(at(3)).await, "half of what it filed was put back");
+
+    postio_session::focus::note_filing_switch(&database, true, at(4))
+        .await
+        .expect("noted");
+    assert!(
+        stopped(at(5)).await,
+        "a switch that stays on is not turned on again"
+    );
+
+    postio_session::focus::note_filing_switch(&database, false, at(6))
+        .await
+        .expect("noted");
+    postio_session::focus::note_filing_switch(&database, true, at(7))
+        .await
+        .expect("noted");
+    assert!(
+        !stopped(at(8)).await,
+        "only corrections since the switch last came on count"
+    );
+}
