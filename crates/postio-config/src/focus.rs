@@ -334,7 +334,7 @@ impl FocusConfig {
     pub fn model_for(
         &self,
         feature: crate::model::ModelFeature,
-    ) -> Option<(crate::model::ModelEndpoint, &str)> {
+    ) -> Option<crate::model::ModelSource<'_>> {
         let model = self.model.as_ref()?;
         if !model.switched_on(feature) {
             return None;

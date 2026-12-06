@@ -61,17 +61,32 @@ impl FocusModel {
         }
     }
 
-    pub fn usable(&self) -> Result<(ModelEndpoint, &str), ModelProblem> {
-        if self.endpoint.trim().is_empty() {
+    pub fn usable(&self) -> Result<ModelSource<'_>, ModelProblem> {
+        let named = self.endpoint.trim();
+        if named.is_empty() {
             return Err(ModelProblem::NoEndpoint);
         }
-        let endpoint = ModelEndpoint::parse(&self.endpoint).map_err(ModelProblem::Refused)?;
+        if named == SYSTEM {
+            return Ok(ModelSource::System);
+        }
+        let endpoint = ModelEndpoint::parse(named).map_err(ModelProblem::Refused)?;
         let model = self.model.trim();
         if model.is_empty() {
             return Err(ModelProblem::NoModel);
         }
-        Ok((endpoint, model))
+        Ok(ModelSource::Runtime { endpoint, model })
     }
+}
+
+pub const SYSTEM: &str = "system";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelSource<'a> {
+    Runtime {
+        endpoint: ModelEndpoint,
+        model: &'a str,
+    },
+    System,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

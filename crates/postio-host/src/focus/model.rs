@@ -35,7 +35,10 @@ impl Models {
         config: &FocusConfig,
         feature: ModelFeature,
     ) -> Option<Arc<Client>> {
-        let (endpoint, model) = config.model_for(feature)?;
+        let postio_config::ModelSource::Runtime { endpoint, model } = config.model_for(feature)?
+        else {
+            return None;
+        };
         let mut kept = self.client.lock().expect("never poisoned");
         if let Some((kept_endpoint, kept_model, client)) = &*kept
             && *kept_endpoint == endpoint
