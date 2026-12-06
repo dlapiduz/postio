@@ -6,11 +6,15 @@
 
 **Status**: Roadmap. Not scheduled. The maintainer answered the questions
 under "Clarifications" on 2026-11-29, and Q1's amendment is constitution
-1.5.0. No `tasks.md` until the maintainer schedules it.
+1.5.0. No `tasks.md` until the maintainer schedules it. The Mac's own model
+(D9, D10, US6, Q4, FR-050 to FR-058) was added on 2026-12-05 and waits on
+Q4.
 
 **Input**: The maintainer, 2026-11-22: "I want to create roadmap specs/docs
 for: … Continue the AI integration". This spec also takes in issue #7, "AI
-subsystem: summarize, draft reply, semantic search".
+subsystem: summarize, draft reply, semantic search". On 2026-12-05 the
+maintainer asked what Postio could do with the models on their Mac, "the mac
+local models not ollama or lm studio", and then for that design here.
 
 ## Context
 
@@ -41,7 +45,7 @@ This spec is E12's work. Building any of it needs Q1's amendment to that last
 line. Nothing here needs more than a local model the person runs. Where a
 capability would need more (a remote model, an embedded engine, Postio
 starting a runtime), the spec does not assume it: Q2 and Q3 put it to the
-maintainer.
+maintainer. Q4 asks about the model the operating system provides (D9).
 
 `PRODUCT.md` §12 and ADR 0009 add two more constraints:
 
@@ -167,6 +171,58 @@ There are no `ai:` prefixes in ids. These are built-in commands, each with
 `requires` set to its switch (ADR 0009 Q5's provenance is kept in the
 command's title and its footer line "Written by <model> on this computer").
 
+**D9. On a Mac, the model can be the one macOS provides.** With Apple
+Intelligence on, a Mac has a language model and an embedding model of its
+own. macOS ships them, keeps them current and runs them; the person turns
+them on in System Settings. Postio can ask them with nothing installed, and
+installing a runtime is the hardest step of every feature here today.
+
+What a probe on this project's development Mac (macOS 27.2, 2026-12-05)
+found:
+
+- **The language model** reads 8,192 tokens at a time, about a long thread.
+  It keeps its answer to a schema as it writes it. It can call tools and
+  read images, and Postio uses neither. It does no step-by-step reasoning.
+- **It is fast**: a one-sentence summary of a short message in 0.42 s, a
+  two-field classification in 1.7 s.
+- **It misread that message**: a colleague asking for slides before Thursday
+  was classed as a notification, though it saw that the message asked
+  something. One message proves nothing, and it is why D10 exists.
+- **The embedding model** gives 512 numbers per text, reads the first 256
+  tokens, and was already on the Mac.
+
+How it is chosen and what changes:
+
+- Settings' model section offers **"This Mac's model (Apple Intelligence)"**
+  beside the person's own runtime. Choosing it writes `endpoint = "system"`
+  to `[focus.model]`.
+- **`system` means the model the operating system provides, through the app
+  that is running.** The Mac app provides Apple's. The GTK app, the terminal,
+  and Linux provide none; for them the section is reported and unused, as an
+  endpoint on another computer is.
+- **Nothing else changes.** The same switches, the same inputs (D6), the same
+  verification (D4), the same logging (D7). The footer reads "Written by
+  Apple Intelligence on this computer".
+- **Never Apple's servers.** Apple also offers a larger model that runs in its
+  Private Cloud Compute. The text then leaves the Mac, which Q2 A forbids, so
+  Postio never asks it (FR-052).
+
+**D10. An evaluation, not a guess, decides which features the Mac's model
+serves.**
+
+- **On-demand features that write about mail** (US1, US2, US4, US5) are
+  bounded by structure: D4 drops a statement whose quote is not in the mail,
+  and D5 discards a query that does not parse. They may use the Mac's model
+  as soon as it is chosen.
+- **Features that mark or sort mail the person did not point at**, such as
+  the needs-action markers (FR-105), use the Mac's model only once a labelled
+  evaluation shows it **at least as good as the path without it**: at least
+  as many right answers as the built-in detector on the same messages, and no
+  more wrong markers. Until then the non-AI path stands, even with the Mac's
+  model chosen.
+- The evaluation is re-run when a macOS update changes the model, because its
+  quality can change without Postio changing.
+
 ## Clarifications
 
 ### Session 2026-11-29 (the maintainer's answers)
@@ -180,6 +236,11 @@ command's title and its footer line "Written by <model> on this computer").
   embedded model, or Postio starting the installed runtime, stay possible;
   the choice is made when semantic search is scheduled, so the embeddings
   seam takes any of the three. Slice A does not depend on it.
+
+### Open (asked 2026-12-05)
+
+- Q4: **open.** Nothing of D9 is built before it is answered. Slice A and
+  the rest of the spec do not depend on it.
 
 ### The questions as asked (constitution amendments)
 
@@ -221,6 +282,24 @@ command's title and its footer line "Written by <model> on this computer").
   - **C: Postio starts the person's installed runtime** when a feature needs
     it. This needs the amendment of "starts no model". Postio would own a
     process it did not install.
+- **Q4. May Postio use the model the operating system provides (D9)?** The
+  Scope allows "a model the user runs on this machine and names in
+  `config.toml`", and says no app links an inference engine. The Mac's model
+  is on this machine and named in `config.toml`, and Postio bundles,
+  downloads and starts nothing. But the person turns it on in System Settings
+  rather than running it, and the Mac app would link the Apple framework that
+  reaches it.
+  - **A: yes, the language model and the embedding model.** A MINOR
+    amendment: the Scope's model may be "one the operating system provides
+    and the person turns on", and the boundary line reads "an operating
+    system's framework that reaches the system's model is not an inference
+    engine the app links". On the Mac, semantic search then needs no answer
+    to Q3. This is the spec's recommendation.
+  - **B: the language model only.** The same amendment for the language model.
+    Embeddings stay with Q3, the person's runtime first, because embedding
+    reads the whole mailbox in the background.
+  - **C: no.** The Mac reaches a runtime the person installs, as Linux does,
+    and D9 is dropped.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -385,6 +464,54 @@ search results, and that the injection fixture changes nothing.
 
 ---
 
+### User Story 6 - Use the Mac's own model (Priority: P2)
+
+A person on a Mac with Apple Intelligence on opens Settings and chooses
+"This Mac's model". They install nothing. On a thread they press `S`, and a
+summary appears whose footer says "Written by Apple Intelligence on this
+computer".
+
+**Why this priority**: It removes the install step for everyone on a recent
+Mac, and every feature above works through it unchanged. It adds no feature
+of its own, so it comes after the features it serves have a first slice,
+and only once Q4 is answered.
+
+**Independent Test**: With a fake standing in for the Mac's model at the
+boundary between the engine and the Mac app, assert that:
+
+- choosing it writes `endpoint = "system"` and nothing else;
+- each feature's request reaches it with D6's inputs only, and no tools;
+- a decline shows its notice for that thread only, and an unavailable model
+  makes the commands absent;
+- the GTK app and the terminal, given the same `config.toml`, offer no AI
+  command.
+
+On a Mac with Apple Intelligence on, one smoke test asks the real model one
+question; elsewhere it is skipped as a missing host capability.
+
+**Acceptance Scenarios**:
+
+1. **Given** Apple Intelligence on and "This Mac's model" chosen, **When**
+   the person presses `S` on a thread, **Then** a summary appears with
+   references, and its footer names Apple Intelligence.
+2. **Given** Apple Intelligence turned off in System Settings, **When** the
+   person opens the command bar, **Then** no AI command is offered, and
+   Settings says "Apple Intelligence is off in System Settings".
+3. **Given** macOS is still preparing the model (after an update), **When**
+   the person presses `S`, **Then** a notice says "This Mac's model isn't
+   ready yet", and nothing waits.
+4. **Given** the model declines a thread (its own safety rules, or a
+   language it does not read), **When** the person presses `S`, **Then** a
+   notice says "This Mac's model wouldn't summarise this thread", and other
+   threads still summarise.
+5. **Given** `endpoint = "system"`, **When** the terminal app starts, **Then**
+   validation says only the Mac app provides that model, and the terminal
+   offers no AI command.
+6. **Given** a macOS too old to have the model, **When** the person opens
+   Settings, **Then** "This Mac's model" is not offered.
+
+---
+
 ### Edge Cases
 
 - **The model is slow** (a 7B model on a laptop CPU). Every feature shows
@@ -405,6 +532,17 @@ search results, and that the injection fixture changes nothing.
   and recomputed. Cached summaries say which model wrote them.
 - **The fake model in tests**: every test drives the fake. No test touches a
   real runtime unless it is `#[ignore]`.
+- **macOS updates its model**: a cached summary records that the Mac's model
+  wrote it and under which macOS version. Embeddings record the embedding
+  model's identifier and revision, and a new revision deletes and recomputes
+  them, as a change of model does.
+- **The Mac's model reads 8,192 tokens**: the summary budget is that, less the
+  instructions and the schema, and US1's footer says how many messages were
+  used. "Ask your mail" retrieves fewer threads, and says so.
+- **Many background questions at once** (500 messages arriving with
+  needs-action on): macOS may refuse requests that come too fast or
+  together. Postio asks one at a time, and a refusal backs off as a runtime
+  that stops answering does.
 
 ## Requirements *(mandatory)*
 
@@ -413,7 +551,8 @@ search results, and that the injection fixture changes nothing.
 **Configuration and consent**
 
 - **FR-001**: Every feature MUST use only a model the person runs on this
-  machine, named in `[focus.model]` (constitution Scope; Q2 A).
+  machine, named in `[focus.model]` (constitution Scope; Q2 A). On a Mac,
+  that may be the system's model, if Q4 allows it (D9).
 - **FR-002**: Each feature MUST have its own switch in `[focus.model]`.
   On-demand features MUST default on when the section exists. Background
   features MUST default off (D1).
@@ -478,6 +617,37 @@ search results, and that the injection fixture changes nothing.
   the rest of it. A cached summary MUST record the model that wrote it, and
   caches MUST be deleted with their switch.
 
+**The Mac's model (D9, D10; waits on Q4)**
+
+- **FR-050**: On macOS, Settings MUST offer the Mac's model beside the
+  person's own runtime. Choosing it MUST write `endpoint = "system"` to
+  `[focus.model]` and nothing else. Postio MUST NOT ask macOS about the model
+  before the person chooses it (FR-003).
+- **FR-051**: `system` MUST be usable only in a frontend that provides the
+  system's model. Elsewhere the section MUST be reported by validation and
+  used by no feature, as an endpoint on another computer is.
+- **FR-052**: Postio MUST NOT use a model that runs anywhere but this
+  machine, including Apple's Private Cloud Compute (Q2 A). The build MUST
+  fail if the Mac app's source names it.
+- **FR-053**: A request to the Mac's model MUST carry only D6's inputs for
+  its feature, and no tools. Postio's instructions MUST be the model's
+  instructions, and mail text MUST be the request's data, never part of the
+  instructions (FR-007).
+- **FR-054**: An answer from the Mac's model MUST pass the same schema check
+  and D4 verification as any other model's.
+- **FR-055**: When the Mac's model is off, not ready, or absent from this
+  macOS, every command that needs it MUST be absent or show its notice, and
+  the non-AI path MUST hold (FR-030).
+- **FR-056**: A decline about one question (the model's safety rules, a
+  language it does not read) MUST show its notice for that question only. It
+  MUST NOT make the model count as down.
+- **FR-057**: A feature that marks or sorts mail the person did not point at
+  MUST use the Mac's model only with an evaluation on record that meets
+  D10's bar for that feature and that macOS version. Until then the
+  feature's non-AI path MUST stand.
+- **FR-058**: Postio MUST NOT ask macOS to download a model or its language
+  assets. It uses only what is already on the Mac (FR-003).
+
 ### Key Entities
 
 - **Feature switch**: a feature, on or off, per account.
@@ -491,6 +661,11 @@ search results, and that the injection fixture changes nothing.
   vector, deleted with its switch.
 - **Model request record**: in the egress log only: the feature, ids,
   counts, bytes, duration and outcome.
+- **System model**: the model the operating system provides, reached through
+  the running app, named `system` in `[focus.model]`. On a Mac, Apple's.
+- **Evaluation result**: a feature, the macOS version, and the counts of right
+  and wrong answers for the Mac's model and for the non-AI path on the same
+  labelled messages (D10).
 
 ## Success Criteria *(mandatory)*
 
@@ -513,12 +688,21 @@ search results, and that the injection fixture changes nothing.
   and the thread stays operable while it is written.
 - **SC-007**: Every request's content matches D6's table for its feature, in
   100% of the request-shape tests.
+- **SC-008**: With the Mac's model chosen, every request matches D6's table
+  and carries no tool, in 100% of the request-shape tests at the boundary
+  with the Mac app.
+- **SC-009**: No feature that marks or sorts mail uses the Mac's model
+  without an evaluation result that meets D10's bar for the running macOS
+  version.
 
 ## Assumptions
 
 - The person's runtime serves the OpenAI-compatible chat completions and,
   for semantic search, `/v1/embeddings`. No runtime is named in code
-  (FR-169).
+  (FR-169). The Mac's model is the one exception, and its name lives in the
+  Mac app only (D9).
+- Apple's models also exist on iPhone and iPad. Nothing here is designed for
+  iOS, which is on hold.
 - `postio-mcp` stays as it is. External agents are ADR 0010's question, not
   this spec's.
 - Triage (filtering and holding) is already Focus's model layer (spec 007
