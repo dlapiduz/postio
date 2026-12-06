@@ -201,7 +201,7 @@ fn a_due_digest_opens_on_a_summary_whose_every_statement_cites_its_mail() {
     let (delivery, [ledger, weekly]) = a_delivered_digest(&world);
     let runtime = FakeRuntime::always(a_summary());
 
-    focus_with(&world, summarising_attachments(true), &runtime);
+    focus_with(&world, summarising(true), &runtime);
 
     let (_, line) = digest_row(&world, Option::is_some);
     assert_eq!(
