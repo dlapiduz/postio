@@ -310,20 +310,23 @@ about mail it cannot point to in the mail."
   over the set, not assumed.
 - Questions are asked one at a time, as the host already does.
 
-**Embeddings**:
+**Embeddings** (measured 2026-12-06 on macOS 27.2):
 
-- `NLContextualEmbedding(language:)`, for the language `NLLanguageRecognizer`
-  finds in the message. It is used only when `hasAvailableAssets`; Postio
-  never calls `requestAssets` (spec FR-058).
-- Its per-token vectors are mean-pooled into one 512-dimension vector of the
-  subject and the start of the own text, up to `maximumSequenceLength`
-  (256).
-- The model id stored with the vector is `modelIdentifier` plus `revision`,
-  so a macOS update that changes either recomputes them.
-- 512 dimensions is under the 768 that S1 measures, so S1's budget holds.
-- **Not `NLEmbedding.sentenceEmbedding`**: the probe found "the invoice from
-  Ada" barely nearer "the bill Ada sent" than "lunch plans" (cosine distance
-  1.01 against 1.14).
+- **`NLEmbedding.sentenceEmbedding(for:)`**, for the language
+  `NLLanguageRecognizer` finds in the text: 512 numbers, nothing
+  downloaded (FR-058). "lease renewal" is nearer "the apartment contract is
+  up for renewal in March" (cosine distance 0.95) than "lunch plans" (1.18)
+  or a shipping notice (1.22).
+- **Not `NLContextualEmbedding`**, mean-pooled, which an earlier note
+  preferred: every text came out close to every other (cosine similarity
+  0.78 to 0.96), and "lease renewal" came out nearer "lunch plans" (0.80)
+  than the contract (0.78).
+- **One model per language.** The model id stored with a vector is
+  `macos-sentence-<language>-<revision>`; vectors are compared only within
+  one model id, so a query finds meaning in mail of its own language, and a
+  new revision recomputes what the old one wrote.
+- The text is the subject and the start of the own text. 512 dimensions is
+  under the 768 that S1 measures, so S1's budget holds.
 
 **The gate.** `check-system-model-stays-local.py` fails the build if
 `macos/Sources` names `PrivateCloudComputeLanguageModel` or declares a `Tool`
