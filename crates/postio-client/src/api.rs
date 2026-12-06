@@ -225,7 +225,7 @@ impl Req {
             Req::DigestSummary(_) => "DigestSummary",
             Req::ThreadSummary(_) => "ThreadSummary",
             Req::ModelInput => "ModelInput",
-            Req::AskMail(_) => "AskMail",
+            Req::AskMail { .. } => "AskMail",
             Req::SuggestQuery { .. } => "SuggestQuery",
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
@@ -2150,9 +2150,10 @@ impl Client {
     pub async fn ask_mail(
         &self,
         question: String,
+        query: postio_search::ParsedQuery,
     ) -> Result<crate::protocol::AskedMail, StoreError> {
         self.read(
-            Req::AskMail(question),
+            Req::AskMail { question, query },
             "an answer from mail",
             only!(Resp::AskedMail),
         )

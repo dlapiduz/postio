@@ -10,12 +10,11 @@ use super::thread_summary::read_all;
 use crate::Inner;
 
 const TOP: u32 = 5;
-const SKIPPED: [&str; 14] = [
-    "what", "when", "where", "which", "who", "whom", "whose", "does", "did", "have", "with",
-    "that", "this", "there",
-];
-
-pub(crate) async fn ask_mail(inner: &Inner, question: String) -> Result<AskedMail, StoreError> {
+pub(crate) async fn ask_mail(
+    inner: &Inner,
+    question: String,
+    query: postio_search::ParsedQuery,
+) -> Result<AskedMail, StoreError> {
     let Some(config) = inner.wiring.focus.config() else {
         return Ok(AskedMail::Off);
     };
@@ -29,9 +28,6 @@ pub(crate) async fn ask_mail(inner: &Inner, question: String) -> Result<AskedMai
     else {
         return Ok(AskedMail::Off);
     };
-    let words = content_words(&question);
-    let today = jiff::ZonedDateTime::now().date();
-    let query = postio_search::parse(&words, today);
     let found = inner
         .conversations(
             postio_model::AccountScope::Unified,
@@ -94,18 +90,4 @@ pub(crate) async fn ask_mail(inner: &Inner, question: String) -> Result<AskedMai
     } else {
         AskedMail::Answered(statements)
     })
-}
-
-fn content_words(question: &str) -> String {
-    let words: Vec<&str> = question
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| {
-            word.chars().count() >= 4 && !SKIPPED.contains(&word.to_lowercase().as_str())
-        })
-        .collect();
-    if words.is_empty() {
-        question.trim_end_matches('?').to_owned()
-    } else {
-        words.join(" ")
-    }
 }

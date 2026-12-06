@@ -2145,10 +2145,14 @@ impl FocusController {
         let Some(drop) = self.bar.drop.as_mut() else {
             return Vec::new();
         };
+        let Some(query) = drop.query.clone() else {
+            return Vec::new();
+        };
         drop.ask = Some(Asking::Waiting(token));
         vec![
             Step::Ask(Request::AskMail {
                 question,
+                query,
                 stamp: self.bar.stamp,
             }),
             self.bar.draw(None),

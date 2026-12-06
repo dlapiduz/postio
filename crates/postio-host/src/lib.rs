@@ -1929,7 +1929,7 @@ impl Inner {
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),
-            Req::AskMail(question) => focus::ask_mail(self, question)
+            Req::AskMail { question, query } => focus::ask_mail(self, question, query)
                 .await
                 .map_or_else(Resp::Failed, Resp::AskedMail),
             Req::SuggestQuery {

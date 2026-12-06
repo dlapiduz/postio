@@ -711,6 +711,7 @@ pub enum Request {
     },
     AskMail {
         question: String,
+        query: postio_search::ParsedQuery,
         stamp: u64,
     },
     LatestFrom {

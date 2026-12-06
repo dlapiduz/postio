@@ -511,10 +511,14 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .ok()
                 .flatten(),
         },
-        Request::AskMail { question, stamp } => Reply::AskedMail {
+        Request::AskMail {
+            question,
+            query,
+            stamp,
+        } => Reply::AskedMail {
             stamp,
             answer: client
-                .ask_mail(question)
+                .ask_mail(question, query)
                 .await
                 .unwrap_or(postio_client::protocol::AskedMail::Nothing),
         },

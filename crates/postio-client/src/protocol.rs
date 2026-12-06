@@ -470,7 +470,10 @@ pub enum Req {
     DigestSummary(postio_model::DeliveryId),
     ThreadSummary(MessageId),
     ModelInput,
-    AskMail(String),
+    AskMail {
+        question: String,
+        query: postio_search::ParsedQuery,
+    },
     SuggestQuery {
         words: String,
         saved: Vec<String>,

@@ -1022,12 +1022,17 @@ fn with_the_switch_off_the_model_is_not_asked() {
 }
 
 fn asked_of_mail(world: &World, question: &str) -> postio_client::protocol::AskedMail {
+    asked_by(world, question, question)
+}
+
+fn asked_by(world: &World, question: &str, shown: &str) -> postio_client::protocol::AskedMail {
     let client = world
         .host()
         .connect(postio_client::protocol::ClientKind::Test);
+    let query = postio_search::parse(shown, jiff::ZonedDateTime::now().date());
     world
         .rt
-        .block_on(client.ask_mail(question.to_owned()))
+        .block_on(client.ask_mail(question.to_owned(), query))
         .expect("a read")
 }
 
@@ -1064,9 +1069,11 @@ fn a_question_is_answered_from_the_mail_that_search_finds_and_each_statement_cit
     ));
     focus_with(&world, summarising_threads(""), &runtime);
 
-    let postio_client::protocol::AskedMail::Answered(statements) =
-        asked_of_mail(&world, "when is the dentist appointment?")
-    else {
+    let postio_client::protocol::AskedMail::Answered(statements) = asked_by(
+        &world,
+        "when is the dentist appointment?",
+        "dentist appointment",
+    ) else {
         panic!("an answer");
     };
     assert_eq!(statements.len(), 1, "the unquotable one is dropped");
@@ -1082,17 +1089,49 @@ fn a_question_is_answered_from_the_mail_that_search_finds_and_each_statement_cit
 }
 
 #[test]
+fn only_what_the_shown_query_finds_is_read_for_the_answer() {
+    let world = World::new();
+    let _ = the_dentist_letter(&world);
+    letter_from_tove(
+        &world,
+        saturday_noon(),
+        "The caterer wants a headcount.",
+        |message| {
+            message.subject = Some("Catering".to_owned());
+        },
+    );
+    let runtime = FakeRuntime::always(Reply::content(r#"{"statements":[]}"#));
+    focus_with(&world, summarising_threads(""), &runtime);
+
+    let _ = asked_by(
+        &world,
+        "when is the dentist appointment?",
+        "dentist appointment",
+    );
+    let data = runtime.requests()[0].data().to_owned();
+    assert!(data.contains(CONFIRMATION), "{data}");
+    assert!(
+        !data.contains("caterer"),
+        "a message the shown search did not find is not a source: {data}"
+    );
+}
+
+#[test]
 fn a_question_nothing_backs_is_nothing_and_a_switch_off_is_off() {
     let world = World::new();
     let _ = the_dentist_letter(&world);
     let runtime = FakeRuntime::always(Reply::content(r#"{"statements":[]}"#));
     focus_with(&world, summarising_threads(""), &runtime);
     assert_eq!(
-        asked_of_mail(&world, "when is the dentist appointment?"),
+        asked_by(
+            &world,
+            "when is the dentist appointment?",
+            "dentist appointment"
+        ),
         postio_client::protocol::AskedMail::Nothing
     );
     assert_eq!(
-        asked_of_mail(&world, "what is the weather on Mars?"),
+        asked_by(&world, "what is the weather on Mars?", "weather mars"),
         postio_client::protocol::AskedMail::Nothing,
         "no mail found, so the model is not asked"
     );
@@ -1103,7 +1142,11 @@ fn a_question_nothing_backs_is_nothing_and_a_switch_off_is_off() {
     let runtime = FakeRuntime::always(Reply::content(r#"{"statements":[]}"#));
     focus_with(&world, summarising_threads("ask_mail = false\n"), &runtime);
     assert_eq!(
-        asked_of_mail(&world, "when is the dentist appointment?"),
+        asked_by(
+            &world,
+            "when is the dentist appointment?",
+            "dentist appointment"
+        ),
         postio_client::protocol::AskedMail::Off
     );
     assert_eq!(runtime.connections(), 0);

@@ -3102,10 +3102,14 @@ mod dropdown {
             .iter()
             .find(|section| section.title == "Suggested")
             .unwrap_or_else(|| panic!("a Suggested section in {view:?}"));
-        assert_eq!(section.pills.len(), 1);
-        assert_eq!(section.pills[0].label, "from:ada subject:budget");
+        assert_eq!(section.rows.len(), 1);
+        assert_eq!(text(&section.rows[0].title), "from:ada subject:budget");
+        assert!(
+            section.rows[0].selectable && section.pills.is_empty(),
+            "a row, reached by the arrows and Return like the rows around it"
+        );
 
-        let run = focus.handle_on(Input::BarRun(section.pills[0].token), &rows);
+        let run = focus.handle_on(Input::BarRun(section.rows[0].token), &rows);
         let opened_text = shown(&run).into_iter().find_map(|intent| match intent {
             Intent::OpenBar { text, .. } => Some(text),
             _ => None,
@@ -3203,15 +3207,29 @@ mod dropdown {
         let _ = opened(&mut focus, &rows);
         let effects = typed(&mut focus, "when is the dentist appointment?", &rows);
         let token = ask_section(&dropdown(&effects)).expect("offered").rows[0].token;
+        let counted = asked(&effects)
+            .into_iter()
+            .find_map(|request| match request {
+                Request::Conversations { query, .. } => Some(query),
+                _ => None,
+            })
+            .expect("the dropdown's own search");
 
         let effects = focus.handle_on(Input::BarRun(token), &rows);
         let request = asked(&effects)
             .into_iter()
             .find(is_ask)
             .expect("the question is asked");
-        let Request::AskMail { question, .. } = &request else {
+        let Request::AskMail {
+            question, query, ..
+        } = &request
+        else {
             unreachable!()
         };
+        assert_eq!(
+            *query, counted,
+            "the answer reads what the dropdown's search counted"
+        );
         assert_eq!(question, "when is the dentist appointment?");
         assert_eq!(request.lane(), Some(Lane::Ask));
         let waiting = dropdown(&effects);

@@ -683,15 +683,19 @@ fn suggested_section(suggested: Option<(u64, &str)>) -> Option<DropdownSection> 
         title: words::SUGGESTED.to_owned(),
         note: None,
         note_key: None,
-        rows: Vec::new(),
-        pills: vec![DropdownPill {
+        rows: vec![DropdownRow {
             token,
-            op: None,
-            label: query.to_owned(),
-            count: None,
-            fresh: None,
+            kind: DropdownRowKind::Recent,
+            title: query_runs(query),
+            detail: Vec::new(),
+            folder: None,
+            right: None,
             key: None,
+            selectable: true,
+            initials: None,
+            highlighted: None,
         }],
+        pills: Vec::new(),
     })
 }
 
