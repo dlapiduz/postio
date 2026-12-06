@@ -28,7 +28,20 @@ use crate::open_header::HeaderCard;
 const WINDOW: (i32, i32) = (1440, 900);
 
 fn toolbar() -> &'static [Action] {
-    crate::verbs::actions("focus-open-", focus_dialog::OPEN_TOOLBAR)
+    static VERBS: std::sync::OnceLock<&'static [focus_dialog::Verb]> = std::sync::OnceLock::new();
+    let verbs = VERBS.get_or_init(|| {
+        let (more, rest): (Vec<_>, Vec<_>) = focus_dialog::OPEN_TOOLBAR
+            .iter()
+            .partition(|verb| verb.command == CommandId::MoreActions);
+        let all: Vec<focus_dialog::Verb> = rest
+            .into_iter()
+            .chain(focus_dialog::MODEL_VERBS)
+            .chain(more)
+            .copied()
+            .collect();
+        Box::leak(all.into_boxed_slice())
+    });
+    crate::verbs::actions("focus-open-", verbs)
 }
 
 fn send_toolbar() -> &'static [Action] {

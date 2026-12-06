@@ -277,9 +277,12 @@ pub const OPEN_TOOLBAR: &[Verb] = &[
     verb(CommandId::AddLabel, "Label", "label"),
     verb(CommandId::Move, "Move", "move"),
     verb(CommandId::Delete, "Delete", "delete"),
+    verb(CommandId::MoreActions, "More", "more"),
+];
+
+pub const MODEL_VERBS: &[Verb] = &[
     verb(CommandId::EventFromMessage, "Event", "event"),
     verb(CommandId::ContactFromSignature, "Contact", "contact"),
-    verb(CommandId::MoreActions, "More", "more"),
 ];
 
 pub const SEND_TOOLBAR: &[Verb] = &[
@@ -645,16 +648,10 @@ mod tests {
         .expect("a config")
         .focus;
         let drawn = |focus: &postio_config::FocusConfig| -> Vec<CommandId> {
-            OPEN_TOOLBAR
+            MODEL_VERBS
                 .iter()
                 .map(|verb| verb.command)
                 .filter(|command| model_offers(*command, focus))
-                .filter(|command| {
-                    matches!(
-                        command,
-                        CommandId::EventFromMessage | CommandId::ContactFromSignature
-                    )
-                })
                 .collect()
         };
 
