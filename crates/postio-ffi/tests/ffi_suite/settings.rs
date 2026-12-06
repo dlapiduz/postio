@@ -110,6 +110,7 @@ fn the_nav_is_focus_s_filtering_in_and_appearance_out() {
             "Shortcuts",
             "Sync & storage",
             "Privacy",
+            "Model",
             "Agents",
             "Config file",
         ],
@@ -966,5 +967,86 @@ fn the_recorder_ignores_a_grapheme_cluster_it_cannot_name() {
             no_modifiers()
         ),
         ShortcutRecordingFfi::Unrecognized
+    );
+}
+
+#[test]
+fn the_model_section_follows_privacy_and_the_mac_is_offered_the_system_model() {
+    let keys: Vec<String> = settings_sections().into_iter().map(|s| s.key).collect();
+    let at = |key: &str| keys.iter().position(|k| k == key).expect(key);
+    assert_eq!(at("focus.model"), at("privacy") + 1, "{keys:?}");
+    let model = settings_sections()
+        .into_iter()
+        .find(|s| s.key == "focus.model")
+        .expect("Model");
+    assert_eq!(model.label, "Model");
+    assert_eq!(model.table.as_deref(), Some("[focus.model]"));
+
+    let offered: Vec<String> = postio_ffi::settings_model_choices(true)
+        .into_iter()
+        .map(|choice| choice.label)
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            "None",
+            "This Mac's model (Apple Intelligence)",
+            "Your own runtime"
+        ]
+    );
+    assert_eq!(postio_ffi::settings_model_choices(false).len(), 2);
+}
+
+#[test]
+fn choosing_the_system_model_writes_the_endpoint_and_keeps_the_switches() {
+    use postio_ffi::{ModelFfi, ModelKindFfi, settings_model, settings_patch_model};
+    let text = "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"llama\"\nlike_this = false\n";
+    let read = settings_model(text.to_owned()).expect("reads");
+    assert_eq!(read.kind, ModelKindFfi::Runtime);
+    assert_eq!(
+        (read.endpoint.as_str(), read.model.as_str()),
+        ("http://127.0.0.1:11434/v1", "llama")
+    );
+    let written = settings_patch_model(
+        text.to_owned(),
+        ModelFfi {
+            kind: ModelKindFfi::System,
+            endpoint: String::new(),
+            model: String::new(),
+        },
+    )
+    .expect("patch");
+    assert!(written.contains("endpoint = \"system\""), "{written}");
+    assert!(written.contains("like_this = false"), "{written}");
+    assert_eq!(
+        settings_model(written).expect("reads").kind,
+        ModelKindFfi::System
+    );
+    let refused = settings_patch_model(
+        String::new(),
+        ModelFfi {
+            kind: ModelKindFfi::Runtime,
+            endpoint: "http://model.example.com/v1".to_owned(),
+            model: "qwen".to_owned(),
+        },
+    );
+    assert!(refused.is_err());
+    assert_eq!(
+        settings_model(String::new()).expect("reads").kind,
+        ModelKindFfi::None
+    );
+}
+
+#[test]
+fn the_macs_notices_are_the_shared_words() {
+    use postio_ffi::{SystemModelStateFfi, settings_model_notice};
+    assert_eq!(settings_model_notice(SystemModelStateFfi::Ready), None);
+    assert_eq!(
+        settings_model_notice(SystemModelStateFfi::Off).as_deref(),
+        Some("Apple Intelligence is off in System Settings")
+    );
+    assert_eq!(
+        settings_model_notice(SystemModelStateFfi::NeedsNewerMacOs).as_deref(),
+        Some("Needs macOS 26 or later")
     );
 }

@@ -16,6 +16,7 @@ pub enum Section {
     Sync,
     /// View state kept in its own `$XDG_STATE_HOME` key-file, not a `config.toml` table.
     Privacy,
+    Model,
     Agents,
     /// Not a fallback: `config.toml` is the settings store, and this reaches keys no form has a
     /// control for.
@@ -41,7 +42,7 @@ impl Group {
 }
 
 impl Section {
-    pub const ALL: [Section; 12] = [
+    pub const ALL: [Section; 13] = [
         Section::Accounts,
         Section::Contacts,
         Section::Calendars,
@@ -52,6 +53,7 @@ impl Section {
         Section::Keyboard,
         Section::Sync,
         Section::Privacy,
+        Section::Model,
         Section::Agents,
         Section::ConfigFile,
     ];
@@ -68,6 +70,7 @@ impl Section {
             | Section::Keyboard
             | Section::Sync
             | Section::Privacy
+            | Section::Model
             | Section::Agents
             | Section::ConfigFile => Group::Application,
         }
@@ -87,6 +90,7 @@ impl Section {
             Section::Filters => "saved_searches",
             Section::Composing => "compose",
             Section::Privacy => "privacy",
+            Section::Model => "focus.model",
             Section::Agents => "mcp",
             Section::ConfigFile => "",
         }
@@ -104,6 +108,7 @@ impl Section {
             Section::Keyboard => crate::shortcuts::TITLE,
             Section::Sync => "Sync & storage",
             Section::Privacy => "Privacy",
+            Section::Model => crate::model_settings::TITLE,
             Section::Agents => crate::agent_access::TITLE,
             Section::ConfigFile => "Config file",
         }
@@ -125,6 +130,7 @@ impl Section {
             }
             Section::Sync => "When mail syncs, and what the local store keeps.",
             Section::Privacy => "What Postio will not do without being asked.",
+            Section::Model => crate::model_settings::DESCRIPTION,
             Section::Agents => crate::agent_access::DESCRIPTION,
             Section::ConfigFile => "The whole file, as text. Everything above writes here.",
         }
@@ -152,6 +158,7 @@ impl Section {
             Section::Keyboard => "keyboard key binding shortcuts rebind keys chord sequence",
             Section::Sync => "sync idle poll interval storage index attachments notify size",
             Section::Privacy => "remote images trackers unsubscribe read receipts connections",
+            Section::Model => crate::model_settings::KEYWORDS,
             Section::Agents => "agents ai mcp assistant model shared access revoke log activity",
             Section::ConfigFile => "toml file text editor raw",
         }
@@ -196,6 +203,7 @@ impl Section {
             Section::Appearance => Some("[ui]"),
             Section::Keyboard => Some("[keys]"),
             Section::Sync => Some("[sync]"),
+            Section::Model => Some("[focus.model]"),
             Section::Agents => Some("[mcp]"),
             Section::Privacy | Section::ConfigFile => None,
         }
@@ -214,6 +222,7 @@ impl Section {
             Section::Keyboard => "[keys] in config.toml · applied live",
             Section::Sync => "[sync] in config.toml · applied live",
             Section::Privacy => "kept outside config.toml, with the app's own state",
+            Section::Model => crate::model_settings::STORED_IN,
             Section::Agents => crate::agent_access::STORED_IN,
             Section::ConfigFile => "config.toml · applied live",
         }
@@ -226,16 +235,26 @@ fn header_key(line: &str) -> Option<&str> {
     if inner.starts_with('[') || inner.is_empty() {
         return None;
     }
-    inner.split('.').next()
+    Some(inner)
+}
+
+fn section_of_header(path: &str) -> Option<Section> {
+    Section::ALL
+        .into_iter()
+        .filter(|section| {
+            let key = section.key();
+            path == key
+                || path
+                    .strip_prefix(key)
+                    .is_some_and(|rest| rest.starts_with('.'))
+        })
+        .max_by_key(|section| section.key().len())
 }
 
 fn header_lines(text: &str) -> impl Iterator<Item = (usize, Section)> + '_ {
     text.lines().enumerate().filter_map(|(line, content)| {
-        let key = header_key(content)?;
-        Section::ALL
-            .into_iter()
-            .find(|section| section.key() == key)
-            .map(|section| (line, section))
+        let section = section_of_header(header_key(content)?)?;
+        Some((line, section))
     })
 }
 
@@ -321,6 +340,7 @@ mod tests {
                 Section::Keyboard,
                 Section::Sync,
                 Section::Privacy,
+                Section::Model,
                 Section::Agents,
                 Section::ConfigFile,
             ]
@@ -335,7 +355,7 @@ mod tests {
                     )
                 })
                 .all(|section| section.shown_in(postio_core::Frontend::Terminal)),
-            "the terminal shows the other nine: filtering runs while it has the store"
+            "the terminal shows the other ten: filtering runs while it has the store"
         );
         assert!(
             !Section::Contacts.shown_in(postio_core::Frontend::Terminal),
@@ -360,6 +380,23 @@ mod tests {
         assert!(!Section::Agents.shown_in(postio_core::Frontend::Terminal));
         let text = "[ui]\ntheme = \"dark\"\n\n[mcp.accounts.\"ada@example.com\"]\nmailboxes = [\"INBOX\"]\n";
         assert_eq!(find_section(text, Section::Agents), Some(3));
+    }
+
+    #[test]
+    fn model_follows_privacy_and_owns_the_focus_model_table_not_filtering() {
+        let at = |section| Section::ALL.iter().position(|s| *s == section).unwrap();
+        assert_eq!(at(Section::Model), at(Section::Privacy) + 1);
+        assert_eq!(Section::Model.group(), Group::Application);
+        assert_eq!(Section::Model.label(), "Model");
+        assert_eq!(Section::Model.table(), Some("[focus.model]"));
+        assert!(Section::Model.shown_in(postio_core::Frontend::Focus));
+        assert!(Section::Model.shown_in(postio_core::Frontend::Terminal));
+        assert!(Section::Model.names("apple intelligence"));
+        let text = "[focus]\nreading = \"pane\"\n\n[focus.filter]\nnever = []\n\n[focus.model]\nendpoint = \"system\"\n";
+        assert_eq!(find_section(text, Section::Model), Some(6));
+        assert_eq!(find_section(text, Section::Filtering), Some(0));
+        assert_eq!(section_at_line(text, 4), Some(Section::Filtering));
+        assert_eq!(section_at_line(text, 7), Some(Section::Model));
     }
 
     #[test]
@@ -488,16 +525,22 @@ idle = true
 
     #[test]
     fn a_bare_section_header_names_its_key() {
-        assert_eq!(header_key("[ui]"), Some("ui"));
+        assert_eq!(
+            section_of_header(header_key("[ui]").unwrap()),
+            Some(Section::Appearance)
+        );
         assert_eq!(header_key("  [sync]  "), Some("sync"));
     }
 
     #[test]
     fn a_dotted_header_is_matched_by_its_first_segment() {
-        assert_eq!(header_key("[accounts.personal.imap]"), Some("accounts"));
         assert_eq!(
-            header_key("[saved_searches.urgent]"),
-            Some("saved_searches")
+            section_of_header("accounts.personal.imap"),
+            Some(Section::Accounts)
+        );
+        assert_eq!(
+            section_of_header("saved_searches.urgent"),
+            Some(Section::Filters)
         );
     }
 
