@@ -203,8 +203,8 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "true",
         description: "Focus files spam and automated updates away as they arrive, each \
-                       with its reason and one key from restored. `false` stops filing new \
-                       mail away; what is already filtered stays where it is.",
+                       with its reason and one key from restored. `false` stops new filing; \
+                       what is filtered stays.",
     },
     Entry {
         path: "focus.reading",
@@ -218,9 +218,9 @@ const ENTRIES: &[Entry] = &[
         path: "focus.after_unsubscribe",
         kind: "string",
         default: "\"archive\"",
-        description: "What the notice after you unsubscribe (M) offers to do with the mail \
-                       that list already sent: `archive` or `delete`. Either is one undoable \
-                       action, and nothing moves unless you press the notice's button.",
+        description: "What the notice after you unsubscribe (M) offers for the list's mail: \
+                       `archive` or `delete`. Either is one undoable action; nothing moves \
+                       unless you press the button.",
     },
     Entry {
         path: "focus.filter.never",
@@ -235,8 +235,8 @@ const ENTRIES: &[Entry] = &[
         kind: "array of tables",
         default: "[]",
         description: "Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` \
-                       `question` or `todo`. Focus writes one when a kind is dismissed three \
-                       times for the same sender, and undo takes it back.",
+                       `question` or `todo`. Focus writes one after three dismissals; undo \
+                       takes it back.",
     },
     Entry {
         path: "focus.digests.name",
@@ -274,10 +274,9 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.endpoint",
         kind: "string",
         default: "none (required)",
-        description: "Where the model runs, on this computer only: \
-                       `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, \
-                       `http://localhost:<port>/v1`, `unix:<socket path>`, or \
-                       `system`, the operating system's model. Anything else is refused.",
+        description: "Where the model runs, on this computer: `http://127.0.0.1:<port>/v1` \
+                       (or `[::1]`, `localhost`), `unix:<socket path>` or `system`. Anything \
+                       else is refused.",
     },
     Entry {
         path: "focus.model.model",
@@ -289,19 +288,49 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.needs_action",
         kind: "boolean",
         default: "true",
-        description: "Mark questions and to-dos with the model; the detector answers when it cannot.",
+        description: "Mark questions and to-dos.",
     },
     Entry {
         path: "focus.model.digest_summary",
         kind: "boolean",
         default: "true",
-        description: "Have the model summarise each digest, every statement citing its mail.",
+        description: "Summarise each digest, citing its mail.",
     },
     Entry {
         path: "focus.model.like_this",
         kind: "boolean",
         default: "true",
-        description: "Offer \"Digest mail like this\", which asks the model for a rule.",
+        description: "Digest mail like this.",
+    },
+    Entry {
+        path: "focus.model.thread_summary",
+        kind: "boolean",
+        default: "true",
+        description: "Summarise thread.",
+    },
+    Entry {
+        path: "focus.model.query_suggestion",
+        kind: "boolean",
+        default: "true",
+        description: "Suggested queries.",
+    },
+    Entry {
+        path: "focus.model.ask_mail",
+        kind: "boolean",
+        default: "true",
+        description: "Ask your mail.",
+    },
+    Entry {
+        path: "focus.model.catch_up",
+        kind: "boolean",
+        default: "true",
+        description: "Catch me up.",
+    },
+    Entry {
+        path: "focus.model.accounts",
+        kind: "table",
+        default: "none",
+        description: "Per-address, off only.",
     },
     Entry {
         path: "focus.model.semantic_search",

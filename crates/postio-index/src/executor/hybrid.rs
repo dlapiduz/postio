@@ -13,6 +13,10 @@ use crate::error::Result;
 /// off the answer's path up to this many; past it the answer stays full text.
 pub const SCAN_CAP: u64 = 250_000;
 
+/// "Earlier about this" scans on every message opened, in the request itself, so it keeps the
+/// old bound until spec 021's index.
+pub const EARLIER_SCAN_CAP: u64 = 50_000;
+
 const NEAREST: u32 = 50;
 
 pub(super) const SEMANTIC_ONLY_AT_MOST: usize = 10;

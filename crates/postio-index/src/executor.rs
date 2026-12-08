@@ -23,7 +23,7 @@ mod relaxations;
 pub use completions::{COMPLETION_COUNT_CAP, completions};
 pub use conversations::{ConversationRequest, search_conversations, search_conversations_semantic};
 pub use files::{FILES_CAP, FileMatch, file_matches, files};
-pub use hybrid::{SCAN_CAP, Semantic, nearest, search_semantic};
+pub use hybrid::{EARLIER_SCAN_CAP, SCAN_CAP, Semantic, nearest, search_semantic};
 pub use people::{OWN_ADDRESSES, PEOPLE_CAP, people};
 pub use relaxations::relaxation_counts;
 

@@ -223,6 +223,14 @@ pub(crate) async fn earlier_about(
     inner: &Inner,
     message: MessageId,
 ) -> Result<Vec<MessageId>, StoreError> {
+    earlier_within(inner, message, postio_index::EARLIER_SCAN_CAP).await
+}
+
+pub(crate) async fn earlier_within(
+    inner: &Inner,
+    message: MessageId,
+    cap: u64,
+) -> Result<Vec<MessageId>, StoreError> {
     let switched_on = {
         let focus = inner.focus.lock().expect("never poisoned");
         let Some(focus) = focus.as_ref() else {
@@ -239,7 +247,7 @@ pub(crate) async fn earlier_about(
     let Some(model) = store.model_of(message).await? else {
         return Ok(Vec::new());
     };
-    if !store.holds_at_most(&model, postio_index::SCAN_CAP).await? {
+    if !store.holds_at_most(&model, cap).await? {
         return Ok(Vec::new());
     }
     Ok(store.nearest_threads(message, EARLIER).await?)

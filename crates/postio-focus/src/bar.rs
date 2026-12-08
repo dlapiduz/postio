@@ -69,9 +69,9 @@ struct Item {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Hit {
-    message: MessageId,
-    thread: Option<ThreadId>,
+pub(crate) struct Hit {
+    pub(crate) message: MessageId,
+    pub(crate) thread: Option<ThreadId>,
 }
 
 #[derive(Debug)]
@@ -85,8 +85,8 @@ pub(crate) struct Bar {
     chips: Vec<String>,
     pending: Option<MessageId>,
     aim: Option<MessageId>,
-    held: Option<(String, MessageId)>,
-    found: Vec<Hit>,
+    pub(crate) held: Option<(String, MessageId)>,
+    pub(crate) found: Vec<Hit>,
     saved: Vec<SavedSearch>,
     saving: Option<crate::SaveSearch>,
     keymap: Keymap,
@@ -101,6 +101,10 @@ pub(crate) struct Bar {
     /// read follows.
     places_stale: bool,
     filtering: bool,
+    summarising: bool,
+    catching_up: bool,
+    suggesting: bool,
+    asking: bool,
     clock: Option<jiff::ZonedDateTime>,
     drop: Option<Drop>,
     recents: Vec<(u64, postio_client::protocol::RecentSearch)>,
@@ -136,6 +140,15 @@ struct Drop {
     answered: bool,
     lowered: Option<String>,
     note: String,
+    suggested: Option<(u64, String)>,
+    ask: Option<Asking>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum Asking {
+    Offered(u64),
+    Waiting(u64),
+    Answered(Vec<(u64, postio_client::protocol::AskedStatement)>),
 }
 
 impl Drop {
@@ -156,6 +169,8 @@ impl Drop {
             answered: false,
             lowered: None,
             note: String::new(),
+            suggested: None,
+            ask: None,
         }
     }
 }
@@ -189,6 +204,10 @@ impl Bar {
             places_asked: false,
             places_stale: false,
             filtering: false,
+            summarising: false,
+            catching_up: false,
+            suggesting: false,
+            asking: false,
             clock: None,
             drop: None,
             recents: Vec::new(),
@@ -313,6 +332,22 @@ impl Bar {
 
     pub(crate) fn set_keymap(&mut self, keymap: postio_core::Keymap) {
         self.keymap = keymap;
+    }
+
+    pub(crate) fn set_asking(&mut self, asking: bool) {
+        self.asking = asking;
+    }
+
+    pub(crate) fn set_suggesting(&mut self, suggesting: bool) {
+        self.suggesting = suggesting;
+    }
+
+    pub(crate) fn set_catching_up(&mut self, catching_up: bool) {
+        self.catching_up = catching_up;
+    }
+
+    pub(crate) fn set_summarising(&mut self, summarising: bool) {
+        self.summarising = summarising;
     }
 
     /// Filtered is listed only while filtering, so the popover reads the places again.
@@ -453,7 +488,7 @@ impl Bar {
     }
 
     fn commands(&self, typed: &str) -> Vec<Line> {
-        let state = availability();
+        let state = availability(self.summarising, self.catching_up);
         let mut blend = finder::blend(
             typed,
             &self.places.places,
@@ -723,11 +758,13 @@ fn plain(kind: BarLineKind, token: u64, title: String) -> BarLine {
     }
 }
 
-fn availability() -> postio_core::Availability {
+fn availability(summarising: bool, catching_up: bool) -> postio_core::Availability {
     postio_core::Availability {
         scope: postio_core::Scope::Unified,
         store_open: true,
         frontend: Frontend::Focus,
+        thread_summary: summarising,
+        catch_up: catching_up,
     }
 }
 
@@ -969,7 +1006,7 @@ impl FocusController {
     }
 
     fn open_hit(&mut self, message: MessageId) -> Vec<Step> {
-        let found: Vec<Hit> = self
+        let mut found: Vec<Hit> = self
             .bar
             .drop
             .iter()
@@ -979,7 +1016,27 @@ impl FocusController {
                 message: shown.hit.best,
                 thread: shown.thread(),
             })
+            .chain(
+                self.bar
+                    .drop
+                    .iter()
+                    .filter_map(|drop| match &drop.ask {
+                        Some(Asking::Answered(rows)) => Some(rows),
+                        _ => None,
+                    })
+                    .flatten()
+                    .map(|(_, statement)| Hit {
+                        message: statement.message,
+                        thread: None,
+                    }),
+            )
             .collect();
+        let mut seen = Vec::new();
+        found.retain(|hit| {
+            let fresh = !seen.contains(&hit.message);
+            seen.push(hit.message);
+            fresh
+        });
         let typed = self.bar.typed.clone();
         let mut steps = self.dismiss_bar(true);
         steps.extend(self.leave_calendar());
@@ -1103,6 +1160,8 @@ impl FocusController {
             Reply::BarEvents { stamp, answer } => self.bar.events_counted(stamp, answer),
             Reply::Passages { stamp, answer } => self.bar.passages(stamp, answer),
             Reply::Suggest { stamp, answer } => self.bar.suggested(stamp, answer),
+            Reply::SuggestedQuery { stamp, query } => self.bar.query_suggested(stamp, query),
+            Reply::AskedMail { stamp, answer } => self.mail_answered(stamp, answer),
             Reply::LatestFrom {
                 stamp,
                 address,
@@ -1254,7 +1313,12 @@ impl Bar {
             .filter(|_| searchable)
             .and_then(|drop| drop.landed);
         let was_words = kept.is_some();
+        let ask = (self.asking && self.typed.trim_end().ends_with('?')).then(|| {
+            let token = self.token();
+            Asking::Offered(token)
+        });
         self.drop = Some(Drop {
+            ask,
             terms: postio_search::highlight::terms(&parsed),
             query: Some(parsed.clone()),
             landed: kept,
@@ -1263,6 +1327,22 @@ impl Bar {
         let mut steps = Vec::new();
         if !was_words {
             steps.push(self.draw(None));
+        }
+        let words: Vec<&str> = parsed
+            .text_terms()
+            .filter(|term| !term.negated)
+            .map(|term| term.value.as_str())
+            .collect();
+        if self.suggesting && !words.is_empty() && parsed.filters().next().is_none() {
+            steps.push(Step::Ask(Request::SuggestQuery {
+                words: words.join(" "),
+                saved: self
+                    .saved
+                    .iter()
+                    .map(|search| search.name.clone())
+                    .collect(),
+                stamp: self.stamp,
+            }));
         }
         if searchable {
             steps.push(Step::Ask(Request::Conversations {
@@ -1442,11 +1522,16 @@ impl Bar {
             return Step::Show(Intent::BarLines(BarView::default()));
         };
         let now = self.now();
+        let means = self.return_means(self.highlighted);
         let mut view = match drop.state {
             DropdownState::Words => dropdown::words(
                 drop.landed.as_ref(),
                 &drop.terms,
                 drop.query.as_ref(),
+                drop.suggested
+                    .as_ref()
+                    .map(|(token, query)| (*token, query.as_str())),
+                drop.ask.as_ref(),
                 &self.keymap,
                 now,
             ),
@@ -1508,6 +1593,11 @@ impl Bar {
             }
         };
         view.select = select;
+        if let Some(says) = means
+            && let Some(hint) = view.hints.iter_mut().find(|hint| hint.key == "Return")
+        {
+            hint.label = says.to_owned();
+        }
         Step::Show(Intent::Dropdown(view))
     }
 
@@ -1530,6 +1620,20 @@ impl Bar {
         let drop = self.drop.as_ref()?;
         if let Some((_, offer)) = drop.offers.iter().find(|(at, _)| *at == token) {
             return offer.action(drop.field);
+        }
+        match &drop.ask {
+            Some(Asking::Offered(at)) if *at == token => return Some(Action::Ask),
+            Some(Asking::Answered(rows)) => {
+                if let Some((_, statement)) = rows.iter().find(|(at, _)| *at == token) {
+                    return Some(Action::Hit(statement.message));
+                }
+            }
+            _ => {}
+        }
+        if let Some((at, query)) = &drop.suggested
+            && *at == token
+        {
+            return Some(Action::Recent(query.clone()));
         }
         if let Some(shown) = drop
             .latest
@@ -1702,6 +1806,25 @@ impl Bar {
         vec![self.draw(None)]
     }
 
+    fn query_suggested(&mut self, stamp: u64, query: Option<String>) -> Vec<Step> {
+        if !self.is_open() || stamp != self.stamp {
+            return Vec::new();
+        }
+        let token = self.token();
+        let Some(drop) = self
+            .drop
+            .as_mut()
+            .filter(|drop| drop.state == DropdownState::Words)
+        else {
+            return Vec::new();
+        };
+        drop.suggested = query.map(|query| (token, query));
+        if drop.suggested.is_none() {
+            return Vec::new();
+        }
+        vec![self.draw(None)]
+    }
+
     fn suggested(
         &mut self,
         stamp: u64,
@@ -1797,10 +1920,28 @@ impl Bar {
     }
 
     fn highlight(&mut self, token: u64) -> Vec<Step> {
+        let before = self.return_means(self.highlighted);
         self.highlighted = Some(token);
+        if before != self.return_means(Some(token)) {
+            return vec![self.draw(None)];
+        }
         match self.person(token) {
             Some(address) => self.ask_latest(address).into_iter().collect(),
             None => Vec::new(),
+        }
+    }
+
+    fn return_means(&self, token: Option<u64>) -> Option<&'static str> {
+        let drop = self
+            .drop
+            .as_ref()
+            .filter(|drop| drop.state == DropdownState::Words)?;
+        match self.action(token?)? {
+            Action::Ask => Some(postio_ui::search_view::RETURN_ASKS),
+            Action::Recent(_) if drop.suggested.is_some() => {
+                Some(postio_ui::search_view::RETURN_RUNS)
+            }
+            _ => None,
         }
     }
 
@@ -2046,6 +2187,60 @@ impl Bar {
 }
 
 impl FocusController {
+    fn ask_mail(&mut self) -> Vec<Step> {
+        let question = self.bar.typed.trim().to_owned();
+        let token = self.bar.token();
+        let Some(drop) = self.bar.drop.as_mut() else {
+            return Vec::new();
+        };
+        let Some(query) = drop.query.clone() else {
+            return Vec::new();
+        };
+        drop.ask = Some(Asking::Waiting(token));
+        vec![
+            Step::Ask(Request::AskMail {
+                question,
+                query,
+                stamp: self.bar.stamp,
+            }),
+            self.bar.draw(None),
+        ]
+    }
+
+    fn mail_answered(
+        &mut self,
+        stamp: u64,
+        answer: postio_client::protocol::AskedMail,
+    ) -> Vec<Step> {
+        let waiting = self.bar.is_open()
+            && stamp == self.bar.stamp
+            && self
+                .bar
+                .drop
+                .as_ref()
+                .is_some_and(|drop| matches!(drop.ask, Some(Asking::Waiting(_))));
+        if !waiting {
+            return Vec::new();
+        }
+        let postio_client::protocol::AskedMail::Answered(statements) = answer else {
+            let mut steps = vec![Step::Show(Intent::Toast {
+                text: postio_ui::search_view::NOTHING_IN_MAIL.to_owned(),
+                kind: crate::ToastKind::Notice,
+            })];
+            steps.extend(self.show_all_results());
+            return steps;
+        };
+        let rows: Vec<(u64, postio_client::protocol::AskedStatement)> = statements
+            .into_iter()
+            .map(|statement| (self.bar.token(), statement))
+            .collect();
+        let first = rows.first().map(|(token, _)| *token);
+        if let Some(drop) = self.bar.drop.as_mut() {
+            drop.ask = Some(Asking::Answered(rows));
+        }
+        vec![self.bar.draw(first)]
+    }
+
     fn drop_run(&mut self, action: Action, rows: &dyn Rows) -> Vec<Step> {
         let Some(mode) = self.bar.mode else {
             return Vec::new();
@@ -2058,6 +2253,7 @@ impl FocusController {
                 steps
             }
             Action::ShowAll => self.show_all_results(),
+            Action::Ask => self.ask_mail(),
             Action::Narrow(clause) => self.bar.narrow(mode, clause),
             Action::Replace(text) => self.bar.replace(mode, &text),
             Action::Pick(filter) => self.bar.pick(mode, filter, false),
