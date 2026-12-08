@@ -261,6 +261,13 @@ command from inside a text field.
 | `alt+s` | Use the subject instead | Capture sheet |  | `capture_use_subject` |
 | `ctrl+Return` or `alt+Return` | Add to the vault | Capture sheet |  | `capture_write` |
 | `L` | Digest mail like this | List |  | `digest_like_this` |
+| `ctrl+j` | Suggest a reply | Composer (not the terminal) |  | `suggest_reply` |
+| `ctrl+alt+w` | Rewrite shorter | Composer (not the terminal) |  | `rewrite_shorter` |
+| `ctrl+alt+k` | Rewrite friendlier | Composer (not the terminal) |  | `rewrite_friendlier` |
+| `ctrl+alt+p` | Rewrite more formal | Composer (not the terminal) |  | `rewrite_formal` |
+| `ctrl+alt+g` | Fix spelling and grammar | Composer (not the terminal) |  | `fix_grammar` |
+| `ctrl+alt+j` | Use the suggestion | Composer (not the terminal) |  | `use_suggestion` |
+| `ctrl+alt+d` | Dismiss the suggestion | Composer (not the terminal) |  | `dismiss_suggestion` |
 | `g c` | Contacts | List, thread, reader, search, folder list, calendar, calendar window (not the terminal) |  | `open_contacts` |
 | `i` | Contact popover | List, thread, reader, search results (not the terminal) |  | `contact_popover` |
 | `ctrl+i` | Open card |  (not the terminal) |  | `contact_open_card` |

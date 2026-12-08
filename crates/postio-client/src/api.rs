@@ -234,6 +234,8 @@ impl Req {
             Req::CanTranslate => "CanTranslate",
             Req::TranslateMessage { .. } => "TranslateMessage",
             Req::DigestLikeThis(_) => "DigestLikeThis",
+            Req::SuggestReply { .. } => "SuggestReply",
+            Req::Rewrite { .. } => "Rewrite",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
             Req::TakeBackFilter { .. } => "TakeBackFilter",
@@ -2123,6 +2125,32 @@ impl Client {
             Req::DigestLikeThis(message),
             "a rule for mail like this",
             only!(Resp::DigestLikeThis),
+        )
+        .await
+    }
+
+    pub async fn suggest_reply(
+        &self,
+        message: MessageId,
+        draft: String,
+    ) -> Result<Option<Vec<Vec<String>>>, StoreError> {
+        self.read(
+            Req::SuggestReply { message, draft },
+            "a suggested reply",
+            only!(Resp::SuggestReply),
+        )
+        .await
+    }
+
+    pub async fn rewrite(
+        &self,
+        style: postio_ui::compose::RewriteStyle,
+        text: String,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::Rewrite { style, text },
+            "a rewrite",
+            only!(Resp::Rewrite),
         )
         .await
     }

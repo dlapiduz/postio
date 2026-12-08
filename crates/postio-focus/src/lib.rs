@@ -170,6 +170,15 @@ pub enum Input {
     ThreadMenuPick(CommandId),
     ForwardFormClicked(postio_model::ForwardForm),
     ComposerDraft(DraftEdit, Box<postio_model::Draft>),
+    SuggestReply {
+        draft: String,
+    },
+    Rewrite {
+        style: postio_ui::compose::RewriteStyle,
+        text: String,
+        selection: bool,
+    },
+    UseChoice(usize),
     Outline(thread_menu::OutlineInput),
     ThreadBarChipClicked(u32),
     ThreadBarMoreClicked {
@@ -610,6 +619,10 @@ pub enum Intent {
     NewerMessages(Option<Vec<MessageId>>),
     QuotedExpanded(bool),
     ComposerDraftWanted(DraftEdit),
+    SuggestReplyWanted,
+    RewriteWanted(postio_ui::compose::RewriteStyle),
+    Suggestion(Option<postio_ui::compose::Suggested>),
+    InsertSuggestion(Vec<String>, postio_ui::compose::Replacing),
     ComposerDraft(Box<postio_model::Draft>),
     ProposalsWaiting(Option<String>),
     ProposalReview(Option<Box<postio_ui::proposal::ReviewView>>),
@@ -817,6 +830,17 @@ pub enum Request {
     },
     DigestLikeThis {
         message: MessageId,
+        stamp: u64,
+    },
+    SuggestReply {
+        message: MessageId,
+        draft: String,
+        stamp: u64,
+    },
+    Rewrite {
+        style: postio_ui::compose::RewriteStyle,
+        text: String,
+        selection: bool,
         stamp: u64,
     },
     DigestWaiting {
@@ -1141,6 +1165,14 @@ pub enum Reply {
     LikeThis {
         stamp: u64,
         answer: Result<Option<Vec<String>>, String>,
+    },
+    ReplySuggested {
+        stamp: u64,
+        answer: Result<Option<Vec<Vec<String>>>, String>,
+    },
+    Rewritten {
+        stamp: u64,
+        answer: Result<Option<String>, String>,
     },
     DigestWaiting {
         stamp: u64,
@@ -1613,6 +1645,8 @@ impl FocusController {
                 | Reply::Unsubscribed(_)
                 | Reply::DigestPreview { .. }
                 | Reply::LikeThis { .. }
+                | Reply::ReplySuggested { .. }
+                | Reply::Rewritten { .. }
                 | Reply::RuleSaved { .. }
                 | Reply::DigestWaiting { .. }
                 | Reply::DigestRuleDeleted { .. }
@@ -1882,6 +1916,22 @@ impl FocusController {
             }
             Input::RulesPoint(index) => {
                 let steps = self.rules_point(index);
+                self.effects(steps)
+            }
+            Input::SuggestReply { draft } => {
+                let steps = self.suggestion_asked(draft);
+                self.effects(steps)
+            }
+            Input::Rewrite {
+                style,
+                text,
+                selection,
+            } => {
+                let steps = self.rewrite_asked(style, text, selection);
+                self.effects(steps)
+            }
+            Input::UseChoice(at) => {
+                let steps = self.suggestion_used(at);
                 self.effects(steps)
             }
             Input::EditRule { name } => {
@@ -3011,6 +3061,8 @@ impl FocusController {
             reply @ (Reply::DigestPreview { .. }
             | Reply::LikeThis { .. }
             | Reply::RuleSaved { .. }) => self.rule_reply(reply),
+            Reply::ReplySuggested { stamp, answer } => self.suggestion_reply(stamp, answer),
+            Reply::Rewritten { stamp, answer } => self.rewrite_reply(stamp, answer),
             reply @ (Reply::DigestWaiting { .. } | Reply::DigestRuleDeleted { .. }) => {
                 self.rules_reply(reply)
             }

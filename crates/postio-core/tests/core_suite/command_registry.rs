@@ -959,3 +959,30 @@ fn translate_message_is_offered_only_where_the_app_provides_a_translator() {
         "the keymap is shared by every Focus app; the session says whether one is wired"
     );
 }
+
+#[test]
+fn the_reply_suggestion_commands_are_the_composers_and_keep_their_keys() {
+    let ids = ["suggest_reply", "use_suggestion", "dismiss_suggestion"];
+    let specs: Vec<_> = ids
+        .iter()
+        .map(|id| {
+            registry::all()
+                .find(|spec| spec.id.as_str() == *id)
+                .unwrap_or_else(|| panic!("{id} is not in the registry"))
+        })
+        .collect();
+
+    for spec in &specs {
+        assert_eq!(spec.contexts, Context::Composer.as_set(), "{}", spec.id);
+        assert_eq!(spec.recovery, Recovery::None, "{}", spec.id);
+    }
+    assert_eq!(specs[0].default_binding, "mod+j");
+    assert_eq!(
+        specs[1].default_binding, "mod+alt+j",
+        "Tab is the composer's only while a suggestion is up"
+    );
+    assert_eq!(
+        specs[2].default_binding, "mod+alt+d",
+        "Esc is Back, which dismisses first; mod+shift+j is the subject's"
+    );
+}

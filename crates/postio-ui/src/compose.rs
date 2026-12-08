@@ -25,6 +25,59 @@ mod tests {
     }
 }
 
+pub const REWRITE_NEEDS_A_MODEL: &str =
+    "A rewrite needs a model: turn rewrite on under [focus.model] in config.toml";
+
+pub const NOTHING_TO_REWRITE: &str = "Nothing written to rewrite";
+
+pub const NOTHING_TO_CHANGE: &str = "Nothing to change";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum RewriteStyle {
+    Shorter,
+    Friendlier,
+    MoreFormal,
+    Grammar,
+}
+
+impl RewriteStyle {
+    pub fn title(self) -> &'static str {
+        match self {
+            RewriteStyle::Shorter => "Shorter",
+            RewriteStyle::Friendlier => "Friendlier",
+            RewriteStyle::MoreFormal => "More formal",
+            RewriteStyle::Grammar => "Spelling and grammar",
+        }
+    }
+}
+
+/// What `Tab` takes out of the document when it puts a suggestion in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Replacing {
+    Nothing,
+    Selection,
+    Draft,
+}
+
+/// Each choice is the paragraphs of one offer: a reply, a short answer or a rewrite.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suggested {
+    pub title: String,
+    pub choices: Vec<Vec<String>>,
+    pub replacing: Replacing,
+}
+
+pub const SUGGEST_NEEDS_A_MODEL: &str =
+    "A suggested reply needs a model: turn reply_suggestion on under [focus.model] in config.toml";
+
+pub const SUGGESTION_TITLE: &str = "Suggested reply";
+
+pub const USE_SUGGESTION: &str = "Use it";
+
+pub const DISMISS_SUGGESTION: &str = "Dismiss";
+
+pub const NO_SUGGESTION: &str = "No suggestion for this one";
+
 pub const NO_REMOTE_IMAGE: &str = "There's no image to download in this message";
 
 pub const NOT_ATTACHED_YET: &str = "Not attached yet";
@@ -539,6 +592,21 @@ pub struct QuoteFold {
     pub summary: String,
 }
 
+/// What a folded reply quote says of the lines it holds back (`lines` > 0).
+pub fn quote_fold_notice(lines: usize) -> String {
+    match lines {
+        1 => "1 more quoted line".to_owned(),
+        lines => format!("{lines} more quoted lines"),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_folded_quote_counts_its_lines_in_words() {
+    assert_eq!(quote_fold_notice(1), "1 more quoted line");
+    assert_eq!(quote_fold_notice(6), "6 more quoted lines");
+}
+
 /// `None` for a body that ends in no quote.
 pub fn fold_quote(body: &str) -> Option<QuoteFold> {
     let mut starts = Vec::new();
@@ -1007,6 +1075,19 @@ mod frame_tests {
             "Rich text \u{b7} 1 word",
             "nor the signature"
         );
+    }
+
+    #[test]
+    fn a_reply_to_a_long_message_counts_none_of_the_quote_as_written() {
+        let source = postio_body::quote_of(
+            None,
+            "Hi Grace,\n\nTwo open points.\n\n1. The timeout is 40 s.\n2. Spares are on order.\n\nFinal answer needs (2).",
+            "q1",
+        );
+        let reply = postio_body::quoted_reply(&source, "On Monday, Ada wrote:");
+        let mut draft = Draft::new(AccountId::UNASSIGNED);
+        draft.body = postio_body::message_body(&reply);
+        assert_eq!(summary(&draft), "Rich text \u{b7} 0 words");
     }
 
     #[test]

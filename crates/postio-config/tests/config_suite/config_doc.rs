@@ -130,9 +130,8 @@ const ENTRIES: &[Entry] = &[
         path: "storage.max_bytes",
         kind: "integer",
         default: "unset (no limit)",
-        description: "Ceiling on the local blob store, in bytes. Omit the key for no limit -- \
-                       the store is a cache and may evict what is refetchable, never message \
-                       text or drafts.",
+        description: "Ceiling on the local blob store, in bytes; omit for no limit. The store \
+                       is a cache: it evicts only what is refetchable.",
     },
     Entry {
         path: "compose.signature_on_reply",
@@ -152,8 +151,7 @@ const ENTRIES: &[Entry] = &[
         default: "\"\"",
         description: "The editor a draft is handed to: an application name (`\"BBEdit\"`), \
                       a bundle identifier (`\"com.apple.TextEdit\"`) or a path. Empty means \
-                      the desktop's text editor. A terminal program (`vim`) cannot be opened, \
-                      and Postio says so.",
+                      the desktop's text editor. A terminal program (`vim`) cannot be opened.",
     },
     Entry {
         path: "tui.preview",
@@ -202,31 +200,30 @@ const ENTRIES: &[Entry] = &[
         path: "focus.filtering",
         kind: "boolean",
         default: "true",
-        description: "Focus files spam and automated updates away as they arrive, each \
-                       with its reason and one key from restored. `false` stops new filing; \
-                       what is filtered stays.",
+        description: "Focus files spam and automated updates away as they arrive. `false` stops \
+                       filing new mail; what is filtered stays.",
     },
     Entry {
         path: "focus.reading",
         kind: "string",
         default: "\"dialog\"",
         description: "Where Enter opens a message in Focus: `dialog`, over the list, or \
-                       `pane`, beside it. A window narrower than 980 px uses the dialog \
-                       whatever this says. F8 switches it.",
+                       `pane`, beside it. A window under 980 px uses the dialog. F8 \
+                       switches it.",
     },
     Entry {
         path: "focus.after_unsubscribe",
         kind: "string",
         default: "\"archive\"",
-        description: "What the notice after you unsubscribe (M) offers for the list's mail: \
-                       `archive` or `delete`. Either is one undoable action; nothing moves \
-                       unless you press the button.",
+        description: "What the notice after you unsubscribe (M) offers to do with the mail \
+                       that list sent: `archive` or `delete`. Either is one undoable \
+                       action, run only on the notice's button.",
     },
     Entry {
         path: "focus.filter.never",
         kind: "array of strings",
         default: "[]",
-        description: "Senders Focus never files away: pinned, or restored from Filtered. \
+        description: "Senders Focus never files away. \
                        An entry is an address (`ada@example.com`) or a whole domain \
                        (`@example.com`), which covers that domain only.",
     },
@@ -235,8 +232,8 @@ const ENTRIES: &[Entry] = &[
         kind: "array of tables",
         default: "[]",
         description: "Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` \
-                       `question` or `todo`. Focus writes one after three dismissals; undo \
-                       takes it back.",
+                       `question` or `todo`. Focus writes one after three dismissals for the \
+                       same sender; undo takes it back.",
     },
     Entry {
         path: "focus.digests.name",
@@ -248,8 +245,7 @@ const ENTRIES: &[Entry] = &[
         path: "focus.digests.match",
         kind: "array of strings",
         default: "none (required)",
-        description: "Queries in the one search language. The rule holds a message when any \
-                       of them matches it.",
+        description: "Queries in the one search language; any match holds the message.",
     },
     Entry {
         path: "focus.digests.cadence",
@@ -333,6 +329,24 @@ const ENTRIES: &[Entry] = &[
         description: "Per-address, off only.",
     },
     Entry {
+        path: "focus.model.reply_suggestion",
+        kind: "boolean",
+        default: "true",
+        description: "Suggest a reply.",
+    },
+    Entry {
+        path: "focus.model.rewrite",
+        kind: "boolean",
+        default: "true",
+        description: "Rewrite a draft.",
+    },
+    Entry {
+        path: "focus.model.short_replies",
+        kind: "boolean",
+        default: "true",
+        description: "Short answers.",
+    },
+    Entry {
         path: "focus.model.semantic_search",
         kind: "boolean",
         default: "false",
@@ -396,8 +410,7 @@ const ENTRIES: &[Entry] = &[
         path: "focus.vault.tasks_note",
         kind: "string",
         default: "\"Tasks.md\"",
-        description: "Where a task goes when no project is chosen, relative to the vault and \
-                       inside it.",
+        description: "Where a task goes when no project is chosen, inside the vault.",
     },
     Entry {
         path: "focus.vault.projects",
@@ -462,6 +475,9 @@ needs_action = true
 digest_summary = true
 like_this = true
 attachment_summary = true
+reply_suggestion = true
+rewrite = true
+short_replies = true
 text_recognition = false
 follow_ups = false
 scam_warnings = false

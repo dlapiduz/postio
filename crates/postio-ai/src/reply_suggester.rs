@@ -160,6 +160,25 @@ mod tests {
     }
 
     #[test]
+    fn six_paragraphs_are_a_reply_and_a_seventh_is_not() {
+        let reply = |n: usize| {
+            (0..n)
+                .map(|n| format!("Line {n}."))
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        };
+
+        assert_eq!(
+            asked(&reply(MAX_PARAGRAPHS))
+                .0
+                .expect("an answer")
+                .map(|r| r.len()),
+            Some(6)
+        );
+        assert!(asked(&reply(MAX_PARAGRAPHS + 1)).0.is_err());
+    }
+
+    #[test]
     fn a_wall_of_paragraphs_is_not_a_reply() {
         let reply = (0..7)
             .map(|n| format!("Line {n}."))
