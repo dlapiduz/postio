@@ -29,7 +29,8 @@ pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
         | ModelFeature::Gist
         | ModelFeature::ReplySuggestion
         | ModelFeature::Rewrite
-        | ModelFeature::ShortReplies => None,
+        | ModelFeature::ShortReplies
+        | ModelFeature::CommandsFromWords => None,
     }
 }
 

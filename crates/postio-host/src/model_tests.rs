@@ -1592,12 +1592,15 @@ fn asked_for_a_query(world: &World, words: &str, stamp: u64) -> Option<String> {
             stamp,
         ))
         .expect("a read")
+        .map(|suggested| suggested.query)
 }
 
 #[test]
 fn a_query_is_suggested_from_words_and_names_and_never_mail() {
     let world = World::new();
-    let runtime = FakeRuntime::always(Reply::content(r#"{"query":"from:ada has:attachment"}"#));
+    let runtime = FakeRuntime::always(Reply::content(
+        r#"{"query":"from:ada has:attachment","command":"none"}"#,
+    ));
     focus_with(&world, suggesting(""), &runtime);
 
     let query = asked_for_a_query(&world, "files from ada", 1);
@@ -1615,7 +1618,7 @@ fn a_query_is_suggested_from_words_and_names_and_never_mail() {
 #[test]
 fn a_newer_typing_leaves_the_older_words_unasked() {
     let world = World::new();
-    let runtime = FakeRuntime::always(Reply::content(r#"{"query":"from:ada"}"#));
+    let runtime = FakeRuntime::always(Reply::content(r#"{"query":"from:ada","command":"none"}"#));
     focus_with(&world, suggesting(""), &runtime);
     let client = std::sync::Arc::new(
         world
@@ -1628,7 +1631,13 @@ fn a_newer_typing_leaves_the_older_words_unasked() {
         tokio::join!(first, second)
     });
     assert_eq!(older.expect("a read"), None, "superseded while it waited");
-    assert_eq!(newer.expect("a read").as_deref(), Some("from:ada"));
+    assert_eq!(
+        newer
+            .expect("a read")
+            .map(|suggested| suggested.query)
+            .as_deref(),
+        Some("from:ada")
+    );
     assert_eq!(runtime.requests().len(), 1);
 }
 
@@ -1639,6 +1648,97 @@ fn with_the_switch_off_the_model_is_not_asked() {
     focus_with(&world, suggesting("query_suggestion = false\n"), &runtime);
     assert_eq!(asked_for_a_query(&world, "files from ada", 1), None);
     assert_eq!(runtime.connections(), 0);
+}
+
+fn asked_for_a_command(
+    world: &World,
+    words: &str,
+) -> Option<postio_ui::search_view::SuggestedQuery> {
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world
+        .rt
+        .block_on(client.suggest_query(words.to_owned(), Vec::new(), 1))
+        .expect("a read")
+}
+
+#[test]
+fn a_command_from_words_carries_the_messages_the_query_found() {
+    use postio_ui::search_view::CommandVerb;
+    let world = World::new();
+    let letter = the_dentist_letter(&world);
+    let runtime = FakeRuntime::always(Reply::content(
+        r#"{"query":"from:okafor@example.org","command":"archive"}"#,
+    ));
+    focus_with(&world, suggesting(""), &runtime);
+
+    let suggested = asked_for_a_command(&world, "archive the dentist's mail").expect("offered");
+    assert_eq!(suggested.query, "from:okafor@example.org");
+    let command = suggested.command.expect("a command");
+    assert_eq!(command.verb, CommandVerb::Archive);
+    assert_eq!(command.messages, vec![letter]);
+    let data = runtime.requests()[0].data().to_owned();
+    assert!(!data.contains(CONFIRMATION), "no mail is sent: {data}");
+}
+
+#[test]
+fn a_query_that_finds_nothing_offers_the_query_and_no_command() {
+    let world = World::new();
+    let _letter = the_dentist_letter(&world);
+    let runtime = FakeRuntime::always(Reply::content(
+        r#"{"query":"from:nobody@example.org","command":"delete"}"#,
+    ));
+    focus_with(&world, suggesting(""), &runtime);
+
+    let suggested = asked_for_a_command(&world, "delete nobody's mail").expect("the query");
+    assert_eq!(suggested.query, "from:nobody@example.org");
+    assert_eq!(suggested.command, None);
+}
+
+#[test]
+fn a_query_that_finds_more_than_a_run_holds_offers_the_query_and_no_command() {
+    let world = World::new();
+    let _first = the_dentist_letter(&world);
+    for number in 0..200 {
+        letter_from_tove(
+            &world,
+            saturday_noon(),
+            &format!("Reminder {number}"),
+            |message| {
+                message.from = vec![postio_model::EmailAddress::new(
+                    Some("Dr Okafor"),
+                    "okafor@example.org",
+                )];
+            },
+        );
+    }
+    let runtime = FakeRuntime::always(Reply::content(
+        r#"{"query":"from:okafor@example.org","command":"archive"}"#,
+    ));
+    focus_with(&world, suggesting(""), &runtime);
+
+    let suggested = asked_for_a_command(&world, "archive the dentist's mail").expect("the query");
+    assert_eq!(
+        suggested.command, None,
+        "201 messages are too many to run at once"
+    );
+}
+
+#[test]
+fn with_its_own_switch_off_a_sentence_offers_no_command() {
+    let world = World::new();
+    let _letter = the_dentist_letter(&world);
+    let runtime = FakeRuntime::always(Reply::content(r#"{"query":"from:okafor@example.org"}"#));
+    focus_with(
+        &world,
+        suggesting("commands_from_words = false\n"),
+        &runtime,
+    );
+
+    let suggested = asked_for_a_command(&world, "archive the dentist's mail").expect("a query");
+    assert_eq!(suggested.query, "from:okafor@example.org");
+    assert_eq!(suggested.command, None);
 }
 
 fn asked_by(world: &World, question: &str, shown: &str) -> postio_client::protocol::AskedMail {

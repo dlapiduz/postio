@@ -9,6 +9,7 @@
 mod answer;
 mod attachment_summary;
 mod client;
+mod command_suggestion;
 mod contact_from_signature;
 pub mod evaluation;
 mod event_from_prose;
@@ -35,6 +36,7 @@ mod transport;
 pub use answer::{ANSWER_KINDS, Answerer};
 pub use attachment_summary::{AttachmentSummariser, MAX_PASSAGES, PASSAGE_CHARS, Passage};
 pub use client::{AiError, Client, Embedder, Embedding, Model, Question, RETRY_AFTER};
+pub use command_suggestion::{CommandSuggester, ProposedCommand, Verb};
 pub use contact_from_signature::{ContactFromSignature, ProposedDetails};
 pub use event_from_prose::{EventFromProse, ProposedEvent};
 pub use filing::FilingModel;

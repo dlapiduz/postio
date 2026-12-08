@@ -43,7 +43,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 | `initial_sync_messages` | integer or string | `5000` | How many messages the first sync reaches back for, newest first, or `"all"` for everything the server has. |
 | `notify` | boolean | `true` | Master switch for desktop notifications on new mail. |
 | `notify_roles` | array of strings | `["inbox"]` | Which mailbox roles produce a notification when mail arrives in them. |
-| `badge` | boolean | `true` | Show how many inbox threads are unread on the app's icon (the Dock, on the Mac). Nothing is shown at zero. |
+| `badge` | boolean | `true` | Show the unread inbox thread count on the app's icon (the Dock, on the Mac); nothing at zero. |
 | `empty_junk_after_days` | integer | `0 (never)` | Delete Junk older than this many days, here and on the server. Flagged mail stays. 0 keeps all. |
 | `empty_trash_after_days` | integer | `0 (never)` | Delete Trash older than this many days, here and on the server. Flagged mail stays. 0 keeps all. |
 
@@ -113,6 +113,7 @@ model = "a-small-model"
 needs_action = true
 digest_summary = true
 like_this = true
+commands_from_words = true
 attachment_summary = true
 reply_suggestion = true
 rewrite = true
@@ -148,7 +149,7 @@ Validation reports an entry that is not an address or a whole domain, or a stopp
 | `name` | string | `none (required)` | What the digest row and the rules list call it. Unique among the rules. |
 | `match` | array of strings | `none (required)` | Queries in the one search language; any match holds the message. |
 | `cadence` | string | `none (required)` | `daily`, `weekly` or `monthly`. |
-| `day` | string or integer | `unset` | A weekday for a weekly rule (`saturday`), a day from 1 to 28 for a monthly one, and absent for a daily one. |
+| `day` | string or integer | `unset` | A weekday for a weekly rule, 1 to 28 for a monthly one, absent for a daily one. |
 | `at` | string | `none (required)` | The local time it comes due, as `HH:MM`. |
 
 One table per rule, matched in file order; the first match holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.
@@ -170,6 +171,7 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `query_suggestion` | boolean | `true` | Suggested queries. |
 | `ask_mail` | boolean | `true` | Ask your mail. |
 | `catch_up` | boolean | `true` | Catch me up. |
+| `commands_from_words` | boolean | `true` | Command from a sentence. |
 | `accounts` | table | `none` | Per-address, off only. |
 | `reply_suggestion` | boolean | `true` | Suggest a reply. |
 | `rewrite` | boolean | `true` | Rewrite a draft. |
@@ -178,9 +180,9 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `attachment_summary` | boolean | `true` | Offer "What's in this attachment", a summary with page references. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
-| `rules_from_words` | boolean | `true` | Turn a sentence into filter rules. |
-| `event_from_prose` | boolean | `true` | Offer an event from prose. |
-| `contact_from_signature` | boolean | `true` | Offer contact details from a signature. |
+| `rules_from_words` | boolean | `true` | Filter rules from a sentence. |
+| `event_from_prose` | boolean | `true` | Event from prose. |
+| `contact_from_signature` | boolean | `true` | Contact from a signature. |
 | `transcription` | boolean | `false` | Hear voice messages and audio attachments, for search. |
 | `filing` | boolean | `false` | File new mail no rule decides; unsure mail stays put. |
 | `follow_ups` | boolean | `false` | Bring back a sent question nobody answered. |

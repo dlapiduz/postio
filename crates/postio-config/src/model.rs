@@ -34,6 +34,8 @@ pub struct FocusModel {
     pub ask_mail: bool,
     #[serde(default = "crate::yes")]
     pub catch_up: bool,
+    #[serde(default = "crate::yes")]
+    pub commands_from_words: bool,
     /// Keyed by the account's address, as `[mcp.accounts]` is.
     #[serde(default)]
     pub accounts: std::collections::BTreeMap<String, AccountSwitches>,
@@ -98,6 +100,7 @@ impl AccountSwitches {
             | ModelFeature::ReplySuggestion
             | ModelFeature::Rewrite
             | ModelFeature::ShortReplies
+            | ModelFeature::CommandsFromWords
             | ModelFeature::AttachmentSummary
             | ModelFeature::RulesFromWords
             | ModelFeature::EventFromProse
@@ -124,6 +127,7 @@ pub enum ModelFeature {
     QuerySuggestion,
     AskMail,
     CatchUp,
+    CommandsFromWords,
     FollowUps,
     ScamWarnings,
     Gist,
@@ -133,7 +137,7 @@ pub enum ModelFeature {
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 15] = [
+    pub const ALL: [ModelFeature; 16] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
@@ -149,6 +153,7 @@ impl ModelFeature {
         ModelFeature::ReplySuggestion,
         ModelFeature::Rewrite,
         ModelFeature::ShortReplies,
+        ModelFeature::CommandsFromWords,
     ];
 
     /// Background features over mail nobody pointed at: off until the person switches them on.
@@ -187,6 +192,7 @@ impl FocusModel {
             ModelFeature::ReplySuggestion => self.reply_suggestion,
             ModelFeature::Rewrite => self.rewrite,
             ModelFeature::ShortReplies => self.short_replies,
+            ModelFeature::CommandsFromWords => self.commands_from_words,
         }
     }
 

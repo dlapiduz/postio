@@ -3048,7 +3048,10 @@ mod dropdown {
                 };
                 Reply::SuggestedQuery {
                     stamp: *stamp,
-                    query: query.map(str::to_owned),
+                    query: query.map(|query| postio_ui::search_view::SuggestedQuery {
+                        query: query.to_owned(),
+                        command: None,
+                    }),
                 }
             },
             rows,
@@ -3115,6 +3118,133 @@ mod dropdown {
             _ => None,
         });
         assert_eq!(opened_text.as_deref(), Some("from:ada subject:budget"));
+    }
+
+    fn command_suggested_for(
+        focus: &mut FocusController,
+        effects: &[Effect],
+        verb: postio_ui::search_view::CommandVerb,
+        rows: &List,
+    ) -> Vec<Effect> {
+        answer(
+            focus,
+            effects,
+            is_suggestion,
+            |request| {
+                let Request::SuggestQuery { stamp, .. } = request else {
+                    unreachable!()
+                };
+                Reply::SuggestedQuery {
+                    stamp: *stamp,
+                    query: Some(postio_ui::search_view::SuggestedQuery {
+                        query: "from:ada subject:budget".to_owned(),
+                        command: Some(postio_ui::search_view::SuggestedCommand {
+                            verb,
+                            messages: vec![MessageId::new(7), MessageId::new(9)],
+                        }),
+                    }),
+                }
+            },
+            rows,
+        )
+    }
+
+    fn posted(effects: &[Effect]) -> Vec<postio_core::Command> {
+        asked(effects)
+            .into_iter()
+            .filter_map(|request| match request {
+                Request::Post(command) => Some(command),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_suggested_command_says_what_it_will_do_to_how_many_and_runs_only_on_return() {
+        use postio_ui::search_view::CommandVerb;
+        let rows = List::of(3);
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let effects = typed(&mut focus, "archive budget mail ada sent", &rows);
+        let effects = command_suggested_for(&mut focus, &effects, CommandVerb::Archive, &rows);
+        assert!(
+            posted(&effects).is_empty(),
+            "nothing runs before Return: {effects:?}"
+        );
+        let view = dropdown(&effects);
+        let row = &view
+            .sections
+            .iter()
+            .find(|section| section.title == "Suggested")
+            .expect("a Suggested section")
+            .rows[0];
+        assert_eq!(text(&row.title), "Archive 2 messages");
+        assert_eq!(text(&row.detail), "from:ada subject:budget");
+
+        let run = focus.handle_on(Input::BarRun(row.token), &rows);
+        assert_eq!(
+            posted(&run),
+            vec![postio_core::Command::Archive {
+                target: postio_core::MessageTarget::Messages(vec![
+                    MessageId::new(7),
+                    MessageId::new(9)
+                ]),
+            }]
+        );
+        assert!(
+            shown(&run)
+                .iter()
+                .any(|intent| matches!(intent, Intent::CloseSurface(_))),
+            "the bar closes so the undo toast is seen: {run:?}"
+        );
+    }
+
+    #[test]
+    fn each_verb_runs_as_the_registry_command_it_names() {
+        use postio_core::{Command, MessageTarget};
+        use postio_ui::search_view::CommandVerb;
+        let these = || MessageTarget::Messages(vec![MessageId::new(7), MessageId::new(9)]);
+        for (verb, command) in [
+            (CommandVerb::Delete, Command::Delete { target: these() }),
+            (
+                CommandVerb::MarkRead,
+                Command::ToggleRead {
+                    target: these(),
+                    unread: Some(false),
+                },
+            ),
+            (
+                CommandVerb::MarkUnread,
+                Command::ToggleRead {
+                    target: these(),
+                    unread: Some(true),
+                },
+            ),
+            (
+                CommandVerb::Flag,
+                Command::Flag {
+                    target: these(),
+                    flagged: Some(true),
+                },
+            ),
+        ] {
+            let rows = List::of(3);
+            let mut focus = mac_search();
+            suggesting(&mut focus);
+            let _ = opened(&mut focus, &rows);
+            let effects = typed(&mut focus, "do it to budget mail ada sent", &rows);
+            let effects = command_suggested_for(&mut focus, &effects, verb, &rows);
+            let token = dropdown(&effects)
+                .sections
+                .iter()
+                .find(|section| section.title == "Suggested")
+                .expect("a Suggested section")
+                .rows[0]
+                .token;
+            let run = focus.handle_on(Input::BarRun(token), &rows);
+            assert_eq!(posted(&run), vec![command], "{verb:?}");
+        }
     }
 
     #[test]

@@ -1077,3 +1077,14 @@ fn short_replies_are_on_by_default_and_have_their_own_switch() {
         .expect("a config");
     assert!(off.focus.model_for(ShortReplies).is_none());
 }
+
+#[test]
+fn commands_from_words_is_on_by_default_and_has_its_own_switch() {
+    use postio_config::ModelFeature::CommandsFromWords;
+    let on = check(MODEL).config.expect("a config");
+    assert!(on.focus.model_for(CommandsFromWords).is_some());
+    let off = check(&format!("{MODEL}commands_from_words = false\n"))
+        .config
+        .expect("a config");
+    assert!(off.focus.model_for(CommandsFromWords).is_none());
+}

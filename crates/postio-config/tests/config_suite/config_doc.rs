@@ -113,7 +113,8 @@ const ENTRIES: &[Entry] = &[
         path: "sync.badge",
         kind: "boolean",
         default: "true",
-        description: "Show how many inbox threads are unread on the app's icon (the Dock, on the Mac). Nothing is shown at zero.",
+        description: "Show the unread inbox thread count on the app's icon (the Dock, on \
+                       the Mac); nothing at zero.",
     },
     Entry {
         path: "sync.empty_junk_after_days",
@@ -255,8 +256,8 @@ const ENTRIES: &[Entry] = &[
         path: "focus.digests.day",
         kind: "string or integer",
         default: "unset",
-        description: "A weekday for a weekly rule (`saturday`), a day from 1 to 28 for a \
-                       monthly one, and absent for a daily one.",
+        description: "A weekday for a weekly rule, 1 to 28 for a monthly one, absent for a \
+                       daily one.",
     },
     Entry {
         path: "focus.digests.at",
@@ -321,6 +322,12 @@ const ENTRIES: &[Entry] = &[
         description: "Catch me up.",
     },
     Entry {
+        path: "focus.model.commands_from_words",
+        kind: "boolean",
+        default: "true",
+        description: "Command from a sentence.",
+    },
+    Entry {
         path: "focus.model.accounts",
         kind: "table",
         default: "none",
@@ -372,19 +379,19 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.rules_from_words",
         kind: "boolean",
         default: "true",
-        description: "Turn a sentence into filter rules.",
+        description: "Filter rules from a sentence.",
     },
     Entry {
         path: "focus.model.event_from_prose",
         kind: "boolean",
         default: "true",
-        description: "Offer an event from prose.",
+        description: "Event from prose.",
     },
     Entry {
         path: "focus.model.contact_from_signature",
         kind: "boolean",
         default: "true",
-        description: "Offer contact details from a signature.",
+        description: "Contact from a signature.",
     },
     Entry {
         path: "focus.model.transcription",
@@ -490,6 +497,7 @@ model = \"a-small-model\"
 needs_action = true
 digest_summary = true
 like_this = true
+commands_from_words = true
 attachment_summary = true
 reply_suggestion = true
 rewrite = true
