@@ -324,6 +324,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::RewriteFriendlier
         | C::RewriteFormal
         | C::FixGrammar
+        | C::TranslateReply
         | C::UseSuggestion
         | C::DismissSuggestion
         | C::AttachFile

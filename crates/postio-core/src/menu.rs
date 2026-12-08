@@ -332,6 +332,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::RewriteFriendlier
         | C::RewriteFormal
         | C::FixGrammar
+        | C::TranslateReply
         | C::UseSuggestion
         | C::DismissSuggestion => None,
     }

@@ -229,6 +229,13 @@ const TRANSLATOR_MAIL: RequirementSet = needs(&[
     Requirement::Translator,
 ]);
 
+const TRANSLATOR_COMPOSER: RequirementSet = needs(&[
+    Requirement::StoreOpen,
+    Requirement::Focus,
+    Requirement::Graphical,
+    Requirement::Translator,
+]);
+
 const CHROME: RequirementSet = RequirementSet::NONE;
 
 const MESSAGE_SURFACES: &[Context] = &[Context::List, Context::Conversation, Context::Reader];
@@ -2239,6 +2246,14 @@ static SPECS: &[CommandSpec] = &[
         default_binding: "mod+alt+g",
         contexts: Context::Composer.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TranslateReply,
+        title: "Translate my reply",
+        default_binding: "mod+alt+l",
+        contexts: Context::Composer.as_set(),
+        requires: TRANSLATOR_COMPOSER,
         ..BASE
     },
     CommandSpec {
