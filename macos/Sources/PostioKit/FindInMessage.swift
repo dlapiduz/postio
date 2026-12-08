@@ -59,6 +59,13 @@ public struct FindInMessage: Equatable, Sendable {
         missing = false
     }
 
+    /// Selects `words` once, as a passage the window was sent to; the bar's own query is untouched.
+    public mutating func select(_ words: String) {
+        guard !words.isEmpty else { return }
+        serial += 1
+        request = Request(query: words, backwards: false, serial: serial, bounded: false)
+    }
+
     public mutating func found(_ any: Bool) {
         missing = !any
     }
