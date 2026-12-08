@@ -90,7 +90,8 @@ final class Engine {
                     // `A` offers, one at a time; nothing opens on render, on
                     // arrival or from a setting.
                     NSWorkspace.shared.open(file)
-                })
+                },
+                voiceOver: { NSWorkspace.shared.isVoiceOverEnabled })
             makeBar(session)
             makePicker(session)
             filtered = FilteredModel(engine: session)
@@ -548,6 +549,8 @@ final class Engine {
                 self.ask(panel, over: window) { model.saveAttachments(to: $0) }
             case let .whatsIn(id, name):
                 model.askWhatsIn(id, name: name)
+            case let .describe(id, name):
+                model.askDescribe(id, name: name)
             }
         }
         attachmentMenu = menu

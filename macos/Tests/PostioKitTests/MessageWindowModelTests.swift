@@ -18,7 +18,11 @@ struct MessageWindowModelTests {
 
         func focusMessageView(message: Int64, index: UInt32, total: UInt32) -> FocusMessageViewFfi {
             lock.withLock { _views.append((message, index, total)) }
-            return MessageWindowModelTests.view(message)
+            var view = MessageWindowModelTests.view(message)
+            view.attachments = (parts[message] ?? []).map {
+                FocusAttachmentFfi(id: $0, name: "\($0).png", size: "2 MB", saveName: "\($0).png")
+            }
+            return view
         }
 
         func focusReaderDocument(
@@ -38,7 +42,7 @@ struct MessageWindowModelTests {
         var written: Result<String, Error> = .success("/tmp/postio-test/report.pdf")
         var choices = OpenChoicesFfi(
             links: [], parts: [], nothing: "Nothing to open", save: "Save", saveAll: "Save all",
-            whatsInIt: nil)
+            whatsInIt: nil, describe: nil)
         private var _asked: [(Int64, String)] = []
         var asked: [(Int64, String)] { lock.withLock { _asked } }
 
@@ -92,6 +96,25 @@ struct MessageWindowModelTests {
             lock.withLock { _summarised.append(attachment) }
             return said
         }
+
+        var parts: [Int64: [Int64]] = [:]
+        var seen: [Int64: AttachmentSaidFfi] = [:]
+        var pictures: [Int64: [Int64]] = [:]
+        private var _described: [Int64] = []
+        var described: [Int64] { lock.withLock { _described } }
+
+        func describingAttachment(_ name: String) -> String { "Looking at \(name)\u{2026}" }
+
+        func imageDescription(_ attachment: Int64, name: String) async -> AttachmentSaidFfi {
+            lock.withLock { _described.append(attachment) }
+            return seen[attachment] ?? .notice(words: "Nothing to say about \(name)")
+        }
+
+        func describableImages(_ message: Int64) -> [Int64] { pictures[message] ?? [] }
+    }
+
+    static func harbor(_ words: String = "A harbor at dawn.") -> AttachmentSaidFfi {
+        .said(title: "About photo.png", statements: [AttachmentStatementFfi(text: words, place: "")])
     }
 
     nonisolated static func view(_ message: Int64) -> FocusMessageViewFfi {
@@ -561,7 +584,7 @@ struct MessageWindowModelTests {
         source.choices = OpenChoicesFfi(
             links: [OpenLinkFfi(words: "the report", target: "https://example.com/report")],
             parts: [FocusAttachmentFfi(id: 41, name: "report.pdf", size: "48 KB", saveName: "report.pdf")],
-            nothing: nil, save: "Save", saveAll: "Save all", whatsInIt: nil)
+            nothing: nil, save: "Save", saveAll: "Save all", whatsInIt: nil, describe: nil)
         let (model, _) = Self.model(source)
         _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
         await model.settled()
@@ -600,6 +623,56 @@ struct MessageWindowModelTests {
         #expect(model.said?.statements == statements)
         model.dismissSaid()
         #expect(model.said == nil)
+    }
+
+    @Test func describingAPictureSaysItIsLookingThenShowsWhatTheModelSees() async {
+        let source = Source()
+        source.seen[42] = Self.harbor()
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        model.askDescribe(42, name: "photo.png")
+        #expect(model.notice == "Looking at photo.png\u{2026}", "said at once, before the model answers")
+        await settle(model) { model.said != nil }
+        #expect(source.described == [42])
+        #expect(model.said?.title == "About photo.png")
+        #expect(model.said?.statements.map(\.text) == ["A harbor at dawn."])
+
+        model.askDescribe(43, name: "chart.png")
+        await settle(model) { model.notice == "Nothing to say about chart.png" }
+    }
+
+    @Test func withVoiceOverOnAShownMessagesPicturesAreDescribedUnasked() async {
+        let source = Source()
+        source.parts = [7: [41, 42, 43], 8: [44]]
+        source.pictures = [7: [42, 43], 8: [44]]
+        source.seen = [42: Self.harbor(), 44: Self.harbor("A receipt.")]
+        let model = MessageWindowModel(source: source, report: { _, _ in }, voiceOver: { true })
+        _ = model.open(message: 7, index: 0, total: 2, mainWidth: 1440)
+        await settle(model) { source.described.count == 2 }
+        await model.settled()
+        #expect(source.described == [42, 43], "the pictures, not the other attachment")
+        #expect(model.descriptions == [42: "A harbor at dawn."], "only what the model could say")
+        #expect(model.said == nil && model.notice == nil, "nothing is shown or said for it")
+
+        _ = model.open(message: 8, index: 1, total: 2, mainWidth: 1440)
+        await settle(model) { model.descriptions[44] != nil }
+        #expect(model.descriptions == [44: "A receipt."], "the last message's are gone")
+        model.closed()
+        #expect(model.descriptions.isEmpty)
+    }
+
+    @Test func withVoiceOverOffNoPictureIsDescribedUntilAsked() async {
+        let source = Source()
+        source.parts = [7: [42]]
+        source.pictures = [7: [42]]
+        source.seen = [42: Self.harbor()]
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        try? await Task.sleep(for: .milliseconds(50))
+        await model.settled()
+        #expect(source.described.isEmpty && model.descriptions.isEmpty)
     }
 
     @Test func aPartTheModelHasNothingToSayAboutIsANoticeAndNoSheet() async {

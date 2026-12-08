@@ -148,7 +148,7 @@ pub use focus_list::{
     ReaderVerbFfi, SurfaceKindFfi,
 };
 pub use focus_message::{
-    AttachmentSaidFfi, AttachmentStatementFfi, FocusAttachmentFfi, FocusFieldFfi,
+    AttachmentSaidFfi, AttachmentStatementFfi, DescribeOfferFfi, FocusAttachmentFfi, FocusFieldFfi,
     FocusMessageViewFfi, FocusPersonFfi, FocusVerbFfi, OpenChoicesFfi, OpenLinkFfi, SignedMarkFfi,
 };
 pub use focus_pickers::{

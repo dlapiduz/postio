@@ -17,6 +17,9 @@ public protocol MessageWindowSource: AnyObject, Sendable {
     func clearListMail(_ message: Int64, _ delete: Bool) -> String?
     func readingAttachment(_ name: String) -> String
     func attachmentSummary(_ attachment: Int64, name: String) async -> AttachmentSaidFfi
+    func describingAttachment(_ name: String) -> String
+    func imageDescription(_ attachment: Int64, name: String) async -> AttachmentSaidFfi
+    func describableImages(_ message: Int64) -> [Int64]
 }
 
 extension PostioSession: MessageWindowSource {}
@@ -94,7 +97,14 @@ public final class MessageWindowModel {
     @ObservationIgnored private let handOff: (URL) -> Void
     public private(set) var notice: String?
     public private(set) var said: Said?
+    /// What the model sees in the shown message's pictures, by attachment, for VoiceOver to read.
+    /// Filled only while VoiceOver is on, apart from the work `settled` waits for: a fresh window
+    /// shows after that, and must not wait on a model.
+    public private(set) var descriptions: [Int64: String] = [:]
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    @ObservationIgnored private let voiceOver: @MainActor () -> Bool
+    @ObservationIgnored private var describedFor: Int64?
+    @ObservationIgnored private var describing: Task<Void, Never>?
     @ObservationIgnored private var away = false
     /// Not started again for this message until another is shown.
     @ObservationIgnored private var settledRead: Int64?
@@ -105,6 +115,7 @@ public final class MessageWindowModel {
         markRead: @escaping (Int64) -> Void = { _ in },
         matchEdge: @escaping (Bool) -> Void = { _ in },
         handOff: @escaping (URL) -> Void = { _ in },
+        voiceOver: @escaping @MainActor () -> Bool = { false },
         schedule: @escaping @MainActor (TimeInterval, @escaping () -> Void) -> DwellClock.Cancellable =
             DwellClock.afterOnMain
     ) {
@@ -113,6 +124,7 @@ public final class MessageWindowModel {
         self.markRead = markRead
         self.matchEdge = matchEdge
         self.handOff = handOff
+        self.voiceOver = voiceOver
         dwell = DwellClock(schedule: schedule) { [weak self] message in
             self?.dwellRanOut(message)
         }
@@ -201,6 +213,9 @@ public final class MessageWindowModel {
         notice = nil
         noticeTask?.cancel()
         said = nil
+        descriptions = [:]
+        describedFor = nil
+        describing?.cancel()
         if wasOpen != (false, false) { tell() }
     }
 
@@ -293,11 +308,20 @@ public final class MessageWindowModel {
         guard displayed != nil else { return }
         let source = engine
         say(source.readingAttachment(name))
+        ask { await source.attachmentSummary(attachment, name: name) }
+    }
+
+    public func askDescribe(_ attachment: Int64, name: String) {
+        guard displayed != nil else { return }
+        let source = engine
+        say(source.describingAttachment(name))
+        ask { await source.imageDescription(attachment, name: name) }
+    }
+
+    private func ask(_ answer: @escaping @Sendable () async -> AttachmentSaidFfi) {
         pending.append(
             Task { [weak self] in
-                let answer = await Task.detached {
-                    await source.attachmentSummary(attachment, name: name)
-                }.value
+                let answer = await Task.detached { await answer() }.value
                 guard let self, self.place != nil else { return }
                 switch answer {
                 case let .said(title, statements):
@@ -306,6 +330,27 @@ public final class MessageWindowModel {
                     self.say(words)
                 }
             })
+    }
+
+    private func describeForVoiceOver(_ message: Int64, parts: [FocusAttachmentFfi]) {
+        guard describedFor != message else { return }
+        describedFor = message
+        descriptions = [:]
+        describing?.cancel()
+        guard !parts.isEmpty, voiceOver() else { return }
+        let source = engine
+        describing = Task { [weak self] in
+            let pictures = await Task.detached { source.describableImages(message) }.value
+            for part in parts where pictures.contains(part.id) {
+                let answer = await Task.detached {
+                    await source.imageDescription(part.id, name: part.name)
+                }.value
+                guard let self, !Task.isCancelled, self.displayed == message else { return }
+                if case let .said(_, statements) = answer, let seen = statements.first?.text {
+                    self.descriptions[part.id] = seen
+                }
+            }
+        }
     }
 
     public func dismissSaid() {
@@ -485,6 +530,7 @@ public final class MessageWindowModel {
         displayed = screen.message
         view = screen.view
         document = screen.document
+        describeForVoiceOver(screen.message, parts: screen.view.attachments)
         arrive(at: screen.message)
     }
 

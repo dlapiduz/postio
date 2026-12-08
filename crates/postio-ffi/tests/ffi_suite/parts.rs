@@ -40,6 +40,15 @@ async fn with_parts_and_config(
     seeds: &[Seed<'_>],
     config: &str,
 ) -> (std::sync::Arc<Session>, i64) {
+    with_parts_config_and_model(content_type, seeds, config, None).await
+}
+
+async fn with_parts_config_and_model(
+    content_type: &str,
+    seeds: &[Seed<'_>],
+    config: &str,
+    model: Option<std::sync::Arc<dyn postio_ai::SystemModel>>,
+) -> (std::sync::Arc<Session>, i64) {
     let database = test_support::memory().await;
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let blobs =
@@ -71,12 +80,13 @@ async fn with_parts_and_config(
             .expect("a message")
     };
 
-    let session = Session::open(
-        SessionOptions::in_memory_with(database)
-            .with_blobs_for_test(blobs, scratch)
-            .with_config_for_test(config),
-    )
-    .expect("a session");
+    let mut options = SessionOptions::in_memory_with(database)
+        .with_blobs_for_test(blobs, scratch)
+        .with_config_for_test(config);
+    if let Some(model) = model {
+        options = options.with_system_model(model);
+    }
+    let session = Session::open(options).expect("a session");
     (session, id.into())
 }
 
@@ -564,6 +574,155 @@ async fn asking_whats_in_an_attachment_with_no_model_says_there_is_nothing_to_sa
             .await,
         postio_ffi::AttachmentSaidFfi::Notice {
             words: "Nothing to say about report.pdf".to_owned()
+        }
+    );
+    session.shutdown();
+}
+
+const THE_MACS_MODEL: &str = "[focus.model]\nendpoint = \"system\"\n";
+
+#[derive(Debug)]
+struct Seeing(&'static str);
+
+impl postio_ai::SystemModel for Seeing {
+    fn ask(
+        &self,
+        _: &str,
+        _: &str,
+        _: &serde_json::Value,
+        _: std::time::Duration,
+    ) -> Result<String, postio_ai::SystemRefusal> {
+        Err(postio_ai::SystemRefusal::Declined)
+    }
+
+    fn takes_images(&self) -> bool {
+        true
+    }
+
+    fn ask_with_image(
+        &self,
+        _: &str,
+        _: &str,
+        _: &serde_json::Value,
+        _: postio_ai::Image<'_>,
+        _: std::time::Duration,
+    ) -> Result<String, postio_ai::SystemRefusal> {
+        Ok(self.0.to_owned())
+    }
+
+    fn is_available(&self) -> bool {
+        true
+    }
+
+    fn identity(&self) -> String {
+        "a-seeing-model".to_owned()
+    }
+}
+
+fn a_report_and_a_photo<'a>() -> [Seed<'a>; 2] {
+    [
+        Seed::new("2", "application/pdf")
+            .named("report.pdf")
+            .downloaded(b"%PDF-1.4"),
+        Seed::new("3", "IMAGE/PNG")
+            .named("photo.png")
+            .downloaded(b"\x89PNG\r\n\x1a\n"),
+    ]
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn describe_is_offered_for_the_pictures_only_and_only_where_a_model_sees() {
+    let (without, message) = with_parts("multipart/mixed", &a_report_and_a_photo()).await;
+    assert_eq!(
+        offered(&without, message).describe,
+        None,
+        "no model, no offer"
+    );
+    assert!(without.describable_images(message).is_empty());
+    without.shutdown();
+
+    let (with, message) =
+        with_parts_and_config("multipart/mixed", &a_report_and_a_photo(), THE_MACS_MODEL).await;
+    let choices = offered(&with, message);
+    let photo = choices
+        .parts
+        .iter()
+        .find(|part| part.name == "photo.png")
+        .expect("the photo is a part")
+        .id;
+    assert_eq!(
+        choices.describe,
+        Some(postio_ffi::DescribeOfferFfi {
+            heading: "Describe".to_owned(),
+            attachments: vec![photo],
+        })
+    );
+    assert_eq!(with.describable_images(message), [photo]);
+    with.shutdown();
+
+    let (no_picture, message) = with_parts_and_config(
+        "multipart/mixed",
+        &a_report_and_a_photo()[..1],
+        THE_MACS_MODEL,
+    )
+    .await;
+    assert_eq!(
+        offered(&no_picture, message).describe,
+        None,
+        "a heading over nothing"
+    );
+    no_picture.shutdown();
+
+    let switched_off = format!("{THE_MACS_MODEL}image_description = false\n");
+    let (off, message) =
+        with_parts_and_config("multipart/mixed", &a_report_and_a_photo(), &switched_off).await;
+    assert_eq!(offered(&off, message).describe, None);
+    assert!(off.describable_images(message).is_empty());
+    off.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_described_picture_is_one_statement_under_its_name() {
+    let (session, message) = with_parts_config_and_model(
+        "multipart/mixed",
+        &a_report_and_a_photo(),
+        THE_MACS_MODEL,
+        Some(std::sync::Arc::new(Seeing(
+            r#"{"description":"A harbor at dawn."}"#,
+        ))),
+    )
+    .await;
+    let photo = session.describable_images(message)[0];
+
+    assert_eq!(
+        session.describing_attachment("photo.png".to_owned()),
+        "Looking at photo.png\u{2026}"
+    );
+    assert_eq!(
+        session
+            .image_description(photo, "photo.png".to_owned())
+            .await,
+        postio_ffi::AttachmentSaidFfi::Said {
+            title: "About photo.png".to_owned(),
+            statements: vec![postio_ffi::AttachmentStatementFfi {
+                text: "A harbor at dawn.".to_owned(),
+                place: String::new(),
+            }],
+        }
+    );
+    session.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_no_model_sees_says_there_is_nothing_to_say() {
+    let (session, message) = with_parts("multipart/mixed", &a_report_and_a_photo()).await;
+    let photo = offered(&session, message).parts[1].id;
+    assert_eq!(
+        session
+            .image_description(photo, "photo.png".to_owned())
+            .await,
+        postio_ffi::AttachmentSaidFfi::Notice {
+            words: "Nothing to say about photo.png".to_owned()
         }
     );
     session.shutdown();
