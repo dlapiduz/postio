@@ -388,13 +388,13 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.compose_subject",
         kind: "boolean",
         default: "true",
-        description: "Suggest a subject from the body.",
+        description: "Suggest subjects.",
     },
     Entry {
         path: "focus.model.compose_checks",
         kind: "boolean",
         default: "true",
-        description: "Note a missing attachment or unanswered question.",
+        description: "Flag missing attachments, unanswered questions.",
     },
     Entry {
         path: "focus.vault.path",

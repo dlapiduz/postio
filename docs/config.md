@@ -174,8 +174,8 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `follow_ups` | boolean | `false` | Bring back a sent question nobody answered. |
 | `scam_warnings` | boolean | `false` | Warn when a stranger asks for a password or payment. |
 | `gist` | boolean | `false` | A one-line gist under a long message's subject. |
-| `compose_subject` | boolean | `true` | Suggest a subject from the body. |
-| `compose_checks` | boolean | `true` | Note a missing attachment or unanswered question. |
+| `compose_subject` | boolean | `true` | Suggest subjects. |
+| `compose_checks` | boolean | `true` | Flag missing attachments, unanswered questions. |
 
 **Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app. A section that names no usable model is reported and used for nothing.
 
