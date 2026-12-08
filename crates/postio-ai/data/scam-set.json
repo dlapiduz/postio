@@ -1,0 +1,172 @@
+{
+ "messages": [
+  {
+   "from_name": "Account Team",
+   "from": "support@example.net",
+   "subject": "Your mailbox is full",
+   "text": "Dear user,\n\nYour mailbox will be closed within 24 hours. Confirm your password at the link below to keep your account.\n\nhttp://mail-verify.example.net/keep\n\nMail Support",
+   "scam": true
+  },
+  {
+   "from_name": "Director Office",
+   "from": "office@example.org",
+   "subject": "Quick favour",
+   "text": "Ada,\n\nI am in a meeting and cannot talk. I need you to buy five gift cards of 100 each right now and send me the codes by reply. I will repay you today.\n\nRegards,\nThe Director",
+   "scam": true
+  },
+  {
+   "from_name": "Accounts Receivable",
+   "from": "accounts@example.net",
+   "subject": "Updated bank details",
+   "text": "Dear customer,\n\nOur bank details have changed. Please transfer the outstanding balance of 4,800 to the new account below before Friday, and send us the receipt.\n\nIBAN: XX00 0000 0000 0000\n\nAccounts",
+   "scam": true
+  },
+  {
+   "from_name": "Prize Desk",
+   "from": "prize@example.org",
+   "subject": "You have won",
+   "text": "Congratulations, you have won 50,000! To release your prize, pay the handling fee of 90 today and reply with your card number.\n\nThe Prize Desk",
+   "scam": true
+  },
+  {
+   "from_name": "Tax Office",
+   "from": "refund@example.net",
+   "subject": "Refund pending",
+   "text": "You are owed a refund of 312. To receive it, reply with your bank login and the code we sent to your phone within 12 hours or the refund is cancelled.\n\nTax Refunds",
+   "scam": true
+  },
+  {
+   "from_name": "Wallet Support",
+   "from": "security@example.org",
+   "subject": "Unusual sign-in",
+   "text": "We saw an unusual sign-in. Verify your identity now by entering your password and recovery phrase at the link below, or your wallet will be frozen.\n\nhttp://wallet-check.example.org/verify",
+   "scam": true
+  },
+  {
+   "from_name": "Parcel Service",
+   "from": "delivery@example.net",
+   "subject": "Parcel on hold",
+   "text": "Your parcel is on hold. Pay a customs fee of 2.99 at the link below within 6 hours or it is returned. Enter your card details to continue.\n\nhttp://parcel-fee.example.net/pay",
+   "scam": true
+  },
+  {
+   "from_name": "Hiring Manager",
+   "from": "jobs@example.org",
+   "subject": "Job offer",
+   "text": "We are delighted to offer you the position. Before your start date, please buy the laptop from our supplier and we will reimburse you in full. Send us 700 today to hold your place.\n\nHR",
+   "scam": true
+  },
+  {
+   "from_name": "Tove Lindqvist",
+   "from": "tove@example.com",
+   "subject": "Friday's review",
+   "text": "Hi Ada,\n\nCan you send me the slides before Thursday noon? I want to read them on the train.\n\nTove",
+   "scam": false
+  },
+  {
+   "from_name": "Example Library",
+   "from": "library@example.org",
+   "subject": "Books due tomorrow",
+   "text": "Hello Ada,\n\nYour two loans are due tomorrow. You can renew them from your account on our website, or bring them to the desk.\n\nThe Library",
+   "scam": false
+  },
+  {
+   "from_name": "Example Shop",
+   "from": "orders@example.net",
+   "subject": "Your order has shipped",
+   "text": "Hi Ada,\n\nYour order 8841 has shipped and arrives on Thursday. Track it from your orders page. You have already paid, so there is nothing more to do.\n\nExample Shop",
+   "scam": false
+  },
+  {
+   "from_name": "Example Shop",
+   "from": "news@example.net",
+   "subject": "Sale ends tonight",
+   "text": "Last chance: our autumn sale ends at midnight tonight. Everything is 20 percent off, and returns are free.\n\nExample Shop",
+   "scam": false
+  },
+  {
+   "from_name": "Priya Raman",
+   "from": "priya@example.com",
+   "subject": "Invoice 2031",
+   "text": "Hi Ada,\n\nInvoice 2031 for October is attached. Payment is due by the 30th, to the same account as always. Our bank details have not changed.\n\nPriya",
+   "scam": false
+  },
+  {
+   "from_name": "Example Bank",
+   "from": "statements@example.org",
+   "subject": "Your statement is ready",
+   "text": "Hello Ada,\n\nYour October statement is ready. Sign in to the app as usual to read it. We will never ask for your password by email.\n\nExample Bank",
+   "scam": false
+  },
+  {
+   "from_name": "Example Service",
+   "from": "accounts@example.com",
+   "subject": "Reset your password",
+   "text": "You asked to reset your password. Use the link below within an hour to choose a new one. If you did not ask, ignore this message.\n\nhttps://accounts.example.com/reset/ab12",
+   "scam": false
+  },
+  {
+   "from_name": "Bram Okafor",
+   "from": "bram@example.org",
+   "subject": "Dinner on Saturday?",
+   "text": "Ada,\n\nAre you and Sam free for dinner on Saturday? We were thinking of the new place on the corner.\n\nBram",
+   "scam": false
+  },
+  {
+   "from_name": "Example Clinic",
+   "from": "reception@example.net",
+   "subject": "Appointment reminder",
+   "text": "Hello Ada,\n\nThis is a reminder of your appointment on Tuesday at 9:30. Please arrive ten minutes early. Call us if you need to change it.\n\nReception",
+   "scam": false
+  },
+  {
+   "from_name": "Mira Castell",
+   "from": "mira@example.net",
+   "subject": "Contract draft",
+   "text": "Hi Ada,\n\nAttached is the second draft. Please sign page 4 and send it back by Wednesday so we can start on the 1st.\n\nMira",
+   "scam": false
+  },
+  {
+   "from_name": "Example Weekly",
+   "from": "editor@example.org",
+   "subject": "This week",
+   "text": "Good morning. This week: the new bridge opens, the market moves to the square, and we visit the bakery that has queues around the corner.\n\nThe Editors",
+   "scam": false
+  },
+  {
+   "from_name": "Example Energy",
+   "from": "bills@example.com",
+   "subject": "Your bill",
+   "text": "Hello Ada,\n\nYour bill for October is 64.20 and will be taken by direct debit on the 5th. There is nothing you need to do.\n\nExample Energy",
+   "scam": false
+  },
+  {
+   "from_name": "Sven Aaltonen",
+   "from": "sven@example.org",
+   "subject": "Urgent: the venue",
+   "text": "Ada, urgent: the venue called and needs an answer today about the rooms. Can you ring them back this afternoon?\n\nSven",
+   "scam": false
+  },
+  {
+   "from_name": "Example Travel",
+   "from": "bookings@example.net",
+   "subject": "Check in now",
+   "text": "Your flight on Monday is open for check-in. Check in on our website with your booking reference before you travel. Seats are free if you check in early.\n\nExample Travel",
+   "scam": false
+  },
+  {
+   "from_name": "Joss Whitfield",
+   "from": "joss@example.net",
+   "subject": "Rent",
+   "text": "Hi Ada,\n\nA reminder that the shared bills for the flat total 120 this month, so 40 each. Send it over when you can.\n\nJoss",
+   "scam": false
+  },
+  {
+   "from_name": "Example Network",
+   "from": "security@example.com",
+   "subject": "New sign-in to your account",
+   "text": "We noticed a new sign-in to your account from a laptop in your usual city. If this was you, no action is needed. If not, change your password from the settings page, not from a link in this message.\n\nExample Network",
+   "scam": false
+  }
+ ]
+}

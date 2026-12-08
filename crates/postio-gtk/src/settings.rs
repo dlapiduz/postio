@@ -586,6 +586,11 @@ impl crate::window::FocusWindow {
             settings
         });
         settings.panel().set_filtered_today(self.filtered_today());
+        settings.panel().set_model_filing_stopped(
+            self.pane()
+                .and_then(|pane| pane.feed().counts())
+                .is_some_and(|counts| counts.model_filing_stopped),
+        );
         settings
             .panel()
             .set_contact_rules(self.imp().focus_config.borrow().contacts().to_vec());

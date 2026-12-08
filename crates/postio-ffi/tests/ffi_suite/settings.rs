@@ -1081,3 +1081,21 @@ fn the_macs_notices_are_the_shared_words() {
         ]
     );
 }
+
+#[test]
+fn the_mac_says_why_filing_stopped_in_the_shared_words() {
+    use postio_ffi::settings_model_filing_notice;
+    let on = "[focus.model]\nfiling = true\n";
+    assert_eq!(
+        settings_model_filing_notice(on.to_owned(), true).as_deref(),
+        Some(
+            "Filing by the model stopped because you corrected its filing. Turn Filing off and on to start it again."
+        )
+    );
+    assert_eq!(settings_model_filing_notice(on.to_owned(), false), None);
+    assert_eq!(
+        settings_model_filing_notice("[focus.model]\n".to_owned(), true),
+        None,
+        "with the switch off there is nothing to restart"
+    );
+}

@@ -22,6 +22,7 @@ path = "src/main.rs"
 # Off by default: the seeds and the in-memory store are test-support code and must not reach a
 # normal build.
 demo = [
+    "dep:postio-ai",
     "dep:postio-demo",
     "dep:postio-index",
     "dep:postio-storage",
@@ -59,6 +60,7 @@ postio-widgets.workspace = true
 postio-vault.workspace = true
 postio-index = { workspace = true, optional = true }
 postio-storyboard = { workspace = true, optional = true }
+postio-ai = { workspace = true, optional = true, features = ["test-support"] }
 postio-demo = { workspace = true, optional = true }
 postio-storage = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }

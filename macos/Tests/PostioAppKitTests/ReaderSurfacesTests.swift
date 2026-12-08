@@ -35,13 +35,16 @@ extension ReaderWebViews {
 
         final class SlowDocuments: ReaderSource, @unchecked Sendable {
             private let lock = NSLock()
+            private let held = DispatchSemaphore(value: 0)
             private var built = 0
             var answered: Bool { lock.withLock { built > 0 } }
+
+            func release() { held.signal() }
 
             func readerDocument(
                 message: Int64, remote: RemoteImagesFfi, reduced: Bool
             ) -> ReaderDocumentFfi {
-                Thread.sleep(forTimeInterval: 2)
+                _ = held.wait(timeout: .now() + 30)
                 lock.withLock { built += 1 }
                 return ReaderDocumentFfi(html: "<p>late</p>", notice: nil, caveat: nil)
             }
@@ -97,6 +100,7 @@ extension ReaderWebViews {
                 "a render still building its document kept the reader it was for"
             )
             #expect(!slow.answered, "the document arrived first, so this proved nothing")
+            slow.release()
             _ = await eventually { slow.answered }
         }
 

@@ -2632,6 +2632,27 @@ button.focus-filtered-tab.focus-filtered-tab-on {
   background-color: var(--postio-raised-bg);
 }
 
+/* The summary is a card in the message's column, on the raised surface a banner uses. */
+.focus-thread-summary {
+  padding: var(--postio-space-3);
+  border-radius: var(--postio-radius-lg);
+  background-color: var(--postio-raised-bg);
+}
+
+.focus-thread-summary-heading {
+  font-weight: 600;
+}
+
+.focus-thread-summary-focused {
+  background-color: var(--postio-selected-bg);
+  border-radius: var(--postio-radius-sm);
+  font-weight: 600;
+}
+
+.focus-thread-summary-quote {
+  font-style: italic;
+}
+
 /* ── A reply that arrived while reading (spec 013 US4; screen 08) ──────── */
 .focus-banner-bar {
   padding: var(--postio-space-2) var(--postio-space-3);
@@ -3204,4 +3225,30 @@ button.focus-open-mark {
   border-radius: var(--postio-radius-sm);
   background-color: var(--postio-hover-bg);
   color: var(--postio-ink-secondary);
+}
+
+.focus-earlier {
+  margin-top: var(--postio-space-6);
+  padding-top: var(--postio-space-3);
+  border-top: 1px solid var(--postio-hairline);
+}
+
+.focus-earlier-heading {
+  font-family: var(--postio-font-ui);
+  font-size: var(--postio-text-label);
+  font-weight: 600;
+  color: var(--postio-ink-secondary);
+}
+
+.focus-earlier-row {
+  font-family: var(--postio-font-ui);
+  font-size: var(--postio-text-label);
+  font-weight: 400;
+  color: var(--postio-ink-secondary);
+  padding: 0;
+  min-height: 0;
+}
+
+.focus-earlier-row label {
+  font-weight: 400;
 }
