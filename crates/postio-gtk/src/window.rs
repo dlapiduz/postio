@@ -7728,15 +7728,22 @@ impl FocusWindow {
                     || (focus.is_none() && dialog.is_none() && self.is_visible()),
                 widget: path.join("/"),
             },
-            cursor: Cursor {
-                index: at,
-                id: row.as_ref().map(|row| row.id().get().to_string()),
-                subject: row.as_ref().and_then(|row| match row {
-                    crate::list::FocusRow::Digest(digest) => Some(digest.rule.clone()),
-                    other => other
-                        .as_conversation()
-                        .and_then(|row| row.summary.subject.clone()),
-                }),
+            cursor: match self.filtered() {
+                Some(view) => Cursor {
+                    index: view.focused_position(),
+                    id: view.focused().map(|id| id.get().to_string()),
+                    subject: view.focused_subject(),
+                },
+                None => Cursor {
+                    index: at,
+                    id: row.as_ref().map(|row| row.id().get().to_string()),
+                    subject: row.as_ref().and_then(|row| match row {
+                        crate::list::FocusRow::Digest(digest) => Some(digest.rule.clone()),
+                        other => other
+                            .as_conversation()
+                            .and_then(|row| row.summary.subject.clone()),
+                    }),
+                },
             },
             rows: Rows {
                 first_visible: None,
