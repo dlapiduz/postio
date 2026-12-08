@@ -755,7 +755,7 @@ pub enum Resp {
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     ThreadSummary(ThreadSummaryReply),
     ModelInput(Option<String>),
-    SuggestedQuery(Option<String>),
+    SuggestedQuery(Option<postio_ui::search_view::SuggestedQuery>),
     AskedMail(AskedMail),
     CaughtUp(CatchUpReply),
     AttachmentSummary(Option<postio_model::summary::AttachmentSummary>),

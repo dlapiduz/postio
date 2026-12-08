@@ -2184,7 +2184,7 @@ impl Client {
         words: String,
         saved: Vec<String>,
         stamp: u64,
-    ) -> Result<Option<String>, StoreError> {
+    ) -> Result<Option<postio_ui::search_view::SuggestedQuery>, StoreError> {
         self.read(
             Req::SuggestQuery {
                 words,
