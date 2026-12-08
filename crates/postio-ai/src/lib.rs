@@ -9,6 +9,7 @@
 mod answer;
 mod attachment_summary;
 mod client;
+mod command_suggestion;
 pub mod evaluation;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
@@ -30,6 +31,7 @@ mod transport;
 pub use answer::{ANSWER_KINDS, Answerer};
 pub use attachment_summary::{AttachmentSummariser, MAX_PASSAGES, PASSAGE_CHARS, Passage};
 pub use client::{AiError, Client, Embedder, Embedding, Model, Question, RETRY_AFTER};
+pub use command_suggestion::{CommandSuggester, Proposed, Verb};
 pub use filing::FilingModel;
 pub use follow_up::{FollowUps, WAIT as FOLLOW_UP_WAIT, is_due as follow_up_is_due};
 pub use gist::{Gist, Gists, LONG as GIST_LONG, MAX_CHARS as GIST_MAX_CHARS};
