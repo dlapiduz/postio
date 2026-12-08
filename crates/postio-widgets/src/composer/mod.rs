@@ -648,7 +648,7 @@ impl Composer {
         }
         let body = &self.imp().body;
         if replacing == Replacing::Draft {
-            body.select_all();
+            body.select_own_text();
         }
         body.apply(postio_ui::editor::session::suggestion_paste(
             paragraphs,

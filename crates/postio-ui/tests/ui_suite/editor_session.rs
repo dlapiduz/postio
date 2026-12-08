@@ -479,3 +479,58 @@ fn a_replacement_of_everything_leaves_one_paragraph_per_line_and_no_stray_blank(
 
     assert_eq!(session.text(), "First.\nSecond.");
 }
+
+fn a_reply_with_its_quote() -> (EditorSession, Buffer) {
+    let mut document = postio_body::markdown::to_document("one\n\ntwo");
+    document
+        .blocks
+        .push(postio_body::Block::Quoted(postio_body::quote_of(
+            Some("<p>they wrote</p>"),
+            "they wrote",
+            "quote",
+        )));
+    let mut session = EditorSession::new();
+    session.load(document);
+    let mut buffer = Buffer::default();
+    buffer.take(&mut session);
+    (session, buffer)
+}
+
+#[test]
+fn a_replacement_of_the_draft_stops_at_the_quote_a_reply_carries() {
+    let (mut session, mut buffer) = a_reply_with_its_quote();
+    let before = session.document().clone();
+
+    session.select_own_text();
+    assert_eq!(
+        session.selection_offsets(),
+        (0, 7),
+        "\"one\\ntwo\", and not the quote below it"
+    );
+    session.insert_suggestion(&["First.".to_owned(), "Second.".to_owned()], true, 9_000);
+    buffer.take(&mut session);
+
+    assert!(
+        session.text().starts_with("First.\nSecond."),
+        "{:?}",
+        session.text()
+    );
+    assert!(
+        matches!(
+            session.document().blocks.last(),
+            Some(postio_body::Block::Quoted(_))
+        ),
+        "the quoted message is still the last block"
+    );
+    session.undo();
+    buffer.take(&mut session);
+    assert_eq!(session.document(), &before, "one undo gives the draft back");
+}
+
+#[test]
+fn a_draft_with_no_quote_is_all_its_own_text() {
+    let (mut session, _buffer) = opened("<p>one</p><p>two</p>");
+    session.select_own_text();
+    let end = session.text().chars().count() as u32;
+    assert_eq!(session.selection_offsets(), (0, end));
+}

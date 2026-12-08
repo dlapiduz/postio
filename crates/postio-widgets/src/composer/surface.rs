@@ -38,7 +38,7 @@ pub trait ComposerSurface {
     fn set_remote_press(&self, key: Option<String>, pressed: Box<dyn Fn(postio_body::WebHref)>);
     fn apply(&self, intent: postio_body::EditIntent) -> bool;
     fn selected_text(&self) -> Option<String>;
-    fn select_all(&self);
+    fn select_own_text(&self);
     fn code_language_at_caret(&self) -> Option<Option<postio_body::Language>>;
     /// Row and column of the cell holding the caret; row 0 is the header.
     fn cell_at_caret(&self) -> Option<(u32, u32)>;
