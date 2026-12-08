@@ -570,6 +570,22 @@ embedding_model = \"{EARLIER_MODEL}\"\nsemantic_search = true\n",
     )
 }
 
+const HARBOR_WORDS: &[&str] = &["harbor", "design", "api", "review"];
+const ATLAS_WORDS: &[&str] = &["atlas", "budget", "staffing"];
+
+/// The meaning of some words, in the space `embed_demo` places the messages in.
+pub fn meaning_of_words(words: &str) -> Vec<f32> {
+    let words = words.to_lowercase();
+    let near = |list: &[&str]| list.iter().any(|word| words.contains(word));
+    if near(HARBOR_WORDS) {
+        vec![1.0, 0.0, 0.1]
+    } else if near(ATLAS_WORDS) {
+        vec![0.0, 1.0, 0.1]
+    } else {
+        vec![0.0, 0.1, 1.0]
+    }
+}
+
 pub async fn embed_demo(database: &Store) {
     let connection = database.connect().await.expect("a connection");
     let messages = MessageRepository::new(&connection);
@@ -579,15 +595,7 @@ pub async fn embed_demo(database: &Store) {
         let Some(message) = messages.get(id).await.ok().flatten() else {
             continue;
         };
-        let subject = message.subject.unwrap_or_default().to_lowercase();
-        let near = |words: &[&str]| words.iter().any(|word| subject.contains(word));
-        let topic = if near(&["harbor", "design", "api", "review"]) {
-            [1.0, 0.0, 0.1]
-        } else if near(&["atlas", "budget", "staffing"]) {
-            [0.0, 1.0, 0.1]
-        } else {
-            [0.0, 0.1, 1.0]
-        };
+        let topic = meaning_of_words(&message.subject.unwrap_or_default());
         vectors
             .store(id, EARLIER_MODEL, &topic)
             .await
