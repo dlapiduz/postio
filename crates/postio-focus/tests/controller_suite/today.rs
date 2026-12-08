@@ -151,6 +151,7 @@ fn opened_with(needs: Vec<NeedsYou>) -> (FocusController, TodayScreen) {
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -216,6 +217,7 @@ fn a_change_in_the_mail_reads_again_and_an_old_answer_is_ignored() {
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -230,6 +232,7 @@ fn a_change_in_the_mail_reads_again_and_an_old_answer_is_ignored() {
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -311,6 +314,7 @@ fn return_on_an_event_opens_it_in_calendar() {
                 events: Ok(vec![event]),
                 orders: Ok(Vec::new()),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -386,6 +390,7 @@ fn once_the_rows_are_read_the_why_is_asked_for_them_and_fills_in_when_it_arrives
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -464,6 +469,7 @@ fn pressing_a_row_with_a_why_opens_the_message_at_the_passage_it_quotes() {
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -529,6 +535,7 @@ fn an_order_is_a_row_the_ring_reaches_and_opens_on_its_latest_message() {
                 events: Ok(Vec::new()),
                 orders: Ok(vec![parcel()]),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -564,6 +571,7 @@ fn done_on_an_order_dismisses_it_and_a_changed_store_reads_again() {
                 events: Ok(Vec::new()),
                 orders: Ok(vec![parcel()]),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -606,6 +614,7 @@ fn today_read(
                 events: Ok(Vec::new()),
                 orders: Ok(orders),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -782,6 +791,7 @@ fn with_a_bill() -> (FocusController, Vec<Effect>) {
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
                 bills: Ok(vec![owed()]),
+                follow_ups: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -852,6 +862,7 @@ fn when_the_row_under_the_cursor_goes_the_cursor_stays_near_it() {
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
                 bills: Ok(vec![owed()]),
+                follow_ups: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -880,6 +891,7 @@ fn when_the_row_under_the_cursor_goes_the_cursor_stays_near_it() {
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -1008,6 +1020,7 @@ fn a_brief_lands_at_the_top_and_the_ring_stays_on_the_row_it_was_on() {
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -1139,4 +1152,66 @@ fn return_on_the_row_for_the_rest_leaves_today_and_opens_the_whole_brief() {
     assert!(shown(&more).contains(&Intent::CloseSurface(SurfaceKind::Today)));
     let (_, _, away) = asked_to_catch_up(&more).expect("the whole brief is asked for");
     assert!(!away, "asked for outright, as g h does");
+}
+
+fn a_wait(message: i64, subject: &str) -> postio_model::today::FollowUp {
+    postio_model::today::FollowUp {
+        message: MessageId::new(message),
+        thread: ThreadId::new(message),
+        subject: Some(subject.to_owned()),
+        to: "Grace".to_owned(),
+        sent_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
+    }
+}
+
+fn opened_with_follow_ups(
+    waits: Vec<postio_model::today::FollowUp>,
+) -> (FocusController, TodayScreen) {
+    let mut focus = linux();
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&asked).expect("Today reads the store");
+    let answered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(Vec::new()),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
+                follow_ups: Ok(waits),
+            },
+        ),
+        &NoRows,
+    );
+    let screen = drawn(&answered).expect("drawn");
+    (focus, screen)
+}
+
+#[test]
+fn replies_still_awaited_are_a_part_that_hides_while_none_is() {
+    let (_, none) = opened_with_follow_ups(Vec::new());
+    assert!(
+        none.parts
+            .iter()
+            .all(|part| part.kind != PartKind::FollowUps)
+    );
+
+    let (_, shown) = opened_with_follow_ups(vec![a_wait(7, "Venue")]);
+    assert_eq!(titles(&shown, PartKind::FollowUps), ["Venue"]);
+    assert_eq!(
+        ringed(&shown).as_deref(),
+        Some("Venue"),
+        "the only row has the ring"
+    );
+}
+
+#[test]
+fn return_on_a_follow_up_opens_the_thread_it_waits_in() {
+    let (mut focus, _) = opened_with_follow_ups(vec![a_wait(7, "Venue")]);
+    let opened = press(&mut focus, CommandId::OpenMessage);
+    assert!(
+        format!("{opened:?}").contains("MessageId(7)"),
+        "the message the question was sent in opens: {opened:?}"
+    );
 }

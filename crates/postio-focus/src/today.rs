@@ -23,6 +23,7 @@ pub(crate) struct Today {
     events: Vec<AgendaEntry>,
     orders: Vec<postio_model::Order>,
     bills: Vec<postio_model::Bill>,
+    follow_ups: Vec<postio_model::today::FollowUp>,
     position: Option<usize>,
     stamp: u64,
     loaded: bool,
@@ -89,6 +90,7 @@ impl FocusController {
             events: Vec::new(),
             orders: Vec::new(),
             bills: Vec::new(),
+            follow_ups: Vec::new(),
             position: None,
             stamp: 0,
             loaded: false,
@@ -195,6 +197,7 @@ impl FocusController {
         events: Result<Vec<AgendaEntry>, String>,
         orders: Result<Vec<postio_model::Order>, String>,
         bills: Result<Vec<postio_model::Bill>, String>,
+        follow_ups: Result<Vec<postio_model::today::FollowUp>, String>,
     ) -> Vec<Step> {
         let Some(today) = self.today.as_mut().filter(|today| today.stamp == stamp) else {
             return Vec::new();
@@ -214,6 +217,9 @@ impl FocusController {
         }
         if let Ok(found) = bills {
             today.bills = found;
+        }
+        if let Ok(found) = follow_ups {
+            today.follow_ups = found;
         }
         today.loaded = true;
         let position = held.and_then(|key| self.find_row(&key)).or_else(|| {
@@ -356,6 +362,7 @@ impl FocusController {
                 &today.events,
                 &today.orders,
                 &today.bills,
+                &today.follow_ups,
                 self.away.brief.as_ref(),
                 self.now().timestamp(),
                 &Self::zone(),
@@ -377,6 +384,7 @@ impl FocusController {
             whys: &today.whys,
             orders: &today.orders,
             bills: &today.bills,
+            follow_ups: &today.follow_ups,
             readings: &today.readings,
             brief: self.away.brief.as_ref(),
         })
@@ -408,6 +416,7 @@ impl FocusController {
             whys: &today.whys,
             orders: &today.orders,
             bills: &today.bills,
+            follow_ups: &today.follow_ups,
             readings: &today.readings,
             brief: self.away.brief.as_ref(),
         });
@@ -567,7 +576,7 @@ impl FocusController {
                 );
                 steps
             }
-            RowKey::Bill(message) => {
+            RowKey::Bill(message) | RowKey::FollowUp(message) => {
                 let mut held = crate::cursor::Cursor::default();
                 std::mem::swap(&mut self.cursor, &mut held);
                 self.cursor.moved_to(Some(0));

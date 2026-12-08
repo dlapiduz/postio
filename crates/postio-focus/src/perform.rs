@@ -767,6 +767,10 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                     .await
                     .map_err(|error| error.to_string()),
                 bills: client.bills_due().await.map_err(|error| error.to_string()),
+                follow_ups: client
+                    .follow_ups_waiting()
+                    .await
+                    .map_err(|error| error.to_string()),
             }
         }
         Request::AgendaPage {

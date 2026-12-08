@@ -113,6 +113,7 @@ fn screen(needs: &[NeedsYou], events: &[AgendaEntry]) -> today::TodayScreen {
         whys: &Default::default(),
         orders: &[],
         bills: &[],
+        follow_ups: &[],
         readings: &Default::default(),
         brief: None,
     })
@@ -208,7 +209,7 @@ fn an_event_says_when_it_is_and_whether_it_overlaps_another() {
 fn the_cursor_is_one_row_across_both_parts() {
     let needs = [mail(1, MarkerKind::Question), mail(2, MarkerKind::Todo)];
     let events = [event(3, "Vendor call", at(7, 15, 0), 45)];
-    let rows = today::row_count(&needs, &events, &[], &[], None, now(), &TimeZone::UTC);
+    let rows = today::row_count(&needs, &events, &[], &[], &[], None, now(), &TimeZone::UTC);
     assert_eq!(rows, 3);
 
     let screen = today::screen(&today::Inputs {
@@ -220,6 +221,7 @@ fn the_cursor_is_one_row_across_both_parts() {
         whys: &Default::default(),
         orders: &[],
         bills: &[],
+        follow_ups: &[],
         readings: &Default::default(),
         brief: None,
         loaded: true,
@@ -251,6 +253,7 @@ fn a_row_carries_the_models_why_only_when_it_has_one() {
         whys: &whys,
         orders: &[],
         bills: &[],
+        follow_ups: &[],
         readings: &Default::default(),
         brief: None,
     });
@@ -283,6 +286,7 @@ fn with_orders(orders: &[postio_model::Order]) -> today::TodayScreen {
         whys: &Default::default(),
         orders,
         bills: &[],
+        follow_ups: &[],
         readings: &Default::default(),
         brief: None,
     })
@@ -330,7 +334,7 @@ fn the_ring_walks_on_into_the_orders() {
     let events = [event(3, "Vendor call", at(7, 15, 0), 45)];
     let orders = [parcel(1, postio_model::OrderStatus::Shipped, Some("4821"))];
     assert_eq!(
-        today::row_count(&[], &events, &orders, &[], None, now(), &TimeZone::UTC),
+        today::row_count(&[], &events, &orders, &[], &[], None, now(), &TimeZone::UTC),
         2
     );
 }
@@ -352,6 +356,7 @@ fn what_the_mail_says_about_arrival_follows_the_status() {
         whys: &Default::default(),
         orders: &orders,
         bills: &[],
+        follow_ups: &[],
         readings: &readings,
         brief: None,
     });
@@ -382,6 +387,7 @@ fn with_bills(bills: &[postio_model::Bill]) -> today::TodayScreen {
         whys: &Default::default(),
         orders: &[],
         bills,
+        follow_ups: &[],
         readings: &Default::default(),
         brief: None,
     })
@@ -437,7 +443,7 @@ fn the_ring_walks_on_into_the_bills() {
         jiff::civil::date(2026, 12, 24),
     )];
     assert_eq!(
-        today::row_count(&[], &[], &[], &bills, None, now(), &TimeZone::UTC),
+        today::row_count(&[], &[], &[], &bills, &[], None, now(), &TimeZone::UTC),
         1
     );
 }
@@ -474,6 +480,7 @@ fn with_brief(brief: Option<&today::Brief>, cursor: Option<usize>) -> today::Tod
         whys: &Default::default(),
         orders: &[],
         bills: &[],
+        follow_ups: &[],
         readings: &Default::default(),
         brief,
     })
@@ -518,6 +525,7 @@ fn with_no_brief_there_is_no_part_and_the_rows_count_the_same_way() {
             &[],
             &[],
             &[],
+            &[],
             None,
             now(),
             &TimeZone::UTC
@@ -528,6 +536,7 @@ fn with_no_brief_there_is_no_part_and_the_rows_count_the_same_way() {
     assert_eq!(
         today::row_count(
             &[mail(1, MarkerKind::Question)],
+            &[],
             &[],
             &[],
             &[],
@@ -571,7 +580,70 @@ fn a_long_brief_shows_a_few_lines_and_a_row_for_the_rest_so_the_other_parts_stay
     assert_eq!(last.key, RowKey::BriefMore);
     assert_eq!(last.title, "3 more lines");
     assert_eq!(
-        today::row_count(&[], &[], &[], &[], Some(&brief), now(), &TimeZone::UTC),
+        today::row_count(&[], &[], &[], &[], &[], Some(&brief), now(), &TimeZone::UTC),
         today::BRIEF_SHOWN + 1
+    );
+}
+
+fn waiting(
+    message: i64,
+    subject: &str,
+    to: &str,
+    sent: jiff::Timestamp,
+) -> postio_model::today::FollowUp {
+    postio_model::today::FollowUp {
+        message: MessageId::new(message),
+        thread: postio_model::ThreadId::new(message),
+        subject: Some(subject.to_owned()),
+        to: to.to_owned(),
+        sent_at: sent,
+    }
+}
+
+fn with_follow_ups(waits: &[postio_model::today::FollowUp]) -> today::TodayScreen {
+    today::screen(&today::Inputs {
+        needs: &[],
+        events: &[],
+        now: now(),
+        zone: &TimeZone::UTC,
+        cursor: None,
+        loaded: true,
+        whys: &Default::default(),
+        orders: &[],
+        bills: &[],
+        follow_ups: waits,
+        readings: &Default::default(),
+        brief: None,
+    })
+}
+
+#[test]
+fn follow_ups_are_a_part_of_questions_still_unanswered_and_hidden_while_none_waits() {
+    let none = with_follow_ups(&[]);
+    assert!(
+        none.parts
+            .iter()
+            .all(|part| part.kind != PartKind::FollowUps)
+    );
+
+    let screen = with_follow_ups(&[waiting(7, "Venue for the launch", "Grace", at(4, 10, 0))]);
+    let shown = part(&screen, PartKind::FollowUps);
+    assert_eq!(PartKind::FollowUps.title(), "Follow-ups");
+    assert_eq!(shown.rows.len(), 1);
+    assert_eq!(shown.rows[0].title, "Venue for the launch");
+    assert_eq!(shown.rows[0].detail, "Grace \u{b7} sent Fri");
+    assert_eq!(shown.rows[0].key, RowKey::FollowUp(MessageId::new(7)));
+    assert_eq!(
+        today::row_count(
+            &[],
+            &[],
+            &[],
+            &[],
+            &[waiting(7, "x", "Grace", at(4, 10, 0))],
+            None,
+            now(),
+            &TimeZone::UTC
+        ),
+        1
     );
 }

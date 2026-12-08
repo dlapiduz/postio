@@ -85,7 +85,7 @@ session's.
 - [ ] T023 Bills due: statements and invoices with a due date read from the
   mail (rules first, the model's reading with byte-exact spans after E1),
   until paid or dismissed (`e`); hidden when none is unpaid.
-- [ ] T024 Follow-ups: questions the person sent with no answer, from spec
+- [x] T024 Follow-ups: questions the person sent with no answer, from spec
   018 C9's scan; Return opens the thread; hidden when none waits.
 - [x] T025 Catch me up: spec 018 C2's brief, at the top after a day or
   more away; hidden otherwise.

@@ -76,6 +76,7 @@ mod tests {
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             }),
             Request::TodayWhy { stamp, messages } => Some(Reply::TodayWhy {
                 stamp: *stamp,
@@ -125,6 +126,7 @@ mod tests {
                     sent_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
                     due: jiff::civil::date(2099, 1, 5),
                 }]),
+                follow_ups: Ok(Vec::new()),
             }),
             _ => None,
         });
@@ -155,6 +157,7 @@ mod tests {
                     dismissed_at: None,
                 }]),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             }),
             Request::OrderReading { stamp, .. } => Some(Reply::OrderReading {
                 stamp: *stamp,
@@ -194,6 +197,7 @@ mod tests {
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             }),
             Request::CatchUp { stamp, away } => {
                 assert!(*away, "Today only asks when the person was away");
@@ -234,5 +238,32 @@ mod tests {
             shown.contains("Launch \u{b7} Grace: It moves to May."),
             "{shown}"
         );
+    }
+
+    #[test]
+    fn a_reply_still_awaited_is_listed_under_follow_ups() {
+        let mut app = app((100, 30));
+        update(&mut app, press('g'));
+        let effects = update(&mut app, press('y'));
+        serve_focus(&mut app, effects, |request| match request {
+            Request::Today { stamp, .. } => Some(Reply::Today {
+                stamp: *stamp,
+                needs: Ok(Vec::new()),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
+                follow_ups: Ok(vec![postio_model::today::FollowUp {
+                    message: MessageId::new(7),
+                    thread: postio_model::ids::ThreadId::new(7),
+                    subject: Some("Venue for the launch".to_owned()),
+                    to: "Grace".to_owned(),
+                    sent_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
+                }]),
+            }),
+            _ => None,
+        });
+        let shown = screen(100, 30, &app);
+        assert!(shown.contains("Follow-ups"), "{shown}");
+        assert!(shown.contains("Venue for the launch"), "{shown}");
     }
 }

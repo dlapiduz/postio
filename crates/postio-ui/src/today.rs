@@ -2,7 +2,7 @@ use jiff::tz::TimeZone;
 use postio_model::calendar::AgendaEntry;
 use postio_model::ids::{EventId, MessageId};
 use postio_model::listing::MarkerKind;
-use postio_model::today::NeedsYou;
+use postio_model::today::{FollowUp, NeedsYou};
 use postio_model::{Bill, Order, OrderId, OrderStatus};
 
 use crate::times;
@@ -20,6 +20,7 @@ pub enum PartKind {
     Calendar,
     OnTheWay,
     BillsDue,
+    FollowUps,
 }
 
 impl PartKind {
@@ -30,6 +31,7 @@ impl PartKind {
             PartKind::Calendar => "Calendar",
             PartKind::OnTheWay => "On the way",
             PartKind::BillsDue => "Bills due",
+            PartKind::FollowUps => "Follow-ups",
         }
     }
 }
@@ -43,6 +45,7 @@ pub enum RowKey {
     Brief(MessageId, String),
     BriefMore,
     Bill(MessageId),
+    FollowUp(MessageId),
     More,
 }
 
@@ -118,6 +121,7 @@ pub struct Inputs<'a> {
     pub whys: &'a std::collections::HashMap<MessageId, String>,
     pub orders: &'a [Order],
     pub bills: &'a [Bill],
+    pub follow_ups: &'a [FollowUp],
     /// What the model read in an order's mail about its arrival.
     pub readings: &'a std::collections::HashMap<OrderId, String>,
     pub brief: Option<&'a Brief>,
@@ -128,6 +132,7 @@ pub fn row_count(
     events: &[AgendaEntry],
     orders: &[Order],
     bills: &[Bill],
+    follow_ups: &[FollowUp],
     brief: Option<&Brief>,
     now: jiff::Timestamp,
     zone: &TimeZone,
@@ -137,6 +142,7 @@ pub fn row_count(
         + todays_events(events, now, zone).len()
         + orders.len()
         + bills.len()
+        + follow_ups.len()
 }
 
 pub fn screen(inputs: &Inputs) -> TodayScreen {
@@ -145,6 +151,7 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
     let mut on_the_way = order_rows(inputs.orders, inputs.readings);
     let mut brief = inputs.brief.map(brief_rows).unwrap_or_default();
     let mut owed = bill_rows(inputs.bills, inputs.now, inputs.zone);
+    let mut waiting = follow_up_rows(inputs.follow_ups, inputs.now, inputs.zone);
     if let Some(at) = inputs.cursor {
         for (place, row) in brief
             .iter_mut()
@@ -152,6 +159,7 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
             .chain(events.iter_mut())
             .chain(on_the_way.iter_mut())
             .chain(owed.iter_mut())
+            .chain(waiting.iter_mut())
             .enumerate()
         {
             row.cursor = place == at;
@@ -193,6 +201,14 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
             kind: PartKind::BillsDue,
             note: String::new(),
             rows: owed,
+            empty: "",
+        });
+    }
+    if !waiting.is_empty() {
+        parts.push(TodayPart {
+            kind: PartKind::FollowUps,
+            note: String::new(),
+            rows: waiting,
             empty: "",
         });
     }
@@ -246,6 +262,28 @@ fn order_rows(
                 Some(arrival) => format!("{} \u{b7} {arrival}", status_words(order.status)),
                 None => status_words(order.status).to_owned(),
             },
+            mark: String::new(),
+            why: None,
+            cursor: false,
+        })
+        .collect()
+}
+
+fn follow_up_rows(follow_ups: &[FollowUp], now: jiff::Timestamp, zone: &TimeZone) -> Vec<TodayRow> {
+    let at = now.to_zoned_datetime(zone.clone());
+    follow_ups
+        .iter()
+        .map(|wait| TodayRow {
+            key: RowKey::FollowUp(wait.message),
+            title: wait
+                .subject
+                .clone()
+                .unwrap_or_else(|| "(no subject)".to_owned()),
+            detail: format!(
+                "{} \u{b7} sent {}",
+                wait.to,
+                crate::row::timestamp(wait.sent_at, at.clone())
+            ),
             mark: String::new(),
             why: None,
             cursor: false,

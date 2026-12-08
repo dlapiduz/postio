@@ -2418,3 +2418,18 @@ fn switching_the_gist_off_takes_the_lines_away() {
     );
     eventually(&world, || gist_of(&world, message).is_none().then_some(()));
 }
+
+#[test]
+fn replies_awaited_read_back_empty_when_nothing_was_set() {
+    let world = World::new();
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    assert!(
+        world
+            .rt
+            .block_on(client.follow_ups_waiting())
+            .expect("a read")
+            .is_empty()
+    );
+}
