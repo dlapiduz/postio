@@ -1,0 +1,148 @@
+{
+ "sender": {
+  "name": "Ada Norwood",
+  "address": "ada@example.com"
+ },
+ "messages": [
+  {
+   "subject": "Dinner on Saturday",
+   "text": "Hi Bram,\n\nAre you and Sam free for dinner on Saturday? I can book the place on the corner.\n\nAda",
+   "asks": true,
+   "to_name": "Bram Okafor",
+   "to": "bram@example.org"
+  },
+  {
+   "subject": "Friday's review",
+   "text": "Hi Tove,\n\nCould you send me the revised slides before Thursday noon? I want to read them on the train.\n\nAda",
+   "asks": true,
+   "to_name": "Tove Lindqvist",
+   "to": "tove@example.com"
+  },
+  {
+   "subject": "Contract draft",
+   "text": "Hi Mira,\n\nThanks for the second draft. Which of the two payment schedules do you prefer?\n\nBest,\nAda",
+   "asks": true,
+   "to_name": "Mira Castell",
+   "to": "mira@example.net"
+  },
+  {
+   "subject": "The venue",
+   "text": "Hi Sven,\n\nCould you confirm the venue by Friday so I can book the rooms?\n\nThanks,\nAda",
+   "asks": true,
+   "to_name": "Sven Aaltonen",
+   "to": "sven@example.org"
+  },
+  {
+   "subject": "Invoice 114",
+   "text": "Hi Priya,\n\nThe invoice shows 12 hours but I count 9. Can you check the timesheet?\n\nAda",
+   "asks": true,
+   "to_name": "Priya Raman",
+   "to": "priya@example.com"
+  },
+  {
+   "subject": "Parking",
+   "text": "Hello Joss,\n\nDo you know whether the car park behind the hall is open on Sundays?\n\nAda",
+   "asks": true,
+   "to_name": "Joss Whitfield",
+   "to": "joss@example.net"
+  },
+  {
+   "subject": "Handover notes",
+   "text": "Hi Lena,\n\nI am out from the 14th. Would you be able to take over the supplier calls while I am away?\n\nAda",
+   "asks": true,
+   "to_name": "Lena Okoye",
+   "to": "lena@example.org"
+  },
+  {
+   "subject": "Q3 figures",
+   "text": "Tove,\n\nI have attached the figures. Are you happy for finance to close the quarter on them?\n\nAda",
+   "asks": true,
+   "to_name": "Tove Lindqvist",
+   "to": "tove@example.com"
+  },
+  {
+   "subject": "Ladder",
+   "text": "Hi Bram,\n\nThanks for the ladder, I dropped it back at yours this morning. It was a big help.\n\nAda",
+   "asks": false,
+   "to_name": "Bram Okafor",
+   "to": "bram@example.org"
+  },
+  {
+   "subject": "Slides",
+   "text": "Hi Tove,\n\nThe slides are attached. I will bring a printed copy on Friday.\n\nAda",
+   "asks": false,
+   "to_name": "Tove Lindqvist",
+   "to": "tove@example.com"
+  },
+  {
+   "subject": "Signed",
+   "text": "Mira,\n\nPage 4 is signed and attached. Nothing else is needed from my side.\n\nAda",
+   "asks": false,
+   "to_name": "Mira Castell",
+   "to": "mira@example.net"
+  },
+  {
+   "subject": "Rooms",
+   "text": "Hi Sven,\n\nThe rooms are booked for Friday at ten. See you there.\n\nAda",
+   "asks": false,
+   "to_name": "Sven Aaltonen",
+   "to": "sven@example.org"
+  },
+  {
+   "subject": "Thanks",
+   "text": "Priya,\n\nThanks for the quick turnaround on the invoice. Paid today.\n\nAda",
+   "asks": false,
+   "to_name": "Priya Raman",
+   "to": "priya@example.com"
+  },
+  {
+   "subject": "Minutes",
+   "text": "Hello Joss,\n\nThe minutes from Tuesday are below. Please tell me if I have misreported anything.\n\n1. Budget agreed.\n2. Hall booked for the 9th.\n\nAda",
+   "asks": false,
+   "to_name": "Joss Whitfield",
+   "to": "joss@example.net"
+  },
+  {
+   "subject": "Away",
+   "text": "Hi Lena,\n\nI am out from the 14th and back on the 28th. Sven has the supplier calls.\n\nAda",
+   "asks": false,
+   "to_name": "Lena Okoye",
+   "to": "lena@example.org"
+  },
+  {
+   "subject": "Rhetorical",
+   "text": "Bram,\n\nWho would have guessed the match would end like that? What a game. Thanks for the ticket.\n\nAda",
+   "asks": false,
+   "to_name": "Bram Okafor",
+   "to": "bram@example.org"
+  },
+  {
+   "subject": "Answered",
+   "text": "Hi Tove,\n\nYou asked whether the figures include travel. They do, and I put the breakdown on the second page.\n\nAda",
+   "asks": false,
+   "to_name": "Tove Lindqvist",
+   "to": "tove@example.com"
+  },
+  {
+   "subject": "FYI",
+   "text": "Mira,\n\nFor your information, the payment schedule we agreed is the second one. No reply needed.\n\nAda",
+   "asks": false,
+   "to_name": "Mira Castell",
+   "to": "mira@example.net"
+  },
+  {
+   "subject": "Photos",
+   "text": "Sven,\n\nThe photos from the walk are attached. I hope you enjoy them.\n\nAda",
+   "asks": false,
+   "to_name": "Sven Aaltonen",
+   "to": "sven@example.org"
+  },
+  {
+   "subject": "Receipt",
+   "text": "Priya,\n\nHere is the receipt for the train. Let me know if you ever need anything else from me.\n\nAda",
+   "asks": false,
+   "to_name": "Priya Raman",
+   "to": "priya@example.com"
+  }
+ ]
+}

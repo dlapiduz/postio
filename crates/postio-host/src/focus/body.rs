@@ -20,12 +20,14 @@ use postio_classify::{
 use postio_config::{FocusConfig, FocusFilter};
 use postio_model::listing::{InviteAnswer, MarkerKind};
 use postio_model::{
-    AccountId, EmailAddress, Identity, MailboxRole, Message, MessageBody, MessageId, ThreadId,
+    AccountId, EmailAddress, Identity, MailboxRole, Message, MessageBody, MessageId, OrderEvent,
+    ThreadId,
 };
 use postio_session::actions::invitation_of;
 use postio_storage::repository::{
     AccountRepository, DigestRepository, FocusClassifiedRepository, FocusStage, InviteIdentity,
-    InviteState, Marker, MarkerRepository, MarkerSource, MessageRepository, ThreadRepository,
+    InviteState, Marker, MarkerRepository, MarkerSource, MessageRepository, OrderRepository,
+    ThreadRepository,
 };
 use postio_storage::{BlobStore, Checkout, Connection, Store, WritePriority};
 
@@ -203,6 +205,7 @@ async fn classify(
     let mut noticed = Vec::new();
     let mut lines = Vec::new();
     let mut billed = Vec::new();
+    let mut orders = Vec::new();
     // Whether to read signatures and forwarding headers; read once per batch.
     let suggestions = postio_storage::repository::ContactSuggestionRepository::new(connection)
         .get()
@@ -236,6 +239,9 @@ async fn classify(
         if let Some(line) = own_line_of(connection, message).await {
             lines.push((message, line));
         }
+    }
+    for &message in batch {
+        orders.extend(order_of(connection, message).await);
     }
     for &message in batch {
         match found_in(connection, blobs, message, &mut people, corrections).await {
@@ -272,6 +278,9 @@ async fn classify(
             MessageRepository::new(&transaction)
                 .set_own_line(*message, line)
                 .await?;
+        }
+        for event in &orders {
+            OrderRepository::new(&transaction).record(event).await?;
         }
         let written = MarkerRepository::new(&transaction);
         for marker in &asks {
@@ -394,6 +403,33 @@ async fn own_line_of(connection: &Checkout, message: MessageId) -> Option<String
     tokio::task::spawn_blocking(move || postio_body::own_line(&body))
         .await
         .ok()
+}
+
+async fn order_of(connection: &Checkout, message: MessageId) -> Option<OrderEvent> {
+    let row = MessageRepository::new(connection)
+        .get(message)
+        .await
+        .ok()??;
+    let domain = row.from.first()?.domain()?.to_ascii_lowercase();
+    let stored = MessageRepository::new(connection)
+        .body(message)
+        .await
+        .ok()??;
+    let text = stored.text.unwrap_or_default();
+    let mention = postio_classify::Orders::shipped().read(
+        row.subject.as_deref().unwrap_or_default(),
+        postio_classify::first_lines(&text),
+    )?;
+    Some(OrderEvent {
+        account: row.account_id,
+        message,
+        thread: row.thread_id,
+        domain,
+        sent_at: row.date.unwrap_or(row.received_at),
+        status: mention.status,
+        status_at: mention.status_at,
+        number: mention.number,
+    })
 }
 
 async fn bounce_of(blobs: &BlobStore, row: &Message) -> Option<postio_classify::bounce::Bounce> {

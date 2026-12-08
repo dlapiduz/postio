@@ -98,8 +98,9 @@ private struct SettingsWindow: View {
         // `nil` until it lands, so the pane says nothing rather than a zero.
         .task {
             guard let session = engine.session else { return }
-            let today = await Task.detached { try? session.focusCounts().filteredToday }.value
-            settings.filteredToday = today
+            let counts = await Task.detached { try? session.focusCounts() }.value
+            settings.filteredToday = counts?.filteredToday
+            settings.modelFilingStopped = counts?.modelFilingStopped ?? false
         }
     }
 }

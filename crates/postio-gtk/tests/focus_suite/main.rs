@@ -114,6 +114,7 @@ mod storyboard_determinism;
 mod storyboards;
 mod support;
 mod surfaced;
+mod thread_summary;
 mod threads;
 mod times;
 mod today;
@@ -338,6 +339,14 @@ const CASES: &[(&str, fn())] = &[
         today::mod_3_shows_today_with_its_parts_and_escape_goes_back_to_mail as fn(),
     ),
     (
+        "today::a_message_opened_from_today_has_the_readers_footer_not_todays",
+        today::a_message_opened_from_today_has_the_readers_footer_not_todays as fn(),
+    ),
+    (
+        "today::escape_from_a_message_opened_on_today_returns_the_keyboard_to_todays_rows",
+        today::escape_from_a_message_opened_on_today_returns_the_keyboard_to_todays_rows as fn(),
+    ),
+    (
         "calendar::g_e_opens_plan_on_the_next_event_and_return_and_escape_walk_back_home",
         calendar::g_e_opens_plan_on_the_next_event_and_return_and_escape_walk_back_home as fn(),
     ),
@@ -353,6 +362,11 @@ const CASES: &[(&str, fn())] = &[
     (
         "contacts::ctrl_e_edits_escape_arms_before_it_discards_and_ctrl_s_saves",
         contacts::ctrl_e_edits_escape_arms_before_it_discards_and_ctrl_s_saves as fn(),
+    ),
+    (
+        "thread_summary::the_card_draws_each_state_as_plain_text_and_hides_when_there_is_none",
+        thread_summary::the_card_draws_each_state_as_plain_text_and_hides_when_there_is_none
+            as fn(),
     ),
     (
         "printing::ctrl_p_prints_the_row_s_conversation",

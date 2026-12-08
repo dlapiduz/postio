@@ -316,7 +316,7 @@ impl FocusController {
         self.shown_rows().iter().position(|row| &row.key == key)
     }
 
-    fn draw_today(&self) -> Vec<Step> {
+    pub(crate) fn draw_today(&self) -> Vec<Step> {
         let Some(today) = self.today.as_ref() else {
             return Vec::new();
         };

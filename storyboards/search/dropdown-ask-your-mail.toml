@@ -1,0 +1,43 @@
+# A sentence ending in "?" offers "Ask your mail" as the dropdown's last
+# row; choosing it answers from the messages search finds, each statement
+# citing its message (specs/018-ai-assistance US5, FR-025).
+#
+# The defect: on `main` the dropdown has no such row. The demo's model
+# quotes the opening of the first match.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-ai-assistance US5" }
+seed   = "search"
+vary   = { summaries = ["on"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+command = "search"
+check   = { overlay.kind = "finder", keyboard.region = "search" }
+
+[[step]]
+id      = "offered"
+type    = "what is the atlas budget?"
+settle  = { until = { app.focus.dropdown.rows = { present = true } } }
+check   = { overlay.kind = "finder", keyboard.region = "search", keyboard.typing = true }
+expect  = "The dropdown's last row reads Ask your mail, with a line saying it reads the best matches and cites each. Nothing has been sent."
+
+[[step]]
+id      = "move"
+key     = "Down"
+check   = { overlay.kind = "finder", keyboard.region = "search", keyboard.typing = true }
+expect  = "The focus ring moves down from Show all onto the Ask your mail row; the field keeps the keyboard."
+
+[[step]]
+id      = "answer"
+key     = "Return"
+settle  = { until = { app.focus.dropdown.rows = "Ravi Iyer · The memo attaches the budget. | Ravi Iyer · Memo: the Atlas budget for Q4 | Show 1 result" } }
+check   = { overlay.kind = "finder", keyboard.region = "search" }
+expect  = "An Answer section appears above the top hits: one statement with the sender and its passage beside it and [1] at the right, the focus ring on it. Return on it opens that message."
+
+[[step]]
+id      = "open"
+key     = "Return"
+check   = { keyboard.region = "reader" }
+expect  = "Return on the cited statement opens the message it quotes; the dropdown is gone."

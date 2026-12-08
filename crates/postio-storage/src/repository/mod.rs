@@ -38,6 +38,7 @@ mod proposals;
 mod reminders;
 mod sweeps;
 mod sync_state;
+mod thread_summaries;
 mod threading;
 mod threads;
 mod today_cache;
@@ -70,7 +71,7 @@ pub use cross_account::{
 pub use digests::{DigestRepository, OpenDelivery};
 pub use drafts::{CancelSendOutcome, DraftRepository, ServerCopyLocation};
 pub use egress::EgressLogRepository;
-pub use embeddings::EmbeddingRepository;
+pub use embeddings::{EmbeddingRepository, Kept};
 pub use expiry::{Expired, ExpiryRepository};
 pub use filing_model_queue::FilingModelQueueRepository;
 pub use filing_waits::FilingWaitRepository;
@@ -91,6 +92,7 @@ pub use reminders::{Reminder, ReminderRepository};
 pub use settings::SettingsRepository;
 pub use sweeps::{Found, ListMail, SweepRepository};
 pub use sync_state::SyncStateRepository;
+pub use thread_summaries::{StoredThreadSummary, ThreadSummaryRepository};
 pub use threading::{Threaded, ThreadingRepository};
 pub use threads::{
     DEFAULT_THREAD_PAGE_SIZE, FocusListQuery, Marked, NeedsYou, ThreadCursor, ThreadGroup,

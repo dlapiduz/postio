@@ -8,6 +8,8 @@ pub struct FocusCountsFfi {
     pub unread: u32,
     pub has_action: u32,
     pub filtered_today: u32,
+    /// Show `settings_model_filing_notice` when this is set.
+    pub model_filing_stopped: bool,
 }
 
 impl From<postio_client::protocol::FocusCounts> for FocusCountsFfi {
@@ -17,6 +19,7 @@ impl From<postio_client::protocol::FocusCounts> for FocusCountsFfi {
             unread: counts.unread,
             has_action: counts.has_action,
             filtered_today: counts.filtered_today,
+            model_filing_stopped: counts.model_filing_stopped,
         }
     }
 }

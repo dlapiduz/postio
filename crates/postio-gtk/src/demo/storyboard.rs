@@ -110,6 +110,7 @@ pub fn runner_info() -> RunnerInfo {
         ("scheme", &["light", "dark"][..]),
         ("width", &["normal", "wide", "narrow"][..]),
         ("text", &["100", "200"][..]),
+        ("meaning", &["off", "on"][..]),
         ("summaries", &["off", "on"][..]),
         ("bills", &["off", "on"][..]),
     ]
@@ -528,6 +529,7 @@ async fn record_a_bill(
 
 #[derive(Clone, Copy, Default)]
 struct Seeded {
+    meaning: bool,
     summaries: bool,
     bills: bool,
 }
@@ -549,6 +551,9 @@ async fn acting(
     if hold_body {
         super::hold_back_body(&database, account).await?;
     }
+    if with.meaning {
+        postio_demo::embed_demo(&database).await;
+    }
     let vault = vault
         .then(super::demo_vault)
         .transpose()
@@ -559,12 +564,11 @@ async fn acting(
             super::config(),
             vault.path().display()
         ),
+        None if with.meaning => postio_demo::earlier_config(),
         None => super::config(),
     };
     let config = if with.summaries {
-        format!(
-            "{config}\n[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"demo\"\n"
-        )
+        format!("{config}{}", super::DEMO_MODEL)
     } else {
         config
     };
@@ -1271,6 +1275,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
     let vault = board.preset.as_deref() == Some(Preset::Vault.id());
+    let meaning = options.variant.get("meaning").is_some_and(|on| on == "on");
     let summaries = options
         .variant
         .get("summaries")
@@ -1283,7 +1288,11 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         hold_body,
         vault,
         false,
-        Seeded { summaries, bills },
+        Seeded {
+            meaning,
+            summaries,
+            bills,
+        },
     )
     .await
     {

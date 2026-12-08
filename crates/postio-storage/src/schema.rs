@@ -925,6 +925,13 @@ CREATE TABLE bill_events (
 CREATE INDEX idx_bill_events_sender ON bill_events (account_id, domain, kind, sent_at DESC);
 CREATE INDEX idx_bill_events_open ON bill_events (due_on, message_id)
     WHERE kind = 'due' AND dismissed_at IS NULL;
+CREATE TABLE thread_summaries (
+    thread_id         INTEGER PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+    newest_message_id INTEGER NOT NULL,
+    model             TEXT    NOT NULL,
+    statements        TEXT    NOT NULL,
+    written_at        INTEGER NOT NULL
+);
 ",
     },
 ];
@@ -2054,6 +2061,14 @@ CREATE TABLE thread_splits (
     rfc_message_id TEXT    NOT NULL,
     split_at       INTEGER NOT NULL,
     PRIMARY KEY (account_id, rfc_message_id)
+);
+
+CREATE TABLE thread_summaries (
+    thread_id         INTEGER PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+    newest_message_id INTEGER NOT NULL,
+    model             TEXT    NOT NULL,
+    statements        TEXT    NOT NULL,
+    written_at        INTEGER NOT NULL
 );
 
 CREATE TABLE threads (

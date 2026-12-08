@@ -37,8 +37,13 @@ expect  = "The ringed result is open over the results."
 
 [[step]]
 command = "reply"
-check   = { composer.open = true, keyboard.field = "body", app.focus.composer.quoted = true }
-expect  = "The reply opens, quoting the hit."
+check   = { composer.open = true, keyboard.field = "body", app.focus.composer.quoted = true, app.focus.composer.quote_notice = "6 more quoted lines" }
+expect  = "The reply opens, quoting the hit: its first lines, and a notice that says how many more are folded away and names the key that shows them."
+
+[[step]]
+command = "expand_quoted"
+check   = { composer.open = true, keyboard.field = "body", app.focus.composer.quote_notice = { absent = true } }
+expect  = "The key on the notice shows the whole quote; the notice goes, and the caret stays in the reply."
 
 [[step]]
 command = "back"
@@ -52,5 +57,5 @@ expect  = "A second Escape leaves the hit for the results it was opened from, th
 
 [[step]]
 command = "back"
-check   = { composer.open = false, overlay.kind = "none", view = "list", keyboard.region = "list", rows.count = { same_as = 0 } }
-expect  = "A third Escape leaves the results: the list is the whole Inbox, as it was."
+check   = { composer.open = false, overlay.kind = "none", view = "list", keyboard.region = "list", rows.count = { same_as = 0 }, cursor.index = 0 }
+expect  = "A third Escape leaves the results: the list is the whole Inbox, as it was, the ring on the row it was on before the search."

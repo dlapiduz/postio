@@ -1,6 +1,6 @@
 use postio_model::{BodyState, Message, MessageId};
 use postio_storage::Connection;
-use postio_storage::repository::{EmbeddingRepository, MessageRepository};
+use postio_storage::repository::{EmbeddingRepository, Kept, MessageRepository};
 use postio_storage::test_support;
 
 fn at(hour: i8) -> jiff::Timestamp {
@@ -22,6 +22,15 @@ async fn messages(connection: &Connection, count: i8) -> (postio_model::Account,
         );
     }
     (account, ids)
+}
+
+async fn read_all(connection: &Connection, ids: &[MessageId]) {
+    for id in ids {
+        MessageRepository::new(connection)
+            .set_body_state(*id, BodyState::Full)
+            .await
+            .expect("body");
+    }
 }
 
 #[tokio::test]
@@ -130,11 +139,26 @@ async fn a_new_model_or_the_switch_off_deletes_the_vectors() {
     store.store(ids[1], "new", &[1.0]).await.expect("stored");
     store.store(ids[2], "new", &[1.0]).await.expect("stored");
 
-    store.delete_not_of("new").await.expect("deleted");
+    assert!(
+        store
+            .any_stale(Some(Kept::Model("new")))
+            .await
+            .expect("asked")
+    );
+    store
+        .delete_stale(Some(Kept::Model("new")))
+        .await
+        .expect("deleted");
     assert_eq!(store.count("old").await.expect("a count"), 0);
     assert_eq!(store.count("new").await.expect("a count"), 2);
+    assert!(
+        !store
+            .any_stale(Some(Kept::Model("new")))
+            .await
+            .expect("asked")
+    );
 
-    store.delete_all().await.expect("deleted");
+    store.delete_stale(None).await.expect("deleted");
     assert_eq!(store.count("new").await.expect("a count"), 0);
 }
 
@@ -218,6 +242,121 @@ async fn a_message_with_no_vector_has_no_neighbours() {
             .nearest_threads(ids[0], 5)
             .await
             .expect("a scan")
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_family_keeps_every_language_and_drops_another_major() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (_, ids) = messages(&connection, 3).await;
+    let store = EmbeddingRepository::new(&connection);
+    store
+        .store(ids[0], "macos27-sentence-english", &[1.0])
+        .await
+        .expect("stored");
+    store
+        .store(ids[1], "macos27-sentence-french", &[1.0])
+        .await
+        .expect("stored");
+    store
+        .store(ids[2], "macos26-sentence-english", &[1.0])
+        .await
+        .expect("stored");
+    let family = Some(Kept::Family("macos27-sentence-"));
+
+    assert!(store.any_stale(family).await.expect("asked"));
+    assert_eq!(store.delete_stale(family).await.expect("deleted"), 1);
+    assert_eq!(
+        store
+            .count("macos27-sentence-english")
+            .await
+            .expect("a count"),
+        1
+    );
+    assert_eq!(
+        store
+            .count("macos27-sentence-french")
+            .await
+            .expect("a count"),
+        1
+    );
+    assert!(!store.any_stale(family).await.expect("asked"));
+}
+
+#[tokio::test]
+async fn a_skipped_message_is_not_owed_again_and_is_never_a_neighbour() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, ids) = messages(&connection, 3).await;
+    read_all(&connection, &ids).await;
+    let store = EmbeddingRepository::new(&connection);
+    let family = Kept::Family("macos27-sentence-");
+    store
+        .store(ids[0], "macos27-sentence-english", &[1.0, 0.0])
+        .await
+        .expect("stored");
+    store.store_skipped(ids[1], family).await.expect("skipped");
+
+    let owed = store.unembedded(account.id, 10).await.expect("owed");
+    assert_eq!(owed, vec![ids[2]], "only the one never asked");
+    let near = store
+        .nearest(&[1.0, 0.0], "macos27-sentence-english", 10)
+        .await
+        .expect("a scan");
+    assert_eq!(near, vec![ids[0]]);
+    assert!(
+        store
+            .nearest_threads(ids[1], 5)
+            .await
+            .expect("a scan")
+            .is_empty(),
+        "a skipped message has no meaning to be near"
+    );
+    assert!(!store.any_stale(Some(family)).await.expect("asked"));
+    let progress = store.progress(account.id).await.expect("a count");
+    assert_eq!(progress.embedded, 2, "a skipped message is done, not owed");
+
+    store
+        .delete_stale(Some(Kept::Family("macos28-sentence-")))
+        .await
+        .expect("deleted");
+    assert_eq!(
+        store.unembedded(account.id, 10).await.expect("owed").len(),
+        3,
+        "a new major asks again"
+    );
+}
+
+#[tokio::test]
+async fn a_skip_under_one_model_is_kept_with_that_model() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, ids) = messages(&connection, 1).await;
+    read_all(&connection, &ids).await;
+    let store = EmbeddingRepository::new(&connection);
+    store
+        .store_skipped(ids[0], Kept::Model("m1"))
+        .await
+        .expect("skipped");
+    assert!(
+        !store
+            .any_stale(Some(Kept::Model("m1")))
+            .await
+            .expect("asked")
+    );
+    assert!(
+        store
+            .any_stale(Some(Kept::Model("m2")))
+            .await
+            .expect("asked")
+    );
+    assert!(
+        store
+            .unembedded(account.id, 5)
+            .await
+            .expect("owed")
             .is_empty()
     );
 }
