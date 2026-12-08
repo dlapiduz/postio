@@ -910,7 +910,8 @@ fn found_by(
 }
 
 #[test]
-fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_embedded() {
+fn a_search_answers_with_its_words_at_once_and_meaning_joins_after_the_query_is_embedded_and_the_scan_ran()
+ {
     let world = World::new();
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
@@ -932,11 +933,27 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_e
         ],
     );
     let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
-    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    let focus = world.host().enable_focus(
+        crate::FocusSetup::default()
+            .with_config(searching(Some(true), "an-embedder"))
+            .with_model_transport(Arc::new(runtime.clone())),
+    );
+    eventually(&world, || focus.caught_up().then_some(()));
+    let held = world.rt.block_on(focus.meanings.hold_scans());
     let (client, events) = world.frontend(postio_client::protocol::ClientKind::Test);
 
     assert_eq!(found_by(&world, &client, "lease"), vec![lease]);
 
+    world.hear(
+        &events,
+        |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
+    );
+    assert_eq!(
+        found_by(&world, &client, "lease"),
+        vec![lease],
+        "the vector is known but the scan is held: the words answer alone"
+    );
+    drop(held);
     world.hear(
         &events,
         |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),

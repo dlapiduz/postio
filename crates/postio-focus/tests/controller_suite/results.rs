@@ -3193,9 +3193,50 @@ fn the_results_are_asked_again_when_their_querys_meaning_is_ready_and_only_then(
     );
     assert_eq!(
         results_reads(&effects),
-        [
-            (ConversationOrder::BestMatch, 0, 3),
-            (ConversationOrder::Newest, 0, 50)
-        ]
+        [(ConversationOrder::BestMatch, 0, 3)],
+        "only the top hits are ordered by meaning; the pages stay drawn"
+    );
+}
+
+#[test]
+fn when_meaning_joins_late_the_ring_stays_on_the_row_it_was_on() {
+    use postio_focus::Reply;
+    let rows = List::of(3);
+    let mut focus = mac();
+    let opened_results = search(&mut focus, "atlas budget", &rows);
+    let query = opened_results
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Ask(_, Request::ResultsPage { query, .. }) => Some(query.input().to_owned()),
+            _ => None,
+        })
+        .expect("the results were asked");
+    let _ = run(&mut focus, CommandId::NextMessage, &rows);
+    let before = focus.result_row(1).expect("a second row").message;
+
+    let effects = focus.handle_on(
+        Input::Event(postio_core::Event::SearchRefined { query }),
+        &rows,
+    );
+    for (ticket, request) in asks(&effects) {
+        let Some(mut reply) = reply_to(&request) else {
+            continue;
+        };
+        if let Reply::ResultsPage {
+            order: ConversationOrder::BestMatch,
+            answer: Ok(results),
+            ..
+        } = &mut reply
+        {
+            results.hits.rotate_right(1);
+        }
+        let _ = focus.handle_on(Input::Reply(ticket, reply), &rows);
+    }
+
+    let effects = run(&mut focus, CommandId::OpenMessage, &rows);
+    assert_eq!(
+        opened(&effects),
+        [before],
+        "meaning moved the row, and the ring went with it"
     );
 }

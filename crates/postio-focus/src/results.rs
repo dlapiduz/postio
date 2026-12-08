@@ -424,6 +424,19 @@ impl Results {
         }))
     }
 
+    pub(crate) fn refined(&mut self) -> Vec<Step> {
+        if self.order != ConversationOrder::BestMatch || self.top.is_none() {
+            return Vec::new();
+        }
+        vec![Step::Ask(Request::ResultsPage {
+            query: self.parsed.clone(),
+            order: ConversationOrder::BestMatch,
+            offset: 0,
+            limit: TOP_HITS,
+            stamp: self.stamp,
+        })]
+    }
+
     pub(crate) fn again(&mut self, stamp: u64) -> Vec<Step> {
         self.stamp = stamp;
         self.frame = None;
@@ -851,7 +864,17 @@ impl Results {
         let span;
         if order == ConversationOrder::BestMatch {
             span = (0, results.hits.len() as u64);
+            let ringed = self.cursor_message().map(|(message, _)| message);
             self.top = Some(results.hits);
+            let moved = ringed.and_then(|message| {
+                self.top
+                    .as_ref()?
+                    .iter()
+                    .position(|hit| hit.best == message)
+            });
+            if let (Some(at), true) = (moved, self.cursor.is_some_and(|at| at < span.1)) {
+                self.cursor = Some(at as u64);
+            }
         } else {
             let page = offset / PAGE;
             self.asked.remove(&page);

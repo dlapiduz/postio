@@ -79,6 +79,7 @@ async fn ask(corpus: &Corpus, text: &str, cap: u64, model: &str) -> Vec<MessageI
         vector: &[1.0, 0.1, 0.0],
         model,
         scan_cap: cap,
+        known: None,
     };
     search_semantic(&corpus.connection, &request, now(), &semantic)
         .await
@@ -168,6 +169,7 @@ async fn meaning_costs_a_fixed_handful_of_statements_on_top_of_the_words() {
         vector: &[1.0, 0.1, 0.0],
         model: MODEL,
         scan_cap: SCAN_CAP,
+        known: None,
     };
     let both = counted_async(async || {
         search_semantic(&corpus.connection, &request, now(), &semantic)
@@ -199,6 +201,7 @@ async fn conversations_for(corpus: &Corpus, text: &str, cap: u64) -> Vec<Message
         vector: &[1.0, 0.1, 0.0],
         model: MODEL,
         scan_cap: cap,
+        known: None,
     };
     search_conversations_semantic(&corpus.connection, &request, now(), &semantic)
         .await
@@ -234,4 +237,84 @@ async fn conversations_by_meaning_still_obey_the_querys_filters() {
 
     assert!(found.contains(&corpus.contract), "{found:?}");
     assert!(!found.contains(&corpus.strangers_contract), "{found:?}");
+}
+
+#[tokio::test]
+async fn the_scan_and_the_merge_are_two_counted_steps_and_the_merge_alone_scans_nothing() {
+    use postio_storage::test_support::counting::{counted_async, install};
+    let store = test_support::memory().await;
+    let corpus = corpus(&store).await;
+    install(&corpus.connection);
+    let query = parse("lease", jiff::civil::date(2026, 12, 6));
+    let request = SearchRequest {
+        mailboxes: None,
+        account: AccountScope::Account(corpus.account),
+        query: &query,
+        scope: Scope::AllMail,
+        limit: 25,
+        order: postio_search::ResultOrder::Relevance,
+    };
+    let semantic = Semantic {
+        vector: &[1.0, 0.1, 0.0],
+        model: MODEL,
+        scan_cap: SCAN_CAP,
+        known: None,
+    };
+
+    let mut found = None;
+    let scan = counted_async(async || {
+        found = postio_index::nearest(&corpus.connection, &semantic)
+            .await
+            .expect("a scan");
+    })
+    .await;
+    let found = found.expect("the corpus holds neighbours");
+    let scanned: Vec<_> = search_semantic(&corpus.connection, &request, now(), &semantic)
+        .await
+        .expect("results")
+        .hits
+        .into_iter()
+        .map(|hit| hit.message_id)
+        .collect();
+
+    let known = Semantic {
+        known: Some(&found),
+        scan_cap: 0,
+        ..semantic
+    };
+    let mut merged = Vec::new();
+    let merge = counted_async(async || {
+        merged = search_semantic(&corpus.connection, &request, now(), &known)
+            .await
+            .expect("results")
+            .hits
+            .into_iter()
+            .map(|hit| hit.message_id)
+            .collect();
+    })
+    .await;
+    let words = counted_async(async || {
+        postio_index::search(&corpus.connection, &request, now())
+            .await
+            .expect("results");
+    })
+    .await;
+
+    assert_eq!(merged, scanned, "the same list either way");
+    assert!(
+        scan.statements <= 3,
+        "the scan took {} statements",
+        scan.statements
+    );
+    assert!(
+        merge.statements <= words.statements + 3,
+        "the merge took {} statements against the words' {}",
+        merge.statements,
+        words.statements
+    );
+}
+
+#[test]
+fn meaning_is_scanned_for_up_to_a_quarter_million_messages() {
+    assert_eq!(SCAN_CAP, 250_000);
 }
