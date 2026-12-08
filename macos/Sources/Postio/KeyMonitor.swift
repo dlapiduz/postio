@@ -89,9 +89,8 @@ final class KeyMonitor {
     /// `NSTextInputClient` rather than view classes: a responder adopts it because it accepts text.
     static func isTyping() -> Bool {
         // The rule is `TypingResponder`'s, in `PostioKit` where a test can reach it. Asking whether
-        // the
-        // *window* had a field editor refused every bare-character binding once the toolbar search
-        // box made one.
+        // the *window* had a field editor refused every bare-character binding once the toolbar
+        // search box made one.
         TypingResponder.isTyping(NSApp.keyWindow?.firstResponder)
     }
 }

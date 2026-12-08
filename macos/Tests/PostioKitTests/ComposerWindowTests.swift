@@ -15,6 +15,8 @@ import Testing
         var asked: [(DraftEditFfi, DraftFfi)] = []
         var newerAsked: [[Int64]] = []
 
+        func focusSuggestReply(draft: DraftFfi) {}
+        func focusRewrite(style: RewriteStyleFfi, selected: String?, draft: DraftFfi?) {}
         func focusComposerEdited() { edits += 1 }
         func focusComposerDraft(edit: DraftEditFfi, draft: DraftFfi) { asked.append((edit, draft)) }
         func focusNewerMessages(_ ids: [Int64]) -> [NewerMessageFfi] {
