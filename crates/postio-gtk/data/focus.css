@@ -2642,6 +2642,27 @@ button.focus-filtered-tab.focus-filtered-tab-on {
   background-color: var(--postio-raised-bg);
 }
 
+/* The summary is a card in the message's column, on the raised surface a banner uses. */
+.focus-thread-summary {
+  padding: var(--postio-space-3);
+  border-radius: var(--postio-radius-lg);
+  background-color: var(--postio-raised-bg);
+}
+
+.focus-thread-summary-heading {
+  font-weight: 600;
+}
+
+.focus-thread-summary-focused {
+  background-color: var(--postio-selected-bg);
+  border-radius: var(--postio-radius-sm);
+  font-weight: 600;
+}
+
+.focus-thread-summary-quote {
+  font-style: italic;
+}
+
 /* ── A reply that arrived while reading (spec 013 US4; screen 08) ──────── */
 .focus-banner-bar {
   padding: var(--postio-space-2) var(--postio-space-3);

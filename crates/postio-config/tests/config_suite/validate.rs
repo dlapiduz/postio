@@ -958,3 +958,61 @@ fn a_vault_path_that_is_not_a_folder_on_this_computer_or_a_note_outside_it_is_re
         assert_eq!(found[0].0, path, "{text}");
     }
 }
+
+#[test]
+fn thread_summary_is_on_with_the_section_and_an_account_can_turn_it_off() {
+    use postio_config::ModelFeature::{DigestSummary, ThreadSummary};
+    let config = check(MODEL).config.expect("a config");
+    assert!(config.focus.model_for(ThreadSummary).is_some());
+    assert!(
+        config
+            .focus
+            .model_for_account(ThreadSummary, "ada@example.com")
+            .is_some()
+    );
+
+    let text =
+        format!("{MODEL}\n[focus.model.accounts.\"Ada@Example.com\"]\nthread_summary = false\n");
+    let checked = check(&text);
+    assert!(
+        checked.validation.is_valid(),
+        "{:?}",
+        checked.validation.errors()
+    );
+    let config = checked.config.expect("a config");
+    assert!(config.focus.model_for(ThreadSummary).is_some());
+    assert!(
+        config
+            .focus
+            .model_for_account(ThreadSummary, "ada@example.com")
+            .is_none()
+    );
+    assert!(
+        config
+            .focus
+            .model_for_account(ThreadSummary, "grace@example.com")
+            .is_some()
+    );
+    assert!(
+        config
+            .focus
+            .model_for_account(DigestSummary, "ada@example.com")
+            .is_some(),
+        "an account's override names only the feature it writes"
+    );
+}
+
+#[test]
+fn an_account_cannot_turn_on_what_the_section_turns_off() {
+    use postio_config::ModelFeature::ThreadSummary;
+    let text = format!(
+        "{MODEL}thread_summary = false\n\n[focus.model.accounts.\"Ada@Example.com\"]\nthread_summary = true\n"
+    );
+    let config = check(&text).config.expect("a config");
+    assert!(
+        config
+            .focus
+            .model_for_account(ThreadSummary, "ada@example.com")
+            .is_none()
+    );
+}

@@ -1353,6 +1353,11 @@ private struct ModelSettingsPane: View {
                     .font(.footnote)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if shown != .none, let stopped = store.filingStopped {
+                Text(stopped)
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if shown == .runtime {
                 TextField(words.endpointLabel, text: $endpoint)
                     .textFieldStyle(.roundedBorder)

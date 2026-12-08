@@ -1,6 +1,7 @@
 //! The search dropdown: the bar's search half. The state is the bar's (`bar.rs`); this is what it
 //! is drawn as. Tokens are given when data arrives and kept while it stays, so a redraw (passages
 //! landing) leaves the arrows where they were.
+use crate::bar::Asking;
 use postio_client::protocol::RecentSearch;
 use postio_core::{CommandId, Keymap};
 use postio_model::{MessageId, ThreadId};
@@ -143,6 +144,8 @@ pub enum Lane {
     Relaxations,
     Facets,
     Suggest,
+    Suggested,
+    Ask,
     Latest,
     Files,
     People,
@@ -166,6 +169,7 @@ pub(crate) enum Action {
     Saved(usize),
     Replace(String),
     Pick(Filter),
+    Ask,
 }
 
 #[derive(Debug, Clone)]
@@ -517,6 +521,8 @@ pub(crate) fn words(
     landed: Option<&Landed>,
     terms: &[String],
     query: Option<&postio_search::ParsedQuery>,
+    suggested: Option<(u64, &str)>,
+    ask: Option<&Asking>,
     keymap: &Keymap,
     now: jiff::ZonedDateTime,
 ) -> DropdownView {
@@ -527,14 +533,21 @@ pub(crate) fn words(
             ghost_hint: None,
             operator: None,
             understood: Vec::new(),
-            sections: Vec::new(),
+            sections: [
+                answer_section(ask),
+                suggested_section(suggested),
+                ask_section(ask),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
             highlight: None,
             select: None,
             hints: words::words_hints(keymap),
             count: None,
         };
     };
-    let mut sections = Vec::new();
+    let mut sections: Vec<DropdownSection> = answer_section(ask).into_iter().collect();
     if !landed.hits.is_empty() {
         let rows = landed
             .hits
@@ -588,6 +601,8 @@ pub(crate) fn words(
         row.detail = vec![Run::plain(words::NOTHING_DETAIL)];
         sections.push(section);
     }
+    sections.extend(suggested_section(suggested));
+    sections.extend(ask_section(ask));
     DropdownView {
         state: DropdownState::Words,
         ghost: None,
@@ -604,6 +619,84 @@ pub(crate) fn words(
             landed.found_capped(),
         )),
     }
+}
+
+fn ask_section(ask: Option<&Asking>) -> Option<DropdownSection> {
+    let (token, title, detail, selectable) = match ask? {
+        Asking::Offered(token) => (*token, words::ASK_MAIL, words::ASK_MAIL_DETAIL, true),
+        Asking::Waiting(token) => (*token, words::ASK_MAIL, words::READING_MAIL, false),
+        Asking::Answered(_) => return None,
+    };
+    Some(DropdownSection {
+        title: String::new(),
+        note: None,
+        note_key: None,
+        rows: vec![DropdownRow {
+            token,
+            kind: DropdownRowKind::Word,
+            title: vec![Run::styled(title.to_owned(), RunStyle::Strong)],
+            detail: vec![Run::plain(detail)],
+            folder: None,
+            right: None,
+            key: None,
+            selectable,
+            initials: None,
+            highlighted: None,
+        }],
+        pills: Vec::new(),
+    })
+}
+
+fn answer_section(ask: Option<&Asking>) -> Option<DropdownSection> {
+    let Some(Asking::Answered(rows)) = ask else {
+        return None;
+    };
+    Some(DropdownSection {
+        title: words::ANSWER.to_owned(),
+        note: None,
+        note_key: None,
+        rows: rows
+            .iter()
+            .map(|(token, statement)| DropdownRow {
+                token: *token,
+                kind: DropdownRowKind::Hit,
+                title: vec![Run::plain(format!(
+                    "{} \u{b7} {}",
+                    statement.sender, statement.text
+                ))],
+                detail: vec![Run::plain(statement.excerpt.clone())],
+                folder: None,
+                right: Some(format!("[{}]", statement.number)),
+                key: None,
+                selectable: true,
+                initials: None,
+                highlighted: None,
+            })
+            .collect(),
+        pills: Vec::new(),
+    })
+}
+
+fn suggested_section(suggested: Option<(u64, &str)>) -> Option<DropdownSection> {
+    let (token, query) = suggested?;
+    Some(DropdownSection {
+        title: words::SUGGESTED.to_owned(),
+        note: None,
+        note_key: None,
+        rows: vec![DropdownRow {
+            token,
+            kind: DropdownRowKind::Recent,
+            title: query_runs(query),
+            detail: Vec::new(),
+            folder: None,
+            right: None,
+            key: None,
+            selectable: true,
+            initials: None,
+            highlighted: None,
+        }],
+        pills: Vec::new(),
+    })
 }
 
 pub(crate) fn hit_row(

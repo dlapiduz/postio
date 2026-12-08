@@ -42,15 +42,19 @@ pub enum Requirement {
     /// Focus is the desktop app or the terminal. The one keymap reserves these keys in every app;
     /// only Focus offers them.
     Focus,
+    ThreadSummary,
+    CatchUp,
 }
 
 impl Requirement {
-    pub const ALL: [Requirement; 5] = [
+    pub const ALL: [Requirement; 7] = [
         Requirement::SingleAccount,
         Requirement::StoreOpen,
         Requirement::Terminal,
         Requirement::Graphical,
         Requirement::Focus,
+        Requirement::ThreadSummary,
+        Requirement::CatchUp,
     ];
 
     const fn bit(self) -> u8 {
@@ -131,6 +135,8 @@ pub struct Availability {
     /// `false` only between the first frame and the store landing (#1114).
     pub store_open: bool,
     pub frontend: Frontend,
+    pub thread_summary: bool,
+    pub catch_up: bool,
 }
 
 impl Availability {
@@ -139,6 +145,8 @@ impl Availability {
             scope,
             store_open: true,
             frontend: Frontend::Focus,
+            thread_summary: false,
+            catch_up: false,
         }
     }
 }
@@ -151,6 +159,8 @@ impl Requirement {
             Requirement::Terminal => state.frontend == Frontend::Terminal,
             Requirement::Graphical => state.frontend != Frontend::Terminal,
             Requirement::Focus => matches!(state.frontend, Frontend::Focus | Frontend::Terminal),
+            Requirement::ThreadSummary => state.thread_summary,
+            Requirement::CatchUp => state.catch_up,
         }
     }
 }
@@ -344,13 +354,18 @@ static SPECS: &[CommandSpec] = &[
         // lists.
         default_binding: "Return",
         alternate_bindings: &["o"],
-        contexts: ctx(&[Context::List, Context::Conversation, Context::Search])
-            .with(Context::Filtered)
-            .with(Context::Digest)
-            .with(Context::Results)
-            .with(Context::Outline)
-            .with(Context::Calendar)
-            .with(Context::CalendarWindow),
+        contexts: ctx(&[
+            Context::List,
+            Context::Conversation,
+            Context::Search,
+            Context::Reader,
+        ])
+        .with(Context::Filtered)
+        .with(Context::Digest)
+        .with(Context::Results)
+        .with(Context::Outline)
+        .with(Context::Calendar)
+        .with(Context::CalendarWindow),
         ..BASE
     },
     CommandSpec {
@@ -429,7 +444,7 @@ static SPECS: &[CommandSpec] = &[
         // and `n`/`p` still work.
         default_binding: "]",
         alternate_bindings: &["n", "alt+Down"],
-        contexts: ctx(&[Context::Conversation, Context::Reader]),
+        contexts: ctx(&[Context::List, Context::Conversation, Context::Reader]),
         ..BASE
     },
     CommandSpec {
@@ -437,7 +452,7 @@ static SPECS: &[CommandSpec] = &[
         title: "Previous message in thread",
         default_binding: "[",
         alternate_bindings: &["p", "alt+Up"],
-        contexts: ctx(&[Context::Conversation, Context::Reader]),
+        contexts: ctx(&[Context::List, Context::Conversation, Context::Reader]),
         ..BASE
     },
     CommandSpec {
@@ -726,6 +741,42 @@ static SPECS: &[CommandSpec] = &[
         default_binding: "mod+p",
         contexts: ctx(MESSAGE_SURFACES),
         requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::SummariseThread,
+        title: "Summarise thread",
+        default_binding: "S",
+        contexts: ctx(MESSAGE_SURFACES),
+        requires: needs(&[
+            Requirement::StoreOpen,
+            Requirement::Focus,
+            Requirement::ThreadSummary,
+        ]),
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CatchMeUp,
+        title: "Catch me up",
+        default_binding: "g h",
+        contexts: ctx(LIST_SURFACES),
+        requires: needs(&[
+            Requirement::StoreOpen,
+            Requirement::Focus,
+            Requirement::CatchUp,
+        ]),
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ShowModelInput,
+        title: "Show what was sent",
+        default_binding: "g m",
+        contexts: ctx(MESSAGE_SURFACES),
+        requires: needs(&[
+            Requirement::StoreOpen,
+            Requirement::Focus,
+            Requirement::ThreadSummary,
+        ]),
         ..BASE
     },
     CommandSpec {
@@ -3414,13 +3465,13 @@ mod tests {
             "next_in_thread",
             "]",
             &["n", "alt+Down"],
-            &[Context::Conversation, Context::Reader],
+            &[Context::List, Context::Conversation, Context::Reader],
         ),
         (
             "prev_in_thread",
             "[",
             &["p", "alt+Up"],
-            &[Context::Conversation, Context::Reader],
+            &[Context::List, Context::Conversation, Context::Reader],
         ),
         ("first_in_thread", "{", &[], &[Context::Reader]),
         ("latest_in_thread", "}", &[], &[Context::Reader]),

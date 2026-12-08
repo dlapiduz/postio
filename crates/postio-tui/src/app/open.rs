@@ -52,6 +52,7 @@ pub struct Thread {
     pub new_reply: Option<BannerView>,
     pub reply_to: Option<String>,
     pub matches: Option<MatchBannerView>,
+    pub summary: Option<postio_focus::ThreadSummaryView>,
 }
 
 #[derive(Debug, Default)]
@@ -478,6 +479,7 @@ impl App {
             Intent::NewReply(banner) => thread.new_reply = banner,
             Intent::ReplyTo(text) => thread.reply_to = text,
             Intent::MatchBanner(banner) => thread.matches = banner,
+            Intent::ThreadSummary(view) => thread.summary = view.map(|view| *view),
             _ => return Vec::new(),
         }
         vec![Effect::Redraw]

@@ -37,6 +37,7 @@ mod proposals;
 mod reminders;
 mod sweeps;
 mod sync_state;
+mod thread_summaries;
 mod threading;
 mod threads;
 mod unsubscribe;
@@ -86,6 +87,7 @@ pub use reminders::{Reminder, ReminderRepository};
 pub use settings::SettingsRepository;
 pub use sweeps::{Found, ListMail, SweepRepository};
 pub use sync_state::SyncStateRepository;
+pub use thread_summaries::{StoredThreadSummary, ThreadSummaryRepository};
 pub use threading::{Threaded, ThreadingRepository};
 pub use threads::{
     DEFAULT_THREAD_PAGE_SIZE, FocusListQuery, Marked, ThreadCursor, ThreadGroup, ThreadListQuery,

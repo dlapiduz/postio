@@ -13,6 +13,9 @@ use postio_core::{
 use crate::support;
 
 const NOT_YET: &[&str] = &[
+    "summarise_thread",
+    "catch_me_up",
+    "show_model_input",
     "go_to_calendar",
     "go_to_mail",
     "calendar_previous",

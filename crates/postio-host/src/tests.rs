@@ -3636,6 +3636,47 @@ fn a_body_that_lands_while_focus_runs_is_classified() {
     assert_eq!(version, i64::from(postio_classify::VERSION));
 }
 
+#[test]
+fn an_order_said_only_in_the_first_lines_is_recorded_when_the_body_lands() {
+    let world = World::new();
+    let focus = world.host().enable_focus(crate::FocusSetup::default());
+    eventually(&world, || focus.caught_up().then_some(()));
+    let landed = letter_from_tove(
+        &world,
+        jiff::Timestamp::now(),
+        "Your parcel is out for delivery.\n\nOrder number: 100482\n",
+        |message| {
+            message.subject = Some("A note from Harbor Goods".to_owned());
+            message.from = vec![postio_model::EmailAddress::new(
+                Some("Harbor Goods"),
+                "orders@harbor.example.test",
+            )];
+        },
+    );
+
+    world.host().inner.hub.emit(Event::BodyLoaded {
+        account: world.account,
+        message: landed,
+        sections: postio_core::event::Sections::Text,
+    });
+
+    let order = eventually(&world, || {
+        world.rt.block_on(async {
+            let connection = world.database.connect().await.expect("a connection");
+            postio_storage::repository::OrderRepository::new(&connection)
+                .on_the_way(jiff::Timestamp::now(), 10)
+                .await
+                .expect("a read")
+                .into_iter()
+                .next()
+        })
+    });
+    assert_eq!(order.status, postio_model::OrderStatus::OutForDelivery);
+    assert_eq!(order.number.as_deref(), Some("100482"));
+    assert_eq!(order.domain, "harbor.example.test");
+    assert_eq!(order.latest, landed);
+}
+
 pub(crate) fn letter_from_tove(
     world: &World,
     date: jiff::Timestamp,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `Nightly is green`: fails a pull request while main's latest full run is red, unless the pull
-# request is labelled fixes-nightly. Env: GREEN and URL (from `Last nightly`), EVENT, PR,
+# request is labelled fixes-nightly. Env: GREEN and URL (from the job's ask step), EVENT, PR,
 # MERGE_GROUP_REF, GITHUB_REPOSITORY, GH_TOKEN. Tested by `scripts/tests/test-ci-nightly-gate.py`.
 set -euo pipefail
 
