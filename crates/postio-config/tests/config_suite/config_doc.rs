@@ -152,8 +152,7 @@ const ENTRIES: &[Entry] = &[
         default: "\"\"",
         description: "The editor a draft is handed to: an application name (`\"BBEdit\"`), \
                       a bundle identifier (`\"com.apple.TextEdit\"`) or a path. Empty means \
-                      the desktop's text editor. A terminal program (`vim`) cannot be opened, \
-                      and Postio says so.",
+                      the desktop's text editor. A terminal program (`vim`) cannot be opened.",
     },
     Entry {
         path: "tui.preview",
@@ -202,9 +201,8 @@ const ENTRIES: &[Entry] = &[
         path: "focus.filtering",
         kind: "boolean",
         default: "true",
-        description: "Focus files spam and automated updates away as they arrive, each \
-                       with its reason and one key from restored. `false` stops new filing; \
-                       what is filtered stays.",
+        description: "Focus files spam and automated updates away as they arrive. `false` stops \
+                       new filing; what is filtered stays.",
     },
     Entry {
         path: "focus.reading",
@@ -226,7 +224,7 @@ const ENTRIES: &[Entry] = &[
         path: "focus.filter.never",
         kind: "array of strings",
         default: "[]",
-        description: "Senders Focus never files away: pinned, or restored from Filtered. \
+        description: "Senders Focus never files away. \
                        An entry is an address (`ada@example.com`) or a whole domain \
                        (`@example.com`), which covers that domain only.",
     },
@@ -325,6 +323,12 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "true",
         description: "Catch me up.",
+    },
+    Entry {
+        path: "focus.model.commands_from_words",
+        kind: "boolean",
+        default: "true",
+        description: "Offer a command from a sentence.",
     },
     Entry {
         path: "focus.model.accounts",
@@ -461,6 +465,7 @@ model = \"a-small-model\"
 needs_action = true
 digest_summary = true
 like_this = true
+commands_from_words = true
 attachment_summary = true
 text_recognition = false
 follow_ups = false
