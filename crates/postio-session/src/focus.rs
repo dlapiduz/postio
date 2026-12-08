@@ -660,17 +660,47 @@ pub async fn file_by_model(
     Ok(by_model)
 }
 
-/// Whether the person's corrections stop the model filing (spec 018 US8.4): over the last 30 days
-/// they restored a larger share of what it filed than of what the rules filed, once it has filed at
-/// least five.
+const FILING_ON_SINCE: &str = "focus.filing_on_since";
+
+/// Records when the Filing switch came on, so corrections made before it stop counting. Off clears
+/// the record; on keeps one already there.
+pub async fn note_filing_switch(
+    database: &Store,
+    on: bool,
+    now: jiff::Timestamp,
+) -> Result<(), String> {
+    let failed = |_| "Postio could not record the Filing switch".to_owned();
+    let connection = database.connect_background().await.map_err(failed)?;
+    let settings = postio_storage::repository::SettingsRepository::new(&connection);
+    let recorded = settings.get(FILING_ON_SINCE).await.map_err(failed)?;
+    let recorded = recorded.is_some_and(|value| !value.is_empty());
+    match (on, recorded) {
+        (true, false) => settings
+            .set(FILING_ON_SINCE, &now.as_millisecond().to_string())
+            .await
+            .map_err(failed),
+        (false, true) => settings.set(FILING_ON_SINCE, "").await.map_err(failed),
+        _ => Ok(()),
+    }
+}
+
+/// Whether the person's corrections stop the model filing (spec 018 US8.4): over the last 30 days,
+/// and since the Filing switch last came on, they restored a larger share of what it filed than of
+/// what the rules filed, once it has filed at least five.
 pub async fn model_filing_stopped(database: &Store, now: jiff::Timestamp) -> Result<bool, String> {
     let failed = |_| "Postio could not read what the person restored".to_owned();
-    let shares = postio_storage::repository::FilterDecisionRepository::new(
-        &*database.read().await.map_err(failed)?,
-    )
-    .restores_since(now - jiff::SignedDuration::from_hours(30 * 24))
-    .await
-    .map_err(failed)?;
+    let connection = database.read().await.map_err(failed)?;
+    let came_on = postio_storage::repository::SettingsRepository::new(&connection)
+        .get(FILING_ON_SINCE)
+        .await
+        .map_err(failed)?
+        .and_then(|value| value.parse::<i64>().ok())
+        .and_then(|millis| jiff::Timestamp::from_millisecond(millis).ok());
+    let window = now - jiff::SignedDuration::from_hours(30 * 24);
+    let shares = postio_storage::repository::FilterDecisionRepository::new(&connection)
+        .restores_since(came_on.map_or(window, |came_on| came_on.max(window)))
+        .await
+        .map_err(failed)?;
     Ok(shares.by_model >= 5
         && u64::from(shares.model_restored) * u64::from(shares.by_rules.max(1))
             > u64::from(shares.rules_restored) * u64::from(shares.by_model))

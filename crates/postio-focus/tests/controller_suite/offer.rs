@@ -113,7 +113,7 @@ fn return_adds_the_event_through_the_calendar_s_own_save_and_takes_the_notice_aw
     let (mut focus, rows) = with_a_message_open(true);
     let _ = answered_event(&mut focus, &rows, Ok(Some(thursday())));
 
-    let effects = run(&mut focus, CommandId::AcceptOffer, &rows);
+    let effects = run(&mut focus, CommandId::OpenMessage, &rows);
 
     let saved = asks(&effects)
         .into_iter()
@@ -132,7 +132,7 @@ fn return_adds_the_event_through_the_calendar_s_own_save_and_takes_the_notice_aw
     assert_eq!(saved.end - saved.start, jiff::SignedDuration::from_hours(1));
     assert_eq!(offer_of(&effects), Some(None), "the notice goes");
 
-    let again = run(&mut focus, CommandId::AcceptOffer, &rows);
+    let again = run(&mut focus, CommandId::OpenMessage, &rows);
     assert!(asks(&again).is_empty(), "a second Return saves nothing");
 }
 

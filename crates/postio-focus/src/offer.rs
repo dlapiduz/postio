@@ -67,6 +67,9 @@ impl FocusController {
             CommandId::EventFromMessage => ModelFeature::EventFromProse,
             CommandId::ContactFromSignature => ModelFeature::ContactFromSignature,
             CommandId::AcceptOffer => return Some(self.accept_offer()),
+            CommandId::OpenMessage if self.offers.held.is_some() => {
+                return Some(self.accept_offer());
+            }
             _ => return None,
         };
         let message = self.surfaces.reading()?;

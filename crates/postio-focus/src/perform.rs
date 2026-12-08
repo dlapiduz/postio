@@ -492,6 +492,44 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 summary,
             }
         }
+        Request::ThreadSummary { message, stamp } => Reply::ThreadSummary {
+            stamp,
+            answer: client
+                .thread_summary(message)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::CatchUp { stamp } => Reply::CaughtUp {
+            stamp,
+            answer: client.catch_up().await.map_err(|error| error.to_string()),
+        },
+        Request::SuggestQuery {
+            words,
+            saved,
+            stamp,
+        } => Reply::SuggestedQuery {
+            stamp,
+            query: client
+                .suggest_query(words, saved, stamp)
+                .await
+                .ok()
+                .flatten(),
+        },
+        Request::AskMail {
+            question,
+            query,
+            stamp,
+        } => Reply::AskedMail {
+            stamp,
+            answer: client
+                .ask_mail(question, query)
+                .await
+                .unwrap_or(postio_client::protocol::AskedMail::Nothing),
+        },
+        Request::ModelInput { stamp } => Reply::ModelInput {
+            stamp,
+            text: client.model_input().await.ok().flatten(),
+        },
         Request::Unsubscribe(message) => Reply::Unsubscribed(
             client
                 .unsubscribe(message)
@@ -1211,6 +1249,7 @@ mod tests {
             unread: 41,
             has_action: 7,
             filtered_today: 186,
+            ..Default::default()
         };
         let (client, transport) = client(vec![Resp::FocusCounts(counts)]);
         assert_eq!(

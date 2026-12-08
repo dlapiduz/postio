@@ -35,6 +35,15 @@ impl fmt::Display for OrdersError {
 
 impl std::error::Error for OrdersError {}
 
+const FIRST_LINES_CHARS: usize = 600;
+
+/// The part of a body an order phrase is read in, and what a `Part::Text` span counts into.
+pub fn first_lines(body: &str) -> &str {
+    body.char_indices()
+        .nth(FIRST_LINES_CHARS)
+        .map_or(body, |(end, _)| &body[..end])
+}
+
 impl Orders {
     pub fn shipped() -> &'static Orders {
         &SHIPPED
@@ -380,5 +389,13 @@ max = 32
         ] {
             assert!(Orders::parse(&text).is_err(), "{what} should not load");
         }
+    }
+
+    #[test]
+    fn the_first_lines_are_cut_on_a_character_not_a_byte() {
+        let body = "é".repeat(FIRST_LINES_CHARS + 50);
+
+        assert_eq!(first_lines(&body).chars().count(), FIRST_LINES_CHARS);
+        assert_eq!(first_lines("short"), "short");
     }
 }

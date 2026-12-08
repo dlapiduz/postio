@@ -42,7 +42,7 @@ pub fn event_banner(
             brief(quote)
         ),
         action: "Add event".to_owned(),
-        key: hints::key(keymap, CommandId::AcceptOffer),
+        key: hints::key(keymap, CommandId::OpenMessage),
     }
 }
 
@@ -59,7 +59,7 @@ pub fn contact_banner(details: &SignatureDetails, keymap: &Keymap) -> BannerView
     BannerView {
         text: format!("{} \u{2014} from the signature", said.join(" \u{b7} ")),
         action: "Add contact".to_owned(),
-        key: hints::key(keymap, CommandId::AcceptOffer),
+        key: hints::key(keymap, CommandId::OpenMessage),
     }
 }
 

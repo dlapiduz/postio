@@ -23,6 +23,7 @@ path = "src/main.rs"
 # normal build.
 demo = [
     "postio-host/storyboard-model",
+    "dep:postio-ai",
     "dep:postio-demo",
     "dep:postio-index",
     "dep:postio-storage",
@@ -60,6 +61,7 @@ postio-widgets.workspace = true
 postio-vault.workspace = true
 postio-index = { workspace = true, optional = true }
 postio-storyboard = { workspace = true, optional = true }
+postio-ai = { workspace = true, optional = true, features = ["test-support"] }
 postio-demo = { workspace = true, optional = true }
 postio-storage = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }

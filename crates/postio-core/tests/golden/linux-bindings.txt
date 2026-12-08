@@ -42,6 +42,9 @@ digest_rule	d
 stop_digesting_sender	D
 view_source	V
 print	ctrl+p
+summarise_thread	S
+catch_me_up	g h
+show_model_input	g m
 open_attachment_or_link	A
 dismiss_marker	-
 more_actions	.
@@ -208,7 +211,7 @@ capture_write	ctrl+Return | alt+Return
 digest_like_this	L
 event_from_message	E
 contact_from_signature	P
-accept_offer	Return
+accept_offer	ctrl+alt+a
 open_contacts	g c
 contact_popover	i
 contact_open_card	ctrl+i

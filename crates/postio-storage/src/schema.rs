@@ -876,13 +876,26 @@ CREATE TABLE message_embeddings (
     },
     Migration {
         from: stamp(0xd2ca_3758),
-        to: FINGERPRINT,
+        to: stamp(0x396e_70f0),
         statements: "
 CREATE TABLE filing_model_queue (
     message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
     queued_at   INTEGER NOT NULL
 );
 CREATE INDEX idx_filing_model_queue_at ON filing_model_queue (queued_at);
+",
+    },
+    Migration {
+        from: stamp(0x396e_70f0),
+        to: FINGERPRINT,
+        statements: "
+CREATE TABLE thread_summaries (
+    thread_id         INTEGER PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+    newest_message_id INTEGER NOT NULL,
+    model             TEXT    NOT NULL,
+    statements        TEXT    NOT NULL,
+    written_at        INTEGER NOT NULL
+);
 ",
     },
 ];
@@ -2012,6 +2025,14 @@ CREATE TABLE thread_splits (
     rfc_message_id TEXT    NOT NULL,
     split_at       INTEGER NOT NULL,
     PRIMARY KEY (account_id, rfc_message_id)
+);
+
+CREATE TABLE thread_summaries (
+    thread_id         INTEGER PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+    newest_message_id INTEGER NOT NULL,
+    model             TEXT    NOT NULL,
+    statements        TEXT    NOT NULL,
+    written_at        INTEGER NOT NULL
 );
 
 CREATE TABLE threads (

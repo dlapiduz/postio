@@ -559,6 +559,42 @@ fn digest_day() -> String {
 
 /// The rule comes due on the demo's own day, 16:00, so the delivery the seed makes and the row's
 /// "came due" agree.
+/// The model a storyboard's `meaning = "on"` makes vectors with and its config names.
+pub const EARLIER_MODEL: &str = "demo-embedder";
+
+pub fn earlier_config() -> String {
+    format!(
+        "{}\n[focus.model]\nendpoint = \"http://127.0.0.1:9/v1\"\nmodel = \"demo\"\nneeds_action = false\n\
+embedding_model = \"{EARLIER_MODEL}\"\nsemantic_search = true\n",
+        config()
+    )
+}
+
+pub async fn embed_demo(database: &Store) {
+    let connection = database.connect().await.expect("a connection");
+    let messages = MessageRepository::new(&connection);
+    let vectors = postio_storage::repository::EmbeddingRepository::new(&connection);
+    for id in 1..=200_i64 {
+        let id = MessageId::new(id);
+        let Some(message) = messages.get(id).await.ok().flatten() else {
+            continue;
+        };
+        let subject = message.subject.unwrap_or_default().to_lowercase();
+        let near = |words: &[&str]| words.iter().any(|word| subject.contains(word));
+        let topic = if near(&["harbor", "design", "api", "review"]) {
+            [1.0, 0.0, 0.1]
+        } else if near(&["atlas", "budget", "staffing"]) {
+            [0.0, 1.0, 0.1]
+        } else {
+            [0.0, 0.1, 1.0]
+        };
+        vectors
+            .store(id, EARLIER_MODEL, &topic)
+            .await
+            .expect("a vector");
+    }
+}
+
 pub fn config() -> String {
     let day = digest_day().to_lowercase();
     format!(
