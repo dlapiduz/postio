@@ -2,7 +2,7 @@
 # model filing (spec 018 US8 scenario 4, T029): the `filing` switch in
 # [focus.model] is on, and they restored most of what the model filed since
 # it came on, so the pane says why nothing is being filed and how to start
-# it again. The pane has no control for the switch: it is a line in the config.
+# it again, beside the Filing switch that does it.
 source = { kind = "design", ref = "none" }
 apps   = ["focus"]
 preset = "settings/model-filing-stopped"
@@ -10,5 +10,28 @@ preset = "settings/model-filing-stopped"
 [[step]]
 id     = "opened"
 wait   = { ms = 100 }
-check  = { keyboard.region = "settings", keyboard.typing = true, app.focus.settings.section = "Model" }
-expect = "Settings is open on Model with Your own runtime chosen and its endpoint and model name shown. Under them, as a plain sentence in the pane's own voice and not an error banner, a line says: Filing by the model stopped because you corrected its filing. Turn Filing off and on to start it again."
+check  = { keyboard.region = "settings", keyboard.typing = true, app.focus.settings.section = "Model", app.focus.settings.model.filing = true, app.focus.settings.model.notice = "Filing by the model stopped because you corrected its filing. Turn Filing off and on to start it again." }
+expect = "Settings is open on Model with Your own runtime chosen and its endpoint and model name shown. Under them a Filing switch, on, says what filing by the model does; beside it, as a plain sentence in the pane's own voice and not an error banner, a line says: Filing by the model stopped because you corrected its filing. Turn Filing off and on to start it again."
+
+[[step]]
+key    = "shift+Tab"
+check  = { keyboard.region = "settings", keyboard.typing = false }
+expect = "Shift+Tab leaves Find a setting backwards for the foot's Open in $EDITOR, which wears the focus ring."
+
+[[step]]
+id     = "on-switch"
+key    = "shift+Tab"
+check  = { keyboard.region = "settings", keyboard.reachable = true, app.focus.settings.model.filing = true }
+expect = "The next Shift+Tab puts the focus ring on the Filing switch, still on."
+
+[[step]]
+id     = "off"
+key    = "space"
+check  = { app.focus.settings.section = "Model", app.focus.settings.model.filing = false, app.focus.settings.model.notice = { absent = true } }
+expect = "Space turns Filing off: the switch reads off and the line about why filing stopped goes, since nothing is filing now."
+
+[[step]]
+id     = "on"
+key    = "space"
+check  = { app.focus.settings.section = "Model", app.focus.settings.model.filing = true, app.focus.settings.model.notice = { absent = true } }
+expect = "Space turns Filing on again: the model files from now on, its corrections counted afresh, so no line says it stopped."

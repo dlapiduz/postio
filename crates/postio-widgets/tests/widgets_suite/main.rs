@@ -1077,6 +1077,18 @@ const CASES: &[(&str, fn())] = &[
         settings_model::the_model_pane_says_why_filing_stopped_while_the_switch_is_on as fn(),
     ),
     (
+        "settings_model::the_filing_switch_writes_its_line_and_turns_the_notice_off_and_keeps_it_off",
+        settings_model::the_filing_switch_writes_its_line_and_turns_the_notice_off_and_keeps_it_off as fn(),
+    ),
+    (
+        "settings_model::turning_filing_off_leaves_the_keyboard_on_the_switch",
+        settings_model::turning_filing_off_leaves_the_keyboard_on_the_switch as fn(),
+    ),
+    (
+        "settings_model::without_a_model_there_is_no_filing_switch",
+        settings_model::without_a_model_there_is_no_filing_switch as fn(),
+    ),
+    (
         "settings_sync::the_local_store_box_follows_the_accounts_and_their_weights",
         settings_sync::the_local_store_box_follows_the_accounts_and_their_weights as fn(),
     ),

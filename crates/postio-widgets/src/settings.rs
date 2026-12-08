@@ -1155,7 +1155,7 @@ impl SettingsPanel {
         };
         match patched {
             Ok(patched) => {
-                self.imp().buffer.set_text(&patched);
+                self.replace_text_in_one_change(&patched);
                 self.redraw_agents();
             }
             Err(error) => tracing::error!(%error, "could not revoke agent access: {error}"),
@@ -3377,11 +3377,24 @@ impl SettingsPanel {
             Ok(patched) => {
                 controls.problem.set_label("");
                 if patched != original {
-                    self.imp().buffer.set_text(&patched);
+                    self.replace_text_in_one_change(&patched);
                 }
             }
             Err(error) => controls.problem.set_label(&error.to_string()),
         }
+    }
+
+    fn replace_text_in_one_change(&self, text: &str) {
+        let imp = self.imp();
+        // `set_text` empties the buffer first and says so: a pane redrawn over the empty file hides
+        // its controls, and GTK takes the keyboard off a hidden one.
+        imp.loading.set(true);
+        imp.buffer.set_text(text);
+        imp.loading.set(false);
+        self.refresh_validity();
+        self.redraw_filters();
+        self.redraw_visible_pane();
+        self.schedule_write();
     }
 
     fn apply_filing(&self, on: bool) {
@@ -3397,7 +3410,7 @@ impl SettingsPanel {
                     self.imp().model_filing_stopped.set(false);
                 }
                 if patched != original {
-                    self.imp().buffer.set_text(&patched);
+                    self.replace_text_in_one_change(&patched);
                 }
                 self.redraw_model();
             }

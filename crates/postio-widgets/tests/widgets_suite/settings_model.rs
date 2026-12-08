@@ -182,3 +182,95 @@ pub fn the_model_pane_says_why_filing_stopped_while_the_switch_is_on() {
     assert!(shown(&panel, class).is_empty(), "the switch is off");
     window.destroy();
 }
+
+fn filing_switch(panel: &SettingsPanel) -> gtk::Switch {
+    let row = collect(
+        panel.upcast_ref::<gtk::Widget>(),
+        "postio-settings-model-filing",
+    )
+    .into_iter()
+    .next()
+    .expect("the Filing row");
+    let mut child = row.first_child();
+    while let Some(widget) = child {
+        if let Ok(switch) = widget.clone().downcast::<gtk::Switch>() {
+            return switch;
+        }
+        child = widget.next_sibling();
+    }
+    panic!("the Filing row has no switch")
+}
+
+pub fn the_filing_switch_writes_its_line_and_turns_the_notice_off_and_keeps_it_off() {
+    let on = SAMPLE.replace("needs_action = false", "filing = true");
+    let Some((window, panel)) = panel_with_text(&on) else {
+        return;
+    };
+    let switch = filing_switch(&panel);
+    assert!(
+        switch.is_active(),
+        "the switch shows the file's filing = true"
+    );
+    panel.set_model_filing_stopped(true);
+    pump();
+
+    switch.set_active(false);
+    pump();
+    assert!(panel.text().contains("filing = false"), "{}", panel.text());
+    assert!(
+        panel.text().contains("model = \"llama\""),
+        "{}",
+        panel.text()
+    );
+    assert_eq!(
+        panel.model_notice(),
+        None,
+        "nothing is filing, so nothing stopped"
+    );
+
+    switch.set_active(true);
+    pump();
+    assert!(panel.text().contains("filing = true"), "{}", panel.text());
+    assert_eq!(panel.model_notice(), None, "filing starts afresh");
+    window.destroy();
+}
+
+pub fn turning_filing_off_leaves_the_keyboard_on_the_switch() {
+    let on = SAMPLE.replace("needs_action = false", "filing = true");
+    let Some((window, panel)) = panel_with_text(&on) else {
+        return;
+    };
+    let switch = filing_switch(&panel);
+    switch.grab_focus();
+    pump();
+    assert_eq!(
+        GtkWindowExt::focus(&window).as_ref(),
+        Some(switch.upcast_ref())
+    );
+    let left_the_screen = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = left_the_screen.clone();
+    switch.connect_unmap(move |_| counted.set(counted.get() + 1));
+
+    switch.set_active(false);
+    pump();
+
+    assert_eq!(
+        left_the_screen.get(),
+        0,
+        "the switch left the screen while it turned, and GTK moves a hidden widget's keyboard away"
+    );
+    assert_eq!(
+        GtkWindowExt::focus(&window).map(|widget| widget.type_().name().to_owned()),
+        Some("GtkSwitch".to_owned()),
+        "the keyboard left the switch"
+    );
+    window.destroy();
+}
+
+pub fn without_a_model_there_is_no_filing_switch() {
+    let Some((window, panel)) = panel_with_text("[sync]\nnotify = false\n") else {
+        return;
+    };
+    assert_eq!(panel.model_filing(), None);
+    window.destroy();
+}
