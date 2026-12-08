@@ -17,6 +17,9 @@ public protocol MessageWindowSource: AnyObject, Sendable {
     func clearListMail(_ message: Int64, _ delete: Bool) -> String?
     func readingAttachment(_ name: String) -> String
     func attachmentSummary(_ attachment: Int64, name: String) async -> AttachmentSaidFfi
+    func focusTranslatedDocument(message: Int64, text: String, mainWidth: Int32)
+        -> FocusReaderDocumentFfi
+    func translationRefusal(_ shown: TranslationFfi) -> String?
 }
 
 extension PostioSession: MessageWindowSource {}
@@ -30,6 +33,12 @@ public final class MessageWindowModel {
         public let message: Int64
         public let index: UInt32
         public let total: UInt32
+    }
+
+    public struct Download: Equatable, Sendable {
+        public let message: Int64
+        public let from: String
+        public let to: String
     }
 
     public struct Said: Equatable, Sendable {
@@ -94,7 +103,11 @@ public final class MessageWindowModel {
     @ObservationIgnored private let handOff: (URL) -> Void
     public private(set) var notice: String?
     public private(set) var said: Said?
+    /// A pair macOS has not installed, for its own sheet to offer. Set only by the answer to the
+    /// person's Translate, so a message merely opened downloads nothing.
+    public private(set) var download: Download?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    @ObservationIgnored private var translated: (message: Int64, text: String)?
     @ObservationIgnored private var away = false
     /// Not started again for this message until another is shown.
     @ObservationIgnored private var settledRead: Int64?
@@ -201,6 +214,8 @@ public final class MessageWindowModel {
         notice = nil
         noticeTask?.cancel()
         said = nil
+        translated = nil
+        download = nil
         if wasOpen != (false, false) { tell() }
     }
 
@@ -306,6 +321,44 @@ public final class MessageWindowModel {
                     self.say(words)
                 }
             })
+    }
+
+    public func translation(message: Int64, shown: TranslationFfi?) {
+        guard place != nil, self.shown == message else { return }
+        switch shown {
+        case let .translated(text, _, _):
+            translated = (message, text)
+            loadDocument(keepingScroll: false)
+        case nil:
+            guard translated != nil else { return }
+            translated = nil
+            loadDocument(keepingScroll: false)
+        case let .notInstalled(from, to):
+            download = Download(message: message, from: from, to: to)
+        case let refused?:
+            if let words = engine.translationRefusal(refused) { say(words) }
+        }
+    }
+
+    /// `true` when Translate is to be asked again: the pair is here now and the message still is.
+    public func downloadAnswered(installed: Bool) -> Bool {
+        guard let asked = download else { return false }
+        download = nil
+        return installed && shown == asked.message
+    }
+
+    private func documentReader(_ message: Int64) -> @Sendable () -> FocusReaderDocumentFfi {
+        let source = engine
+        let chosen = chosen
+        let width = mainWidth
+        if let translated, translated.message == message {
+            let text = translated.text
+            return { source.focusTranslatedDocument(message: message, text: text, mainWidth: width) }
+        }
+        return {
+            source.focusReaderDocument(
+                message: message, remote: .blocked, chosen: chosen, mainWidth: width)
+        }
     }
 
     public func dismissSaid() {
@@ -442,6 +495,8 @@ public final class MessageWindowModel {
     private func show(_ message: Int64) {
         shown = message
         chosen = nil
+        translated = nil
+        download = nil
         settledRead = nil
         armDwell()
         read(message, keepingScroll: false)
@@ -452,15 +507,13 @@ public final class MessageWindowModel {
         let token = gate.begin()
         let documentToken = documentGate.begin()
         let source = engine
-        let chosen = chosen
-        let width = mainWidth
+        let readDocument = documentReader(message)
         pending.append(
             Task { [weak self] in
                 let (view, document) = await Task.detached {
                     async let view = source.focusMessageView(
                         message: message, index: place.index, total: place.total)
-                    async let document = source.focusReaderDocument(
-                        message: message, remote: .blocked, chosen: chosen, mainWidth: width)
+                    async let document = readDocument()
                     return await (view, document)
                 }.value
                 guard let self, self.gate.isCurrent(token), self.documentGate.isCurrent(documentToken)
@@ -508,15 +561,10 @@ public final class MessageWindowModel {
             return
         }
         let token = documentGate.begin()
-        let source = engine
-        let chosen = chosen
-        let width = mainWidth
+        let readDocument = documentReader(message)
         pending.append(
             Task { [weak self] in
-                let document = await Task.detached {
-                    source.focusReaderDocument(
-                        message: message, remote: .blocked, chosen: chosen, mainWidth: width)
-                }.value
+                let document = await Task.detached { readDocument() }.value
                 guard let self, self.documentGate.isCurrent(token), self.displayed == message else { return }
                 self.keepsScroll = keepingScroll
                 self.document = document

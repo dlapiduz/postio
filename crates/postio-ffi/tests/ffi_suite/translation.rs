@@ -215,3 +215,68 @@ async fn translate_on_the_open_message_draws_the_translation_and_escape_puts_the
     );
     session.shutdown();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_translated_words_are_a_plain_text_document_marked_with_the_way_back() {
+    let (session, message, _) = a_store_with(None, Some("<p>Hallo <b>Welt</b></p>"), None).await;
+    assert_eq!(
+        session
+            .focus_reader_document(message, postio_ffi::RemoteImagesFfi::Blocked, None, 1440)
+            .translation,
+        None,
+        "the original is not marked"
+    );
+
+    let document =
+        session.focus_translated_document(message, "Hello <b>world</b>".to_owned(), 1440);
+
+    assert!(
+        document.html.contains("Hello &lt;b&gt;world") && !document.html.contains("Hallo"),
+        "the translator's words are text, never markup: {}",
+        document.html
+    );
+    assert_eq!(document.render_mode, None);
+    let words = document.translation.expect("a translated document says so");
+    assert_eq!(words.note, "Translated on this Mac");
+    assert_eq!(
+        (words.verb.label.as_str(), words.verb.command.as_str()),
+        ("Original", "back")
+    );
+    assert_eq!(words.replaces, "translate_message");
+}
+
+#[test]
+fn a_translation_that_did_not_happen_says_why_except_where_macos_asks() {
+    use postio_ffi::translation_refusal;
+    let pair = || ("de".to_owned(), "en".to_owned());
+    for shown in [
+        TranslationFfi::SameLanguage,
+        TranslationFfi::UnknownLanguage,
+        TranslationFfi::Failed,
+        TranslationFfi::Unavailable,
+    ] {
+        let said = translation_refusal(shown.clone());
+        assert!(
+            said.as_deref().is_some_and(|said| !said.is_empty()),
+            "{shown:?} is silent"
+        );
+    }
+    assert_eq!(
+        translation_refusal(TranslationFfi::SameLanguage).as_deref(),
+        Some("This message is already in your language")
+    );
+    let (from, to) = pair();
+    assert_eq!(
+        translation_refusal(TranslationFfi::NotInstalled { from, to }),
+        None
+    );
+    let (from, to) = pair();
+    assert_eq!(
+        translation_refusal(TranslationFfi::Translated {
+            text: String::new(),
+            from,
+            to
+        }),
+        None
+    );
+}

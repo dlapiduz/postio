@@ -1430,6 +1430,15 @@ pub struct BrowserReconnect {
     pub client_secret: Option<postio_account::secret::Password>,
 }
 
+#[uniffi::export]
+impl Session {
+    /// The language "Translate" translates into, a BCP 47 tag. Until set it is the process locale,
+    /// which under a Mac app bundle is not the person's.
+    pub fn set_translation_language(&self, tag: String) {
+        self.focus_list.set_translation_language(tag);
+    }
+}
+
 impl Session {
     /// Every configured account, in the order the pane lists them; disabled ones included. An empty
     /// answer means no store.
@@ -2038,10 +2047,6 @@ impl Session {
         };
 
         crate::MessageFactsFfi { offer, recipients }
-    }
-
-    pub fn set_translation_language(&self, tag: String) {
-        self.focus_list.set_translation_language(tag);
     }
 
     /// Whether "Translate" is offered at all: the app provided a translator.

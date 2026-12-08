@@ -16,6 +16,12 @@ private func germanToEnglishIsInstalled() async -> Bool {
 }
 
 @Suite struct SystemTranslationTests {
+    @Test func thePersonsLanguageIsTheFirstTheyChoseNotTheProcessLocale() {
+        #expect(SystemTranslation.personLanguage(["es-AR", "en-US"]) == "es-AR")
+        #expect(SystemTranslation.personLanguage(["", "de"]) == "de")
+        #expect(SystemTranslation.personLanguage([]) == "en")
+    }
+
     @Test func aMessagesLanguageIsToldFromItsText() {
         #expect(SystemTranslation.language(of: bestellung)?.languageCode == german.languageCode)
         #expect(SystemTranslation.language(of: "Thanks, see you at noon on Thursday.")?

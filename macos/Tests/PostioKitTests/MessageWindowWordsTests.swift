@@ -75,6 +75,25 @@ struct MessageWindowWordsTests {
         #expect(words.folded.map(\.command) == ["add_label", "move", "delete"])
     }
 
+    @Test func whileTranslatedTheTranslateVerbIsTheWayBackWithEscsCap() {
+        let offered = Self.row + [Self.verb("translate_message", "Translate")]
+        let binding: (String) -> String? = {
+            ["translate_message": "t", "back": "Escape"][$0] ?? Self.binding($0)
+        }
+        let plain = MessageChromeWords(view: Self.view(actions: offered), folds: false, binding: binding)
+        #expect(plain.row.last == .init(command: "translate_message", label: "Translate", cap: "t"))
+
+        let back = TranslatedWordsFfi(
+            note: "Translated on this Mac", verb: Self.verb("back", "Original"),
+            replaces: "translate_message")
+        let words = MessageChromeWords(
+            view: Self.view(actions: offered), folds: false, translation: back, binding: binding)
+        #expect(words.row.last?.label == "Original" && words.row.last?.command == "back")
+        #expect(words.row.last?.cap == KeyCapSpelling.cap("Escape"))
+        #expect(words.row.count == offered.count, "relabelled in place, nothing added")
+        #expect(words.row.dropLast().map(\.label) == plain.row.dropLast().map(\.label))
+    }
+
     @Test func aDraftOnItsWayDrawsOnlyTheVerbsThatSettleIt() {
         let view = Self.view(
             actions: [Self.verb("retry_send", "Retry send"), Self.verb("open_message", "Edit")],

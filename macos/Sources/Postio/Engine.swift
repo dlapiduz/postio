@@ -72,6 +72,7 @@ final class Engine {
         switch opened {
         case let .success(session):
             self.session = session
+            session.setTranslationLanguage(SystemTranslation.personLanguage())
             appearance = session.appearance()
             accounts = session.accounts()
             if accounts.isEmpty { firstRun = FirstRunModel(session: session) }
@@ -1459,6 +1460,8 @@ final class Engine {
                 for route in waitingLinks.take() { follow(route) }
                 session?.focusRestoreCalendarWindow()
             }
+        case let .focusTranslation(message, shown):
+            messageWindow?.translation(message: message, shown: shown)
         case .focusTimesChanged:
             focusTable?.timesChanged()
             messageWindow?.timesChanged()

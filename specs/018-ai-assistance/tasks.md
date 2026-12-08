@@ -169,10 +169,12 @@ maintainer's decision (FR-071).
   only, never a download). Done: `Translator`, `TranslatorFfi`, `Session.can_translate` and
   `translate_message`. Done: the `translate_message` command (`t`, offered
   where the session reports a translator), the controller asking for it with
-  Esc back, and `UiEvent::FocusTranslation`. Left: `SystemTranslation`
-  conforming, the Mac's drawing of the event, `set_translation_language` with
-  the person's language, and a reply in the thread's language; macOS's
-  download sheet only on the person's gesture (FR-058).
+  Esc back, and `UiEvent::FocusTranslation`. Done: the Mac's drawing
+  (`focus_translated_document`, marked "Translated on this Mac", Translate
+  relabelled Original), `set_translation_language` with the person's first
+  language, and macOS's download sheet only on the answer to the person's
+  Translate (FR-058). Left: `SystemTranslation` conforming, and a reply in
+  the thread's language.
 - [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
   Done: the Rust half, audio read through the `SystemReader` seam as
   `Transcript` units behind `[focus.model] transcription`. Left: the Mac's

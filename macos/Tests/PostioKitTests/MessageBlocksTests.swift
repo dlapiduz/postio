@@ -27,13 +27,13 @@ import Testing
 
     static func document(
         unsubscribe: UnsubscribeOfferFfi? = nil, caveat: String? = nil,
-        senderWarning: String? = nil
+        senderWarning: String? = nil, translation: TranslatedWordsFfi? = nil
     ) -> FocusReaderDocumentFfi {
         FocusReaderDocumentFfi(
             html: "<p>7</p>", notice: nil, caveat: caveat, senderWarning: senderWarning, unsubscribe: unsubscribe,
             treatmentShown: .appColours, treatmentClassified: .appColours, renderMode: nil,
             sender: "ada@example.com", senderChoice: nil, windowWidth: 720, columnWidth: 560,
-            foldsIntoMore: false, paperFloor: 0.85)
+            foldsIntoMore: false, paperFloor: 0.85, translation: translation)
     }
 
     static func blocks(
@@ -76,6 +76,17 @@ import Testing
         #expect(
             !left.contains { if case .unsubscribe = $0 { true } else { false } },
             "its absence is the confirmation")
+    }
+
+    @Test func aTranslatedBodyIsMarkedRightAboveItAndTheOriginalIsNot() {
+        let words = TranslatedWordsFfi(
+            note: "Translated on this Mac",
+            verb: FocusVerbFfi(command: "back", label: "Original", folds: false),
+            replaces: "translate_message")
+        let blocks = Self.blocks(Self.document(translation: words))
+        let body = blocks.firstIndex(of: .body)
+        #expect(body != nil && blocks.firstIndex(of: .translated("Translated on this Mac")) == body.map { $0 - 1 })
+        #expect(!Self.blocks(Self.document()).contains { $0.id == "translated" })
     }
 
     @Test func aBodyThatLostAPartSaysSoUnderIt() {

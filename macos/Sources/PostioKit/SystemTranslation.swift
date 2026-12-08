@@ -35,6 +35,10 @@ public enum SystemTranslation {
         return nil
     }
 
+    public static func personLanguage(_ preferred: [String] = Locale.preferredLanguages) -> String {
+        preferred.first { !$0.isEmpty } ?? "en"
+    }
+
     public static func isInstalled(from source: Locale.Language, to target: Locale.Language) async
         -> Bool
     {

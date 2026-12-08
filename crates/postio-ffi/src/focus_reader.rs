@@ -71,6 +71,8 @@ pub struct FocusReaderDocumentFfi {
     pub folds_into_more: bool,
     /// The least a paper body is scaled to fit its column.
     pub paper_floor: f64,
+    /// `Some` only for `focus_translated_document`'s answer.
+    pub translation: Option<crate::TranslatedWordsFfi>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -111,6 +113,51 @@ impl Session {
             let reading = self.reading_of(message).await;
             self.focus_reader_answers(reading.as_ref(), remote, chosen, main_width)
                 .await
+        })
+    }
+
+    /// `message` with `text`, a translator's plain words, in its body's place. Nothing is stored:
+    /// `focus_reader_document` is the original again.
+    pub fn focus_translated_document(
+        &self,
+        message: i64,
+        text: String,
+        main_width: i32,
+    ) -> FocusReaderDocumentFfi {
+        use postio_client::protocol::Body;
+        use postio_ui::translation;
+        crate::session::blocking(async {
+            let mut reading = self.reading_of(message).await;
+            if let Some(reading) = reading.as_mut() {
+                reading.body = Body::Ready {
+                    body: postio_model::MessageBody {
+                        text: Some(text),
+                        html: None,
+                    },
+                    encoding_problems: false,
+                };
+            }
+            let original = translation::translate_button(false);
+            let back = translation::translate_button(true);
+            FocusReaderDocumentFfi {
+                translation: Some(crate::TranslatedWordsFfi {
+                    note: translation::translated_note(&self.keymap()),
+                    verb: crate::FocusVerbFfi {
+                        command: back.command.to_string(),
+                        label: back.label.to_owned(),
+                        folds: false,
+                    },
+                    replaces: original.command.to_string(),
+                }),
+                ..self
+                    .focus_reader_answers(
+                        reading.as_ref(),
+                        crate::RemoteImagesFfi::Blocked,
+                        None,
+                        main_width,
+                    )
+                    .await
+            }
         })
     }
 
@@ -219,6 +266,7 @@ impl Session {
                 column_width: geometry.column_width(window_width, shown),
                 folds_into_more: geometry.folds_into_more(window_width),
                 paper_floor: postio_body::treatment::PAPER_FIT_FLOOR,
+                translation: None,
             }
         };
         let plate = |absent: Absent| {
