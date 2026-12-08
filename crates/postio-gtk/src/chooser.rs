@@ -112,7 +112,7 @@ pub fn dialog(
                 });
                 row.add_suffix(&ask);
             }
-            if summarise {
+            if summarise && !matches!(choice, Choice::Part { picture: true, .. }) {
                 let ask = gtk::Button::with_label(postio_ui::reader::parts::WHATS_IN_IT);
                 ask.add_css_class("flat");
                 ask.set_valign(gtk::Align::Center);

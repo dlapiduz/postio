@@ -879,7 +879,7 @@ impl App {
                 return effects;
             }
             KeyCode::Char('w') if self.features.attachment_summary => {
-                let Some(MenuAction::Part(_, attachment) | MenuAction::Picture(_, attachment)) =
+                let Some(MenuAction::Part(_, attachment)) =
                     menu.items.get(menu.at).map(|item| &item.action)
                 else {
                     return Vec::new();
