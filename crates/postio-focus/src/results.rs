@@ -873,7 +873,11 @@ impl Results {
                     .position(|hit| hit.best == message)
             });
             if let (Some(at), true) = (moved, self.cursor.is_some_and(|at| at < span.1)) {
-                self.cursor = Some(at as u64);
+                let at = Some(at as u64);
+                if self.cursor != at {
+                    self.cursor = at;
+                    landed.cursor = at;
+                }
             }
         } else {
             let page = offset / PAGE;
@@ -1174,6 +1178,7 @@ pub(crate) struct QueryNames<'a> {
 pub(crate) struct Landed {
     pub(crate) frame: bool,
     pub(crate) rows: Option<(u64, u64)>,
+    pub(crate) cursor: Option<u64>,
     pub(crate) passages: Option<Request>,
     pub(crate) remember: Option<(u64, bool)>,
     pub(crate) nothing: bool,

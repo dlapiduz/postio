@@ -1280,6 +1280,7 @@ impl FocusController {
                 }
                 if let Some((first, count)) = landed.rows {
                     steps.push(Step::Show(Intent::ResultsPage { first, count }));
+                    steps.extend(cursor_moved(landed.cursor));
                 }
                 if let Some((hits, capped)) = landed.remember {
                     steps.push(Step::Ask(Request::RememberSearch {

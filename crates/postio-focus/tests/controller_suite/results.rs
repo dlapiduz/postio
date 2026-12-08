@@ -3218,6 +3218,7 @@ fn when_meaning_joins_late_the_ring_stays_on_the_row_it_was_on() {
         Input::Event(postio_core::Event::SearchRefined { query }),
         &rows,
     );
+    let mut said = Vec::new();
     for (ticket, request) in asks(&effects) {
         let Some(mut reply) = reply_to(&request) else {
             continue;
@@ -3230,8 +3231,25 @@ fn when_meaning_joins_late_the_ring_stays_on_the_row_it_was_on() {
         {
             results.hits.rotate_right(1);
         }
-        let _ = focus.handle_on(Input::Reply(ticket, reply), &rows);
+        said.extend(focus.handle_on(Input::Reply(ticket, reply), &rows));
     }
+    let told: Vec<Intent> = shown(&said)
+        .into_iter()
+        .filter(|intent| {
+            matches!(
+                intent,
+                Intent::ResultsPage { .. } | Intent::ResultsCursor(_)
+            )
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            Intent::ResultsPage { first: 0, count: 3 },
+            Intent::ResultsCursor(2)
+        ],
+        "an app is told where the ring went, after the rows it redraws"
+    );
 
     let effects = run(&mut focus, CommandId::OpenMessage, &rows);
     assert_eq!(

@@ -118,7 +118,10 @@ maintainer's decision (FR-071).
   cap rises to 250,000; full-text results are drawn at once within the
   budget, and the meaning results join the same list when the scan
   answers, off the UI path, with the cursor's row kept and a late answer
-  for an older query dropped. Counted reads on both steps.
+  for an older query dropped. Counted reads on both steps. Done on the Mac:
+  the controller says `ResultsCursor` after the rows when the second answer
+  moved the ring's row, which the Mac's table needs (it draws the ring where
+  it was last told); its dropdown already takes the view's `select`.
 
 ## Slice E: ask your mail (US5; FR-025)
 
