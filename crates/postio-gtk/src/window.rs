@@ -2052,6 +2052,9 @@ impl FocusWindow {
             | CommandId::PrevInConversation
             | CommandId::FirstInConversation
             | CommandId::LatestInConversation
+            | CommandId::EventFromMessage
+            | CommandId::ContactFromSignature
+            | CommandId::AcceptOffer
             | CommandId::FirstUnreadInConversation
             | CommandId::OutlineFirstUnread
             | CommandId::MoveThisMessage
@@ -2272,6 +2275,11 @@ impl FocusWindow {
             Intent::ReplyTo(text) => {
                 if let Some(reading) = self.reading() {
                     reading.set_reply_to(text.as_deref());
+                }
+            }
+            Intent::Offer(banner) => {
+                if let Some(reading) = self.reading() {
+                    reading.set_offer(banner.as_ref());
                 }
             }
             Intent::NewReply(banner) => {
@@ -3408,6 +3416,7 @@ impl FocusWindow {
         }
         if let Some(reading) = self.reading() {
             reading.set_capture(capture);
+            reading.set_model_verbs(&self.imp().focus_config.borrow());
         }
     }
 
@@ -5181,6 +5190,7 @@ impl FocusWindow {
                     move |_| window.focus_cursor_soon()
                 ));
                 reading.set_capture(self.imp().focus_config.borrow().vault.is_some());
+                reading.set_model_verbs(&self.imp().focus_config.borrow());
                 reading.set_window_active(self.imp().last_heard_active.get());
                 reading.set_accounts(
                     self.imp()
@@ -7399,6 +7409,10 @@ impl FocusWindow {
         if let Some(reading) = reading.as_ref()
             && view == View::Reader
         {
+            app.insert(
+                "focus.reader.offer".to_owned(),
+                serde_json::json!(reading.offer_said().unwrap_or_default()),
+            );
             let (chip, chips) = reading.thread_bar_state();
             app.insert("focus.reading.chip".to_owned(), serde_json::json!(chip));
             app.insert("focus.reading.chips".to_owned(), serde_json::json!(chips));
@@ -7705,6 +7719,14 @@ impl FocusWindow {
                 "focus.settings.section".to_owned(),
                 serde_json::json!(panel.current_section().label()),
             );
+            if panel.current_section() == postio_ui::settings::Section::Filtering {
+                let (typed, says) = panel.words_shown();
+                app.insert("focus.settings.words".to_owned(), serde_json::json!(typed));
+                app.insert(
+                    "focus.settings.words_says".to_owned(),
+                    serde_json::json!(says),
+                );
+            }
             app.insert(
                 "focus.settings.listed".to_owned(),
                 serde_json::json!(

@@ -5509,6 +5509,7 @@ dependencies = [
  "postio-workspace-hack",
  "serde_json",
  "thiserror",
+ "toml",
  "tracing",
  "url",
 ]
