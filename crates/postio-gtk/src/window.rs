@@ -2105,6 +2105,10 @@ impl FocusWindow {
     /// GTK's focus on a row other than the cursor's would be a second ring, and on the top bar's
     /// Compose button Space or Return would press a control instead of acting on the row.
     pub fn focus_list(&self) {
+        if let Some(today) = self.today() {
+            today.focus();
+            return;
+        }
         if let Some(results) = self.results() {
             results.focus();
             return;
@@ -2145,7 +2149,9 @@ impl FocusWindow {
     }
 
     pub fn focus_cursor(&self) {
-        if let Some(results) = self.results() {
+        if let Some(today) = self.today() {
+            today.focus();
+        } else if let Some(results) = self.results() {
             results.focus();
         } else if !self.take_keyboard_to_the_empty_page()
             && let Some(pane) = self.pane()
@@ -2245,6 +2251,11 @@ impl FocusWindow {
             Intent::Footer(footer) if self.results().is_some() => {
                 if let Some(results) = self.results() {
                     results.show_scope(footer);
+                }
+            }
+            Intent::Footer(footer) if self.today().is_some() => {
+                if let Some(today) = self.today() {
+                    today.show_scope(footer);
                 }
             }
             Intent::Footer(footer) => {
