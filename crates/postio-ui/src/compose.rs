@@ -624,6 +624,21 @@ pub struct QuoteFold {
     pub summary: String,
 }
 
+/// What a folded reply quote says of the lines it holds back (`lines` > 0).
+pub fn quote_fold_notice(lines: usize) -> String {
+    match lines {
+        1 => "1 more quoted line".to_owned(),
+        lines => format!("{lines} more quoted lines"),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_folded_quote_counts_its_lines_in_words() {
+    assert_eq!(quote_fold_notice(1), "1 more quoted line");
+    assert_eq!(quote_fold_notice(6), "6 more quoted lines");
+}
+
 /// `None` for a body that ends in no quote.
 pub fn fold_quote(body: &str) -> Option<QuoteFold> {
     let mut starts = Vec::new();
@@ -1092,6 +1107,19 @@ mod frame_tests {
             "Rich text \u{b7} 1 word",
             "nor the signature"
         );
+    }
+
+    #[test]
+    fn a_reply_to_a_long_message_counts_none_of_the_quote_as_written() {
+        let source = postio_body::quote_of(
+            None,
+            "Hi Grace,\n\nTwo open points.\n\n1. The timeout is 40 s.\n2. Spares are on order.\n\nFinal answer needs (2).",
+            "q1",
+        );
+        let reply = postio_body::quoted_reply(&source, "On Monday, Ada wrote:");
+        let mut draft = Draft::new(AccountId::UNASSIGNED);
+        draft.body = postio_body::message_body(&reply);
+        assert_eq!(summary(&draft), "Rich text \u{b7} 0 words");
     }
 
     #[test]

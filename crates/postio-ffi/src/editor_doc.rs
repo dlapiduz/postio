@@ -309,21 +309,7 @@ impl EditorDoc {
         let mut inner = self.lock();
         let now = inner.now();
         if replacing == ReplacingFfi::Draft {
-            let projection = inner.session.projection();
-            let written = projection
-                .runs()
-                .find_map(|(at, run)| {
-                    matches!(
-                        run,
-                        Run::Atomic {
-                            kind: AtomicKind::Quoted,
-                            ..
-                        }
-                    )
-                    .then_some(at)
-                })
-                .unwrap_or_else(|| projection.len());
-            inner.session.select(0, written);
+            inner.session.select_own_text();
         }
         inner
             .session

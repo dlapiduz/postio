@@ -371,6 +371,25 @@ impl EditorSession {
         self.dispatch(EditIntent::Paste(Document { blocks: lines }), now);
     }
 
+    /// Where the person's own words end: before the quoted message a reply carries, else the end.
+    pub fn own_text_end(&self) -> u32 {
+        use postio_body::projection::{AtomicKind, Run};
+        self.projection
+            .runs()
+            .find_map(|(start, run)| match run {
+                Run::Atomic {
+                    kind: AtomicKind::Quoted,
+                    ..
+                } => Some(start.saturating_sub(1)),
+                _ => None,
+            })
+            .unwrap_or_else(|| self.projection.text().chars().count() as u32)
+    }
+
+    pub fn select_own_text(&mut self) {
+        self.select(0, self.own_text_end());
+    }
+
     pub fn insert_suggestion(&mut self, paragraphs: &[String], replacing: bool, now: u64) {
         self.dispatch(suggestion_paste(paragraphs, replacing), now);
     }

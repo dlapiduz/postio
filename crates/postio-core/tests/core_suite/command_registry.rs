@@ -958,7 +958,7 @@ fn the_reply_suggestion_commands_are_the_composers_and_keep_their_keys() {
         "Tab is the composer's only while a suggestion is up"
     );
     assert_eq!(
-        specs[2].default_binding, "mod+alt+shift+j",
-        "Esc is Back, so it has no key of its own"
+        specs[2].default_binding, "mod+alt+d",
+        "Esc is Back, which dismisses first; mod+shift+j is the subject's"
     );
 }

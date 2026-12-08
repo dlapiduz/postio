@@ -216,7 +216,7 @@ rewrite_friendlier	ctrl+alt+k
 rewrite_formal	ctrl+alt+p
 fix_grammar	ctrl+alt+g
 use_suggestion	ctrl+alt+j
-dismiss_suggestion	ctrl+alt+shift+j
+dismiss_suggestion	ctrl+alt+d
 open_contacts	g c
 contact_popover	i
 contact_open_card	ctrl+i
