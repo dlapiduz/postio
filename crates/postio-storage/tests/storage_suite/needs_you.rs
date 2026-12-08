@@ -16,7 +16,6 @@ fn now() -> jiff::Timestamp {
         .timestamp()
 }
 
-// The store's visibility test reads the real clock, so a snooze must outlast it.
 fn far_future() -> jiff::Timestamp {
     jiff::civil::datetime(2100, 1, 1, 0, 0, 0, 0)
         .to_zoned_datetime(jiff::tz::TimeZone::UTC)
