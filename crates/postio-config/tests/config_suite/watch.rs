@@ -85,9 +85,6 @@ fn a_burst_of_writes_is_coalesced_into_one_reload() {
         std::fs::write(&path, ALSO_GOOD).unwrap();
     }
 
-    // A stall longer than the window can split a burst on a loaded machine, so this asks for
-    // fewer reloads than writes and the last one right; `Debounce`'s own tests hold the exact
-    // window on a fake clock.
     let mut reloads = vec![rx.recv_timeout(EXPECT).expect("expected a reload")];
     while let Ok(checked) = rx.recv_timeout(QUIET) {
         reloads.push(checked);
