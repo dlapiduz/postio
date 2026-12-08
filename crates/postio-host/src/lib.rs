@@ -43,6 +43,7 @@ struct Inner {
     notify: Mutex<postio_config::SyncConfig>,
     engines: Engines,
     focus: Mutex<Option<FocusHandle>>,
+    suggest_stamp: std::sync::atomic::AtomicU64,
     config_path: Mutex<Option<std::path::PathBuf>>,
     contacts_moved: std::sync::atomic::AtomicBool,
     treatments_moved: std::sync::atomic::AtomicBool,
@@ -461,6 +462,7 @@ impl Host {
             asked_bodies: Arc::clone(&engines.asked),
             engines,
             focus: Mutex::new(None),
+            suggest_stamp: std::sync::atomic::AtomicU64::new(0),
             config_path: Mutex::new(None),
             contacts_moved: std::sync::atomic::AtomicBool::new(false),
             treatments_moved: std::sync::atomic::AtomicBool::new(false),
@@ -1927,6 +1929,21 @@ impl Inner {
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),
+            Req::CatchUp => focus::catch_me_up(self)
+                .await
+                .map_or_else(Resp::Failed, Resp::CaughtUp),
+            Req::AskMail { question, query } => focus::ask_mail(self, question, query)
+                .await
+                .map_or_else(Resp::Failed, Resp::AskedMail),
+            Req::SuggestQuery {
+                words,
+                saved,
+                stamp,
+            } => Resp::SuggestedQuery(focus::suggest_query(self, words, saved, stamp).await),
+            Req::ModelInput => Resp::ModelInput(focus::last_model_input(self)),
+            Req::ThreadSummary(message) => focus::thread_summary(self, message)
+                .await
+                .map_or_else(Resp::Failed, Resp::ThreadSummary),
             Req::AttachmentSummary(attachment) => focus::attachment_summary(self, attachment)
                 .await
                 .map_or_else(Resp::Failed, Resp::AttachmentSummary),

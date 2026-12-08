@@ -114,6 +114,7 @@ mod storyboard_determinism;
 mod storyboards;
 mod support;
 mod surfaced;
+mod thread_summary;
 mod threads;
 mod times;
 mod treatments;
@@ -349,6 +350,11 @@ const CASES: &[(&str, fn())] = &[
     (
         "contacts::ctrl_e_edits_escape_arms_before_it_discards_and_ctrl_s_saves",
         contacts::ctrl_e_edits_escape_arms_before_it_discards_and_ctrl_s_saves as fn(),
+    ),
+    (
+        "thread_summary::the_card_draws_each_state_as_plain_text_and_hides_when_there_is_none",
+        thread_summary::the_card_draws_each_state_as_plain_text_and_hides_when_there_is_none
+            as fn(),
     ),
     (
         "printing::ctrl_p_prints_the_row_s_conversation",

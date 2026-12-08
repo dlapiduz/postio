@@ -66,6 +66,9 @@ pub struct OpenMessage {
     kicker_said: RefCell<String>,
     thread_bar: Rc<crate::thread_bar::ThreadBar>,
     banner: Rc<crate::thread_bar::OlderBanner>,
+    summary: crate::thread_summary::SummaryCard,
+    reference: RefCell<Option<(MessageId, String)>>,
+    reference_marked: Cell<bool>,
     new_reply: Rc<crate::thread_bar::OlderBanner>,
     warned: Rc<crate::thread_bar::OlderBanner>,
     warning: Rc<RefCell<Option<String>>>,
@@ -262,6 +265,10 @@ impl OpenMessage {
         thread_chip.set_visible(false);
         let thread_bar = crate::thread_bar::ThreadBar::new();
         let banner = crate::thread_bar::OlderBanner::new();
+        let summary = crate::thread_summary::SummaryCard::new();
+        summary
+            .widget()
+            .set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
         let match_banner = crate::thread_bar::MatchBanner::new();
         match_banner
             .widget()
@@ -303,6 +310,7 @@ impl OpenMessage {
         column.set_valign(gtk::Align::Start);
         column.append(match_banner.widget());
         column.append(banner.widget());
+        column.append(summary.widget());
         column.append(&thread_chip);
         column.append(&subject);
         column.append(&labels);
@@ -403,6 +411,9 @@ impl OpenMessage {
             kicker_said: RefCell::default(),
             thread_bar,
             banner,
+            summary,
+            reference: RefCell::default(),
+            reference_marked: Cell::new(false),
             new_reply,
             warned,
             warning: Rc::default(),
@@ -577,6 +588,7 @@ impl OpenMessage {
                 if let Some(page) = weak.upgrade() {
                     page.show_fold_line();
                     page.highlight_marker();
+                    page.highlight_reference();
                 }
             }
         });
@@ -1360,6 +1372,7 @@ impl OpenMessage {
         self.kicker.set_text("");
         self.kicker_said.replace(String::new());
         self.banner.set(None);
+        self.summary.set(None);
         self.new_reply.set(None);
         self.warned.set(None);
         self.warning.replace(None);
@@ -1391,6 +1404,48 @@ impl OpenMessage {
 
     pub fn set_older_banner(&self, banner: Option<&postio_ui::thread_bar::BannerView>) {
         self.banner.set(banner);
+    }
+
+    pub fn set_thread_summary(&self, view: Option<&postio_focus::ThreadSummaryView>) {
+        self.summary.set(view);
+        self.reference
+            .replace(view.and_then(|view| view.reference.clone()));
+        self.highlight_reference();
+    }
+
+    fn highlight_reference(&self) {
+        let cited = self.reference.borrow().clone();
+        let (Some((message, excerpt)), Some(shown)) = (cited, self.shown.get()) else {
+            if self.reference_marked.replace(false) {
+                self.reader.view().mark(None);
+            }
+            return;
+        };
+        let (Some(body), Some(document)) =
+            (self.body.borrow().clone(), self.reader.view().document())
+        else {
+            return;
+        };
+        if shown != message {
+            return;
+        }
+        let own = postio_body::own_text(&body);
+        let offset = own.find(&excerpt).map_or(0, |at| own[..at].chars().count());
+        let range = document.text.locate(postio_render::Excerpt {
+            text: &excerpt,
+            offset,
+            source_len: own.chars().count(),
+        });
+        self.reference_marked.set(range.is_some());
+        self.reader.view().mark(range);
+    }
+
+    pub fn thread_summary_keys(&self) -> String {
+        self.summary.keys_said()
+    }
+
+    pub fn thread_summary_said(&self) -> Vec<String> {
+        self.summary.said()
     }
 
     pub fn set_new_reply(&self, banner: Option<&postio_ui::thread_bar::BannerView>) {

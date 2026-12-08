@@ -391,6 +391,55 @@ fn thread_rows(rows: &mut Rows, thread: &Thread) {
         ];
         banner_rows(rows, &found.text, &actions);
     }
+    if let Some(summary) = &thread.summary {
+        summary_rows(rows, summary);
+    }
+}
+
+fn summary_rows(rows: &mut Rows, summary: &postio_focus::ThreadSummaryView) {
+    use postio_focus::ThreadSummaryBody as Body;
+    let theme = rows.theme;
+    let (text, dim, accent) = (
+        theme.style(Role::Text),
+        theme.style(Role::Dim),
+        theme.style(Role::Accent),
+    );
+    let say = |rows: &mut Rows, words: String, style| {
+        for line in wrap(&Line::styled(words, style), rows.width) {
+            rows.plain(line);
+        }
+    };
+    match &summary.body {
+        Body::Waiting(words) | Body::Notice(words) => say(rows, words.clone(), dim),
+        Body::Sections { sections, focused } => {
+            for section in sections {
+                say(rows, section.heading.to_owned(), accent);
+                for line in &section.lines {
+                    let style = if Some(line.index) == *focused {
+                        theme.style(Role::Selection)
+                    } else {
+                        text
+                    };
+                    say(rows, format!("{} [{}]", line.text, line.number), style);
+                }
+            }
+        }
+        Body::Passage { title, quote } => {
+            say(rows, title.clone(), accent);
+            say(rows, quote.clone(), theme.style(Role::Quote));
+        }
+    }
+    if let Some(footer) = &summary.footer {
+        say(rows, footer.clone(), dim);
+    }
+    let keys: Vec<String> = summary
+        .keys
+        .iter()
+        .map(|(words, key)| format!("{words} {}", cap(key)))
+        .collect();
+    if !keys.is_empty() {
+        say(rows, keys.join("  "), dim);
+    }
 }
 
 fn banner_rows(rows: &mut Rows, text: &str, actions: &[(&str, Option<&str>, CommandId)]) {
@@ -1293,6 +1342,59 @@ mod tests {
             )),
         );
         app
+    }
+
+    #[test]
+    fn a_thread_summary_reads_over_the_message_under_its_headings_with_its_footer() {
+        use postio_focus::{Intent, ThreadSummaryBody, ThreadSummaryView};
+        let mut app = opened((120, 36));
+        let view = |body, footer: Option<&str>| {
+            Intent::ThreadSummary(Some(Box::new(ThreadSummaryView {
+                message: MessageId::new(6),
+                title: None,
+                body,
+                footer: footer.map(str::to_owned),
+                keys: vec![("Back", "Escape".to_owned())],
+                reference: None,
+            })))
+        };
+        app.intent_for_tests(view(
+            ThreadSummaryBody::Waiting("Summarising\u{2026}".into()),
+            None,
+        ));
+        assert!(screen(120, 36, &app).contains("Summarising\u{2026}"));
+
+        let section = postio_ui::thread_summary::Section {
+            heading: "Decided",
+            lines: vec![postio_ui::thread_summary::Line {
+                index: 0,
+                text: "The launch moves to May.".into(),
+                number: 2,
+                message: MessageId::new(5),
+            }],
+        };
+        app.intent_for_tests(view(
+            ThreadSummaryBody::Sections {
+                sections: vec![section],
+                focused: Some(0),
+            },
+            Some("Written by a-small-model on this computer \u{b7} All 6 messages"),
+        ));
+        let drawn = screen(120, 36, &app);
+        for said in [
+            "Decided",
+            "The launch moves to May. [2]",
+            "Written by a-small-model on this computer",
+        ] {
+            assert!(drawn.contains(said), "{said}:\n{drawn}");
+        }
+        assert!(
+            drawn.contains("Uploaded v3"),
+            "the message is still there:\n{drawn}"
+        );
+
+        app.intent_for_tests(Intent::ThreadSummary(None));
+        assert!(!screen(120, 36, &app).contains("Decided"));
     }
 
     #[test]

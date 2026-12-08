@@ -3,7 +3,9 @@
 //! engine, a body stage ([`body`]) and one due timer ([`due`]) for the store, which first sorts
 //! what another app filed while Focus was closed ([`catch_up`]).
 
+mod ask_mail;
 mod body;
+mod brief;
 mod catch_up;
 pub(crate) mod contacts_move;
 pub(crate) mod digests;
@@ -12,23 +14,29 @@ mod embedding;
 pub(crate) mod filtered;
 pub(crate) mod model;
 mod mute;
+mod query_suggestion;
 mod reply_wakes;
 pub(crate) mod rules;
 mod summary;
 mod surfaced;
+mod thread_summary;
 pub(crate) mod vault;
 mod watching;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
+pub(crate) use ask_mail::ask_mail;
+pub(crate) use brief::catch_me_up;
 #[cfg(test)]
 pub(crate) use catch_up::FILED_THROUGH;
 pub(crate) use due::{deliver_due, fire_reminders, settle_answers, settle_replied};
 pub(crate) use embedding::{earlier_about, meaning_of, progress as embedding_progress};
+pub(crate) use query_suggestion::suggest_query;
 pub(crate) use rules::like_this;
 pub(crate) use summary::{attachment_summary, digest_summary};
 pub(crate) use surfaced::surfaced;
+pub(crate) use thread_summary::{last_model_input, thread_summary};
 pub(crate) use watching::{dismiss_warning, watched};
 
 use postio_config::FocusConfig;

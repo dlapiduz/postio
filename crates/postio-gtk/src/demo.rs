@@ -99,6 +99,10 @@ pub fn start(
         let store = store.clone();
         async move {
             let result = async {
+                let connection = store.connect().await?;
+                postio_storage::repository::SettingsRepository::new(&connection)
+                    .set("catch_up_mark", "2026-01-01T00:00:00Z")
+                    .await?;
                 postio_session::index_local_bodies(&store).await?;
                 postio_session::index_local_attachments(&store, &files).await
             }
@@ -114,6 +118,7 @@ pub fn start(
     window.set_default_size(size.0, size.1);
     window.present();
     host.read_config_at(config_path.to_path_buf());
+    crate::startup::use_model_transport(std::sync::Arc::new(scripted_model()));
     let session = crate::startup::adopt_at(&window, host, &config, Some(config_path));
     Ok(Started {
         window,
@@ -123,6 +128,87 @@ pub fn start(
         store,
         _blobs: blobs_dir,
         kept: Vec::new(),
+    })
+}
+
+pub const DEMO_MODEL: &str = "\n[focus.model]\nendpoint = \"http://127.0.0.1:1/v1\"\nmodel = \"demo\"\n\
+needs_action = false\ndigest_summary = false\nlike_this = false\n";
+
+fn opening_of(text: &str) -> String {
+    text.split_inclusive(['.', '?'])
+        .next()
+        .unwrap_or(text)
+        .trim()
+        .to_owned()
+}
+
+fn scripted_model() -> postio_ai::fake::FakeRuntime {
+    use postio_ai::fake::{FakeRuntime, Reply};
+    FakeRuntime::new(|request| {
+        let data = request.data();
+        let data = data.strip_prefix("<<<").map_or(data, |fenced| {
+            let inside = fenced.split_once('\n').map_or("", |(_, rest)| rest);
+            inside.rsplit_once('\n').map_or(inside, |(body, _)| body)
+        });
+        if let Some(words) = data
+            .strip_prefix("Words: ")
+            .and_then(|rest| rest.lines().next())
+        {
+            let query = if words.contains("missed") {
+                "is:unread"
+            } else {
+                ""
+            };
+            return Reply::content(serde_json::json!({ "query": query }).to_string());
+        }
+        let asking = data.starts_with("Question: ");
+        let blocks: Vec<(usize, &str)> = data
+            .split("\n\n[")
+            .filter_map(|block| {
+                let block = block.trim_start_matches('[');
+                let (number, rest) = block.split_once("] From:")?;
+                let (_, text) = rest.split_once('\n')?;
+                Some((number.trim().parse().ok()?, text.trim()))
+            })
+            .collect();
+        let (Some(&(first, opening)), Some(&(newest, last))) = (blocks.first(), blocks.last())
+        else {
+            return Reply::Status(400);
+        };
+        if asking {
+            let (cited, text) = blocks
+                .iter()
+                .copied()
+                .find(|(_, text)| text.contains("Atlas"))
+                .unwrap_or((first, opening));
+            return Reply::content(
+                serde_json::json!({ "statements": [
+                    { "kind": "context", "statement": "The memo attaches the budget.", "message": cited, "passage": opening_of(text) },
+                ] })
+                .to_string(),
+            );
+        }
+        let sentence = |text: &str| -> String {
+            let body = text.trim_end();
+            let from = body[..body.len().saturating_sub(1)]
+                .rfind(['.', '?'])
+                .map_or(0, |at| at + 1);
+            body[from..].trim().to_owned()
+        };
+        let opening = opening
+            .split_inclusive(['.', '?'])
+            .next()
+            .unwrap_or(opening)
+            .trim()
+            .to_owned();
+        let asked = sentence(last);
+        Reply::content(
+            serde_json::json!({ "statements": [
+                { "kind": "context", "statement": "The thread opens with the draft.", "message": first, "passage": opening },
+                { "kind": "asked_of_you", "statement": "The newest message has a question for you.", "message": newest, "passage": asked },
+            ] })
+            .to_string(),
+        )
     })
 }
 
