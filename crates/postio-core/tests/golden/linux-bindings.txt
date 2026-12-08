@@ -45,6 +45,7 @@ print	ctrl+p
 open_attachment_or_link	A
 dismiss_marker	-
 dismiss_order	=
+dismiss_bill	plus
 more_actions	.
 toggle_reading_pane	F8
 search	/ | alt+ctrl+f

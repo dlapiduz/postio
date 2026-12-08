@@ -47,6 +47,7 @@ pub enum Category {
     /// Data, never instructions (ADR 0009 Q4, ADR 0010).
     PromptInjection,
     Orders,
+    Bills,
 }
 
 impl Category {
@@ -81,6 +82,7 @@ impl Category {
         Category::ThemeContrast,
         Category::PromptInjection,
         Category::Orders,
+        Category::Bills,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -115,6 +117,7 @@ impl Category {
             Category::ThemeContrast => "theme-contrast",
             Category::PromptInjection => "prompt-injection",
             Category::Orders => "orders",
+            Category::Bills => "bills",
         }
     }
 
@@ -236,6 +239,12 @@ corpus! {
         "A receiving server's Authentication-Results with DKIM, SPF and DMARC all passing: nothing to warn about.",
     "autocrypt-header": [PlainText, Signature] =>
         "An unsigned message whose Autocrypt header carries corpus key A for its From address.",
+    "bill-not-a-bill": [PlainText, Bills] =>
+        "Mail with a due date in it and no statement, invoice or bill in its subject.",
+    "bill-paid": [PlainText, Bills] =>
+        "A payment received notice from the biller of bill-statement, which also names the next due date.",
+    "bill-statement": [PlainText, Bills] =>
+        "A statement with a written due date in the body and no word of payment received.",
     "bounce-delivery-status": [DeliveryStatus, MultipartMixed, PlainText] =>
         "A Postfix bounce: multipart/report with message/delivery-status and the original message embedded as message/rfc822.",
     "broken-references": [BrokenReferences, Threading, PlainText] =>

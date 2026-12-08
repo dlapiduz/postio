@@ -1927,6 +1927,9 @@ impl Inner {
                     }
                 },
             },
+            Req::BillsDue => compose::bills_due(&self.wiring.database)
+                .await
+                .map_or_else(Resp::Failed, Resp::BillsDue),
             Req::OnTheWay { now } => compose::on_the_way(&self.wiring.database, now)
                 .await
                 .map_or_else(Resp::Failed, Resp::OnTheWay),

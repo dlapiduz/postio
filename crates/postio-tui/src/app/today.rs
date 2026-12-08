@@ -75,6 +75,7 @@ mod tests {
                 needs: Ok(vec![waiting()]),
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
             }),
             Request::TodayWhy { stamp, messages } => Some(Reply::TodayWhy {
                 stamp: *stamp,
@@ -107,6 +108,33 @@ mod tests {
     }
 
     #[test]
+    fn an_unpaid_bill_is_drawn_in_its_own_part_with_when_it_is_due() {
+        let mut app = app((100, 30));
+        update(&mut app, press('g'));
+        let effects = update(&mut app, press('y'));
+        serve_focus(&mut app, effects, |request| match request {
+            Request::Today { stamp, .. } => Some(Reply::Today {
+                stamp: *stamp,
+                needs: Ok(Vec::new()),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+                bills: Ok(vec![postio_model::Bill {
+                    account: AccountId::new(1),
+                    message: MessageId::new(77),
+                    domain: "power.example.test".to_owned(),
+                    sent_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
+                    due: jiff::civil::date(2099, 1, 5),
+                }]),
+            }),
+            _ => None,
+        });
+        let shown = screen(100, 30, &app);
+        assert!(shown.contains("Bills due"), "{shown}");
+        assert!(shown.contains("power.example.test"), "{shown}");
+        assert!(shown.contains("Due "), "{shown}");
+    }
+
+    #[test]
     fn an_order_shows_its_status_arrival_and_items_once_the_model_has_read_the_mail() {
         let mut app = app((100, 30));
         update(&mut app, press('g'));
@@ -126,6 +154,7 @@ mod tests {
                     latest: MessageId::new(55),
                     dismissed_at: None,
                 }]),
+                bills: Ok(Vec::new()),
             }),
             Request::OrderReading { stamp, .. } => Some(Reply::OrderReading {
                 stamp: *stamp,

@@ -9,6 +9,7 @@
 mod settings;
 
 mod accounts;
+mod bills;
 mod calendar;
 mod contact_groups;
 mod contact_settings;
@@ -44,6 +45,7 @@ mod today_why;
 mod unsubscribe;
 
 pub use accounts::{AccountRepository, IdentityRepository, SignatureRepository};
+pub use bills::BillRepository;
 pub use calendar::{
     CalendarRepository, ChangeKind, ChangeState, DueReminder, EventChange, HeldEvent,
     PlannedReminder, ReminderState, RemoteCalendar, StandingConflict, StoredEvent,

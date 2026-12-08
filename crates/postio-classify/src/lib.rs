@@ -7,6 +7,7 @@
 /// is then due.
 pub const VERSION: u32 = 1;
 
+mod bills;
 pub mod bounce;
 mod digests;
 pub mod duplicates;
@@ -24,6 +25,7 @@ mod senders;
 pub mod signature;
 pub mod tally;
 
+pub use bills::{Bills, BillsError, Reading as BillReading};
 pub use digests::Digests;
 pub use facts::Facts;
 pub use input::{BodyMessage, EXCERPT_CHARS, FiledMessage, OwnText};
