@@ -1492,6 +1492,11 @@ fn the_answer_reads_what_meaning_added_to_the_shown_results() {
         &events,
         |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
     );
+    assert_eq!(found_by(&world, &client, "lease"), vec![lease]);
+    world.hear(
+        &events,
+        |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
+    );
     let query = postio_search::parse("lease", jiff::civil::date(2026, 12, 6));
     let _ = world
         .rt
