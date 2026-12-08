@@ -7266,6 +7266,10 @@ impl FocusWindow {
                 serde_json::json!(composer.draft().body.text.is_some()),
             );
             app.insert(
+                "focus.composer.subtitle".to_owned(),
+                serde_json::json!(compose.subtitle_text()),
+            );
+            app.insert(
                 "focus.composer.reads_as".to_owned(),
                 serde_json::json!(composer.body_reads_as()),
             );
