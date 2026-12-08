@@ -153,6 +153,44 @@ struct DropdownKeyboardTests {
         #expect(engine.highlightedTokens == [12, 13, 11], "where the arrows rest is said")
     }
 
+    static func proposed() -> UiEvent {
+        let command = DropdownRowFfi(
+            token: 81, kind: .recent,
+            title: [RunFfi(text: "Archive 14 messages", highlighted: false, style: .strong)],
+            detail: [run("from:airline before:2026-11-08")], folder: nil, right: nil,
+            key: nil, selectable: true, initials: nil)
+        return .focusDropdown(
+            view: DropdownViewFfi(
+                state: .words, ghost: nil, understood: [],
+                sections: [
+                    section("Suggested", [command]),
+                    section("Top hits", [row(41, .hit, "hit 41")]),
+                    section("", [row(49, .showAll, "Show all 48 results")]),
+                ],
+                highlight: 49, select: nil,
+                footerHints: [KeyHintFfi(key: "Return", label: "do it")], footerCount: nil))
+    }
+
+    @Test func aCommandFromASentenceIsShownInWordsAndRunsOnlyOnReturn() {
+        let (model, engine) = Self.model()
+        model.apply(Self.proposed())
+        #expect(model.dropdown.highlighted == 49, "it is offered, never taken as the default")
+        #expect(engine.ran.isEmpty, "drawing it runs nothing")
+
+        model.move(by: -2)
+        let row = model.dropdown.highlightedRow
+        #expect(row?.id == 81 && engine.highlightedTokens.last == 81)
+        #expect(row?.title.map(\.style) == [.strong])
+        #expect(
+            row.map(DropdownView.accessibleLabel) == "Archive 14 messages, from:airline before:2026-11-08",
+            "what it does, to how many, and the query it reads")
+        #expect(model.dropdown.hints.map(\.words) == ["do it"])
+        #expect(engine.ran.isEmpty, "the arrows run nothing")
+
+        model.runHighlighted()
+        #expect(engine.ran == [81])
+    }
+
     @Test func returnRunsTheHighlightedRowsToken() {
         let (model, engine) = Self.model()
         model.apply(Self.words())
