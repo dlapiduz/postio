@@ -1022,6 +1022,37 @@ fn earlier_about_this_lists_the_nearest_other_threads_and_is_empty_without_seman
 }
 
 #[test]
+fn earlier_about_this_scans_no_more_than_its_own_cap_which_is_not_the_searchs() {
+    assert_eq!(postio_index::EARLIER_SCAN_CAP, 50_000);
+
+    let world = World::new();
+    let open = letter_from_tove(&world, saturday_noon(), "the lease", |_| {});
+    let near = letter_from_tove(&world, saturday_noon(), "the contract", |_| {});
+    in_threads(
+        &world,
+        &[
+            (open, 1, "an-embedder", [1.0, 0.0]),
+            (near, 2, "an-embedder", [0.9, 0.2]),
+        ],
+    );
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    let inner = &world.host().inner;
+    let within = |cap| {
+        world
+            .rt
+            .block_on(crate::focus::earlier_within(inner, open, cap))
+            .expect("a read")
+    };
+
+    assert!(
+        within(1).is_empty(),
+        "two embedded messages are past a cap of one"
+    );
+    assert!(!within(2).is_empty(), "and within a cap of two");
+}
+
+#[test]
 fn earlier_about_this_names_each_thread_by_its_newest_message() {
     let world = World::new();
     let open = letter_from_tove(&world, saturday_noon(), "the lease", |_| {});
@@ -1075,7 +1106,8 @@ fn found_by(
 }
 
 #[test]
-fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_embedded() {
+fn a_search_answers_with_its_words_at_once_and_meaning_joins_after_the_query_is_embedded_and_the_scan_ran()
+ {
     let world = World::new();
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
@@ -1097,7 +1129,13 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_e
         ],
     );
     let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
-    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    let focus = world.host().enable_focus(
+        crate::FocusSetup::default()
+            .with_config(searching(Some(true), "an-embedder"))
+            .with_model_transport(Arc::new(runtime.clone())),
+    );
+    eventually(&world, || focus.caught_up().then_some(()));
+    let held = world.rt.block_on(focus.meanings.hold_scans());
     let (client, events) = world.frontend(postio_client::protocol::ClientKind::Test);
 
     assert_eq!(found_by(&world, &client, "lease"), vec![lease]);
@@ -1106,9 +1144,41 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_e
         &events,
         |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
     );
+    assert_eq!(
+        found_by(&world, &client, "lease"),
+        vec![lease],
+        "the vector is known but the scan is held: the words answer alone"
+    );
+    drop(held);
+    world.hear(
+        &events,
+        |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
+    );
     let refined = found_by(&world, &client, "lease");
     assert_eq!(refined[0], lease, "the words stay first: {refined:?}");
     assert!(refined.contains(&contract), "{refined:?}");
+    let page = |order, limit| {
+        let query = postio_search::parse("lease", jiff::civil::date(2026, 12, 6));
+        world
+            .rt
+            .block_on(client.conversations(
+                postio_model::AccountScope::Unified,
+                query,
+                order,
+                0,
+                limit,
+            ))
+            .expect("a read")
+            .expect("a search index")
+    };
+    let top = page(postio_search::results::ConversationOrder::BestMatch, 3);
+    assert_eq!(top.hits.len(), 2, "the top hits take meaning in");
+    let dated = page(postio_search::results::ConversationOrder::Newest, 50);
+    assert_eq!(
+        (dated.total, dated.hits.len()),
+        (2, 2),
+        "the dated list counts what meaning found too"
+    );
     let asked: Vec<_> = runtime
         .requests()
         .into_iter()
@@ -1800,6 +1870,11 @@ fn the_answer_reads_what_meaning_added_to_the_shown_results() {
     focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
     let (client, events) = world.frontend(postio_client::protocol::ClientKind::Test);
 
+    assert_eq!(found_by(&world, &client, "lease"), vec![lease]);
+    world.hear(
+        &events,
+        |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
+    );
     assert_eq!(found_by(&world, &client, "lease"), vec![lease]);
     world.hear(
         &events,

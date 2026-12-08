@@ -2676,11 +2676,18 @@ impl Inner {
         limit: u32,
     ) -> Option<postio_search::results::ConversationResults> {
         let meaning = focus::meaning_of(self, query);
-        let semantic = meaning.as_ref().map(|meaning| postio_index::Semantic {
-            vector: &meaning.vector,
-            model: &meaning.model,
-            scan_cap: postio_index::SCAN_CAP,
-        });
+        let nearest = meaning
+            .as_ref()
+            .and_then(|meaning| focus::nearest_of(self, query, meaning));
+        let semantic = meaning
+            .as_ref()
+            .zip(nearest.as_deref())
+            .map(|(meaning, nearest)| postio_index::Semantic {
+                vector: &meaning.vector,
+                model: &meaning.model,
+                scan_cap: postio_index::SCAN_CAP,
+                known: Some(nearest),
+            });
         search::conversations(
             &self.wiring.database,
             account,

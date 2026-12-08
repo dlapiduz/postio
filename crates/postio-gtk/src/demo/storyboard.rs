@@ -536,6 +536,7 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
     }
     if meaning {
         postio_demo::embed_demo(&database).await;
+        super::hold_meaning();
     }
     let vault = vault
         .then(super::demo_vault)
@@ -912,6 +913,10 @@ fn deliver_input(
         Input::Event(event) => {
             let account = acting.account;
             let emitted = match event {
+                EnvEvent::MeaningReady => {
+                    super::release_meaning();
+                    true
+                }
                 EnvEvent::MailboxesChanged => acting.sink.emit(Event::MailboxesChanged { account }),
                 EnvEvent::ConnectionLost => acting.sink.emit(Event::ConnectionChanged {
                     account,
