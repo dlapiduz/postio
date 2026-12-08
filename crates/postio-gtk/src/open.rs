@@ -148,6 +148,7 @@ impl OpenMessage {
                 CommandId::PrevMessage,
                 CommandId::NextMessage,
                 CommandId::DismissMarker,
+                CommandId::DismissWarning,
                 CommandId::ThreadMenu,
                 CommandId::SwitchTreatment,
                 CommandId::ShowImages,
