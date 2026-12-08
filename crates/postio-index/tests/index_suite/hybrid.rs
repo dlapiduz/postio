@@ -187,12 +187,27 @@ async fn meaning_costs_a_fixed_handful_of_statements_on_top_of_the_words() {
 }
 
 async fn conversations_for(corpus: &Corpus, text: &str, cap: u64) -> Vec<MessageId> {
+    ordered(
+        corpus,
+        text,
+        cap,
+        postio_search::results::ConversationOrder::BestMatch,
+    )
+    .await
+}
+
+async fn ordered(
+    corpus: &Corpus,
+    text: &str,
+    cap: u64,
+    order: postio_search::results::ConversationOrder,
+) -> Vec<MessageId> {
     use postio_index::executor::{ConversationRequest, search_conversations_semantic};
     let query = parse(text, jiff::civil::date(2026, 12, 6));
     let request = ConversationRequest {
         account: AccountScope::Account(corpus.account),
         query: &query,
-        order: postio_search::results::ConversationOrder::BestMatch,
+        order,
         offset: 0,
         limit: 25,
         today: jiff::civil::date(2026, 12, 6),
@@ -225,6 +240,24 @@ async fn conversations_take_in_what_meaning_finds_and_keep_the_words_first() {
     assert_eq!(
         conversations_for(&corpus, "lease", 3).await,
         vec![corpus.lease]
+    );
+}
+
+#[tokio::test]
+async fn the_dated_list_counts_what_meaning_found_as_the_best_match_list_does() {
+    use postio_search::results::ConversationOrder::{BestMatch, Newest};
+    let store = test_support::memory().await;
+    let corpus = corpus(&store).await;
+
+    let best = ordered(&corpus, "lease", 1_000, BestMatch).await;
+    let mut newest = ordered(&corpus, "lease", 1_000, Newest).await;
+    let mut same = best.clone();
+    same.sort();
+    newest.sort();
+
+    assert_eq!(
+        newest, same,
+        "one query, one list, whatever order it is read in"
     );
 }
 

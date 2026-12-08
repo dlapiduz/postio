@@ -1011,8 +1011,8 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_after_the_query_is_
     let dated = page(postio_search::results::ConversationOrder::Newest, 50);
     assert_eq!(
         (dated.total, dated.hits.len()),
-        (1, 1),
-        "the dated list is what the words found"
+        (2, 2),
+        "the dated list counts what meaning found too"
     );
     let asked: Vec<_> = runtime
         .requests()
