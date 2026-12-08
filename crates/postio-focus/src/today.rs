@@ -332,7 +332,8 @@ impl FocusController {
             bills: &today.bills,
             readings: &today.readings,
         });
-        screen.footer = today::footer(self.bar.keymap());
+        let on = today.position.and_then(|at| self.row_key(at));
+        screen.footer = today::footer(self.bar.keymap(), on.as_ref());
         vec![Step::Show(Intent::Today(Box::new(screen)))]
     }
 
