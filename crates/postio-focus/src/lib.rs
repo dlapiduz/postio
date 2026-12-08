@@ -569,6 +569,9 @@ pub enum Intent {
     Print {
         message: MessageId,
     },
+    WarningDismissed {
+        message: MessageId,
+    },
     ThreadMenu(Box<postio_ui::thread_outline::ThreadMenuView>),
     Outline(Box<postio_ui::thread_outline::OutlineView>),
     OutlineFocusFilter,
@@ -2503,6 +2506,11 @@ impl FocusController {
             Some(SurfaceKind::Message) if id == CommandId::ViewSource => {
                 if let Some(message) = self.surfaces.reading() {
                     return Some(self.open_source(message, Over::Message));
+                }
+            }
+            Some(SurfaceKind::Message) if id == CommandId::DismissWarning => {
+                if let Some(message) = self.surfaces.reading() {
+                    return Some(vec![feed::Step::Show(Intent::WarningDismissed { message })]);
                 }
             }
             Some(SurfaceKind::Message) if id == CommandId::Print => {

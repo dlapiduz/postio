@@ -151,3 +151,4 @@ postio-tui Input::ConflictPick # the terminal has no pointer
 postio-tui Input::ReminderOpened # a terminal's desktop notification carries no buttons, so it says the reminder only
 postio-tui Input::ReminderSnoozed # a terminal's desktop notification carries no buttons, so it says the reminder only
 postio-tui Input::EventEditorNextOffer # the terminal has Agenda's editor, not the grids' move prompt (spec 017 Q9)
+postio-tui Intent::WarningDismissed # the terminal draws the flagged sentence and has no dismissal of its own yet (spec 018 T048)

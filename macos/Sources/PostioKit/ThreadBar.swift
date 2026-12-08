@@ -168,13 +168,21 @@ struct ThreadMenuButton: View {
 struct ThreadBannerView: View {
     let banner: ThreadBannerFfi
     var tinted = false
+    var warns = false
     let run: () -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
+            if warns {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+            }
             Text(banner.text)
                 .font(.system(size: 12.5))
-                .foregroundStyle(tinted ? .primary : .secondary)
+                .foregroundStyle(tinted || warns ? .primary : .secondary)
+                .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button(action: run) {
@@ -191,7 +199,9 @@ struct ThreadBannerView: View {
         .padding(.vertical, 10)
         .background(
             RoundedRectangle(cornerRadius: 8).fill(
-                tinted ? AnyShapeStyle(Color.accentColor.opacity(0.12)) : AnyShapeStyle(.quaternary.opacity(0.6))))
+                warns
+                    ? AnyShapeStyle(Color.orange.opacity(0.14))
+                    : tinted ? AnyShapeStyle(Color.accentColor.opacity(0.12)) : AnyShapeStyle(.quaternary.opacity(0.6))))
         .accessibilityElement(children: .contain)
     }
 }

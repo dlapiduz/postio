@@ -2562,6 +2562,11 @@ impl FocusWindow {
             Intent::Run(id) => self.act(*id),
             Intent::ContactPopover(view) => self.show_contact_popover(view),
             Intent::Print { message } => self.print(*message),
+            Intent::WarningDismissed { .. } => {
+                let _ = self
+                    .reading()
+                    .is_some_and(|reading| reading.dismiss_warning());
+            }
             Intent::Confirm(question) => self.ask_controller(question),
             Intent::ContactsSettings(view) => {
                 if let Some(settings) = self.settings() {

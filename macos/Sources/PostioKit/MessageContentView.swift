@@ -87,10 +87,13 @@ public struct MessageHeaderWords: Equatable {
     public let card: Card?
     public let attachments: [FocusAttachmentFfi]
     public let signed: SignedMarkFfi?
+    public let warning: ThreadBannerFfi?
 
     public init(
-        view: FocusMessageViewFfi, thread: Thread = .none, binding: (String) -> String?
+        view: FocusMessageViewFfi, thread: Thread = .none, warned: Bool = true,
+        binding: (String) -> String?
     ) {
+        warning = warned ? view.warning : nil
         func key(_ action: FocusRowActionFfi) -> Key {
             Key(command: action.command, label: action.label, cap: KeyCapSpelling.cap(binding(action.command)))
         }
@@ -208,6 +211,7 @@ public struct MessageContentView<BodyView: View>: View {
     }
 
     private static var latest: String { "latest_in_thread" }
+    private static var dismissWarning: String { "dismiss_warning" }
 
     @ViewBuilder
     private func draw(_ block: MessageBlock) -> some View {
@@ -240,6 +244,8 @@ public struct MessageContentView<BodyView: View>: View {
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+        case let .warning(banner):
+            ThreadBannerView(banner: banner, warns: true) { run(Self.dismissWarning) }
         case let .card(card):
             MessageActionCard(card: card, run: run)
         case let .unsubscribe(offer, state):
@@ -271,6 +277,7 @@ public enum MessageBlock: Equatable, Identifiable {
     case labels
     case sender
     case senderWarning(String)
+    case warning(ThreadBannerFfi)
     case card(MessageHeaderWords.Card)
     /// Gone once the list is left: its absence is the confirmation.
     case unsubscribe(UnsubscribeOfferFfi, Unsubscribing.State)
@@ -288,6 +295,7 @@ public enum MessageBlock: Equatable, Identifiable {
         case .labels: "labels"
         case .sender: "sender"
         case .senderWarning: "senderWarning"
+        case .warning: "warning"
         case .card: "card"
         case .unsubscribe: "unsubscribe"
         case .renderMode: "renderMode"
@@ -310,7 +318,9 @@ public enum MessageBlock: Equatable, Identifiable {
         if let banner = words.thread.banner { blocks.append(.olderBanner(banner)) }
         if let banner = words.thread.matchBanner { blocks.append(.matchBanner(banner)) }
         if !words.thread.kicker.isEmpty { blocks.append(.kicker(words.thread.kicker)) }
-        blocks += [.subject(words.subject), .labels, .sender]
+        blocks += [.subject(words.subject), .labels]
+        if let warning = words.warning { blocks.append(.warning(warning)) }
+        blocks.append(.sender)
         if let warning = document?.senderWarning { blocks.append(.senderWarning(warning)) }
         if let card = words.card { blocks.append(.card(card)) }
         if let document {
@@ -339,6 +349,7 @@ public enum MessageBlock: Equatable, Identifiable {
         case .labels: MessageRhythm.subjectToLabels
         case .sender: MessageRhythm.labelsToSender
         case .senderWarning: MessageRhythm.senderToCard
+        case .warning: MessageRhythm.labelsToSender
         case .card: MessageRhythm.senderToCard
         case .unsubscribe: MessageRhythm.cardToNotice
         case .renderMode: MessageRhythm.cardToBody

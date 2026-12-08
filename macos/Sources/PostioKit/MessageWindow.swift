@@ -94,6 +94,7 @@ public final class MessageWindowModel {
     @ObservationIgnored private let handOff: (URL) -> Void
     public private(set) var notice: String?
     public private(set) var said: Said?
+    private var dismissedWarning: Int64?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var away = false
     /// Not started again for this message until another is shown.
@@ -201,6 +202,7 @@ public final class MessageWindowModel {
         notice = nil
         noticeTask?.cancel()
         said = nil
+        dismissedWarning = nil
         if wasOpen != (false, false) { tell() }
     }
 
@@ -306,6 +308,16 @@ public final class MessageWindowModel {
                     self.say(words)
                 }
             })
+    }
+
+    /// Whether `message` may show the warning its view carries.
+    public func warns(_ message: Int64) -> Bool {
+        dismissedWarning != message
+    }
+
+    public func warningDismissed(_ message: Int64) {
+        guard shown == message else { return }
+        dismissedWarning = message
     }
 
     public func dismissSaid() {
@@ -442,6 +454,7 @@ public final class MessageWindowModel {
     private func show(_ message: Int64) {
         shown = message
         chosen = nil
+        dismissedWarning = nil
         settledRead = nil
         armDwell()
         read(message, keepingScroll: false)

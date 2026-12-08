@@ -146,9 +146,10 @@ fn open(name: &str) -> Result<Arc<Session>, SessionError> {
     if matches!(screen, Some("05" | "06")) {
         crate::session::blocking(postio_demo::compose_demo(&database, account));
     }
-    let (config, vault) = demo_config(screen).map_err(|error| SessionError::StoreUnavailable {
-        message: format!("The demo's vault could not be made: {error}"),
-    })?;
+    let (config, vault) =
+        demo_config(seed, screen).map_err(|error| SessionError::StoreUnavailable {
+            message: format!("The demo's vault could not be made: {error}"),
+        })?;
     if let Some(vault) = vault
         && let Ok(mut kept) = DEMO_VAULT.lock()
     {
@@ -201,10 +202,21 @@ fn open(name: &str) -> Result<Arc<Session>, SessionError> {
 const DEMO_MODEL: &str = "\n[focus.model]\nendpoint = \"unix:/nonexistent/postio-demo-model.sock\"\n\
 model = \"demo\"\nneeds_action = false\ndigest_summary = true\nlike_this = false\n";
 
+#[cfg(feature = "demo")]
+const WATCHING_MODEL: &str = "\n[focus.model]\nendpoint = \"unix:/nonexistent/postio-demo-model.sock\"\n\
+model = \"demo\"\nneeds_action = false\ndigest_summary = false\nlike_this = false\n\
+attachment_summary = false\ngist = true\n";
+
 /// The demo's file for `screen`, and the vault it names, if any.
 #[cfg(feature = "demo")]
-fn demo_config(screen: Option<&str>) -> std::io::Result<(String, Option<tempfile::TempDir>)> {
+fn demo_config(
+    seed: postio_demo::Seed,
+    screen: Option<&str>,
+) -> std::io::Result<(String, Option<tempfile::TempDir>)> {
     let base = postio_demo::config();
+    if seed == postio_demo::Seed::Watched {
+        return Ok((format!("{base}{WATCHING_MODEL}"), None));
+    }
     match screen {
         Some("22" | "23") => Ok((format!("{base}{DEMO_MODEL}"), None)),
         Some("25") => {
@@ -343,7 +355,7 @@ mod tests {
     /// stays as seeded.
     #[test]
     fn the_digest_and_capture_screens_have_a_model_and_a_vault() {
-        let (text, vault) = demo_config(Some("22")).expect("a config");
+        let (text, vault) = demo_config(postio_demo::Seed::Small, Some("22")).expect("a config");
         let config = postio_config::Config::from_toml_str(&text).expect("it parses");
         assert!(
             config
@@ -361,7 +373,7 @@ mod tests {
         );
         assert!(vault.is_none());
 
-        let (text, vault) = demo_config(Some("25")).expect("a config");
+        let (text, vault) = demo_config(postio_demo::Seed::Small, Some("25")).expect("a config");
         let config = postio_config::Config::from_toml_str(&text).expect("it parses");
         let vault = vault.expect("a vault");
         let configured = config.focus.vault.expect("[focus.vault]");
@@ -369,9 +381,25 @@ mod tests {
         assert!(vault.path().join("Projects/Harbor.md").exists());
         assert!(config.focus.model.is_none(), "{text}");
 
-        let (text, vault) = demo_config(None).expect("a config");
+        let (text, vault) = demo_config(postio_demo::Seed::Small, None).expect("a config");
         assert_eq!(text, postio_demo::config());
         assert!(vault.is_none());
+    }
+
+    #[test]
+    fn the_watched_demo_keeps_its_gist_switched_on_and_asks_its_model_nothing_else() {
+        use postio_config::model::ModelFeature;
+        let (text, _) = demo_config(postio_demo::Seed::Watched, None).expect("a config");
+        let focus = postio_config::Config::from_toml_str(&text)
+            .expect("it parses")
+            .focus;
+        assert!(
+            focus.model_for(ModelFeature::Gist).is_some(),
+            "the host forgets kept gists while their switch is off: {text}"
+        );
+        for other in [ModelFeature::NeedsAction, ModelFeature::ScamWarnings] {
+            assert!(focus.model_for(other).is_none(), "{other:?}: {text}");
+        }
     }
 
     /// The demo touches nobody's files: every ask for `config.toml` gets the demo's throwaway file.

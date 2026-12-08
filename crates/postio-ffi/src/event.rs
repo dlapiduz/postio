@@ -571,6 +571,9 @@ pub enum UiEvent {
     FocusSource {
         verb: crate::focus_source::SourceVerbFfi,
     },
+    FocusWarningDismissed {
+        message: i64,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

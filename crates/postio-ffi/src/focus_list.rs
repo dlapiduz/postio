@@ -686,6 +686,18 @@ impl FocusDriver {
         self.focus.lock().expect("focus lock").places(filter)
     }
 
+    fn dismiss_warning(&self, message: postio_model::MessageId) {
+        self.say(UiEvent::FocusWarningDismissed {
+            message: message.get(),
+        });
+        let client = self.client.clone();
+        self.runtime.spawn(async move {
+            if let Err(error) = client.dismiss_warning(message).await {
+                tracing::warn!(%error, "a dismissed warning was not kept: {error}");
+            }
+        });
+    }
+
     pub(crate) fn set_config_path(&self, path: Option<std::path::PathBuf>) {
         *self.config_path.lock().expect("config path lock") = path;
     }
@@ -1022,6 +1034,7 @@ impl FocusDriver {
                     self.say(UiEvent::FocusReader { verb });
                 }
             }
+            Intent::WarningDismissed { message } => self.dismiss_warning(message),
             Intent::OpenSource { message, over, .. } => self.say(UiEvent::FocusOpenSource {
                 message: message.get(),
                 over: over.into(),
