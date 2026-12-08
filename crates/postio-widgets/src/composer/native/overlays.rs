@@ -240,7 +240,6 @@ fn quote_fold_notices(overlays: &mut Overlays) {
         let (y, height) = inner.view.line_yrange(&start);
         let notice = overlays.reuse("postio-quote-fold", || {
             let button = gtk::Button::new();
-            button.add_css_class("flat");
             button.set_halign(gtk::Align::Start);
             let me = inner.me.clone();
             button.connect_clicked(move |_| {
@@ -250,7 +249,16 @@ fn quote_fold_notices(overlays: &mut Overlays) {
             });
             button
         });
-        notice.set_label(&super::quoted::notice(count));
+        let words = postio_ui::compose::quote_fold_notice(count);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, crate::widgets::space::S2);
+        line.append(&gtk::Label::new(Some(&words)));
+        if let Some(key) = inner.quote_fold_key.borrow().as_deref() {
+            line.append(&crate::widgets::keyhint::cap(key));
+        }
+        notice.set_child(Some(&line));
+        notice.update_property(&[gtk::accessible::Property::Label(&format!(
+            "{words}. Show the whole quote"
+        ))]);
         let mut line_start = start;
         line_start.set_line_offset(0);
         let x = inner.view.iter_location(&line_start).x();

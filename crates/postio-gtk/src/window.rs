@@ -1798,6 +1798,7 @@ impl FocusWindow {
 
     fn expand_quoted_cap(&self) -> Option<String> {
         postio_ui::hints::key(&self.keymap(), CommandId::ExpandQuoted)
+            .map(|key| postio_ui::hints::short(&key))
     }
 
     pub fn open_thread_draft(&self, draft: postio_model::DraftId) {

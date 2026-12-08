@@ -37,8 +37,13 @@ expect  = "The ringed result is open over the results."
 
 [[step]]
 command = "reply"
-check   = { composer.open = true, keyboard.field = "body", app.focus.composer.quoted = true, app.focus.composer.quote_notice = "10 more quoted lines" }
-expect  = "The reply opens, quoting the hit: its first lines, and a notice that says how many more are folded away."
+check   = { composer.open = true, keyboard.field = "body", app.focus.composer.quoted = true, app.focus.composer.quote_notice = "6 more quoted lines" }
+expect  = "The reply opens, quoting the hit: its first lines, and a notice that says how many more are folded away and names the key that shows them."
+
+[[step]]
+command = "expand_quoted"
+check   = { composer.open = true, keyboard.field = "body", app.focus.composer.quote_notice = { absent = true } }
+expect  = "The key on the notice shows the whole quote; the notice goes, and the caret stays in the reply."
 
 [[step]]
 command = "back"

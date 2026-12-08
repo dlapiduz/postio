@@ -3345,6 +3345,11 @@ impl Composer {
                 }
             }),
         );
+        imp.body.set_quote_fold_key(
+            hints::key(keymap, CommandId::ExpandQuoted)
+                .map(|key| hints::short(&key))
+                .as_deref(),
+        );
         if let Some(language) = imp.language.borrow().as_ref() {
             language.picker().set_keymap(keymap);
         }
@@ -3493,10 +3498,14 @@ impl Composer {
             .then(|| format!("text box: {}", native::a11y::BODY))
     }
 
+    pub fn set_quote_folded(&self, folded: bool) {
+        self.imp().body.set_quote_folded(folded);
+    }
+
     pub fn quote_fold_notice(&self) -> Option<String> {
-        native::fold_notice(&self.imp().body.widget())
-            .and_then(|notice| notice.label())
-            .map(Into::into)
+        let notice = native::fold_notice(&self.imp().body.widget())?;
+        let words = notice.child()?.first_child()?;
+        Some(words.downcast_ref::<gtk::Label>()?.text().into())
     }
 
     pub fn toolbar_caps(&self) -> Vec<String> {

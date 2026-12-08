@@ -38,18 +38,15 @@ pub(super) fn held_back(text: &str) -> Option<(u32, usize)> {
             seen += 1;
             if seen == SHOWN_LINES {
                 let rest = text.chars().skip(index + 1).collect::<String>();
-                return Some((index as u32, rest.split('\n').count()));
+                let lines = rest
+                    .split('\n')
+                    .filter(|line| !line.trim().is_empty())
+                    .count();
+                return (lines > 0).then_some((index as u32, lines));
             }
         }
     }
     None
-}
-
-pub(super) fn notice(count: usize) -> String {
-    match count {
-        1 => "1 more quoted line".to_owned(),
-        count => format!("{count} more quoted lines"),
-    }
 }
 
 impl Inner {

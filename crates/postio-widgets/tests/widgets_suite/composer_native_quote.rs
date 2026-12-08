@@ -66,14 +66,39 @@ fn notice(shown: &super::composer_native_input::Shown) -> Option<gtk::Button> {
     postio_widgets::composer::native::fold_notice(shown.surface.view().upcast_ref())
 }
 
+fn said(button: &gtk::Button) -> Vec<String> {
+    let mut texts = Vec::new();
+    let mut stack = vec![button.clone().upcast::<gtk::Widget>()];
+    while let Some(widget) = stack.pop() {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            texts.push(label.text().to_string());
+        }
+        let mut child = widget.last_child();
+        while let Some(next) = child {
+            child = next.prev_sibling();
+            stack.push(next);
+        }
+    }
+    texts
+}
+
 pub fn a_folded_quote_says_how_many_lines_it_holds_back_and_its_notice_opens_it() {
     let shown = shown(reply());
+    shown.surface.set_quote_fold_key(Some("Ctrl+\u{21e7}+Q"));
     assert!(
         until(|| notice(&shown).is_some()),
         "the quote hides two lines and says nothing"
     );
     let button = notice(&shown).expect("checked");
-    assert_eq!(button.label().as_deref(), Some("2 more quoted lines"));
+    assert!(
+        until(|| said(&button) == ["2 more quoted lines", "Ctrl+\u{21e7}+Q"]),
+        "the notice names what it holds back and the key that opens it: {:?}",
+        said(&button)
+    );
+    assert!(
+        !button.has_css_class("flat"),
+        "the notice is drawn as a button, not as words in the quote"
+    );
     button.emit_clicked();
     assert!(!shown.surface.quote_folded(), "the notice did not open it");
     assert!(
@@ -97,4 +122,20 @@ pub fn the_notice_never_covers_the_text_below_the_quote() {
         "the notice ({:?}) overlaps the line below the quote at {below}",
         bounds
     );
+}
+
+pub fn the_count_leaves_out_the_blank_lines_between_paragraphs() {
+    let shown = shown(Document {
+        blocks: vec![
+            Block::Paragraph(vec![Inline::Text("Thanks".into())]),
+            Block::Quoted(postio_body::quote_of(
+                None,
+                "first line\nsecond line\nthird line\n\nfifth line",
+                "quote",
+            )),
+        ],
+    });
+    assert!(until(|| notice(&shown).is_some()), "no notice");
+    let button = notice(&shown).expect("checked");
+    assert_eq!(said(&button), ["1 more quoted line"]);
 }

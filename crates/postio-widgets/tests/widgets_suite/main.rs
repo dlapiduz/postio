@@ -176,6 +176,10 @@ const CASES: &[(&str, fn())] = &[
         composer_native_quote::the_notice_never_covers_the_text_below_the_quote as fn(),
     ),
     (
+        "composer_native_quote::the_count_leaves_out_the_blank_lines_between_paragraphs",
+        composer_native_quote::the_count_leaves_out_the_blank_lines_between_paragraphs as fn(),
+    ),
+    (
         "composer_native_image::an_inline_image_is_a_picture_of_its_blob_at_its_place",
         composer_native_image::an_inline_image_is_a_picture_of_its_blob_at_its_place as fn(),
     ),
