@@ -1666,10 +1666,10 @@ fn the_systems_embedder_embeds_each_language_and_a_message_it_declines_does_not_
     let client = world
         .host()
         .connect(postio_client::protocol::ClientKind::Test);
-    let progress = world
-        .rt
-        .block_on(client.embedding_progress())
-        .expect("progress");
+    let progress = eventually(&world, || {
+        let progress = world.rt.block_on(client.embedding_progress()).ok()?;
+        (progress.embedded == 3).then_some(progress)
+    });
     assert_eq!(
         progress.embedded, 3,
         "the Greek note is done, not owed: {progress:?}"
