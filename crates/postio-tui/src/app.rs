@@ -187,6 +187,10 @@ pub enum Effect {
     Launch(std::path::PathBuf),
     SaveAllowlist(postio_ui::allowlist::RemoteImageAllowList),
     SetReading(postio_config::Reading),
+    SetModelSwitch {
+        feature: postio_config::ModelFeature,
+        on: bool,
+    },
     SaveSearch(postio_focus::SaveSearch),
     ReadSource(postio_model::MessageId),
     ImportKeys(postio_model::MessageId),
@@ -826,6 +830,7 @@ impl App {
                 KeyCode::Enter if was == Section::Calendars => {
                     return self.tell(postio_focus::Input::CalendarsSyncNow);
                 }
+                KeyCode::Char(' ') if was == Section::Model => return self.toggle_filing(),
                 KeyCode::Enter => return vec![Effect::EditConfig(Some(was))],
                 _ => {
                     if let Outcome::Command(id) = self.keys.press(key, KeyContext::Global, false) {
@@ -1274,6 +1279,32 @@ impl App {
             .model
             .as_ref()
             .map_or(postio_config::ModelChoice::None, |model| model.choice())
+    }
+
+    /// `None` with no model chosen, where there is nothing to switch.
+    pub fn model_filing(&self) -> Option<bool> {
+        let model = self.features.section.0.model.as_ref()?;
+        Some(model.switched_on(postio_config::ModelFeature::Filing))
+    }
+
+    fn toggle_filing(&mut self) -> Vec<Effect> {
+        let Some(model) = self.features.section.0.model.as_mut() else {
+            return Vec::new();
+        };
+        model.filing = !model.filing;
+        let on = model.filing;
+        // Off and on again starts filing afresh: the corrections that stopped it no longer count
+        // (spec 018 US8.4).
+        if !on && let Some(counts) = self.counts.as_mut() {
+            counts.model_filing_stopped = false;
+        }
+        vec![
+            Effect::SetModelSwitch {
+                feature: postio_config::ModelFeature::Filing,
+                on,
+            },
+            Effect::Redraw,
+        ]
     }
 
     pub fn model_filing_notice(&self) -> Option<&'static str> {

@@ -972,6 +972,14 @@ fn perform(
                     tracing::warn!(%error, "could not write where messages open");
                 }
             }
+            Effect::SetModelSwitch { feature, on } => {
+                if let Err(error) = crate::config_file::path()
+                    .ok_or_else(|| "There is no config.toml here".to_owned())
+                    .and_then(|path| crate::config_file::set_model_switch(&path, feature, on))
+                {
+                    tracing::warn!(%error, "could not write the model switch");
+                }
+            }
             Effect::ImportKeys(message) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
