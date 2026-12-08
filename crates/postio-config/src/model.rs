@@ -93,13 +93,13 @@ impl AccountSwitches {
             ModelFeature::QuerySuggestion
             | ModelFeature::AskMail
             | ModelFeature::CatchUp
+            | ModelFeature::ReplySuggestion
+            | ModelFeature::Rewrite
+            | ModelFeature::ShortReplies
             | ModelFeature::AttachmentSummary
             | ModelFeature::FollowUps
             | ModelFeature::ScamWarnings
             | ModelFeature::Gist
-            | ModelFeature::ReplySuggestion
-            | ModelFeature::Rewrite
-            | ModelFeature::ShortReplies
             | ModelFeature::ComposeSubject
             | ModelFeature::ComposeChecks => None,
         }
