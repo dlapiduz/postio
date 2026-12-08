@@ -374,16 +374,19 @@ impl EditorSession {
     /// Where the person's own words end: before the quoted message a reply carries, else the end.
     pub fn own_text_end(&self) -> u32 {
         use postio_body::projection::{AtomicKind, Run};
-        self.projection
-            .runs()
-            .find_map(|(start, run)| match run {
-                Run::Atomic {
-                    kind: AtomicKind::Quoted,
-                    ..
-                } => Some(start.saturating_sub(1)),
-                _ => None,
-            })
-            .unwrap_or_else(|| self.projection.text().chars().count() as u32)
+        let text = self.projection.text();
+        let Some(quote) = self.projection.runs().find_map(|(start, run)| match run {
+            Run::Atomic {
+                kind: AtomicKind::Quoted,
+                ..
+            } => Some(start),
+            _ => None,
+        }) else {
+            return text.chars().count() as u32;
+        };
+        let above: String = text.chars().take(quote as usize).collect();
+        let own = postio_body::quote::without_attribution(&above).trim_end();
+        own.chars().count() as u32
     }
 
     pub fn select_own_text(&mut self) {

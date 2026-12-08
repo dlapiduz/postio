@@ -534,3 +534,47 @@ fn a_draft_with_no_quote_is_all_its_own_text() {
     let end = session.text().chars().count() as u32;
     assert_eq!(session.selection_offsets(), (0, end));
 }
+
+#[test]
+fn a_replacement_of_the_draft_keeps_the_line_that_introduces_the_quote() {
+    let mut document =
+        postio_body::markdown::to_document("one\n\ntwo\n\nOn 2026-06-02, Ada wrote:");
+    document
+        .blocks
+        .push(postio_body::Block::Quoted(postio_body::quote_of(
+            Some("<p>they wrote</p>"),
+            "they wrote",
+            "quote",
+        )));
+    let mut session = EditorSession::new();
+    session.load(document);
+    let mut buffer = Buffer::default();
+    buffer.take(&mut session);
+
+    session.select_own_text();
+    assert_eq!(session.selection_offsets(), (0, 7), "\"one\\ntwo\" alone");
+    session.insert_suggestion(&["First.".to_owned()], true, 9_000);
+    buffer.take(&mut session);
+    assert!(
+        session
+            .text()
+            .starts_with("First.\nOn 2026-06-02, Ada wrote:"),
+        "{:?}",
+        session.text()
+    );
+}
+
+#[test]
+fn a_draft_of_only_the_introducing_line_has_no_own_text_to_replace() {
+    let mut document = postio_body::markdown::to_document("On 2026-06-02, Ada wrote:");
+    document
+        .blocks
+        .push(postio_body::Block::Quoted(postio_body::quote_of(
+            Some("<p>they wrote</p>"),
+            "they wrote",
+            "quote",
+        )));
+    let mut session = EditorSession::new();
+    session.load(document);
+    assert_eq!(session.own_text_end(), 0);
+}
