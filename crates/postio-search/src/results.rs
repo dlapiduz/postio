@@ -270,6 +270,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_place_in_an_attachment_reads_as_a_person_would_name_it() {
+        let named: Vec<String> = [
+            Location::Page(3),
+            Location::Sheet {
+                name: "Budget".to_owned(),
+                row: 12,
+            },
+            Location::Slide(4),
+            Location::Paragraph(2),
+            Location::Line(17),
+            Location::Table { index: 1, row: 5 },
+            Location::ImageText,
+            Location::Transcript,
+        ]
+        .iter()
+        .map(Location::label)
+        .collect();
+        assert_eq!(
+            named,
+            [
+                "Page 3",
+                "Sheet \u{2018}Budget\u{2019}, row 12",
+                "Slide 4",
+                "Paragraph 2",
+                "Line 17",
+                "Table 1, row 5",
+                "Text in an image",
+                "Transcript",
+            ]
+        );
+    }
+
+    #[test]
     fn toggling_relevance_gives_newest_and_back_again() {
         assert_eq!(ResultOrder::Relevance.toggled(), ResultOrder::Newest);
         assert_eq!(ResultOrder::Newest.toggled(), ResultOrder::Relevance);
