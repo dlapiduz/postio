@@ -2233,7 +2233,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::DismissSuggestion,
         title: "Dismiss the suggestion",
-        default_binding: "mod+shift+j",
+        default_binding: "mod+alt+d",
         contexts: Context::Composer.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
