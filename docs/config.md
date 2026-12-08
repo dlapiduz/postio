@@ -33,7 +33,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `check_for_mail` | string | `"idle"` | How Postio learns of new mail: `idle` (push over `IDLE` on INBOX), `poll` (every mailbox each `poll_interval_secs`) or `manual` (never on its own). |
+| `check_for_mail` | string | `"idle"` | How Postio learns of new mail: `idle` (push on INBOX), `poll` (every `poll_interval_secs`) or `manual`. |
 | `poll_interval_secs` | integer | `300` | Polling interval for folders without `IDLE`, in seconds. |
 | `max_connections` | integer | `5` | Maximum simultaneous IMAP connections per account. |
 | `sync_on_startup` | boolean | `true` | Start a sync as soon as the app opens. |
@@ -51,7 +51,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes. Omit the key for no limit -- the store is a cache and may evict what is refetchable, never message text or drafts. |
+| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes; omit for no limit. The store is a cache: it evicts only what is refetchable. |
 
 ## `[compose]`
 
@@ -65,7 +65,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `preview` | string | `"toggle"` | How the terminal composer shows the message it would send: `toggle` (one key swaps editor and preview) or `split` (side by side). |
+| `preview` | string | `"toggle"` | How the terminal composer previews the message: `toggle` (one key swaps) or `split`. |
 | `mouse` | boolean | `true` | Whether the terminal frontend takes the mouse. `false` leaves the terminal's own text selection; every key still works. |
 | `colors` | table | `{}` | Terminal colours by role: `text`, `dim`, `accent`, `selection`, `focus`, `unread`, `flagged`, `link`, `quote`, `code`, `error`, `warning`, `success`. A value is a colour name, a palette number or `#rrggbb`. `NO_COLOR` overrides every one. |
 
@@ -114,6 +114,9 @@ needs_action = true
 digest_summary = true
 like_this = true
 attachment_summary = true
+reply_suggestion = true
+rewrite = true
+short_replies = true
 text_recognition = false
 rules_from_words = true
 event_from_prose = true
@@ -168,6 +171,9 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `ask_mail` | boolean | `true` | Ask your mail. |
 | `catch_up` | boolean | `true` | Catch me up. |
 | `accounts` | table | `none` | Per-address, off only. |
+| `reply_suggestion` | boolean | `true` | Suggest a reply. |
+| `rewrite` | boolean | `true` | Rewrite a draft. |
+| `short_replies` | boolean | `true` | Short answers. |
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
 | `attachment_summary` | boolean | `true` | Offer "What's in this attachment", a summary with page references. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |

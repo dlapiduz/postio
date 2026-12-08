@@ -26,7 +26,10 @@ pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
         | ModelFeature::QuerySuggestion
         | ModelFeature::AskMail
         | ModelFeature::CatchUp
-        | ModelFeature::Gist => None,
+        | ModelFeature::Gist
+        | ModelFeature::ReplySuggestion
+        | ModelFeature::Rewrite
+        | ModelFeature::ShortReplies => None,
     }
 }
 

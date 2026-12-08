@@ -491,6 +491,14 @@ pub enum Req {
     ContactFromSignature(MessageId),
     SaveFilterRules(Vec<ProposedRule>),
     UnsaveFilterRules(Vec<ProposedRule>),
+    SuggestReply {
+        message: MessageId,
+        draft: String,
+    },
+    Rewrite {
+        style: postio_ui::compose::RewriteStyle,
+        text: String,
+    },
     DigestPreview {
         queries: Vec<String>,
         since: jiff::Timestamp,
@@ -820,6 +828,8 @@ pub enum Resp {
     RulesFromWords(Option<RulesProposal>),
     EventFromProse(Option<EventProposal>),
     ContactFromSignature(Option<ContactProposal>),
+    SuggestReply(Option<Vec<Vec<String>>>),
+    Rewrite(Option<String>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     ThreadSummary(ThreadSummaryReply),
     ModelInput(Option<String>),

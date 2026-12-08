@@ -237,6 +237,8 @@ impl Req {
             Req::ContactFromSignature(_) => "ContactFromSignature",
             Req::SaveFilterRules(_) => "SaveFilterRules",
             Req::UnsaveFilterRules(_) => "UnsaveFilterRules",
+            Req::SuggestReply { .. } => "SuggestReply",
+            Req::Rewrite { .. } => "Rewrite",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
             Req::TakeBackFilter { .. } => "TakeBackFilter",
@@ -2138,6 +2140,32 @@ impl Client {
             Req::RulesFromWords(sentence.to_owned()),
             "rules from a sentence",
             only!(Resp::RulesFromWords),
+        )
+        .await
+    }
+
+    pub async fn suggest_reply(
+        &self,
+        message: MessageId,
+        draft: String,
+    ) -> Result<Option<Vec<Vec<String>>>, StoreError> {
+        self.read(
+            Req::SuggestReply { message, draft },
+            "a suggested reply",
+            only!(Resp::SuggestReply),
+        )
+        .await
+    }
+
+    pub async fn rewrite(
+        &self,
+        style: postio_ui::compose::RewriteStyle,
+        text: String,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::Rewrite { style, text },
+            "a rewrite",
+            only!(Resp::Rewrite),
         )
         .await
     }

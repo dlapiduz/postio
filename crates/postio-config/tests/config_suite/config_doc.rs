@@ -52,7 +52,8 @@ const ENTRIES: &[Entry] = &[
         path: "sync.check_for_mail",
         kind: "string",
         default: "\"idle\"",
-        description: "How Postio learns of new mail: `idle` (push over `IDLE` on INBOX), `poll` (every mailbox each `poll_interval_secs`) or `manual` (never on its own).",
+        description: "How Postio learns of new mail: `idle` (push on INBOX), `poll` (every \
+                       `poll_interval_secs`) or `manual`.",
     },
     Entry {
         path: "sync.poll_interval_secs",
@@ -130,9 +131,8 @@ const ENTRIES: &[Entry] = &[
         path: "storage.max_bytes",
         kind: "integer",
         default: "unset (no limit)",
-        description: "Ceiling on the local blob store, in bytes. Omit the key for no limit -- \
-                       the store is a cache and may evict what is refetchable, never message \
-                       text or drafts.",
+        description: "Ceiling on the local blob store, in bytes; omit for no limit. The store \
+                       is a cache: it evicts only what is refetchable.",
     },
     Entry {
         path: "compose.signature_on_reply",
@@ -158,8 +158,8 @@ const ENTRIES: &[Entry] = &[
         path: "tui.preview",
         kind: "string",
         default: "\"toggle\"",
-        description: "How the terminal composer shows the message it would send: `toggle` \
-                       (one key swaps editor and preview) or `split` (side by side).",
+        description: "How the terminal composer previews the message: `toggle` (one key \
+                       swaps) or `split`.",
     },
     Entry {
         path: "tui.mouse",
@@ -327,6 +327,24 @@ const ENTRIES: &[Entry] = &[
         description: "Per-address, off only.",
     },
     Entry {
+        path: "focus.model.reply_suggestion",
+        kind: "boolean",
+        default: "true",
+        description: "Suggest a reply.",
+    },
+    Entry {
+        path: "focus.model.rewrite",
+        kind: "boolean",
+        default: "true",
+        description: "Rewrite a draft.",
+    },
+    Entry {
+        path: "focus.model.short_replies",
+        kind: "boolean",
+        default: "true",
+        description: "Short answers.",
+    },
+    Entry {
         path: "focus.model.semantic_search",
         kind: "boolean",
         default: "false",
@@ -473,6 +491,9 @@ needs_action = true
 digest_summary = true
 like_this = true
 attachment_summary = true
+reply_suggestion = true
+rewrite = true
+short_replies = true
 text_recognition = false
 rules_from_words = true
 event_from_prose = true

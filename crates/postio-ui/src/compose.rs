@@ -25,6 +25,59 @@ mod tests {
     }
 }
 
+pub const REWRITE_NEEDS_A_MODEL: &str =
+    "A rewrite needs a model: turn rewrite on under [focus.model] in config.toml";
+
+pub const NOTHING_TO_REWRITE: &str = "Nothing written to rewrite";
+
+pub const NOTHING_TO_CHANGE: &str = "Nothing to change";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum RewriteStyle {
+    Shorter,
+    Friendlier,
+    MoreFormal,
+    Grammar,
+}
+
+impl RewriteStyle {
+    pub fn title(self) -> &'static str {
+        match self {
+            RewriteStyle::Shorter => "Shorter",
+            RewriteStyle::Friendlier => "Friendlier",
+            RewriteStyle::MoreFormal => "More formal",
+            RewriteStyle::Grammar => "Spelling and grammar",
+        }
+    }
+}
+
+/// What `Tab` takes out of the document when it puts a suggestion in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Replacing {
+    Nothing,
+    Selection,
+    Draft,
+}
+
+/// Each choice is the paragraphs of one offer: a reply, a short answer or a rewrite.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suggested {
+    pub title: String,
+    pub choices: Vec<Vec<String>>,
+    pub replacing: Replacing,
+}
+
+pub const SUGGEST_NEEDS_A_MODEL: &str =
+    "A suggested reply needs a model: turn reply_suggestion on under [focus.model] in config.toml";
+
+pub const SUGGESTION_TITLE: &str = "Suggested reply";
+
+pub const USE_SUGGESTION: &str = "Use it";
+
+pub const DISMISS_SUGGESTION: &str = "Dismiss";
+
+pub const NO_SUGGESTION: &str = "No suggestion for this one";
+
 pub const NO_REMOTE_IMAGE: &str = "There's no image to download in this message";
 
 pub const NOT_ATTACHED_YET: &str = "Not attached yet";

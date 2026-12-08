@@ -9,6 +9,7 @@ use postio_focus::{
 };
 use postio_model::listing::{MessageSummary, ThreadSummary};
 use postio_model::{AccountId, DraftId, DraftState, EmailAddress, MessageId, ThreadId};
+use postio_ui::compose::{self as words, Replacing, RewriteStyle, Suggested};
 use postio_ui::focus_list::FocusRow;
 use postio_ui::keymap::KeyContext;
 
@@ -780,4 +781,420 @@ fn on_the_mac_pop_out_leaves_the_composer_where_it_is() {
         "the Mac's compose is a window of its own already: {effects:?}"
     );
     assert_eq!(focus.key_context(), KeyContext::Composer);
+}
+
+const WORDED: &str =
+    "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n";
+
+fn replying(model: &str) -> (FocusController, List) {
+    let rows = List::received(2);
+    let mut focus = mac();
+    let config = postio_config::Config::from_toml_str(model)
+        .expect("a config")
+        .focus;
+    let _ = focus.handle(Input::Config(config));
+    landed(&mut focus, &rows);
+    let _ = run(&mut focus, CommandId::Reply, &rows);
+    (focus, rows)
+}
+
+fn suggested(effects: &[Effect]) -> Vec<Option<Suggested>> {
+    shown(effects)
+        .into_iter()
+        .filter_map(|intent| match intent {
+            Intent::Suggestion(paragraphs) => Some(paragraphs),
+            _ => None,
+        })
+        .collect()
+}
+
+fn the_ask(effects: &[Effect]) -> Request {
+    let mut asks = asked(effects);
+    assert_eq!(asks.len(), 1, "one ask: {asks:?}");
+    asks.remove(0).1
+}
+
+fn offered(focus: &mut FocusController, rows: &List) -> Vec<Effect> {
+    let _ = run(focus, CommandId::SuggestReply, rows);
+    let effects = focus.handle_on(
+        Input::SuggestReply {
+            draft: "Sounds good.".to_owned(),
+        },
+        rows,
+    );
+    let Request::SuggestReply { stamp, .. } = the_ask(&effects) else {
+        panic!("asked for something else");
+    };
+    focus.handle_on(
+        Input::Reply(
+            asked(&effects)[0].0,
+            Reply::ReplySuggested {
+                stamp,
+                answer: Ok(Some(vec![vec!["Yes.".to_owned(), "Friday.".to_owned()]])),
+            },
+        ),
+        rows,
+    )
+}
+
+#[test]
+fn mod_j_in_a_reply_wants_the_draft_and_then_asks_about_that_message() {
+    let (mut focus, rows) = replying(WORDED);
+
+    let wanted = run(&mut focus, CommandId::SuggestReply, &rows);
+    assert!(asked(&wanted).is_empty(), "the draft comes first");
+    assert!(shown(&wanted).contains(&Intent::SuggestReplyWanted));
+
+    let effects = focus.handle_on(
+        Input::SuggestReply {
+            draft: "Sounds good.".to_owned(),
+        },
+        &rows,
+    );
+    assert!(matches!(
+        the_ask(&effects),
+        Request::SuggestReply { message, draft, .. }
+            if message == MessageId::new(100) && draft == "Sounds good."
+    ));
+}
+
+#[test]
+fn without_a_model_or_with_the_switch_off_it_says_so_and_asks_nothing() {
+    for config in ["", &format!("{WORDED}reply_suggestion = false\n")] {
+        let (mut focus, rows) = replying(config);
+        let effects = run(&mut focus, CommandId::SuggestReply, &rows);
+        assert!(asked(&effects).is_empty());
+        assert!(!shown(&effects).contains(&Intent::SuggestReplyWanted));
+        assert_eq!(
+            toasts(&effects),
+            vec![(
+                postio_ui::compose::SUGGEST_NEEDS_A_MODEL.to_owned(),
+                ToastKind::Notice
+            )]
+        );
+    }
+}
+
+#[test]
+fn a_new_message_has_nothing_to_reply_to_so_mod_j_does_nothing() {
+    let rows = List::received(2);
+    let mut focus = mac();
+    let _ = focus.handle(Input::Config(
+        postio_config::Config::from_toml_str(WORDED).unwrap().focus,
+    ));
+    let _ = composing(&mut focus, &rows);
+    let effects = run(&mut focus, CommandId::SuggestReply, &rows);
+    assert!(asked(&effects).is_empty() && !shown(&effects).contains(&Intent::SuggestReplyWanted));
+}
+
+#[test]
+fn the_answer_is_shown_beside_the_draft_and_tab_takes_it_in_one_step() {
+    let (mut focus, rows) = replying(WORDED);
+    let effects = offered(&mut focus, &rows);
+    assert_eq!(
+        suggested(&effects),
+        vec![Some(Suggested {
+            title: words::SUGGESTION_TITLE.to_owned(),
+            choices: vec![vec!["Yes.".to_owned(), "Friday.".to_owned()]],
+            replacing: Replacing::Nothing,
+        })]
+    );
+
+    let used = run(&mut focus, CommandId::UseSuggestion, &rows);
+    assert_eq!(
+        shown(&used),
+        vec![
+            Intent::InsertSuggestion(
+                vec!["Yes.".to_owned(), "Friday.".to_owned()],
+                Replacing::Nothing
+            ),
+            Intent::Suggestion(None),
+        ]
+    );
+    assert!(
+        shown(&run(&mut focus, CommandId::UseSuggestion, &rows)).is_empty(),
+        "nothing left to use"
+    );
+}
+
+#[test]
+fn escape_while_one_is_shown_dismisses_it_and_keeps_the_composer_open() {
+    let (mut focus, rows) = replying(WORDED);
+    let _ = offered(&mut focus, &rows);
+
+    let effects = run(&mut focus, CommandId::Back, &rows);
+    assert_eq!(shown(&effects), vec![Intent::Suggestion(None)]);
+    assert_eq!(focus.key_context(), KeyContext::Composer, "still writing");
+
+    let again = run(&mut focus, CommandId::Back, &rows);
+    assert!(
+        shown(&again).contains(&Intent::CloseSurface(SurfaceKind::Composer)),
+        "the next Esc is the composer's own"
+    );
+}
+
+#[test]
+fn no_suggestion_and_a_failure_each_say_so_and_leave_the_draft_alone() {
+    for (answer, said) in [
+        (Ok(None), postio_ui::compose::NO_SUGGESTION.to_owned()),
+        (
+            Err("the model is down".to_owned()),
+            "the model is down".to_owned(),
+        ),
+    ] {
+        let (mut focus, rows) = replying(WORDED);
+        let _ = run(&mut focus, CommandId::SuggestReply, &rows);
+        let effects = focus.handle_on(
+            Input::SuggestReply {
+                draft: String::new(),
+            },
+            &rows,
+        );
+        let Request::SuggestReply { stamp, .. } = the_ask(&effects) else {
+            panic!()
+        };
+        let effects = focus.handle_on(
+            Input::Reply(
+                asked(&effects)[0].0,
+                Reply::ReplySuggested { stamp, answer },
+            ),
+            &rows,
+        );
+        assert_eq!(toasts(&effects), vec![(said, ToastKind::Notice)]);
+        assert!(suggested(&effects).is_empty());
+    }
+}
+
+#[test]
+fn an_answer_for_a_composition_that_has_ended_is_dropped() {
+    let (mut focus, rows) = replying(WORDED);
+    let _ = run(&mut focus, CommandId::SuggestReply, &rows);
+    let effects = focus.handle_on(
+        Input::SuggestReply {
+            draft: String::new(),
+        },
+        &rows,
+    );
+    let (ticket, Request::SuggestReply { stamp, .. }) = asked(&effects).remove(0) else {
+        panic!()
+    };
+    let _ = run(&mut focus, CommandId::Back, &rows);
+
+    let late = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ReplySuggested {
+                stamp,
+                answer: Ok(Some(vec![vec!["Too late.".to_owned()]])),
+            },
+        ),
+        &rows,
+    );
+    assert!(suggested(&late).is_empty() && toasts(&late).is_empty());
+}
+
+fn writing(model: &str) -> (FocusController, List) {
+    let rows = List::received(2);
+    let mut focus = mac();
+    let config = postio_config::Config::from_toml_str(model)
+        .expect("a config")
+        .focus;
+    let _ = focus.handle(Input::Config(config));
+    let _ = composing(&mut focus, &rows);
+    (focus, rows)
+}
+
+fn rewritten(
+    focus: &mut FocusController,
+    rows: &List,
+    selection: bool,
+    answer: Result<Option<String>, String>,
+) -> Vec<Effect> {
+    let _ = run(focus, CommandId::RewriteShorter, rows);
+    let effects = focus.handle_on(
+        Input::Rewrite {
+            style: RewriteStyle::Shorter,
+            text: "Hi Tove, I hope this finds you well.".to_owned(),
+            selection,
+        },
+        rows,
+    );
+    let (ticket, Request::Rewrite { stamp, .. }) = asked(&effects).remove(0) else {
+        panic!("asked for something else");
+    };
+    focus.handle_on(
+        Input::Reply(ticket, Reply::Rewritten { stamp, answer }),
+        rows,
+    )
+}
+
+#[test]
+fn a_rewrite_wants_the_text_then_asks_for_that_style() {
+    let (mut focus, rows) = writing(WORDED);
+
+    let wanted = run(&mut focus, CommandId::RewriteFriendlier, &rows);
+    assert!(asked(&wanted).is_empty());
+    assert!(shown(&wanted).contains(&Intent::RewriteWanted(RewriteStyle::Friendlier)));
+
+    let effects = focus.handle_on(
+        Input::Rewrite {
+            style: RewriteStyle::Friendlier,
+            text: "Hi".to_owned(),
+            selection: true,
+        },
+        &rows,
+    );
+    assert!(matches!(
+        the_ask(&effects),
+        Request::Rewrite { style: RewriteStyle::Friendlier, text, selection: true, .. }
+            if text == "Hi"
+    ));
+}
+
+#[test]
+fn every_style_has_its_own_command() {
+    for (command, style) in [
+        (CommandId::RewriteShorter, RewriteStyle::Shorter),
+        (CommandId::RewriteFriendlier, RewriteStyle::Friendlier),
+        (CommandId::RewriteFormal, RewriteStyle::MoreFormal),
+        (CommandId::FixGrammar, RewriteStyle::Grammar),
+    ] {
+        let (mut focus, rows) = writing(WORDED);
+        assert!(
+            shown(&run(&mut focus, command, &rows)).contains(&Intent::RewriteWanted(style)),
+            "{command:?}"
+        );
+    }
+}
+
+#[test]
+fn without_a_model_or_the_switch_a_rewrite_says_so_and_asks_nothing() {
+    for config in ["", &format!("{WORDED}rewrite = false\n")] {
+        let (mut focus, rows) = writing(config);
+        let effects = run(&mut focus, CommandId::RewriteShorter, &rows);
+        assert!(asked(&effects).is_empty());
+        assert!(
+            !shown(&effects)
+                .iter()
+                .any(|i| matches!(i, Intent::RewriteWanted(_)))
+        );
+        assert_eq!(
+            toasts(&effects),
+            vec![(words::REWRITE_NEEDS_A_MODEL.to_owned(), ToastKind::Notice)]
+        );
+    }
+}
+
+#[test]
+fn nothing_written_has_nothing_to_rewrite_and_asks_nothing() {
+    let (mut focus, rows) = writing(WORDED);
+    let _ = run(&mut focus, CommandId::RewriteShorter, &rows);
+    let effects = focus.handle_on(
+        Input::Rewrite {
+            style: RewriteStyle::Shorter,
+            text: "  ".to_owned(),
+            selection: false,
+        },
+        &rows,
+    );
+    assert!(asked(&effects).is_empty());
+    assert_eq!(
+        toasts(&effects),
+        vec![(words::NOTHING_TO_REWRITE.to_owned(), ToastKind::Notice)]
+    );
+}
+
+#[test]
+fn the_rewrite_sits_beside_the_draft_and_tab_replaces_the_whole_draft_or_the_selection() {
+    for (selection, replacing) in [(false, Replacing::Draft), (true, Replacing::Selection)] {
+        let (mut focus, rows) = writing(WORDED);
+        let effects = rewritten(
+            &mut focus,
+            &rows,
+            selection,
+            Ok(Some("Hi Tove.\n\nBye".to_owned())),
+        );
+        assert_eq!(
+            suggested(&effects),
+            vec![Some(Suggested {
+                title: "Shorter".to_owned(),
+                choices: vec![vec!["Hi Tove.".to_owned(), "Bye".to_owned()]],
+                replacing,
+            })]
+        );
+        assert_eq!(
+            shown(&run(&mut focus, CommandId::UseSuggestion, &rows)),
+            vec![
+                Intent::InsertSuggestion(vec!["Hi Tove.".to_owned(), "Bye".to_owned()], replacing),
+                Intent::Suggestion(None),
+            ]
+        );
+    }
+}
+
+#[test]
+fn nothing_to_change_and_a_failure_each_say_so() {
+    for (answer, said) in [
+        (Ok(None), words::NOTHING_TO_CHANGE.to_owned()),
+        (
+            Err("the model is down".to_owned()),
+            "the model is down".to_owned(),
+        ),
+    ] {
+        let (mut focus, rows) = writing(WORDED);
+        let effects = rewritten(&mut focus, &rows, false, answer);
+        assert_eq!(toasts(&effects), vec![(said, ToastKind::Notice)]);
+        assert!(suggested(&effects).is_empty());
+    }
+}
+
+#[test]
+fn up_to_three_short_answers_are_choices_and_tab_takes_the_first() {
+    let (mut focus, rows) = replying(WORDED);
+    let _ = run(&mut focus, CommandId::SuggestReply, &rows);
+    let effects = focus.handle_on(
+        Input::SuggestReply {
+            draft: String::new(),
+        },
+        &rows,
+    );
+    let (ticket, Request::SuggestReply { stamp, .. }) = asked(&effects).remove(0) else {
+        panic!()
+    };
+    let choices = vec![
+        vec!["Yes.".to_owned()],
+        vec!["No.".to_owned()],
+        vec!["Maybe.".to_owned()],
+    ];
+    let shown_now = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ReplySuggested {
+                stamp,
+                answer: Ok(Some(choices.clone())),
+            },
+        ),
+        &rows,
+    );
+    assert_eq!(
+        suggested(&shown_now)[0].as_ref().map(|s| s.choices.clone()),
+        Some(choices)
+    );
+
+    let picked = focus.handle_on(Input::UseChoice(1), &rows);
+    assert_eq!(
+        shown(&picked),
+        vec![
+            Intent::InsertSuggestion(vec!["No.".to_owned()], Replacing::Nothing),
+            Intent::Suggestion(None),
+        ]
+    );
+}
+
+#[test]
+fn a_choice_that_is_not_there_is_ignored_and_tab_takes_the_first() {
+    let (mut focus, rows) = replying(WORDED);
+    let _ = offered(&mut focus, &rows);
+    assert!(shown(&focus.handle_on(Input::UseChoice(5), &rows)).is_empty());
+    assert!(!shown(&run(&mut focus, CommandId::UseSuggestion, &rows)).is_empty());
 }

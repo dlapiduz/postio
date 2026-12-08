@@ -74,6 +74,7 @@ impl Compose {
         layout.add_top_bar(&frame.actions);
         let thread = thread::ThreadParts::new();
         layout.add_top_bar(&thread.older);
+        layout.add_top_bar(&thread.suggestion);
         layout.add_top_bar(&thread.chooser);
         layout.set_content(Some(&column));
         let dialog = adw::Dialog::builder()
