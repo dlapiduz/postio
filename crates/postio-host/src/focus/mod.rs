@@ -531,15 +531,19 @@ struct CannedTranslator;
 #[cfg(feature = "storyboard-model")]
 impl postio_ai::Translator for CannedTranslator {
     fn language_of(&self, text: &str) -> Option<String> {
-        text.contains("Die Mannschaft kommt")
-            .then(|| "de".to_owned())
+        let german = text.contains("Die Mannschaft kommt") || text.contains("Danke");
+        Some(if german { "de" } else { "en" }.to_owned())
     }
 
     fn installed(&self, _: &str, _: &str) -> bool {
         true
     }
 
-    fn translate(&self, _: &str, _: &str, _: &str) -> Option<String> {
-        Some("The crew arrives Monday at 8 am to take down the old upper cabinets.".to_owned())
+    fn translate(&self, _: &str, _: &str, to: &str) -> Option<String> {
+        Some(if to.starts_with("de") {
+            "Danke, Montag um 8 Uhr passt.\n\nIch lasse die Tür offen.".to_owned()
+        } else {
+            "The crew arrives Monday at 8 am to take down the old upper cabinets.".to_owned()
+        })
     }
 }

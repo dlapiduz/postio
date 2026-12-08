@@ -1,0 +1,68 @@
+# A reply to a letter in another language: the person writes in their own,
+# and Translate my reply puts the draft in the letter's language beside it.
+# Tab takes the translation into the draft as one step; until then the
+# person's own words stay as they wrote them (spec 018 C22, FR-066). The
+# demo's translator knows the one German letter in the seed.
+source = { kind = "design", ref = "specs/018-ai-assistance C22" }
+apps   = ["focus"]
+preset = "reader/translate"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+check   = { cursor.index = 6 }
+
+[[step]]
+command = "open_message"
+settle  = { until = { view = "reader" } }
+check   = { view = "reader" }
+
+[[step]]
+command = "first_in_thread"
+settle  = { watch_ms = 400 }
+check   = { view = "reader" }
+
+[[step]]
+id      = "reply"
+command = "reply"
+settle  = { watch_ms = 600 }
+check   = { composer.open = true }
+expect  = "A reply to the German letter opens with the keyboard in the body, above the quoted letter."
+
+[[step]]
+id      = "written"
+type    = "Thanks, Monday at 8 works. I will leave the door open."
+check   = { composer.open = true, app.focus.composer.own_text = "Thanks, Monday at 8 works. I will leave the door open." }
+expect  = "The person's English reply is in the body, above the quote."
+
+[[step]]
+id      = "translated"
+command = "translate_reply"
+settle  = { watch_ms = 800 }
+check   = { composer.open = true, app.focus.compose.suggestion_title = "Your reply in German", app.focus.composer.own_text = "Thanks, Monday at 8 works. I will leave the door open." }
+expect  = "Beside the draft, a suggestion block titled Your reply in German shows the reply in German, in two paragraphs, with Tab to use it and Esc to dismiss it. The person's English words are still in the body, unchanged: nothing is in the draft until Tab."
+
+[[step]]
+id      = "taken"
+key     = "Tab"
+settle  = { watch_ms = 600 }
+check   = { composer.open = true, app.focus.compose.suggestion_title = { absent = true }, app.focus.composer.own_text = "Danke, Montag um 8 Uhr passt.\n\nIch lasse die Tür offen." }
+expect  = "Tab puts the German reply in the body in place of the English, above the quote, and the suggestion block is gone."
+
+[[step]]
+id      = "undone"
+key     = "ctrl+z"
+settle  = { watch_ms = 400 }
+check   = { composer.open = true, app.focus.composer.own_text = "Thanks, Monday at 8 works. I will leave the door open." }
+expect  = "One undo brings the person's English reply back in place of the German, above the quote."
