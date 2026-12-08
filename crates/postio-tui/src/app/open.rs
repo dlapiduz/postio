@@ -936,14 +936,6 @@ impl App {
                     Effect::Redraw,
                 ]
             }
-            MenuAction::Part(message, attachment) => vec![
-                Effect::SavePart {
-                    message,
-                    attachment,
-                    to: None,
-                },
-                Effect::Redraw,
-            ],
         }
     }
 }
