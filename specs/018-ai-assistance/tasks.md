@@ -223,6 +223,6 @@ maintainer's decision (FR-071).
 
 ## Slice L: reaching Postio from macOS (C27; FR-071)
 
-- [ ] T050 Mac: Writing Tools in the composer. The native composer's text
+- [x] T050 Mac: Writing Tools in the composer. The native composer's text
   view offers macOS's Writing Tools in full; the reader's never does
   (`writingToolsBehavior` none there). A test of each view's setting.
