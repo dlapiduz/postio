@@ -584,6 +584,22 @@ pub fn document(app: &App, theme: &Theme, width: u16, now: jiff::ZonedDateTime) 
             rows.plain(Line::from(spans));
         }
     }
+    if let Some(asked) = &member.asked {
+        let style = theme.style(Role::Warning);
+        let said = Line::styled(postio_ui::reader::watched::said(asked.as_str()), style);
+        for (at, wrapped) in wrap(&said, usize::from(width).saturating_sub(6))
+            .into_iter()
+            .enumerate()
+        {
+            let mut spans = vec![if at == 0 {
+                label("Asks")
+            } else {
+                Span::raw("      ")
+            }];
+            spans.extend(wrapped.spans);
+            rows.plain(Line::from(spans));
+        }
+    }
     rows.hairline();
 
     let carded = row.is_some_and(|row| app.marker_shown(row, member));
@@ -1424,6 +1440,32 @@ mod tests {
 
         let narrow = screen(60, 36, &opened_warning((60, 36), Some(said), None));
         assert!(narrow.contains("example.org."), "the end of it:\n{narrow}");
+    }
+
+    #[test]
+    fn a_sentence_the_model_flagged_is_a_line_under_the_header_and_ordinary_mail_has_none() {
+        let asked = "Send me the code from your phone today.";
+        let mut app = opened((120, 36));
+        assert!(!screen(120, 36, &app).contains("Asks"));
+        update(
+            &mut app,
+            Input::Watched {
+                message: MessageId::new(6),
+                warning: Some(asked.to_owned()),
+            },
+        );
+        let drawn = screen(120, 36, &app);
+        let lines = lines_of(&drawn);
+        let at = lines
+            .iter()
+            .position(|line| line.contains(asked))
+            .unwrap_or_else(|| panic!("the sentence is drawn:\n{drawn}"));
+        assert!(lines[at].contains("Asks"), "{drawn}");
+        let cc = lines
+            .iter()
+            .position(|line| line.contains("Cc"))
+            .expect("Cc");
+        assert!(at > cc, "under the recipients:\n{drawn}");
     }
 
     fn lines_of(drawn: &str) -> Vec<&str> {

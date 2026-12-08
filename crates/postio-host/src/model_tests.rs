@@ -2140,3 +2140,281 @@ fn a_due_date_in_mail_that_is_no_statement_is_no_bill() {
             .is_empty()
     );
 }
+
+fn following_up(switch: &str) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\n{switch}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+const ROOMS_VENUE: &str = "Could you confirm the venue by Friday so I can book the rooms?";
+
+fn sent_to_bram(
+    world: &World,
+    text: &str,
+    hours_ago: i64,
+) -> (postio_model::MessageId, postio_model::ThreadId) {
+    let sent = crate::tests::folder(world, postio_model::MailboxRole::Sent);
+    let thread = world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let mut thread = postio_model::Thread::new(world.account);
+        postio_storage::repository::ThreadRepository::new(&connection)
+            .create(&mut thread)
+            .await
+            .expect("a thread");
+        thread.id
+    });
+    let id = letter_from_tove(world, saturday_noon(), text, |message| {
+        message.mailbox_id = sent;
+        message.thread_id = Some(thread);
+        message.received_at = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(hours_ago);
+        message.date = Some(message.received_at);
+        message.from = vec![postio_model::EmailAddress::new(
+            Some("Test User"),
+            "test@example.com",
+        )];
+        message.to = vec![postio_model::EmailAddress::new(
+            Some("Bram"),
+            "bram@example.org",
+        )];
+        message.subject = Some("The venue".to_owned());
+    });
+    (id, thread)
+}
+
+fn standing(
+    world: &World,
+    thread: postio_model::ThreadId,
+) -> Option<postio_storage::repository::Reminder> {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::ReminderRepository::new(&connection)
+            .standing(thread)
+            .await
+            .expect("a read")
+    })
+}
+
+fn looked_at(world: &World, message: postio_model::MessageId) -> bool {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        !postio_storage::repository::WatchRepository::new(&connection)
+            .owed(
+                postio_storage::repository::Watch::FollowUp,
+                jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 30),
+                50,
+            )
+            .await
+            .expect("a read")
+            .contains(&message)
+    })
+}
+
+#[test]
+fn a_sent_question_brings_its_thread_back_after_three_days_without_an_answer() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (question, thread) = sent_to_bram(&world, &format!("Hi Bram,\n\n{ROOMS_VENUE}\n\nAda"), 2);
+    let (statement, calm) = sent_to_bram(&world, "Thanks, see you Friday.", 3);
+    let runtime = FakeRuntime::replying([
+        Reply::content(format!(r#"{{"kind":"question","quote":"{ROOMS_VENUE}"}}"#)),
+        Reply::content(r#"{"kind":"none","quote":""}"#),
+    ]);
+
+    focus_with(&world, following_up("follow_ups = true"), &runtime);
+
+    let reminder = eventually(&world, || standing(&world, thread));
+    assert_eq!(reminder.anchor, question);
+    let sent_at = world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::MessageRepository::new(&connection)
+            .get(question)
+            .await
+            .expect("a read")
+            .expect("the message")
+            .received_at
+    });
+    assert_eq!(
+        reminder.due_at,
+        sent_at + jiff::SignedDuration::from_hours(72),
+        "three days after it was sent"
+    );
+    eventually(&world, || looked_at(&world, statement).then_some(()));
+    assert!(
+        standing(&world, calm).is_none(),
+        "a statement is left alone"
+    );
+    assert!(looked_at(&world, question));
+    assert_eq!(runtime.requests().len(), 2, "each message is asked once");
+}
+
+#[test]
+fn with_follow_ups_off_sent_mail_is_not_read_and_nothing_connects() {
+    for config in [FocusConfig::default(), following_up("")] {
+        let world = World::new();
+        crate::verbs_tests::sending(&world);
+        let (question, thread) =
+            sent_to_bram(&world, &format!("Hi Bram,\n\n{ROOMS_VENUE}\n\nAda"), 2);
+        let runtime = FakeRuntime::always(Reply::content(format!(
+            r#"{{"kind":"question","quote":"{ROOMS_VENUE}"}}"#
+        )));
+        focus_with(&world, config, &runtime);
+        std::thread::sleep(std::time::Duration::from_millis(600));
+
+        assert!(standing(&world, thread).is_none());
+        assert!(!looked_at(&world, question));
+        assert_eq!(runtime.connections(), 0);
+    }
+}
+
+const CODE: &str = "Send me the code from your phone today or your account will be closed.";
+
+fn received_from(world: &World, address: &'static str, text: &str) -> postio_model::MessageId {
+    letter_from_tove(world, saturday_noon(), text, |message| {
+        message.from = vec![postio_model::EmailAddress::new(Some("Sender"), address)];
+    })
+}
+
+fn warning_on(world: &World, message: postio_model::MessageId) -> Option<String> {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::WatchRepository::new(&connection)
+            .warning(message)
+            .await
+            .expect("a read")
+    })
+}
+
+fn gist_of(world: &World, message: postio_model::MessageId) -> Option<String> {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::WatchRepository::new(&connection)
+            .gist(message)
+            .await
+            .expect("a read")
+    })
+}
+
+#[test]
+fn a_stranger_who_asks_for_a_code_is_warned_about_and_a_correspondent_is_not_asked() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (to_bram, _) = sent_to_bram(&world, "Hi Bram,\n\nThanks.", 5);
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::CorrespondentRepository::new(&connection)
+            .record_sent(world.account, &[to_bram])
+            .await
+            .expect("recorded");
+    });
+    let stranger = received_from(&world, "help@example.net", &format!("Hello,\n\n{CODE}\n"));
+    let friend = received_from(&world, "bram@example.org", &format!("Hello,\n\n{CODE}\n"));
+    let runtime = FakeRuntime::always(Reply::content(format!(
+        r#"{{"kind":"scam","quote":"{CODE}"}}"#
+    )));
+
+    focus_with(&world, following_up("scam_warnings = true"), &runtime);
+
+    assert_eq!(
+        eventually(&world, || warning_on(&world, stranger)).as_str(),
+        CODE
+    );
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(
+        warning_on(&world, friend),
+        None,
+        "somebody the person writes to"
+    );
+    assert_eq!(runtime.requests().len(), 1, "only the stranger was asked");
+}
+
+#[test]
+fn a_dismissed_warning_goes_and_does_not_come_back() {
+    let world = World::new();
+    let stranger = received_from(&world, "help@example.net", &format!("Hello,\n\n{CODE}\n"));
+    let runtime = FakeRuntime::always(Reply::content(format!(
+        r#"{{"kind":"scam","quote":"{CODE}"}}"#
+    )));
+    focus_with(&world, following_up("scam_warnings = true"), &runtime);
+    eventually(&world, || warning_on(&world, stranger));
+
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world
+        .rt
+        .block_on(client.dismiss_warning(stranger))
+        .expect("dismissed");
+
+    assert_eq!(
+        world
+            .rt
+            .block_on(client.watched(stranger))
+            .expect("a read")
+            .warning,
+        None
+    );
+}
+
+#[test]
+fn a_long_message_gets_its_gist_and_a_short_one_is_not_asked() {
+    let world = World::new();
+    let passage = "The venue is booked for Friday and the rooms are paid.";
+    let long = format!("Hi,\n\n{passage} {}\n", "More about the plans. ".repeat(40));
+    let message = received_from(&world, "bram@example.org", &long);
+    let short = received_from(&world, "bram@example.org", "Thanks, see you.");
+    let runtime = FakeRuntime::always(Reply::content(format!(
+        r#"{{"gist":"The venue is booked.","quote":"{passage}"}}"#
+    )));
+
+    focus_with(&world, following_up("gist = true"), &runtime);
+
+    assert_eq!(
+        eventually(&world, || gist_of(&world, message)).as_str(),
+        "The venue is booked."
+    );
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    let row = |id| {
+        use postio_model::listing::MailStore as _;
+        world
+            .rt
+            .block_on(client.message_rows(vec![id]))
+            .expect("rows")[0]
+            .preview
+            .clone()
+    };
+    assert_eq!(
+        row(message).as_deref(),
+        Some("The venue is booked."),
+        "the gist stands where the snippet did"
+    );
+    assert_ne!(row(short).as_deref(), Some("The venue is booked."));
+    assert_eq!(gist_of(&world, short), None);
+    assert_eq!(runtime.requests().len(), 1, "a short message is never sent");
+}
+
+#[test]
+fn switching_the_gist_off_takes_the_lines_away() {
+    let world = World::new();
+    let passage = "The venue is booked for Friday and the rooms are paid.";
+    let long = format!("Hi,\n\n{passage} {}\n", "More about the plans. ".repeat(40));
+    let message = received_from(&world, "bram@example.org", &long);
+    let runtime = FakeRuntime::always(Reply::content(format!(
+        r#"{{"gist":"The venue is booked.","quote":"{passage}"}}"#
+    )));
+    focus_with(&world, following_up("gist = true"), &runtime);
+    eventually(&world, || gist_of(&world, message));
+
+    let off = FakeRuntime::refusing();
+    world.host().enable_focus(
+        crate::FocusSetup::default()
+            .with_config(following_up("gist = false"))
+            .with_model_transport(Arc::new(off)),
+    );
+    eventually(&world, || gist_of(&world, message).is_none().then_some(()));
+}

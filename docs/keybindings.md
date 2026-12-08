@@ -100,6 +100,7 @@ command from inside a text field.
 | `-` | Dismiss marker | List, thread, reader | Undoable | `dismiss_marker` |
 | `=` | Dismiss order | List, thread, reader | Undoable | `dismiss_order` |
 | `plus` | Dismiss bill | List, thread, reader | Undoable | `dismiss_bill` |
+| `_` | Dismiss warning | Reader |  | `dismiss_warning` |
 | `.` | More actions | Reader |  | `more_actions` |
 | `F8` | Read beside the list or over it | List |  | `toggle_reading_pane` |
 | `/` or `alt+ctrl+f` | Search | List, thread, reader, search, folder list, search results, thread outline, calendar, calendar window |  | `search` |

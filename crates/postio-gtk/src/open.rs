@@ -70,6 +70,8 @@ pub struct OpenMessage {
     reference: RefCell<Option<(MessageId, String)>>,
     reference_marked: Cell<bool>,
     new_reply: Rc<crate::thread_bar::OlderBanner>,
+    warned: Rc<crate::thread_bar::OlderBanner>,
+    warning: Rc<RefCell<Option<String>>>,
     match_banner: Rc<crate::thread_bar::MatchBanner>,
     subject: gtk::Label,
     labels: gtk::Box,
@@ -277,6 +279,8 @@ impl OpenMessage {
             .widget()
             .set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
         banner.widget().set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
+        let warned = crate::thread_bar::OlderBanner::with_class("focus-warned-banner");
+        warned.widget().set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
         let subject = gtk::Label::new(None);
         subject.add_css_class("focus-open-subject");
         subject.set_xalign(0.0);
@@ -311,6 +315,7 @@ impl OpenMessage {
         column.append(&thread_chip);
         column.append(&subject);
         column.append(&labels);
+        column.append(warned.widget());
         column.append(&header_widget);
         column.append(&reader_widget);
         column.append(&fold_line);
@@ -411,6 +416,8 @@ impl OpenMessage {
             reference: RefCell::default(),
             reference_marked: Cell::new(false),
             new_reply,
+            warned,
+            warning: Rc::default(),
             match_banner,
             subject,
             labels,
@@ -489,6 +496,14 @@ impl OpenMessage {
             move || {
                 if let Some(page) = weak.upgrade() {
                     page.run(CommandId::LatestInConversation);
+                }
+            }
+        });
+        page.warned.connect_press({
+            let weak = weak.clone();
+            move || {
+                if let Some(page) = weak.upgrade() {
+                    page.dismiss_warning();
                 }
             }
         });
@@ -1095,8 +1110,7 @@ impl OpenMessage {
         let asked = generation.get();
         let weak = self.this.borrow().clone();
         glib::spawn_future_local(async move {
-            // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the host
-            // answers on its own runtime (ADR 0041).
+            // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
             let Ok(rows) = client.message_rows(vec![message]).await else {
                 return;
             };
@@ -1313,6 +1327,49 @@ impl OpenMessage {
         }
     }
 
+    pub fn dismiss_warning(&self) -> bool {
+        let Some(message) = self.shown.get().filter(|_| self.warning.borrow().is_some()) else {
+            return false;
+        };
+        self.warned.set(None);
+        self.warning.replace(None);
+        self.ask_watched(message, None);
+        true
+    }
+
+    fn show_warning(&self, message: MessageId, generation: u64) {
+        self.ask_watched(message, Some(generation));
+    }
+
+    fn ask_watched(&self, message: MessageId, reading: Option<u64>) {
+        let client = self.client.clone();
+        let key = hints::key(&self.keymap.borrow(), CommandId::DismissWarning)
+            .map(|key| hints::short(&key));
+        let (current, warned, warning) = (
+            Rc::clone(&self.generation),
+            Rc::clone(&self.warned),
+            Rc::clone(&self.warning),
+        );
+        glib::spawn_future_local(async move {
+            // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
+            let watched = ask(&client, message, reading.is_some()).await;
+            let Some(generation) = reading else {
+                return;
+            };
+            if current.get() != generation {
+                return;
+            }
+            let sentence = watched.ok().and_then(|watched| watched.warning);
+            warned.set(
+                sentence
+                    .as_deref()
+                    .map(|sentence| postio_ui::reader::watched::banner(sentence, key))
+                    .as_ref(),
+            );
+            warning.replace(sentence);
+        });
+    }
+
     fn clear_thread(&self) {
         self.thread_total.set(0);
         self.at.set(0);
@@ -1323,6 +1380,8 @@ impl OpenMessage {
         self.banner.set(None);
         self.summary.set(None);
         self.new_reply.set(None);
+        self.warned.set(None);
+        self.warning.replace(None);
         self.match_banner.set(None);
         self.header_card.set_reply_to(None);
     }
@@ -1410,6 +1469,10 @@ impl OpenMessage {
 
     pub fn matched_chips(&self) -> Vec<u32> {
         self.thread_bar.matched()
+    }
+
+    pub fn warned_said(&self) -> Option<String> {
+        self.warning.borrow().clone()
     }
 
     pub fn new_reply_up(&self) -> bool {
@@ -1516,6 +1579,7 @@ impl OpenMessage {
             self.waiting.set(Some((message, generation)));
             return;
         }
+        self.show_warning(message, generation);
         let client = self.client.clone();
         let reader = self.reader.clone();
         let current = Rc::clone(&self.generation);
@@ -2146,4 +2210,16 @@ fn step(icon: &str, name: &str) -> (gtk::Button, gtk::Box) {
     postio_widgets::widgets::button::dress_icon(&button, name);
     button.add_css_class("focus-open-step");
     (button, key)
+}
+
+async fn ask(
+    client: &postio_client::Client,
+    message: MessageId,
+    reading: bool,
+) -> Result<postio_client::protocol::Watched, postio_runtime::StoreError> {
+    if !reading {
+        client.dismiss_warning(message).await?;
+        return Ok(postio_client::protocol::Watched::default());
+    }
+    client.watched(message).await
 }

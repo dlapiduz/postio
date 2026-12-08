@@ -237,6 +237,8 @@ impl Req {
             Req::AttachmentSummary(_) => "AttachmentSummary",
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
+            Req::Watched(_) => "Watched",
+            Req::DismissWarning(_) => "DismissWarning",
             Req::DigestLikeThis(_) => "DigestLikeThis",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
@@ -2277,6 +2279,30 @@ impl Client {
             Req::ModelInput,
             "what the model was sent",
             only!(Resp::ModelInput),
+        )
+        .await
+    }
+
+    pub async fn watched(
+        &self,
+        message: MessageId,
+    ) -> Result<crate::protocol::Watched, StoreError> {
+        self.read(
+            Req::Watched(message),
+            "what the model noticed about a message",
+            only!(Resp::Watched),
+        )
+        .await
+    }
+
+    pub async fn dismiss_warning(&self, message: MessageId) -> Result<(), StoreError> {
+        self.read(
+            Req::DismissWarning(message),
+            "a dismissed warning",
+            |answer| match answer {
+                Resp::Done => Some(()),
+                _ => None,
+            },
         )
         .await
     }

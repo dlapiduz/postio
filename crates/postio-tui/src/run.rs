@@ -1132,6 +1132,14 @@ fn perform(
                 let client = client.clone();
                 let inputs = inputs.clone();
                 tokio::spawn(async move {
+                    if let Ok(watched) = client.watched(message).await {
+                        let _ = inputs
+                            .send(Input::Watched {
+                                message,
+                                warning: watched.warning,
+                            })
+                            .await;
+                    }
                     // The reading, not just the body: the same one read, and
                     // the row it was decided from says whom it was sent to.
                     let reading = client
