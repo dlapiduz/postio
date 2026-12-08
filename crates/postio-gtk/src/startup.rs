@@ -153,15 +153,17 @@ fn app_setup(
     let setup = FocusSetup::from_config(focus, config_path)
         .with_remote_images_path(postio_ui::allowlist::RemoteImageAllowList::path());
     #[cfg(feature = "demo")]
+    let setup = match DEMO_MODEL.with(|kept| kept.borrow().clone()) {
+        Some(transport) => setup.with_model_transport(transport),
+        None => setup,
+    };
+    #[cfg(feature = "demo")]
     let setup = if CANNED_MODEL.get() {
         setup.with_canned_model()
     } else {
         setup
     };
-    match DEMO_MODEL.with(|kept| kept.borrow().clone()) {
-        Some(transport) => setup.with_model_transport(transport),
-        None => setup,
-    }
+    setup
 }
 
 #[cfg(feature = "demo")]
