@@ -398,6 +398,8 @@ pub struct ModelControls {
     pub model_label: gtk::Label,
     pub model: gtk::Entry,
     pub problem: gtk::Label,
+    pub filing_row: gtk::Box,
+    pub filing: gtk::Switch,
     pub filing_stopped: gtk::Label,
 }
 
@@ -3345,12 +3347,18 @@ impl SettingsPanel {
             widget.set_visible(runtime);
         }
         controls.problem.set_label("");
+        controls
+            .filing_row
+            .set_visible(shown != words::Choice::None);
         let switch_on = Config::from_toml_str(&self.text()).is_ok_and(|config| {
             config
                 .focus
                 .model
                 .is_some_and(|model| model.switched_on(postio_config::ModelFeature::Filing))
         });
+        if controls.filing.is_active() != switch_on {
+            controls.filing.set_active(switch_on);
+        }
         let stopped = words::filing_stopped_notice(switch_on, imp.model_filing_stopped.get());
         controls
             .filing_stopped
@@ -3371,6 +3379,27 @@ impl SettingsPanel {
                 if patched != original {
                     self.imp().buffer.set_text(&patched);
                 }
+            }
+            Err(error) => controls.problem.set_label(&error.to_string()),
+        }
+    }
+
+    fn apply_filing(&self, on: bool) {
+        let controls = self.ensure_model_controls();
+        let original = self.text();
+        match postio_config::patch_model_switch(&original, postio_config::ModelFeature::Filing, on)
+        {
+            Ok(patched) => {
+                controls.problem.set_label("");
+                // Off and on again starts filing afresh: the corrections that stopped it no longer
+                // count (spec 018 US8.4).
+                if !on {
+                    self.imp().model_filing_stopped.set(false);
+                }
+                if patched != original {
+                    self.imp().buffer.set_text(&patched);
+                }
+                self.redraw_model();
             }
             Err(error) => controls.problem.set_label(&error.to_string()),
         }
@@ -3449,12 +3478,40 @@ impl SettingsPanel {
             ));
         }
 
+        let filing_row = gtk::Box::new(gtk::Orientation::Horizontal, crate::widgets::space::S3);
+        filing_row.add_css_class("postio-settings-model-filing");
+        let words_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        words_box.set_hexpand(true);
+        let title = gtk::Label::new(Some(words::FILING_LABEL));
+        title.add_css_class("postio-settings-switch-title");
+        title.set_xalign(0.0);
+        let detail = gtk::Label::new(Some(words::FILING_DETAIL));
+        detail.add_css_class("dim-label");
+        detail.set_xalign(0.0);
+        detail.set_wrap(true);
+        words_box.append(&title);
+        words_box.append(&detail);
+        filing_row.append(&words_box);
+        let filing = gtk::Switch::new();
+        filing.set_valign(gtk::Align::Center);
+        filing.update_property(&[
+            gtk::accessible::Property::Label(words::FILING_LABEL),
+            gtk::accessible::Property::Description(words::FILING_DETAIL),
+        ]);
+        filing.connect_active_notify(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move |switch| panel.apply_filing(switch.is_active())
+        ));
+        filing_row.append(&filing);
+
         let group = SettingsGroup::on(&imp.model_pane);
         group.control(choice.widget()).note(&said);
         group.block(&endpoint_label);
         group.control(&endpoint);
         group.block(&model_label);
         group.control(&model);
+        group.block(&filing_row);
         group.block(&filing_stopped);
         group.block(&problem);
 
@@ -3466,6 +3523,8 @@ impl SettingsPanel {
             model_label,
             model,
             problem,
+            filing_row,
+            filing,
             filing_stopped,
         });
         imp.model_controls.get().expect("just set")
@@ -3891,6 +3950,20 @@ impl SettingsPanel {
     }
 
     /// The host's `model_filing_stopped`; the pane shows it only while the `filing` switch is on.
+    pub fn model_filing(&self) -> Option<bool> {
+        let controls = self.imp().model_controls.get()?;
+        controls
+            .filing_row
+            .is_visible()
+            .then(|| controls.filing.is_active())
+    }
+
+    pub fn model_notice(&self) -> Option<String> {
+        let controls = self.imp().model_controls.get()?;
+        let notice = &controls.filing_stopped;
+        notice.is_visible().then(|| notice.label().to_string())
+    }
+
     pub fn set_model_filing_stopped(&self, stopped: bool) {
         if self.imp().model_filing_stopped.replace(stopped) != stopped
             && self.imp().model_controls.get().is_some()

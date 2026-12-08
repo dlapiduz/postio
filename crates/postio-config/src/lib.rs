@@ -52,7 +52,7 @@ pub use logging::{LogLevel, LoggingConfig};
 pub use mcp::{McpAccount, McpConfig, revoke_all_mcp, revoke_mcp_account};
 pub use model::{
     EndpointRefused, FocusModel, ModelChoice, ModelEndpoint, ModelFeature, ModelProblem,
-    ModelSource, Reach, SYSTEM, model_choice, patch_model,
+    ModelSource, Reach, SYSTEM, model_choice, patch_model, patch_model_switch,
 };
 pub use reader::{ReaderConfig, ZOOM_STEPS, nearest_zoom, patch_reader, save_zoom};
 pub use signatures::SignaturesConfig;
