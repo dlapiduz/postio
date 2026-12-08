@@ -2,7 +2,7 @@
 # "Describe" on each picture and only on a picture (specs/018-ai-assistance
 # T042). The model's answer is the host's and the controller's tests; the
 # runner cannot press a button in the chooser, so this films that the offer
-# is there, beside "What's in it?" and Save, and not on the workbook.
+# is there, beside Save, and not "What's in it?".
 apps   = ["focus"]
 source = { kind = "spec", ref = "specs/018-ai-assistance T042" }
 proof  = "base"
@@ -16,7 +16,7 @@ wait    = { until = { cursor.index = 0 } }
 command = "search"
 
 [[step]]
-type    = "atlas budget template"
+type    = "design headcount"
 
 [[step]]
 command = "show_all_results"
@@ -29,4 +29,4 @@ check   = { view = "reader" }
 id      = "choose"
 command = "open_attachment_or_link"
 check   = { app.focus.chooser.describe = "offered" }
-expect  = "The chooser lists the workbook with Save and “What's in it?”, and the organisation chart picture with Save and a flat “Describe” button, so a person can ask what a picture shows before opening it. The workbook has no Describe. With no model that takes images the button is not there."
+expect  = "The chooser lists the organisation chart picture with Save and a flat “Describe” button, so a person can ask what a picture shows before opening it. A picture has no “What's in it?”. With no model that takes images the button is not there."

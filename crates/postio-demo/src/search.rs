@@ -167,10 +167,7 @@ fn curated() -> Vec<Thread> {
             )
         },
         Thread {
-            parts: vec![
-                stored("Atlas-budget-template.xlsx"),
-                picture("atlas-org-chart.png", 48_000),
-            ],
+            parts: vec![stored("Atlas-budget-template.xlsx")],
             ..thread(
                 "Atlas budget template v2",
                 "Archive",
@@ -245,16 +242,19 @@ fn curated() -> Vec<Thread> {
                 )]),
             )
         },
-        thread(
-            "Design headcount for Atlas",
-            "Archive",
-            None,
-            days(17),
-            turns(&[(
-                Some(GRACE),
-                "The two design roles come out of the Harbor budget, not Atlas.",
-            )]),
-        ),
+        Thread {
+            parts: vec![picture("atlas-org-chart.png", 48_000)],
+            ..thread(
+                "Design headcount for Atlas",
+                "Archive",
+                None,
+                days(17),
+                turns(&[(
+                    Some(GRACE),
+                    "The two design roles come out of the Harbor budget, not Atlas.",
+                )]),
+            )
+        },
         Thread {
             parts: vec![stored("Atlas-budget-memo.docx")],
             ..thread(
