@@ -1798,6 +1798,7 @@ impl FocusWindow {
 
     fn expand_quoted_cap(&self) -> Option<String> {
         postio_ui::hints::key(&self.keymap(), CommandId::ExpandQuoted)
+            .map(|key| postio_ui::hints::short(&key))
     }
 
     pub fn open_thread_draft(&self, draft: postio_model::DraftId) {
@@ -7317,6 +7318,10 @@ impl FocusWindow {
             app.insert(
                 "focus.composer.quoted".to_owned(),
                 serde_json::json!(composer.draft().body.text.is_some()),
+            );
+            app.insert(
+                "focus.composer.quote_notice".to_owned(),
+                serde_json::json!(composer.quote_fold_notice()),
             );
             app.insert(
                 "focus.composer.reads_as".to_owned(),

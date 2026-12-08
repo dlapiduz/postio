@@ -921,3 +921,25 @@ fn a_signed_plain_draft_reopens_with_its_separator_on_a_line_of_its_own() {
     );
     assert_eq!(postio_body::draft_document(&body), signed);
 }
+
+const PROPOSAL: &str = "Hi Grace,\n\nThe tide-gate review has two open points.\n\n1. The interlock timeout is 40 s.\n2. The sensor spares are on order.\n\nFinal answer needs (2).";
+
+#[test]
+fn every_line_of_a_multi_paragraph_quote_is_marked_in_the_sent_text() {
+    let source = postio_body::quote_of(None, PROPOSAL, "q1");
+    let reply = quoted_reply(&source, "On Monday, Ada wrote:");
+    let sent = postio_body::message_body(&reply).text.unwrap_or_default();
+    let after = sent
+        .split_once("On Monday, Ada wrote:\n\n")
+        .map(|(_, quote)| quote)
+        .unwrap_or_default();
+    let unmarked: Vec<&str> = after
+        .lines()
+        .filter(|line| !line.starts_with('>'))
+        .collect();
+    assert!(
+        unmarked.is_empty(),
+        "lines of the quote left unmarked, so they read as the person's own: {unmarked:?}\n{sent}"
+    );
+    assert!(after.contains("> 2. The sensor spares"), "{sent}");
+}
