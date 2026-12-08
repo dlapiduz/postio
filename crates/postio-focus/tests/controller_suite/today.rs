@@ -892,3 +892,35 @@ fn when_the_row_under_the_cursor_goes_the_cursor_stays_near_it() {
         .position(|row| row.cursor);
     assert_eq!(on, Some(1), "the cursor stays on the last row, not the top");
 }
+
+fn footer_labels(screen: &TodayScreen) -> Vec<String> {
+    screen
+        .footer
+        .iter()
+        .map(|hint| hint.label.clone())
+        .collect()
+}
+
+#[test]
+fn on_a_bill_the_footer_says_what_done_does() {
+    let (_, read) = with_a_bill();
+    let screen = drawn(&read).expect("drawn");
+    let labels = footer_labels(&screen);
+    assert!(labels.contains(&"dismiss bill".to_owned()), "{labels:?}");
+    assert!(!labels.contains(&"archive".to_owned()), "{labels:?}");
+    let keys = screen
+        .footer
+        .iter()
+        .find(|hint| hint.label == "dismiss bill")
+        .map(|hint| hint.key.clone());
+    assert_eq!(keys.as_deref(), Some("e"), "the key Done is on");
+}
+
+#[test]
+fn on_an_order_the_footer_says_what_done_does() {
+    let (_, read) = today_read(Vec::new(), vec![parcel()]);
+    let screen = drawn(&read).expect("drawn");
+    let labels = footer_labels(&screen);
+    assert!(labels.contains(&"dismiss order".to_owned()), "{labels:?}");
+    assert!(!labels.contains(&"archive".to_owned()), "{labels:?}");
+}
