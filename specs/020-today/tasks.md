@@ -87,6 +87,6 @@ session's.
   until paid or dismissed (`e`); hidden when none is unpaid.
 - [ ] T024 Follow-ups: questions the person sent with no answer, from spec
   018 C9's scan; Return opens the thread; hidden when none waits.
-- [ ] T025 Catch me up: spec 018 C2's brief, at the top after a day or
+- [x] T025 Catch me up: spec 018 C2's brief, at the top after a day or
   more away; hidden otherwise.
 - [ ] T026 Mac: the four widgets.

@@ -749,3 +749,221 @@ fn on_the_way(screen: &TodayScreen) -> &str {
         .expect("an On the way part");
     &part.rows[0].detail
 }
+
+const MODEL: &str =
+    "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n";
+
+fn catching_up_linux() -> FocusController {
+    let mut focus = linux();
+    let config = postio_config::Config::from_toml_str(MODEL)
+        .expect("a config")
+        .focus;
+    let _ = focus.handle(Input::Config(config));
+    focus
+}
+
+fn asked_to_catch_up(effects: &[Effect]) -> Option<(Ticket, u64, bool)> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::CatchUp { stamp, away } => Some((ticket, stamp, away)),
+            _ => None,
+        })
+}
+
+fn line(
+    kind: postio_model::summary::ThreadKind,
+    text: &str,
+    number: u32,
+    message: i64,
+) -> postio_model::summary::ThreadStatement {
+    postio_model::summary::ThreadStatement {
+        kind,
+        text: text.to_owned(),
+        reference: postio_model::summary::SummaryReference {
+            number,
+            message: MessageId::new(message),
+            excerpt: format!("passage {number}"),
+        },
+    }
+}
+
+fn a_brief() -> postio_client::protocol::CatchUpReply {
+    use postio_model::summary::ThreadKind::{AskedOfYou, Decided};
+    postio_client::protocol::CatchUpReply::Written {
+        synopsis: postio_model::summary::ThreadSynopsis {
+            statements: vec![
+                line(AskedOfYou, "Budget \u{b7} Ada: Send the budget.", 2, 201),
+                line(Decided, "Launch \u{b7} Grace: It moves to May.", 1, 200),
+            ],
+            newest: MessageId::new(201),
+            used: 2,
+            messages: 2,
+        },
+        model: "a-small-model".to_owned(),
+        sources: Vec::new(),
+        threads: Vec::new(),
+        since: "2026-12-03T09:00:00Z".parse().expect("a time"),
+        covered: 2,
+        total: 2,
+    }
+}
+
+fn answered_catch_up(
+    focus: &mut FocusController,
+    asking: &[Effect],
+    answer: postio_client::protocol::CatchUpReply,
+) -> Vec<Effect> {
+    let (ticket, stamp, _) = asked_to_catch_up(asking).expect("the brief is asked for");
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::CaughtUp {
+                stamp,
+                answer: Ok(answer),
+            },
+        ),
+        &NoRows,
+    )
+}
+
+#[test]
+fn without_a_model_today_asks_for_no_brief() {
+    let mut focus = linux();
+    let opened = press(&mut focus, CommandId::GoToToday);
+    assert!(asked_to_catch_up(&opened).is_none(), "{opened:?}");
+}
+
+#[test]
+fn with_a_model_opening_today_asks_for_the_brief_only_if_the_person_was_away() {
+    let mut focus = catching_up_linux();
+    let opened = press(&mut focus, CommandId::GoToToday);
+    let (_, _, away) = asked_to_catch_up(&opened).expect("asked beside the store read");
+    assert!(away, "the host stays quiet inside a day");
+    assert!(
+        drawn(&opened)
+            .expect("drawn at once")
+            .parts
+            .iter()
+            .all(|part| part.kind != PartKind::CatchUp),
+        "nothing to show while it is read"
+    );
+}
+
+#[test]
+fn a_brief_lands_at_the_top_and_the_ring_stays_on_the_row_it_was_on() {
+    let mut focus = catching_up_linux();
+    set_clock(&mut focus, 7, 9);
+    let opened = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&opened).expect("Today reads the store");
+    let read = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(vec![mail(1, MarkerKind::Question, 0)]),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+            },
+        ),
+        &NoRows,
+    );
+    assert_eq!(
+        ringed(&drawn(&read).expect("drawn")).as_deref(),
+        Some("Subject 1")
+    );
+
+    let landed = answered_catch_up(&mut focus, &opened, a_brief());
+    let screen = drawn(&landed).expect("redrawn");
+    assert_eq!(screen.parts[0].kind, PartKind::CatchUp);
+    assert_eq!(screen.parts[0].note, "Since Thu: 1 decided, 1 asked of you");
+    assert_eq!(
+        titles(&screen, PartKind::CatchUp),
+        [
+            "Launch \u{b7} Grace: It moves to May.",
+            "Budget \u{b7} Ada: Send the budget."
+        ]
+    );
+    assert_eq!(screen.parts[0].rows[0].detail, "Decided");
+    assert_eq!(
+        ringed(&screen).as_deref(),
+        Some("Subject 1"),
+        "the ring did not jump when the brief came in above it"
+    );
+}
+
+#[test]
+fn nothing_new_or_a_model_that_is_not_answering_leaves_no_part() {
+    for answer in [
+        postio_client::protocol::CatchUpReply::Nothing {
+            since: "2026-12-03T09:00:00Z".parse().expect("a time"),
+            total: 0,
+        },
+        postio_client::protocol::CatchUpReply::NotAnswering {
+            at: "the model".to_owned(),
+        },
+        postio_client::protocol::CatchUpReply::Off,
+    ] {
+        let mut focus = catching_up_linux();
+        let opened = press(&mut focus, CommandId::GoToToday);
+        let answered = answered_catch_up(&mut focus, &opened, answer.clone());
+        let screen = drawn(&answered);
+        assert!(
+            screen.is_none_or(|screen| screen
+                .parts
+                .iter()
+                .all(|part| part.kind != PartKind::CatchUp)),
+            "{answer:?}"
+        );
+    }
+}
+
+#[test]
+fn return_on_a_line_opens_its_message_at_the_passage_it_quotes() {
+    let mut focus = catching_up_linux();
+    let opened = press(&mut focus, CommandId::GoToToday);
+    let _ = answered_catch_up(&mut focus, &opened, a_brief());
+    let _ = press(&mut focus, CommandId::FirstMessage);
+    let opened = press(&mut focus, CommandId::OpenMessage);
+    assert!(
+        shown(&opened).contains(&Intent::Passage {
+            message: MessageId::new(200),
+            quote: "passage 1".to_owned(),
+        }),
+        "{opened:?}"
+    );
+}
+
+#[test]
+fn leaving_and_coming_back_keeps_the_brief_without_asking_again() {
+    let mut focus = catching_up_linux();
+    let opened = press(&mut focus, CommandId::GoToToday);
+    let _ = answered_catch_up(&mut focus, &opened, a_brief());
+    let _ = press(&mut focus, CommandId::Back);
+    let again = press(&mut focus, CommandId::GoToToday);
+    assert!(
+        asked_to_catch_up(&again).is_none(),
+        "the host moved its mark when it wrote the brief"
+    );
+    assert_eq!(
+        titles(&drawn(&again).expect("drawn"), PartKind::CatchUp).len(),
+        2
+    );
+}
+
+#[test]
+fn a_brief_that_arrives_after_the_person_left_waits_for_the_next_time() {
+    let mut focus = catching_up_linux();
+    let opened = press(&mut focus, CommandId::GoToToday);
+    let _ = press(&mut focus, CommandId::Back);
+    let late = answered_catch_up(&mut focus, &opened, a_brief());
+    assert!(drawn(&late).is_none(), "Today is closed: {late:?}");
+
+    let again = press(&mut focus, CommandId::GoToToday);
+    assert!(asked_to_catch_up(&again).is_none());
+    assert_eq!(
+        titles(&drawn(&again).expect("drawn"), PartKind::CatchUp).len(),
+        2,
+        "the host's mark had already moved"
+    );
+}

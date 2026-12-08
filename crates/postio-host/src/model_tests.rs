@@ -1502,7 +1502,14 @@ fn caught_up(world: &World) -> postio_client::protocol::CatchUpReply {
     let client = world
         .host()
         .connect(postio_client::protocol::ClientKind::Test);
-    world.rt.block_on(client.catch_up()).expect("a read")
+    world.rt.block_on(client.catch_up(false)).expect("a read")
+}
+
+fn caught_up_if_away(world: &World) -> postio_client::protocol::CatchUpReply {
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world.rt.block_on(client.catch_up(true)).expect("a read")
 }
 
 fn threads_of_one(world: &World, count: usize) {
@@ -1576,6 +1583,33 @@ fn threads_not_changed_since_the_mark_are_left_out_and_the_mark_moves() {
     assert!(
         mark.as_str() > "2026-12-01T00:00:00Z",
         "the mark is when the brief was written: {mark}"
+    );
+}
+
+#[test]
+fn asked_only_when_away_it_stays_quiet_inside_a_day_and_leaves_the_mark() {
+    let world = World::new();
+    threads_of_one(&world, 2);
+    let runtime = FakeRuntime::always(venue_answer());
+    focus_with(&world, catching_up(""), &runtime);
+
+    let an_hour_ago = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+    set_mark(&world, &an_hour_ago.to_string());
+    assert!(matches!(
+        caught_up_if_away(&world),
+        postio_client::protocol::CatchUpReply::Nothing { total: 0, .. }
+    ));
+    assert_eq!(runtime.connections(), 0, "nothing was read");
+    assert_eq!(the_mark(&world), Some(an_hour_ago.to_string()), "not moved");
+
+    set_mark(&world, "2000-01-01T00:00:00Z");
+    assert!(matches!(
+        caught_up_if_away(&world),
+        postio_client::protocol::CatchUpReply::Written { .. }
+    ));
+    assert!(
+        the_mark(&world).is_some_and(|mark| mark.as_str() > "2026-12-01T00:00:00Z"),
+        "a brief that was shown moves the mark"
     );
 }
 

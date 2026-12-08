@@ -480,7 +480,10 @@ pub enum Req {
     DigestSummary(postio_model::DeliveryId),
     ThreadSummary(MessageId),
     ModelInput,
-    CatchUp,
+    /// `away`: answer only when the mark is a day old or more, and read nothing otherwise.
+    CatchUp {
+        away: bool,
+    },
     AskMail {
         question: String,
         query: postio_search::ParsedQuery,

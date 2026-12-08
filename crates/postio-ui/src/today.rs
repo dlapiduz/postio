@@ -14,6 +14,7 @@ pub const CALENDAR_EMPTY: &str = "Nothing else today.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PartKind {
+    CatchUp,
     NeedsYou,
     Calendar,
     OnTheWay,
@@ -22,6 +23,7 @@ pub enum PartKind {
 impl PartKind {
     pub fn title(self) -> &'static str {
         match self {
+            PartKind::CatchUp => "Catch me up",
             PartKind::NeedsYou => "Needs you",
             PartKind::Calendar => "Calendar",
             PartKind::OnTheWay => "On the way",
@@ -34,6 +36,8 @@ pub enum RowKey {
     Message(MessageId),
     Event(EventId, jiff::Timestamp),
     Order(OrderId, MessageId),
+    /// A line of the brief: its message, and the passage it quotes.
+    Brief(MessageId, String),
     More,
 }
 
@@ -51,6 +55,8 @@ pub struct TodayRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayPart {
     pub kind: PartKind,
+    /// A line under the heading; empty on every part but the brief's.
+    pub note: String,
     pub rows: Vec<TodayRow>,
     pub empty: &'static str,
 }
@@ -83,6 +89,20 @@ pub fn footer(keymap: &postio_core::Keymap) -> Vec<crate::hints::Hint> {
     .collect()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Brief {
+    pub title: String,
+    pub lines: Vec<BriefLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BriefLine {
+    pub message: MessageId,
+    pub group: &'static str,
+    pub text: String,
+    pub excerpt: String,
+}
+
 pub struct Inputs<'a> {
     pub needs: &'a [NeedsYou],
     pub events: &'a [AgendaEntry],
@@ -94,16 +114,19 @@ pub struct Inputs<'a> {
     pub orders: &'a [Order],
     /// What the model read in an order's mail about its arrival.
     pub readings: &'a std::collections::HashMap<OrderId, String>,
+    pub brief: Option<&'a Brief>,
 }
 
 pub fn row_count(
     needs: &[NeedsYou],
     events: &[AgendaEntry],
     orders: &[Order],
+    brief: Option<&Brief>,
     now: jiff::Timestamp,
     zone: &TimeZone,
 ) -> usize {
-    needs_rows(needs, &Default::default(), now, zone).len()
+    brief.map_or(0, |brief| brief.lines.len())
+        + needs_rows(needs, &Default::default(), now, zone).len()
         + todays_events(events, now, zone).len()
         + orders.len()
 }
@@ -112,9 +135,11 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
     let mut needs = needs_rows(inputs.needs, inputs.whys, inputs.now, inputs.zone);
     let mut events = event_rows(inputs.events, inputs.now, inputs.zone);
     let mut on_the_way = order_rows(inputs.orders, inputs.readings);
+    let mut brief = inputs.brief.map(brief_rows).unwrap_or_default();
     if let Some(at) = inputs.cursor {
-        for (place, row) in needs
+        for (place, row) in brief
             .iter_mut()
+            .chain(needs.iter_mut())
             .chain(events.iter_mut())
             .chain(on_the_way.iter_mut())
             .enumerate()
@@ -122,21 +147,33 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
             row.cursor = place == at;
         }
     }
-    let mut parts = vec![
+    let mut parts = Vec::new();
+    if let Some(shown) = inputs.brief.filter(|brief| !brief.lines.is_empty()) {
+        parts.push(TodayPart {
+            kind: PartKind::CatchUp,
+            note: shown.title.clone(),
+            rows: brief,
+            empty: "",
+        });
+    }
+    parts.extend([
         TodayPart {
             kind: PartKind::NeedsYou,
+            note: String::new(),
             rows: needs,
             empty: NEEDS_YOU_EMPTY,
         },
         TodayPart {
             kind: PartKind::Calendar,
+            note: String::new(),
             rows: events,
             empty: CALENDAR_EMPTY,
         },
-    ];
+    ]);
     if !on_the_way.is_empty() {
         parts.push(TodayPart {
             kind: PartKind::OnTheWay,
+            note: String::new(),
             rows: on_the_way,
             empty: "",
         });
@@ -146,6 +183,21 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
         loaded: inputs.loaded,
         footer: Vec::new(),
     }
+}
+
+fn brief_rows(brief: &Brief) -> Vec<TodayRow> {
+    brief
+        .lines
+        .iter()
+        .map(|line| TodayRow {
+            key: RowKey::Brief(line.message, line.excerpt.clone()),
+            title: line.text.clone(),
+            detail: line.group.to_owned(),
+            mark: String::new(),
+            why: None,
+            cursor: false,
+        })
+        .collect()
 }
 
 fn order_rows(

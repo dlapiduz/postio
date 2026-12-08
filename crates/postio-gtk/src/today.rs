@@ -83,6 +83,12 @@ impl TodayView {
         let mut place = 0u32;
         for part in &screen.parts {
             self.content.append(&heading(part));
+            if !part.note.is_empty() {
+                let note = gtk::Label::new(Some(&part.note));
+                note.add_css_class("focus-today-detail");
+                note.set_xalign(0.0);
+                self.content.append(&note);
+            }
             if part.rows.is_empty() {
                 if screen.loaded {
                     let empty = gtk::Label::new(Some(part.empty));

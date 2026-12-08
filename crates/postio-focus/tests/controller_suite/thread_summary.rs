@@ -356,7 +356,7 @@ fn answered(
         .into_iter()
         .find(|(_, request)| matches!(request, Request::CatchUp { .. }))
         .expect("the brief is asked for");
-    let Request::CatchUp { stamp } = request else {
+    let Request::CatchUp { stamp, .. } = request else {
         unreachable!()
     };
     focus.handle_on(

@@ -7433,6 +7433,12 @@ impl FocusWindow {
             "focus.brief.said".to_owned(),
             serde_json::json!(self.imp().brief.said().join(" | ")),
         );
+        if let Some(today) = self.today() {
+            app.insert(
+                "focus.today.top".to_owned(),
+                serde_json::json!(today.said().first().cloned().unwrap_or_default()),
+            );
+        }
         if let Some(reading) = reading.as_ref()
             && view == View::Reader
         {

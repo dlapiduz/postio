@@ -806,6 +806,7 @@ pub enum Request {
     },
     CatchUp {
         stamp: u64,
+        away: bool,
     },
     ModelInput {
         stamp: u64,
@@ -1318,6 +1319,7 @@ pub struct FocusController {
     digest: Option<digest::DigestWindow>,
     thread_summary: Option<thread_summary::Window>,
     brief: Option<catch_up::Brief>,
+    away: today::Away,
     rule: Option<digest::RuleDialog>,
     rules_list: Option<rules::RulesList>,
     proposals: proposals::Proposals,
@@ -1377,6 +1379,7 @@ impl FocusController {
             digest: None,
             thread_summary: None,
             brief: None,
+            away: today::Away::default(),
             rule: None,
             rules_list: None,
             proposals: proposals::Proposals::default(),

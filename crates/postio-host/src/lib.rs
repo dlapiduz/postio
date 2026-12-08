@@ -1944,7 +1944,7 @@ impl Inner {
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),
-            Req::CatchUp => focus::catch_me_up(self)
+            Req::CatchUp { away } => focus::catch_me_up(self, away)
                 .await
                 .map_or_else(Resp::Failed, Resp::CaughtUp),
             Req::AskMail { question, query } => focus::ask_mail(self, question, query)

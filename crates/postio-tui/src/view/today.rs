@@ -33,6 +33,13 @@ pub fn body(frame: &mut Frame, area: Rect, screen: &TodayScreen, theme: &Theme, 
             false,
             None,
         ));
+        if !part.note.is_empty() {
+            lines.push((
+                Line::styled(format!("   {}", part.note), theme.style(Role::Dim)),
+                false,
+                None,
+            ));
+        }
         if part.rows.is_empty() && screen.loaded {
             lines.push((
                 Line::styled(format!("   {}", part.empty), theme.style(Role::Dim)),
