@@ -1,0 +1,140 @@
+# Sourced by scripts/woodpecker/run.sh. Portable to macOS's bash 3.2: no associative arrays, no
+# flock, no nproc.
+
+section() { printf '\n=== %s ===\n' "$*"; }
+
+die() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+wp_cpus() { getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4; }
+
+# A directory lock that a killed run cannot leave behind: the holder's pid is checked.
+wp_lock() {
+    local dir=$1 holder
+    while ! mkdir "$dir" 2>/dev/null; do
+        holder=$(cat "$dir/pid" 2>/dev/null || true)
+        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
+            rm -rf "$dir"
+            continue
+        fi
+        sleep 5
+    done
+    echo $$ > "$dir/pid"
+    WP_LOCKS="${WP_LOCKS:-} $dir"
+    trap 'for l in $WP_LOCKS; do rm -rf "$l"; done' EXIT
+}
+
+# A persistent checkout for <job> under $HOMELAB_CI_CACHE/postio, so cargo's build stays warm:
+# Woodpecker's own checkout is a fresh random directory per workflow. Two slots per job, one per
+# workflow the Linux agent runs at once. Leaves the shell in the checkout and sets WP_TREE.
+wp_checkout() {
+    local job=$1 cache slot ref head
+    cache=${HOMELAB_CI_CACHE:?the agent exports HOMELAB_CI_CACHE}/postio
+    mkdir -p "$cache"
+    slot=1
+    if ! mkdir "$cache/$job-1.lock" 2>/dev/null; then
+        slot=2
+    else
+        rmdir "$cache/$job-1.lock"
+    fi
+    wp_lock "$cache/$job-$slot.lock"
+    WP_TREE="$cache/$job-$slot"
+    echo "job $job in $WP_TREE"
+
+    [ -d "$WP_TREE/.git" ] || git clone --quiet --no-checkout "$CI_REPO_CLONE_URL" "$WP_TREE"
+    cd "$WP_TREE"
+    git remote set-url origin "$CI_REPO_CLONE_URL"
+    ref=${CI_COMMIT_REF:-refs/heads/main}
+    git fetch --quiet --no-tags origin "+$ref:refs/ci/head" \
+        "+refs/heads/main:refs/remotes/origin/main"
+    head=$CI_COMMIT_SHA
+    # A pull request's merge ref tests it merged with its base, as GitHub Actions did; use it only
+    # while it still merges this pipeline's head.
+    case "$ref" in
+        refs/pull/*/merge)
+            if [ "$(git rev-parse refs/ci/head^2 2>/dev/null)" = "$CI_COMMIT_SHA" ]; then
+                head=$(git rev-parse refs/ci/head)
+            fi
+            ;;
+    esac
+    git cat-file -e "$head^{commit}" 2>/dev/null || git fetch --quiet --no-tags origin "$CI_COMMIT_SHA"
+    git checkout --quiet --force --detach "$head"
+    git clean -ffdxq -e /target/
+    mkdir -p target
+    wp_changed_files > target/ci-changed-files
+    WP_CHANGED="$WP_TREE/target/ci-changed-files"
+    echo "event $WP_EVENT, $(wc -l < "$WP_CHANGED" | tr -d ' ') changed files"
+}
+
+# The event as postio's scripts name it (`pull_request`, `merge_group`, `push`, `schedule`,
+# `workflow_dispatch`), and the diff it obliges CI to check. An empty list checks everything.
+wp_changed_files() {
+    local base=""
+    case "${CI_PIPELINE_EVENT:-}" in
+        pull_request|pull_request_metadata)
+            WP_EVENT=pull_request
+            base=$(git merge-base "origin/${CI_COMMIT_TARGET_BRANCH:-main}" HEAD)
+            ;;
+        push)
+            case "${CI_COMMIT_BRANCH:-}" in
+                gh-readonly-queue/*)
+                    WP_EVENT=merge_group
+                    base=$(git merge-base origin/main HEAD)
+                    ;;
+                *)
+                    WP_EVENT=push
+                    base=${CI_PREV_COMMIT_SHA:-}
+                    ;;
+            esac
+            ;;
+        cron) WP_EVENT=schedule ;;
+        *) WP_EVENT=workflow_dispatch ;;
+    esac
+    export WP_EVENT
+    if [ -n "${base//0/}" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+        git diff --name-only "$base" HEAD
+    fi
+}
+
+# The pull request this pipeline is for, if any: a merge group's queue branch names the one at its
+# tip (`gh-readonly-queue/main/pr-123-<sha>`).
+wp_pr_number() {
+    if [ -n "${CI_COMMIT_PULL_REQUEST:-}" ]; then
+        echo "$CI_COMMIT_PULL_REQUEST"
+        return
+    fi
+    case "${CI_COMMIT_BRANCH:-}" in
+        gh-readonly-queue/*) echo "${CI_COMMIT_BRANCH}" | sed -n 's|.*/pr-\([0-9]*\)-.*|\1|p' ;;
+    esac
+}
+
+# The repository's pinned tools (mise.toml), the linker shims, and cargo's settings for a machine
+# that is all CI's.
+wp_toolchain() {
+    mise trust --quiet --yes mise.toml
+    mise install --quiet --yes
+    eval "$(mise env --shell bash)"
+    scripts/install-shims.sh >/dev/null
+    CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$(wp_cpus)}
+    export CARGO_BUILD_JOBS CARGO_TERM_COLOR=always CARGO_INCREMENTAL=0 RUST_BACKTRACE=1
+    export POSTIO_TEST_PATIENCE=3 CI=true GITHUB_REPOSITORY=${CI_REPO:-dlapiduz/postio}
+}
+
+# `key=value` lines from scripts/ci-changes.sh and scripts/ci-affected.py, read with wp_out.
+wp_affected() {
+    {
+        scripts/ci-changes.sh "$WP_EVENT" < "$WP_CHANGED"
+        scripts/ci-affected.py < "$WP_CHANGED"
+    } > target/ci-affected
+    WP_AFFECTED="$WP_TREE/target/ci-affected"
+}
+
+wp_out() { sed -n "s/^$1=//p" "$WP_AFFECTED" | tail -n 1; }
+
+# The GitHub token jobs that call the API need: the `github_token` Woodpecker secret.
+wp_need_gh() {
+    : "${GITHUB_TOKEN:?this workflow needs the github_token secret}"
+    export GH_TOKEN=$GITHUB_TOKEN
+}
