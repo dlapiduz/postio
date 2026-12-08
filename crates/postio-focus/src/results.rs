@@ -841,6 +841,7 @@ impl Results {
         if self.frame.is_none() || self.refining > 0 {
             self.frame = Some(Frame::of(&results));
         }
+        let refining = self.refining > 0;
         self.refining = self.refining.saturating_sub(1);
         for held in &results.names.held {
             if !self.held.iter().any(|known| known.0 == held.0) {
@@ -917,6 +918,8 @@ impl Results {
                 _ if rows > 0 => Some(0),
                 _ => None,
             };
+        } else if refining {
+            landed.frame = self.refining == 0;
         } else if self.ready() && span.1 > 0 {
             landed.rows = Some(span);
         }

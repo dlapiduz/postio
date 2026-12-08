@@ -992,6 +992,28 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_after_the_query_is_
     let refined = found_by(&world, &client, "lease");
     assert_eq!(refined[0], lease, "the words stay first: {refined:?}");
     assert!(refined.contains(&contract), "{refined:?}");
+    let page = |order, limit| {
+        let query = postio_search::parse("lease", jiff::civil::date(2026, 12, 6));
+        world
+            .rt
+            .block_on(client.conversations(
+                postio_model::AccountScope::Unified,
+                query,
+                order,
+                0,
+                limit,
+            ))
+            .expect("a read")
+            .expect("a search index")
+    };
+    let top = page(postio_search::results::ConversationOrder::BestMatch, 3);
+    assert_eq!(top.hits.len(), 2, "the top hits take meaning in");
+    let dated = page(postio_search::results::ConversationOrder::Newest, 50);
+    assert_eq!(
+        (dated.total, dated.hits.len()),
+        (1, 1),
+        "the dated list is what the words found"
+    );
     let asked: Vec<_> = runtime
         .requests()
         .into_iter()
