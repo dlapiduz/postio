@@ -26,6 +26,7 @@ use super::surface::{ComposerSurface, Format, FormatState};
 use crate::reader::BlobSource;
 
 pub use patch::PatchStats;
+pub use quoted::fold_notice;
 
 type ChangedHandler = Box<dyn Fn(&Document)>;
 
@@ -48,6 +49,7 @@ pub(crate) struct Inner {
     source: Rc<dyn BlobSource>,
     pending: RefCell<Vec<input::Pending>>,
     quote_folded: Cell<bool>,
+    quote_fold_key: RefCell<Option<String>>,
     overlays: RefCell<Vec<gtk::Widget>>,
     overlays_queued: Cell<bool>,
     table_tags: RefCell<Vec<gtk::TextTag>>,
@@ -88,6 +90,7 @@ impl NativeSurface {
             source,
             pending: RefCell::new(Vec::new()),
             quote_folded: Cell::new(true),
+            quote_fold_key: RefCell::new(None),
             overlays: RefCell::default(),
             overlays_queued: Cell::new(false),
             table_tags: RefCell::default(),
@@ -234,6 +237,17 @@ impl ComposerSurface for NativeSurface {
     fn format(&self, format: Format) {
         self.inner
             .edit(|session, now| session.command(format_command(format), now));
+    }
+
+    fn set_quote_folded(&self, folded: bool) {
+        if self.inner.quote_folded.get() != folded {
+            self.inner.fold(folded);
+        }
+    }
+
+    fn set_quote_fold_key(&self, key: Option<&str>) {
+        self.inner.quote_fold_key.replace(key.map(str::to_owned));
+        overlays::queue(&self.inner);
     }
 
     fn command(&self, id: CommandId) -> bool {
