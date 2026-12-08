@@ -21,6 +21,7 @@ pub mod fetch;
 pub mod filing;
 pub mod flag;
 pub mod fold;
+pub mod follow_up;
 pub mod headers;
 pub mod ids;
 pub mod label;
@@ -79,6 +80,7 @@ pub use contact_settings::{
 };
 pub use draft::{Draft, DraftKind, DraftState};
 pub use flag::{Flag, FlagSet};
+pub use follow_up::FollowUp;
 pub use headers::{Header, Headers};
 pub use ids::{
     AccountId, AddressId, AttachmentId, BlobId, ContactGroupId, ContactId, DeliveryId, DraftId,

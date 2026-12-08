@@ -1927,6 +1927,9 @@ impl Inner {
                     }
                 },
             },
+            Req::FollowUpsWaiting => compose::follow_ups_waiting(&self.wiring.database)
+                .await
+                .map_or_else(Resp::Failed, Resp::FollowUpsWaiting),
             Req::BillsDue => compose::bills_due(&self.wiring.database)
                 .await
                 .map_or_else(Resp::Failed, Resp::BillsDue),

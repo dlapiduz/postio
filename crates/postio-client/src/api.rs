@@ -155,6 +155,7 @@ impl Req {
             Req::OrderReading(_) => "OrderReading",
             Req::OnTheWay { .. } => "OnTheWay",
             Req::BillsDue => "BillsDue",
+            Req::FollowUpsWaiting => "FollowUpsWaiting",
             Req::UndoTop => "UndoTop",
             Req::ReplySource(_) => "ReplySource",
             Req::DraftBehind(_) => "DraftBehind",
@@ -1234,6 +1235,15 @@ impl Client {
             Req::OnTheWay { now },
             "what is on the way",
             only!(Resp::OnTheWay),
+        )
+        .await
+    }
+
+    pub async fn follow_ups_waiting(&self) -> Result<Vec<postio_model::FollowUp>, StoreError> {
+        self.read(
+            Req::FollowUpsWaiting,
+            "the follow-ups waiting",
+            only!(Resp::FollowUpsWaiting),
         )
         .await
     }

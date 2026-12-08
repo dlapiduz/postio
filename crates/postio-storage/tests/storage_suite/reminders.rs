@@ -320,3 +320,82 @@ async fn surfaced_in_shows_only_fired_reminders_on_conversations_with_mail_in_th
     );
     assert_eq!(reminders.surfaced().await.expect("a read").len(), 2);
 }
+
+#[tokio::test]
+async fn awaiting_lists_sent_mail_nobody_has_answered_newest_first() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let mut sent_box = postio_model::Mailbox::new(account.id, "Sent", Some('/'));
+    sent_box.role = postio_model::MailboxRole::Sent;
+    postio_storage::repository::MailboxRepository::new(&connection)
+        .create(&mut sent_box)
+        .await
+        .expect("a sent folder");
+    let (older, older_thread) = file(
+        &connection,
+        (account.id, sent_box.id),
+        1,
+        "a@x.test",
+        &[],
+        "me@example.com",
+    )
+    .await;
+    let (newer, newer_thread) = file(
+        &connection,
+        (account.id, sent_box.id),
+        5,
+        "b@x.test",
+        &[],
+        "me@example.com",
+    )
+    .await;
+    let (received, received_thread) = file(
+        &connection,
+        (account.id, inbox),
+        6,
+        "c@x.test",
+        &[],
+        "ada@example.com",
+    )
+    .await;
+    let reminders = ReminderRepository::new(&connection);
+    for (thread, anchor) in [
+        (older_thread, older),
+        (newer_thread, newer),
+        (received_thread, received),
+    ] {
+        reminders
+            .set(thread, anchor, at(100), at(7))
+            .await
+            .expect("set");
+    }
+
+    let waiting = reminders.awaiting(10).await.expect("a read");
+    let messages: Vec<MessageId> = waiting.iter().map(|waiting| waiting.message).collect();
+    assert_eq!(
+        messages,
+        [newer, older],
+        "mail received is not a question sent"
+    );
+
+    let reply = (
+        file(
+            &connection,
+            (account.id, inbox),
+            8,
+            "d@x.test",
+            &["b@x.test"],
+            "ada@example.com",
+        )
+        .await,
+        reminders.cancel(
+            reminders.standing(newer_thread).await.unwrap().unwrap().id,
+            at(8),
+        ),
+    );
+    assert!(reply.1.await.expect("cancelled"));
+    let after = reminders.awaiting(10).await.expect("a read");
+    assert_eq!(after.len(), 1, "an answered question leaves");
+    assert_eq!(reminders.awaiting(0).await.expect("a read").len(), 0);
+}

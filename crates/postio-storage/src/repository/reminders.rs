@@ -154,6 +154,28 @@ impl<'a> ReminderRepository<'a> {
           ORDER BY due_at LIMIT 256"
     }
 
+    pub async fn awaiting(&self, limit: u32) -> Result<Vec<postio_model::FollowUp>> {
+        sql::all(
+            self.connection,
+            "SELECT m.id, m.subject, m.sort_at
+               FROM reminders r
+               JOIN messages m ON m.id = r.anchor_message_id
+               JOIN mailboxes b ON b.id = m.mailbox_id
+              WHERE r.cancelled_at IS NULL AND r.settled_at IS NULL
+                AND b.role = 'sent' AND m.deleted_locally = 0
+              ORDER BY m.sort_at DESC, m.id DESC LIMIT ?1",
+            [i64::from(limit)],
+            |row| {
+                Ok(postio_model::FollowUp {
+                    message: MessageId::new(row.col(0)?),
+                    subject: row.col(1)?,
+                    sent_at: from_millis(row.col(2)?),
+                })
+            },
+        )
+        .await
+    }
+
     pub async fn fire(&self, id: ReminderId, at: jiff::Timestamp) -> Result<bool> {
         let fired = sql::execute(
             self.connection,

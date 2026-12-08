@@ -5,7 +5,7 @@ use postio_config::FocusConfig;
 use postio_storage::repository::MarkerSource;
 
 use crate::tests::{
-    APPROVE, World, egress, eventually, letter_from_tove, marker_on, saturday_noon,
+    APPROVE, World, egress, eventually, folder, letter_from_tove, marker_on, saturday_noon,
 };
 
 fn with_model(needs_action: bool) -> FocusConfig {
@@ -1253,6 +1253,68 @@ fn a_due_date_in_mail_that_is_no_statement_is_no_bill() {
         world
             .rt
             .block_on(client.bills_due())
+            .expect("a read")
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_question_sent_with_no_answer_is_waiting_until_someone_answers() {
+    let world = World::new();
+    let sent = folder(&world, postio_model::MailboxRole::Sent);
+    let asked = letter_from_tove(
+        &world,
+        saturday_noon(),
+        "Can you send the slides?",
+        |message| {
+            message.mailbox_id = sent;
+            message.subject = Some("The slides".to_owned());
+        },
+    );
+    let thread = world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let thread = postio_storage::repository::MessageRepository::new(&connection)
+            .get(asked)
+            .await
+            .expect("a read")
+            .expect("the message")
+            .thread_id
+            .expect("threaded");
+        postio_storage::repository::ReminderRepository::new(&connection)
+            .set(thread, asked, saturday_noon(), saturday_noon())
+            .await
+            .expect("set");
+        thread
+    });
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let waiting = world
+        .rt
+        .block_on(client.follow_ups_waiting())
+        .expect("a read");
+    assert_eq!(waiting.len(), 1, "{waiting:?}");
+    assert_eq!(waiting[0].message, asked);
+    assert_eq!(waiting[0].subject.as_deref(), Some("The slides"));
+
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let id = postio_storage::repository::ReminderRepository::new(&connection)
+            .standing(thread)
+            .await
+            .expect("a read")
+            .expect("standing")
+            .id;
+        postio_storage::repository::ReminderRepository::new(&connection)
+            .cancel(id, saturday_noon())
+            .await
+            .expect("cancelled");
+    });
+    assert!(
+        world
+            .rt
+            .block_on(client.follow_ups_waiting())
             .expect("a read")
             .is_empty()
     );
