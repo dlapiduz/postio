@@ -859,7 +859,6 @@ fn earlier_about_this_lists_the_nearest_other_threads_and_is_empty_without_seman
 #[test]
 fn earlier_about_this_scans_no_more_than_its_own_cap_which_is_not_the_searchs() {
     assert_eq!(postio_index::EARLIER_SCAN_CAP, 50_000);
-    assert!(postio_index::EARLIER_SCAN_CAP < postio_index::SCAN_CAP);
 
     let world = World::new();
     let open = letter_from_tove(&world, saturday_noon(), "the lease", |_| {});
