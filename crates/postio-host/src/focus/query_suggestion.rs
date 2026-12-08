@@ -14,8 +14,6 @@ use crate::Inner;
 
 const DEBOUNCE: Duration = Duration::from_millis(250);
 
-/// More than this and the person is shown the query, not a command that would run on so much mail
-/// at once.
 const MOST_RUN_AT_ONCE: u32 = 200;
 
 pub(crate) async fn suggest_query(
@@ -67,7 +65,6 @@ pub(crate) async fn suggest_query(
     Some(SuggestedQuery { query, command })
 }
 
-/// `None` when nothing matches or more than [`MOST_RUN_AT_ONCE`] do.
 async fn run_on(inner: &Inner, query: &str, verb: Verb) -> Option<SuggestedCommand> {
     let reader = inner.wiring.database.read().await.ok()?;
     let parsed = postio_search::parse(query, jiff::ZonedDateTime::now().date());
