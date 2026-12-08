@@ -635,6 +635,35 @@ struct MessageWindowModelTests {
         #expect(model.said == nil)
     }
 
+    nonisolated static func summary(of message: Int64, citing quote: String?) -> ThreadSummaryFfi {
+        ThreadSummaryFfi(
+            message: message, title: "Summary",
+            body: .sections(sections: [
+                SummarySectionFfi(heading: "Decided", lines: [
+                    SummaryLineFfi(said: "Ada sends the deck [2]", message: message, focused: true)
+                ])
+            ]),
+            footer: "From 3 messages", keys: [FocusHintFfi(key: "Return", label: "open")],
+            reference: quote.map { SummaryReferenceFfi(message: message, quote: $0) })
+    }
+
+    @Test func aThreadsSummaryShowsOverItsMessageAndMarksTheSentenceItCites() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        model.showSummary(Self.summary(of: 7, citing: "I will send the deck"))
+        #expect(model.summary?.title == "Summary")
+        for _ in 0..<200 where model.find.request == nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.find.request?.query == "I will send the deck")
+        #expect(!model.find.isOpen)
+
+        model.showSummary(nil)
+        #expect(model.summary == nil, "the controller closed it")
+    }
+
     @Test func savingAPartWritesItWhereThePersonSaidAndSaysSo() async {
         let source = Source()
         let (model, _) = Self.model(source)

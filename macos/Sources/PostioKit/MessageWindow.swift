@@ -95,6 +95,7 @@ public final class MessageWindowModel {
     @ObservationIgnored private let handOff: (URL) -> Void
     public private(set) var notice: String?
     public private(set) var said: Said?
+    public private(set) var summary: ThreadSummaryFfi?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var away = false
     /// Not started again for this message until another is shown.
@@ -202,6 +203,7 @@ public final class MessageWindowModel {
         notice = nil
         noticeTask?.cancel()
         said = nil
+        summary = nil
         if wasOpen != (false, false) { tell() }
     }
 
@@ -487,6 +489,13 @@ public final class MessageWindowModel {
         view = screen.view
         document = screen.document
         arrive(at: screen.message)
+    }
+
+    public func showSummary(_ view: ThreadSummaryFfi?) {
+        summary = view
+        if let reference = view?.reference {
+            showPassage(reference.quote, in: reference.message)
+        }
     }
 
     /// Today opened `message` for the sentence its why line quotes: select it once it is drawn.

@@ -1247,6 +1247,12 @@ impl FocusDriver {
                 message: message.get(),
                 quote,
             }),
+            Intent::ThreadSummary(view) => self.say(UiEvent::FocusThreadSummary {
+                view: view.map(|view| (*view).into()),
+            }),
+            Intent::CatchUp(view) => self.say(UiEvent::FocusCatchUp {
+                view: view.map(|view| (*view).into()),
+            }),
             Intent::CalendarWindow(open) => {
                 let _ = self.calendar_popped.send(open);
                 self.say(UiEvent::FocusCalendarWindow { open });

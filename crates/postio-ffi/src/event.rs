@@ -548,6 +548,12 @@ pub enum UiEvent {
         message: i64,
         quote: String,
     },
+    FocusThreadSummary {
+        view: Option<crate::focus_summary::ThreadSummaryFfi>,
+    },
+    FocusCatchUp {
+        view: Option<crate::focus_summary::ThreadSummaryFfi>,
+    },
     FocusOpenInBrowser {
         url: String,
     },

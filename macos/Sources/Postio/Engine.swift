@@ -1250,6 +1250,7 @@ final class Engine {
     private(set) var pendingChord: String?
 
     private(set) var notice: Notice?
+    private(set) var brief: ThreadSummaryFfi?
 
     /// Bumped whenever `notice` is set, so a second identical sentence is a
     /// second notice (*Archived* twice is two things happening).
@@ -1362,6 +1363,14 @@ final class Engine {
         if today?.apply(event) == true { return }
         if case let .focusPassage(message, quote) = event {
             messageWindow?.showPassage(quote, in: message)
+            return
+        }
+        if case let .focusThreadSummary(view) = event {
+            messageWindow?.showSummary(view)
+            return
+        }
+        if case let .focusCatchUp(view) = event {
+            brief = view
             return
         }
         if let calendar, calendar.apply(event) {
