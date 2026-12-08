@@ -528,9 +528,7 @@ async fn acting(
         None => super::config(),
     };
     let config = if summaries {
-        format!(
-            "{config}\n[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"demo\"\n"
-        )
+        format!("{config}{}", super::DEMO_MODEL)
     } else {
         config
     };

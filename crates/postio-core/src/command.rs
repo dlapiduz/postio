@@ -203,6 +203,9 @@ commands! {
         message: Option<MessageId> = None,
     } => "view_source",
     Print => "print",
+    SummariseThread => "summarise_thread",
+    CatchMeUp => "catch_me_up",
+    ShowModelInput => "show_model_input",
     OpenAttachmentOrLink {
         message: Option<MessageId> = None,
     } => "open_attachment_or_link",
@@ -296,6 +299,7 @@ commands! {
     BulletList => "bullet_list",
     NumberedList => "numbered_list",
     InsertLink => "insert_link",
+    SuggestSubject => "suggest_subject",
     QuoteBlock => "quote_block",
     Strikethrough => "strikethrough",
     InlineCode => "inline_code",

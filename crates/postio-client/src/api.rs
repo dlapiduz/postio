@@ -223,12 +223,19 @@ impl Req {
             Req::Surfaced => "Surfaced",
             Req::DigestPreview { .. } => "DigestPreview",
             Req::DigestSummary(_) => "DigestSummary",
+            Req::ThreadSummary(_) => "ThreadSummary",
+            Req::ModelInput => "ModelInput",
+            Req::AskMail { .. } => "AskMail",
+            Req::CatchUp => "CatchUp",
+            Req::SuggestQuery { .. } => "SuggestQuery",
             Req::AttachmentSummary(_) => "AttachmentSummary",
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
             Req::DigestLikeThis(_) => "DigestLikeThis",
             Req::SuggestReply { .. } => "SuggestReply",
             Req::Rewrite { .. } => "Rewrite",
+            Req::ComposeSubject { .. } => "ComposeSubject",
+            Req::ComposeCheck { .. } => "ComposeCheck",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
             Req::TakeBackFilter { .. } => "TakeBackFilter",
@@ -2148,6 +2155,20 @@ impl Client {
         .await
     }
 
+    /// A subject for what was written, `None` when no model answers or the switch is off.
+    pub async fn compose_subject(
+        &self,
+        account: postio_model::AccountId,
+        text: String,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::ComposeSubject { account, text },
+            "a subject",
+            only!(Resp::ComposeSubject),
+        )
+        .await
+    }
+
     pub async fn attachment_summary(
         &self,
         attachment: postio_model::ids::AttachmentId,
@@ -2160,6 +2181,27 @@ impl Client {
         .await
     }
 
+    /// `None` when nothing is wrong, no model answers, or the switch is off.
+    pub async fn compose_check(
+        &self,
+        account: postio_model::AccountId,
+        text: String,
+        answering: Option<MessageId>,
+        attached: bool,
+    ) -> Result<Option<crate::protocol::ComposeNote>, StoreError> {
+        self.read(
+            Req::ComposeCheck {
+                account,
+                text,
+                answering,
+                attached,
+            },
+            "a check of the draft",
+            only!(Resp::ComposeCheck),
+        )
+        .await
+    }
+
     pub async fn digest_summary(
         &self,
         delivery: postio_model::DeliveryId,
@@ -2168,6 +2210,63 @@ impl Client {
             Req::DigestSummary(delivery),
             "a digest's summary",
             only!(Resp::DigestSummary),
+        )
+        .await
+    }
+
+    pub async fn thread_summary(
+        &self,
+        message: MessageId,
+    ) -> Result<crate::protocol::ThreadSummaryReply, StoreError> {
+        self.read(
+            Req::ThreadSummary(message),
+            "a thread's summary",
+            only!(Resp::ThreadSummary),
+        )
+        .await
+    }
+
+    pub async fn catch_up(&self) -> Result<crate::protocol::CatchUpReply, StoreError> {
+        self.read(Req::CatchUp, "a catch-up", only!(Resp::CaughtUp))
+            .await
+    }
+
+    pub async fn ask_mail(
+        &self,
+        question: String,
+        query: postio_search::ParsedQuery,
+    ) -> Result<crate::protocol::AskedMail, StoreError> {
+        self.read(
+            Req::AskMail { question, query },
+            "an answer from mail",
+            only!(Resp::AskedMail),
+        )
+        .await
+    }
+
+    pub async fn suggest_query(
+        &self,
+        words: String,
+        saved: Vec<String>,
+        stamp: u64,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::SuggestQuery {
+                words,
+                saved,
+                stamp,
+            },
+            "a suggested query",
+            only!(Resp::SuggestedQuery),
+        )
+        .await
+    }
+
+    pub async fn model_input(&self) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::ModelInput,
+            "what the model was sent",
+            only!(Resp::ModelInput),
         )
         .await
     }

@@ -1,0 +1,48 @@
+# Catch me up puts a brief at the top of the inbox list over the threads
+# that changed since the last one (specs/018-ai-assistance US7; FR-062).
+# A heading says since when and how many of each kind; each line names its
+# thread and sender and ends in the number of the message it quotes, and
+# the footer says how many threads it covered.
+#
+# The defect: `g h` is not bound on `main`, so the first step fails there.
+# The demo's mark is older than its mail, so every thread is new. The inbox
+# stays usable: the list is still there under the brief, and no message is
+# opened by asking for it.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-ai-assistance US7" }
+seed   = "threads"
+vary   = { summaries = ["on"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+id      = "brief"
+command = "catch_me_up"
+settle  = { until = { app.focus.brief.said = "Since 1 Jan: 4 asked of you, 10 arrived | Asked of you | Re: Harbor API draft v3 · Ben Adeyemi: The newest message has a question for you. [2] | Invitation: Harbor design review · Grace Oyelaran: The newest message has a question for you. [6] | Atlas staffing plan for Q4 · Tomás Reyes: The newest message has a question for you. [8] | Gateway defaults · Ben Adeyemi: The newest message has a question for you. [14] | Arrived | Re: Harbor API draft v3 · Ana Ruiz: The thread opens with the draft. [1] | Re: lost cat · Odile Brandt: The thread opens with the draft. [3] | Re: Offsite planning · Tomás Reyes: The thread opens with the draft. [4] | Invitation: Harbor design review · Grace Oyelaran: The thread opens with the draft. [5] | Atlas staffing plan for Q4 · Tomás Reyes: The thread opens with the draft. [7] | Re: dinner Saturday? · Priya Nair: The thread opens with the draft. [9] | Re: Harbor SOW · Grace Oyelaran: The thread opens with the draft. [10] | Re: Atlas Q3 budget, final numbers · Tomás Reyes: The thread opens with the draft. [11] | Re: Platform SLOs · Marcus Webb: The thread opens with the draft. [12] | Gateway defaults · Ben Adeyemi: The thread opens with the draft. [13] | Written by demo on this computer · All 10 threads" } }
+check   = { view = "list", app.focus.brief.said = "Since 1 Jan: 4 asked of you, 10 arrived | Asked of you | Re: Harbor API draft v3 · Ben Adeyemi: The newest message has a question for you. [2] | Invitation: Harbor design review · Grace Oyelaran: The newest message has a question for you. [6] | Atlas staffing plan for Q4 · Tomás Reyes: The newest message has a question for you. [8] | Gateway defaults · Ben Adeyemi: The newest message has a question for you. [14] | Arrived | Re: Harbor API draft v3 · Ana Ruiz: The thread opens with the draft. [1] | Re: lost cat · Odile Brandt: The thread opens with the draft. [3] | Re: Offsite planning · Tomás Reyes: The thread opens with the draft. [4] | Invitation: Harbor design review · Grace Oyelaran: The thread opens with the draft. [5] | Atlas staffing plan for Q4 · Tomás Reyes: The thread opens with the draft. [7] | Re: dinner Saturday? · Priya Nair: The thread opens with the draft. [9] | Re: Harbor SOW · Grace Oyelaran: The thread opens with the draft. [10] | Re: Atlas Q3 budget, final numbers · Tomás Reyes: The thread opens with the draft. [11] | Re: Platform SLOs · Marcus Webb: The thread opens with the draft. [12] | Gateway defaults · Ben Adeyemi: The thread opens with the draft. [13] | Written by demo on this computer · All 10 threads" }
+expect  = "A brief sits above the list: a heading beginning Since with the counts of decided, asked of you and arrived, then the lines grouped under those headings, each starting with its thread's subject and its sender and ending in the number of its message, then a footer naming the model and how many threads it covered. The list is still there under it and no message is open."
+
+[[step]]
+id      = "line"
+key     = "]"
+check   = { view = "list", app.focus.brief.keys = "Open Return | Next line ] | Previous line [ | Close Escape" }
+expect  = "The first line of the brief takes the focus ring and the brief's keys say Return opens it."
+
+[[step]]
+id      = "open"
+key     = "Return"
+check   = { view = "reader" }
+expect  = "The message that line quotes opens with the quoted passage marked in it and the passage shown with who wrote it."
+
+[[step]]
+id      = "back"
+key     = "Escape"
+check   = { view = "list" }
+expect  = "One Escape leaves the message and the window is back on the list with the brief still above it."
+
+[[step]]
+id      = "closed"
+key     = "Escape"
+check   = { view = "list", app.focus.brief.said = "" }
+expect  = "The next Escape puts the brief away; the list is as it was."

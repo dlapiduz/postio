@@ -352,6 +352,19 @@ impl FocusConfig {
         model.usable().ok()
     }
 
+    /// `model_for`, unless the account's own switch is off.
+    pub fn model_for_account(
+        &self,
+        feature: crate::model::ModelFeature,
+        account: &str,
+    ) -> Option<crate::model::ModelSource<'_>> {
+        let model = self.model.as_ref()?;
+        if !model.switched_on_for(feature, account) {
+            return None;
+        }
+        model.usable().ok()
+    }
+
     pub fn embedding(&self) -> Option<(crate::model::ModelEndpoint, &str)> {
         self.model.as_ref()?.embedding()
     }

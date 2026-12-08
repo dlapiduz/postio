@@ -524,11 +524,15 @@ fn the_vocabulary_before_the_store_is_the_chrome_and_nothing_else() {
         scope: account,
         store_open: false,
         frontend: postio_core::Frontend::Focus,
+        thread_summary: false,
+        catch_up: false,
     };
     let open = Availability {
         scope: account,
         store_open: true,
         frontend: postio_core::Frontend::Focus,
+        thread_summary: false,
+        catch_up: false,
     };
 
     let before: Vec<CommandId> = registry::reachable_in(Context::List, closed)
@@ -585,11 +589,15 @@ fn a_command_can_need_more_than_one_thing_at_once() {
         scope: Scope::Unified,
         store_open: true,
         frontend: postio_core::Frontend::Focus,
+        thread_summary: false,
+        catch_up: false,
     };
     let account_and_closed = Availability {
         scope: Scope::Account(AccountId::new(1)),
         store_open: false,
         frontend: postio_core::Frontend::Focus,
+        thread_summary: false,
+        catch_up: false,
     };
     for unmet in [unified_and_open, account_and_closed] {
         assert!(
@@ -950,7 +958,7 @@ fn the_reply_suggestion_commands_are_the_composers_and_keep_their_keys() {
         "Tab is the composer's only while a suggestion is up"
     );
     assert_eq!(
-        specs[2].default_binding, "mod+shift+j",
+        specs[2].default_binding, "mod+alt+shift+j",
         "Esc is Back, so it has no key of its own"
     );
 }

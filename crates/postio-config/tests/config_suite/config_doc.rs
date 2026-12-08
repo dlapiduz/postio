@@ -130,9 +130,8 @@ const ENTRIES: &[Entry] = &[
         path: "storage.max_bytes",
         kind: "integer",
         default: "unset (no limit)",
-        description: "Ceiling on the local blob store, in bytes. Omit the key for no limit -- \
-                       the store is a cache and may evict what is refetchable, never message \
-                       text or drafts.",
+        description: "Ceiling on the local blob store, in bytes. Omit for no limit; the store is a cache and \
+                       evicts only what is refetchable, never message text or drafts.",
     },
     Entry {
         path: "compose.signature_on_reply",
@@ -152,8 +151,7 @@ const ENTRIES: &[Entry] = &[
         default: "\"\"",
         description: "The editor a draft is handed to: an application name (`\"BBEdit\"`), \
                       a bundle identifier (`\"com.apple.TextEdit\"`) or a path. Empty means \
-                      the desktop's text editor. A terminal program (`vim`) cannot be opened, \
-                      and Postio says so.",
+                      the desktop's text editor; a terminal program (`vim`) is refused.",
     },
     Entry {
         path: "tui.preview",
@@ -203,7 +201,7 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "true",
         description: "Focus files spam and automated updates away as they arrive. `false` stops \
-                       filing new mail; what is filtered stays.",
+                       new filing; what is filtered stays.",
     },
     Entry {
         path: "focus.reading",
@@ -217,9 +215,9 @@ const ENTRIES: &[Entry] = &[
         path: "focus.after_unsubscribe",
         kind: "string",
         default: "\"archive\"",
-        description: "What the notice after you unsubscribe (M) offers to do with the mail \
-                       that list sent: `archive` or `delete`. Either is one undoable \
-                       action, run only on the notice's button.",
+        description: "What the notice after you unsubscribe (M) offers for the list's mail: \
+                       `archive` or `delete`. Either is one undoable action; nothing moves \
+                       until you press it.",
     },
     Entry {
         path: "focus.filter.never",
@@ -234,8 +232,8 @@ const ENTRIES: &[Entry] = &[
         kind: "array of tables",
         default: "[]",
         description: "Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` \
-                       `question` or `todo`. Focus writes one after three dismissals for the \
-                       same sender; undo takes it back.",
+                       `question` or `todo`. Focus writes one after three dismissals; undo \
+                       takes it back.",
     },
     Entry {
         path: "focus.digests.name",
@@ -272,10 +270,9 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.endpoint",
         kind: "string",
         default: "none (required)",
-        description: "Where the model runs, on this computer only: \
-                       `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, \
-                       `http://localhost:<port>/v1`, `unix:<socket path>`, or \
-                       `system`, the operating system's model. Anything else is refused.",
+        description: "Where the model runs, on this computer: `http://127.0.0.1:<port>/v1` \
+                       (or `[::1]`, `localhost`), `unix:<socket path>` or `system`. Anything \
+                       else is refused.",
     },
     Entry {
         path: "focus.model.model",
@@ -287,37 +284,67 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.needs_action",
         kind: "boolean",
         default: "true",
-        description: "Mark questions and to-dos with the model; the detector answers when it cannot.",
+        description: "Mark questions and to-dos.",
     },
     Entry {
         path: "focus.model.digest_summary",
         kind: "boolean",
         default: "true",
-        description: "Have the model summarise each digest, every statement citing its mail.",
+        description: "Summarise each digest, citing its mail.",
     },
     Entry {
         path: "focus.model.like_this",
         kind: "boolean",
         default: "true",
-        description: "Offer \"Digest mail like this\", which asks the model for a rule.",
+        description: "Digest mail like this.",
+    },
+    Entry {
+        path: "focus.model.thread_summary",
+        kind: "boolean",
+        default: "true",
+        description: "Summarise thread.",
+    },
+    Entry {
+        path: "focus.model.query_suggestion",
+        kind: "boolean",
+        default: "true",
+        description: "Suggested queries.",
+    },
+    Entry {
+        path: "focus.model.ask_mail",
+        kind: "boolean",
+        default: "true",
+        description: "Ask your mail.",
+    },
+    Entry {
+        path: "focus.model.catch_up",
+        kind: "boolean",
+        default: "true",
+        description: "Catch me up.",
+    },
+    Entry {
+        path: "focus.model.accounts",
+        kind: "table",
+        default: "none",
+        description: "Per-address, off only.",
     },
     Entry {
         path: "focus.model.reply_suggestion",
         kind: "boolean",
         default: "true",
-        description: "Offer a suggested reply beside the draft on mod+j.",
+        description: "Suggest replies.",
     },
     Entry {
         path: "focus.model.rewrite",
         kind: "boolean",
         default: "true",
-        description: "Offer a rewrite of the draft or selection.",
+        description: "Rewrite.",
     },
     Entry {
         path: "focus.model.short_replies",
         kind: "boolean",
         default: "true",
-        description: "Offer short answers to a simple question.",
+        description: "Short answers.",
     },
     Entry {
         path: "focus.model.semantic_search",
@@ -372,6 +399,18 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "false",
         description: "A one-line gist under a long message's subject.",
+    },
+    Entry {
+        path: "focus.model.compose_subject",
+        kind: "boolean",
+        default: "true",
+        description: "Suggest subjects.",
+    },
+    Entry {
+        path: "focus.model.compose_checks",
+        kind: "boolean",
+        default: "true",
+        description: "Flag missing attachments, unanswered questions.",
     },
     Entry {
         path: "focus.vault.path",
@@ -478,10 +517,9 @@ const PROSE: &[(&str, &str)] = &[
          is \
          [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).\n\
          \n\
-         Focus writes to this file itself (restoring a sender, stopping a marker \
-         kind, making or removing a digest rule), the way the settings window \
-         saves: what it does not own is kept as written. A running app picks \
-         the change up as it would an edit in `$EDITOR`.\n\
+         Focus writes to this file itself, as the settings window does, and \
+         keeps what it does not own as written. A running app picks up a change \
+         as it would an edit in `$EDITOR`.\n\
          \n\
          Every table below, filled in:\n\
          \n\

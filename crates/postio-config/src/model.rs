@@ -27,6 +27,17 @@ pub struct FocusModel {
     #[serde(default = "crate::yes")]
     pub like_this: bool,
     #[serde(default = "crate::yes")]
+    pub thread_summary: bool,
+    #[serde(default = "crate::yes")]
+    pub query_suggestion: bool,
+    #[serde(default = "crate::yes")]
+    pub ask_mail: bool,
+    #[serde(default = "crate::yes")]
+    pub catch_up: bool,
+    /// Keyed by the account's address, as `[mcp.accounts]` is.
+    #[serde(default)]
+    pub accounts: std::collections::BTreeMap<String, AccountSwitches>,
+    #[serde(default = "crate::yes")]
     pub attachment_summary: bool,
     #[serde(default = "crate::yes")]
     pub reply_suggestion: bool,
@@ -50,8 +61,50 @@ pub struct FocusModel {
     pub transcription: bool,
     #[serde(default)]
     pub filing: bool,
+    #[serde(default = "crate::yes")]
+    pub compose_subject: bool,
+    #[serde(default = "crate::yes")]
+    pub compose_checks: bool,
     #[serde(flatten)]
     pub extras: Extras,
+}
+
+/// An account can only turn a feature off: its mail is never sent where the section is on and its
+/// own switch is off.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AccountSwitches {
+    pub needs_action: Option<bool>,
+    pub digest_summary: Option<bool>,
+    pub like_this: Option<bool>,
+    pub thread_summary: Option<bool>,
+    pub filing: Option<bool>,
+    #[serde(flatten)]
+    pub extras: Extras,
+}
+
+impl AccountSwitches {
+    fn allows(&self, feature: ModelFeature) -> bool {
+        match feature {
+            ModelFeature::NeedsAction => self.needs_action,
+            ModelFeature::DigestSummary => self.digest_summary,
+            ModelFeature::LikeThis => self.like_this,
+            ModelFeature::ThreadSummary => self.thread_summary,
+            ModelFeature::Filing => self.filing,
+            ModelFeature::QuerySuggestion
+            | ModelFeature::AskMail
+            | ModelFeature::CatchUp
+            | ModelFeature::AttachmentSummary
+            | ModelFeature::FollowUps
+            | ModelFeature::ScamWarnings
+            | ModelFeature::Gist
+            | ModelFeature::ReplySuggestion
+            | ModelFeature::Rewrite
+            | ModelFeature::ShortReplies
+            | ModelFeature::ComposeSubject
+            | ModelFeature::ComposeChecks => None,
+        }
+        .unwrap_or(true)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -61,16 +114,22 @@ pub enum ModelFeature {
     LikeThis,
     AttachmentSummary,
     Filing,
+    ThreadSummary,
+    QuerySuggestion,
+    AskMail,
+    CatchUp,
     FollowUps,
     ScamWarnings,
     Gist,
     ReplySuggestion,
     Rewrite,
     ShortReplies,
+    ComposeSubject,
+    ComposeChecks,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 8] = [
+    pub const ALL: [ModelFeature; 14] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
@@ -79,6 +138,12 @@ impl ModelFeature {
         ModelFeature::ReplySuggestion,
         ModelFeature::Rewrite,
         ModelFeature::ShortReplies,
+        ModelFeature::ComposeSubject,
+        ModelFeature::ComposeChecks,
+        ModelFeature::ThreadSummary,
+        ModelFeature::QuerySuggestion,
+        ModelFeature::AskMail,
+        ModelFeature::CatchUp,
     ];
 
     /// Background features over mail nobody pointed at: off until the person switches them on.
@@ -110,7 +175,22 @@ impl FocusModel {
             ModelFeature::ReplySuggestion => self.reply_suggestion,
             ModelFeature::Rewrite => self.rewrite,
             ModelFeature::ShortReplies => self.short_replies,
+            ModelFeature::ComposeSubject => self.compose_subject,
+            ModelFeature::ComposeChecks => self.compose_checks,
+            ModelFeature::ThreadSummary => self.thread_summary,
+            ModelFeature::QuerySuggestion => self.query_suggestion,
+            ModelFeature::AskMail => self.ask_mail,
+            ModelFeature::CatchUp => self.catch_up,
         }
+    }
+
+    pub fn switched_on_for(&self, feature: ModelFeature, account: &str) -> bool {
+        self.switched_on(feature)
+            && self
+                .accounts
+                .iter()
+                .filter(|(address, _)| address.trim().eq_ignore_ascii_case(account))
+                .all(|(_, switches)| switches.allows(feature))
     }
 
     /// A background feature, so it stays off until switched on (D1). The Mac's own embedder is the

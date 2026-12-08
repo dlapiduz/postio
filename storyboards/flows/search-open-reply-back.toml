@@ -52,5 +52,5 @@ expect  = "A second Escape leaves the hit for the results it was opened from, th
 
 [[step]]
 command = "back"
-check   = { composer.open = false, overlay.kind = "none", view = "list", keyboard.region = "list", rows.count = { same_as = 0 } }
-expect  = "A third Escape leaves the results: the list is the whole Inbox, as it was."
+check   = { composer.open = false, overlay.kind = "none", view = "list", keyboard.region = "list", rows.count = { same_as = 0 }, cursor.index = 0 }
+expect  = "A third Escape leaves the results: the list is the whole Inbox, as it was, the ring on the row it was on before the search."

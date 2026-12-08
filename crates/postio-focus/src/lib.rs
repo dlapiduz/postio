@@ -17,6 +17,7 @@ mod calendar;
 mod calendar_accounts;
 mod calendar_grid;
 mod capture;
+mod catch_up;
 mod compose;
 mod confirm;
 mod contact_edit;
@@ -47,6 +48,7 @@ mod surface_host;
 mod surfaces;
 mod thread_expand;
 mod thread_menu;
+mod thread_summary;
 mod verbs;
 mod walk;
 
@@ -54,7 +56,7 @@ pub use bar::{BarLine, BarLineKind, BarMode, BarView, PlacesRead};
 pub use calendar::{AGENDA_PAGE, CalendarView, Placement};
 pub use calendar_grid::Section;
 pub use capture::{CaptureProject, CaptureView};
-pub use compose::{AUTOSAVE, ComposerKind};
+pub use compose::{AUTOSAVE, CHECK_AFTER, ComposerKind};
 pub use confirm::Confirm;
 pub use contact_edit::EditChange;
 pub use contacts::{ContactsView, FILTER_CAP};
@@ -90,6 +92,7 @@ pub use states::{AccountsRead, BannerButton, BannerView};
 pub use surface_host::Window;
 pub use surfaces::{Host, ReaderVerb, Route, SurfaceKind};
 pub use thread_menu::OutlineInput;
+pub use thread_summary::{ThreadSummaryBody, ThreadSummaryView};
 pub use verbs::{Aimed, Everything, ToastKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -563,6 +566,8 @@ pub enum Intent {
         bar: Option<FilteredBar>,
     },
     Digest(Box<DigestView>),
+    ThreadSummary(Option<Box<ThreadSummaryView>>),
+    CatchUp(Option<Box<ThreadSummaryView>>),
     Confirm(Confirm),
     OpenRule(Box<RuleView>),
     RulesList(Option<Box<RulesListView>>),
@@ -610,6 +615,11 @@ pub enum Intent {
     RewriteWanted(postio_ui::compose::RewriteStyle),
     Suggestion(Option<postio_ui::compose::Suggested>),
     InsertSuggestion(Vec<String>, postio_ui::compose::Replacing),
+    DraftNote(Option<String>),
+    SubjectSuggested {
+        text: String,
+        source: String,
+    },
     ComposerDraft(Box<postio_model::Draft>),
     ProposalsWaiting(Option<String>),
     ProposalReview(Option<Box<postio_ui::proposal::ReviewView>>),
@@ -620,6 +630,8 @@ pub enum Intent {
 pub enum DraftEdit {
     ForwardForm(postio_model::ForwardForm),
     ReplyToLatest,
+    SuggestSubject,
+    CheckDraft,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -714,6 +726,16 @@ pub enum Request {
         field: Option<postio_search::query::Field>,
         stamp: u64,
     },
+    SuggestQuery {
+        words: String,
+        saved: Vec<String>,
+        stamp: u64,
+    },
+    AskMail {
+        question: String,
+        query: postio_search::ParsedQuery,
+        stamp: u64,
+    },
     LatestFrom {
         address: String,
         stamp: u64,
@@ -789,6 +811,16 @@ pub enum Request {
         summary: bool,
         stamp: u64,
     },
+    ThreadSummary {
+        message: MessageId,
+        stamp: u64,
+    },
+    CatchUp {
+        stamp: u64,
+    },
+    ModelInput {
+        stamp: u64,
+    },
     Unsubscribe(MessageId),
     DigestPreview {
         queries: Vec<String>,
@@ -848,6 +880,19 @@ pub enum Request {
     EventDetail {
         cursor: postio_model::calendar::AgendaCursor,
         stamp: u64,
+    },
+    ComposeSubject {
+        composition: u64,
+        account: postio_model::AccountId,
+        text: String,
+    },
+    ComposeCheck {
+        composition: u64,
+        token: u64,
+        account: postio_model::AccountId,
+        text: String,
+        answering: Option<postio_model::MessageId>,
+        attached: bool,
     },
     CalendarRange {
         from: jiff::Timestamp,
@@ -970,6 +1015,8 @@ impl Request {
             Request::Relaxations { .. } => Some(Lane::Relaxations),
             Request::Facets { .. } => Some(Lane::Facets),
             Request::Suggest { .. } => Some(Lane::Suggest),
+            Request::SuggestQuery { .. } => Some(Lane::Suggested),
+            Request::AskMail { .. } => Some(Lane::Ask),
             Request::LatestFrom { .. } => Some(Lane::Latest),
             _ => None,
         }
@@ -1051,6 +1098,14 @@ pub enum Reply {
         stamp: u64,
         answer: Result<Box<postio_search::suggest::Suggestions>, String>,
     },
+    SuggestedQuery {
+        stamp: u64,
+        query: Option<String>,
+    },
+    AskedMail {
+        stamp: u64,
+        answer: postio_client::protocol::AskedMail,
+    },
     LatestFrom {
         stamp: u64,
         address: String,
@@ -1101,6 +1156,18 @@ pub enum Reply {
         stamp: u64,
         rows: Result<Vec<postio_model::listing::MessageSummary>, String>,
         summary: Option<postio_model::summary::DigestSummary>,
+    },
+    ThreadSummary {
+        stamp: u64,
+        answer: Result<postio_client::protocol::ThreadSummaryReply, String>,
+    },
+    CaughtUp {
+        stamp: u64,
+        answer: Result<postio_client::protocol::CatchUpReply, String>,
+    },
+    ModelInput {
+        stamp: u64,
+        text: Option<String>,
     },
     Unsubscribed(Result<String, String>),
     DigestPreview {
@@ -1153,6 +1220,15 @@ pub enum Reply {
     CalendarRange {
         stamp: u64,
         answer: Result<Vec<postio_model::calendar::RangeOccurrence>, String>,
+    },
+    ComposeSubject {
+        composition: u64,
+        subject: Result<Option<String>, String>,
+    },
+    ComposeCheck {
+        composition: u64,
+        token: u64,
+        note: Result<Option<postio_client::protocol::ComposeNote>, String>,
     },
     EventConflict(Result<Option<Box<postio_model::calendar::EventConflict>>, String>),
     ConflictResolved(Result<(), String>),
@@ -1258,6 +1334,8 @@ pub struct FocusController {
     keys: keys::Keys,
     filtered: Option<filtered::Filtered>,
     digest: Option<digest::DigestWindow>,
+    thread_summary: Option<thread_summary::Window>,
+    brief: Option<catch_up::Brief>,
     rule: Option<digest::RuleDialog>,
     rules_list: Option<rules::RulesList>,
     proposals: proposals::Proposals,
@@ -1314,6 +1392,8 @@ impl FocusController {
             keys: keys::Keys::default(),
             filtered: None,
             digest: None,
+            thread_summary: None,
+            brief: None,
             rule: None,
             rules_list: None,
             proposals: proposals::Proposals::default(),
@@ -1361,6 +1441,11 @@ impl FocusController {
         let raw = rows;
         let through = self.through(raw);
         let rows: &dyn Rows = through.as_ref().map_or(raw, |through| through);
+        if let Input::Command(id) = &input
+            && let Some(steps) = self.brief_command(*id, rows)
+        {
+            return self.effects(steps);
+        }
         let mut stepped = self.filtered_thread_input(&input);
         if (stepped.is_none() || Self::also_for_the_rest(&input))
             && let Some(steps) = self.thread_input(&input, raw, rows)
@@ -1413,6 +1498,16 @@ impl FocusController {
     }
 
     fn handle_input(&mut self, input: Input, rows: &dyn Rows) -> Vec<Effect> {
+        if let Input::Command(id) = &input {
+            if let Some(steps) = self.thread_summary_command(*id, rows) {
+                return self.effects(steps);
+            }
+            if let Some(away) = self.put_thread_summary_away() {
+                let mut effects = self.effects(vec![away]);
+                effects.extend(self.handle_input(input, rows));
+                return effects;
+            }
+        }
         if let Input::Command(id) = &input
             && let Some(steps) = self.picker_command(*id)
         {
@@ -1565,6 +1660,9 @@ impl FocusController {
                 | Reply::Filtered { .. }
                 | Reply::SweepPreview(_)
                 | Reply::DigestRead { .. }
+                | Reply::ThreadSummary { .. }
+                | Reply::CaughtUp { .. }
+                | Reply::ModelInput { .. }
                 | Reply::Unsubscribed(_)
                 | Reply::DigestPreview { .. }
                 | Reply::LikeThis { .. }
@@ -1580,6 +1678,8 @@ impl FocusController {
                 | Reply::AgendaPage { .. }
                 | Reply::EventDetail { .. }
                 | Reply::CalendarRange { .. }
+                | Reply::ComposeSubject { .. }
+                | Reply::ComposeCheck { .. }
                 | Reply::EventConflict(_)
                 | Reply::ConflictResolved(_)
                 | Reply::Calendars { .. }
@@ -1686,6 +1786,8 @@ impl FocusController {
                 | Reply::BarEvents { .. }
                 | Reply::Passages { .. }
                 | Reply::Suggest { .. }
+                | Reply::SuggestedQuery { .. }
+                | Reply::AskedMail { .. }
                 | Reply::LatestFrom { .. }
                 | Reply::RecentSearches(_)
                 | Reply::SavedCounts(_)
@@ -1714,6 +1816,27 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::Config(config) => {
+                self.bar.set_catching_up(
+                    config
+                        .model_for(postio_config::ModelFeature::CatchUp)
+                        .zip(config.model_for(postio_config::ModelFeature::ThreadSummary))
+                        .is_some(),
+                );
+                self.bar.set_asking(
+                    config
+                        .model_for(postio_config::ModelFeature::AskMail)
+                        .is_some(),
+                );
+                self.bar.set_suggesting(
+                    config
+                        .model_for(postio_config::ModelFeature::QuerySuggestion)
+                        .is_some(),
+                );
+                self.bar.set_summarising(
+                    config
+                        .model_for(postio_config::ModelFeature::ThreadSummary)
+                        .is_some(),
+                );
                 let mut steps = self.bar_input(Input::Filtering(config.filtering), rows);
                 steps.extend(self.set_config(config));
                 self.effects(steps)
@@ -1758,6 +1881,7 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::SendQueued { draft, at } => {
+                self.compose.drop_checks();
                 let text = match at {
                     Some(_) => postio_ui::sending::SEND_SCHEDULED,
                     None => postio_ui::sending::QUEUED_TO_SEND,
@@ -2932,6 +3056,10 @@ impl FocusController {
                 self.filtered_reply(reply)
             }
             reply @ (Reply::DigestRead { .. } | Reply::Unsubscribed(_)) => self.digest_reply(reply),
+            Reply::CaughtUp { stamp, answer } => self.caught_up(stamp, answer),
+            reply @ (Reply::ThreadSummary { .. } | Reply::ModelInput { .. }) => {
+                self.thread_summary_reply(reply)
+            }
             reply @ (Reply::DigestPreview { .. }
             | Reply::LikeThis { .. }
             | Reply::RuleSaved { .. }) => self.rule_reply(reply),
@@ -2959,6 +3087,15 @@ impl FocusController {
             | Reply::EventConflict(_)
             | Reply::ConflictResolved(_)) => self.grid_reply(reply),
             reply @ Reply::Calendars { .. } => self.calendars_read(reply),
+            Reply::ComposeSubject {
+                composition,
+                subject,
+            } => self.subject_read(composition, subject),
+            Reply::ComposeCheck {
+                composition,
+                token,
+                note,
+            } => self.check_read(composition, token, note),
             Reply::CalendarSync { stamp, answer } => self.calendar_sync_read(stamp, answer),
             Reply::CalendarOffers(answer) => self.calendar_offers_read(answer),
             Reply::TurnedOn(answer) => self.calendars_turned_on(answer),

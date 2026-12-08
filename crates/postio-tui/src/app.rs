@@ -1565,7 +1565,7 @@ impl App {
                 self.tell(postio_focus::Input::Command(postio_core::CommandId::Back))
             }
             "forward_what_1" | "forward_what_2" | "forward_what_3" | "show_newer"
-            | "expand_quoted" | "reply_to_latest" => match id.parse() {
+            | "expand_quoted" | "reply_to_latest" | "suggest_subject" => match id.parse() {
                 Ok(command) => self.tell(postio_focus::Input::Command(command)),
                 Err(_) => Vec::new(),
             },

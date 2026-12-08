@@ -53,7 +53,7 @@ command from inside a text field.
 | `k` or `Up` | Previous message | List, thread, reader, search, digest, Filtered view, search results, thread outline, calendar, calendar window |  | `prev_message` |
 | `g g` | First message | List, thread, reader, search, search results, calendar, calendar window |  | `first_message` |
 | `G` | Last message | List, thread, reader, search, search results, calendar, calendar window |  | `last_message` |
-| `Return` or `o` | Open message | List, thread, search, digest, Filtered view, search results, thread outline, calendar, calendar window |  | `open_message` |
+| `Return` or `o` | Open message | List, thread, reader, search, digest, Filtered view, search results, thread outline, calendar, calendar window |  | `open_message` |
 | `x` | Toggle selection | List, thread, reader, search, Filtered view, search results |  | `toggle_selection` |
 | `J` or `shift+Down` | Extend selection down | List, reader, search, Filtered view |  | `extend_selection_down` |
 | `K` or `shift+Up` | Extend selection up | List, reader, search, Filtered view |  | `extend_selection_up` |
@@ -61,8 +61,8 @@ command from inside a text field.
 | `u` | Previous view | List, thread, reader |  | `prev_view` |
 | `Escape` | Back | Everywhere |  | `back` |
 | `alt+o` | Toggle result order | Search, search results |  | `toggle_result_order` |
-| `]` or `n` or `alt+Down` | Next message in thread | Thread, reader |  | `next_in_thread` |
-| `[` or `p` or `alt+Up` | Previous message in thread | Thread, reader |  | `prev_in_thread` |
+| `]` or `n` or `alt+Down` | Next message in thread | List, thread, reader |  | `next_in_thread` |
+| `[` or `p` or `alt+Up` | Previous message in thread | List, thread, reader |  | `prev_in_thread` |
 | `Z` | Fold or unfold this message | Thread |  | `toggle_fold` |
 | `ctrl+o` | View original | List, thread, reader |  | `view_original` |
 | `ctrl+shift+o` or `alt+o` | Reader view | List, thread, reader |  | `toggle_reader_view` |
@@ -93,6 +93,9 @@ command from inside a text field.
 | `D` | Stop digesting this sender | Reader, digest | Undoable | `stop_digesting_sender` |
 | `V` | Source and verification | List, thread, reader |  | `view_source` |
 | `ctrl+p` | Print… | List, thread, reader |  | `print` |
+| `S` | Summarise thread | List, thread, reader |  | `summarise_thread` |
+| `g h` | Catch me up | List, thread, reader, search |  | `catch_me_up` |
+| `g m` | Show what was sent | List, thread, reader |  | `show_model_input` |
 | `A` | Open attachment or link… | List, thread, reader |  | `open_attachment_or_link` |
 | `-` | Dismiss marker | List, thread, reader | Undoable | `dismiss_marker` |
 | `.` | More actions | Reader |  | `more_actions` |
@@ -149,6 +152,7 @@ command from inside a text field.
 | `ctrl+shift+8` or `alt+8` | Bulleted list | Composer |  | `bullet_list` |
 | `ctrl+shift+7` or `alt+7` | Numbered list | Composer |  | `numbered_list` |
 | `ctrl+shift+k` or `alt+k` | Insert link… | Composer |  | `insert_link` |
+| `ctrl+shift+j` or `alt+j` | Suggest a subject | Composer |  | `suggest_subject` |
 | `ctrl+shift+9` or `alt+9` | Quote block | Composer |  | `quote_block` |
 | `ctrl+shift+s` or `alt+asciitilde` | Strikethrough | Composer |  | `strikethrough` |
 | `ctrl+e` or `alt+grave` | Inline code | Composer |  | `inline_code` |
@@ -263,7 +267,7 @@ command from inside a text field.
 | `ctrl+alt+p` | Rewrite more formal | Composer (not the terminal) |  | `rewrite_formal` |
 | `ctrl+alt+g` | Fix spelling and grammar | Composer (not the terminal) |  | `fix_grammar` |
 | `ctrl+alt+j` | Use the suggestion | Composer (not the terminal) |  | `use_suggestion` |
-| `ctrl+shift+j` | Dismiss the suggestion | Composer (not the terminal) |  | `dismiss_suggestion` |
+| `ctrl+alt+shift+j` | Dismiss the suggestion | Composer (not the terminal) |  | `dismiss_suggestion` |
 | `g c` | Contacts | List, thread, reader, search, folder list, calendar, calendar window (not the terminal) |  | `open_contacts` |
 | `i` | Contact popover | List, thread, reader, search results (not the terminal) |  | `contact_popover` |
 | `ctrl+i` | Open card |  (not the terminal) |  | `contact_open_card` |

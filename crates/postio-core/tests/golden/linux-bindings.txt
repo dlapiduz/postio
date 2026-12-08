@@ -42,6 +42,9 @@ digest_rule	d
 stop_digesting_sender	D
 view_source	V
 print	ctrl+p
+summarise_thread	S
+catch_me_up	g h
+show_model_input	g m
 open_attachment_or_link	A
 dismiss_marker	-
 more_actions	.
@@ -98,6 +101,7 @@ normal_text	ctrl+alt+0 | alt+0
 bullet_list	ctrl+shift+8 | alt+8
 numbered_list	ctrl+shift+7 | alt+7
 insert_link	ctrl+shift+k | alt+k
+suggest_subject	ctrl+shift+j | alt+j
 quote_block	ctrl+shift+9 | alt+9
 strikethrough	ctrl+shift+s | alt+asciitilde
 inline_code	ctrl+e | alt+grave
@@ -212,7 +216,7 @@ rewrite_friendlier	ctrl+alt+k
 rewrite_formal	ctrl+alt+p
 fix_grammar	ctrl+alt+g
 use_suggestion	ctrl+alt+j
-dismiss_suggestion	ctrl+shift+j
+dismiss_suggestion	ctrl+alt+shift+j
 open_contacts	g c
 contact_popover	i
 contact_open_card	ctrl+i

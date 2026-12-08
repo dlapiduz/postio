@@ -212,8 +212,12 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::StopDigestingSender
         | C::ViewSource
         | C::Print
+        | C::SummariseThread
+        | C::CatchMeUp
+        | C::ShowModelInput
         | C::OpenAttachmentOrLink
         | C::DismissMarker
+        | C::SuggestSubject
         | C::MoreActions
         | C::ToggleReadingPane
         | C::BackToWords
