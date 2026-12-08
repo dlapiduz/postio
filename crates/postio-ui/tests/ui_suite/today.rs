@@ -463,3 +463,26 @@ fn the_ring_runs_down_through_the_brief_and_on_into_needs_you() {
         .collect();
     assert_eq!(ringed, ["Subject 1"], "the third row is Needs you's first");
 }
+
+#[test]
+fn a_long_brief_shows_a_few_lines_and_a_row_for_the_rest_so_the_other_parts_stay_in_view() {
+    let mut brief = the_brief();
+    brief.lines = (0..8)
+        .map(|at| today::BriefLine {
+            message: MessageId::new(100 + at),
+            group: "Arrived",
+            text: format!("Thread {at}"),
+            excerpt: String::new(),
+        })
+        .collect();
+    let screen = with_brief(Some(&brief), None);
+    let shown = part(&screen, PartKind::CatchUp);
+    assert_eq!(shown.rows.len(), today::BRIEF_SHOWN + 1);
+    let last = shown.rows.last().expect("a row for the rest");
+    assert_eq!(last.key, RowKey::BriefMore);
+    assert_eq!(last.title, "3 more lines");
+    assert_eq!(
+        today::row_count(&[], &[], &[], Some(&brief), now(), &TimeZone::UTC),
+        today::BRIEF_SHOWN + 1
+    );
+}

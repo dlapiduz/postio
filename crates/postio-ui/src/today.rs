@@ -8,6 +8,7 @@ use postio_model::{Order, OrderId, OrderStatus};
 use crate::times;
 
 pub const NEEDS_YOU_SHOWN: usize = 20;
+pub const BRIEF_SHOWN: usize = 5;
 
 pub const NEEDS_YOU_EMPTY: &str = "Nothing is waiting on you.";
 pub const CALENDAR_EMPTY: &str = "Nothing else today.";
@@ -38,6 +39,7 @@ pub enum RowKey {
     Order(OrderId, MessageId),
     /// A line of the brief: its message, and the passage it quotes.
     Brief(MessageId, String),
+    BriefMore,
     More,
 }
 
@@ -125,7 +127,7 @@ pub fn row_count(
     now: jiff::Timestamp,
     zone: &TimeZone,
 ) -> usize {
-    brief.map_or(0, |brief| brief.lines.len())
+    brief.map_or(0, |brief| brief_rows(brief).len())
         + needs_rows(needs, &Default::default(), now, zone).len()
         + todays_events(events, now, zone).len()
         + orders.len()
@@ -186,9 +188,10 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
 }
 
 fn brief_rows(brief: &Brief) -> Vec<TodayRow> {
-    brief
+    let mut rows: Vec<TodayRow> = brief
         .lines
         .iter()
+        .take(BRIEF_SHOWN)
         .map(|line| TodayRow {
             key: RowKey::Brief(line.message, line.excerpt.clone()),
             title: line.text.clone(),
@@ -197,7 +200,18 @@ fn brief_rows(brief: &Brief) -> Vec<TodayRow> {
             why: None,
             cursor: false,
         })
-        .collect()
+        .collect();
+    if brief.lines.len() > BRIEF_SHOWN {
+        rows.push(TodayRow {
+            key: RowKey::BriefMore,
+            title: format!("{} more lines", brief.lines.len() - BRIEF_SHOWN),
+            detail: "Open the whole brief".to_owned(),
+            mark: String::new(),
+            why: None,
+            cursor: false,
+        });
+    }
+    rows
 }
 
 fn order_rows(

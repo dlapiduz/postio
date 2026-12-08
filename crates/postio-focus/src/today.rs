@@ -548,6 +548,14 @@ impl FocusController {
                 steps.push(Step::Show(Intent::Passage { message, quote }));
                 steps
             }
+            RowKey::BriefMore => {
+                let mut steps = self.close_today();
+                steps.extend(
+                    self.brief_command(CommandId::CatchMeUp, rows)
+                        .unwrap_or_default(),
+                );
+                steps
+            }
             RowKey::Order(_, latest) => {
                 let mut held = crate::cursor::Cursor::default();
                 std::mem::swap(&mut self.cursor, &mut held);

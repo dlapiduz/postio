@@ -967,3 +967,32 @@ fn a_brief_that_arrives_after_the_person_left_waits_for_the_next_time() {
         "the host's mark had already moved"
     );
 }
+
+#[test]
+fn return_on_the_row_for_the_rest_leaves_today_and_opens_the_whole_brief() {
+    use postio_model::summary::ThreadKind::Context;
+    let mut brief = a_brief();
+    if let postio_client::protocol::CatchUpReply::Written { synopsis, .. } = &mut brief {
+        synopsis.statements = (0..7)
+            .map(|at| {
+                line(
+                    Context,
+                    &format!("Thread {at}"),
+                    at + 1,
+                    300 + i64::from(at),
+                )
+            })
+            .collect();
+    }
+    let mut focus = catching_up_linux();
+    let opened = press(&mut focus, CommandId::GoToToday);
+    let landed = answered_catch_up(&mut focus, &opened, brief);
+    let screen = drawn(&landed).expect("drawn");
+    assert_eq!(titles(&screen, PartKind::CatchUp).len(), 6);
+
+    let _ = press(&mut focus, CommandId::LastMessage);
+    let more = press(&mut focus, CommandId::OpenMessage);
+    assert!(shown(&more).contains(&Intent::CloseSurface(SurfaceKind::Today)));
+    let (_, _, away) = asked_to_catch_up(&more).expect("the whole brief is asked for");
+    assert!(!away, "asked for outright, as g h does");
+}
