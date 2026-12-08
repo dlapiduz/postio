@@ -51,7 +51,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes. Omit the key for no limit -- the store is a cache and may evict what is refetchable, never message text or drafts. |
+| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes; omit for no limit. The store is a cache: it evicts only what is refetchable. |
 
 ## `[compose]`
 
@@ -59,7 +59,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 |---|---|---|---|
 | `signature_on_reply` | string | `"above_quote"` | Where the signature goes on a reply: `above_quote` or `below_quote`. |
 | `signature_on_forward` | string | `"above_quote"` | Where the signature goes on a forward. |
-| `editor` | string | `""` | The editor a draft is handed to: an application name (`"BBEdit"`), a bundle identifier (`"com.apple.TextEdit"`) or a path. Empty means the desktop's text editor. A terminal program (`vim`) cannot be opened, and Postio says so. |
+| `editor` | string | `""` | The editor a draft is handed to: an application name (`"BBEdit"`), a bundle identifier (`"com.apple.TextEdit"`) or a path. Empty means the desktop's text editor. A terminal program (`vim`) cannot be opened. |
 
 ## `[tui]`
 
@@ -158,14 +158,19 @@ A rule that does not validate is not applied; the others still are. Validation r
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `endpoint` | string | `none (required)` | Where the model runs, on this computer only: `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, `http://localhost:<port>/v1`, `unix:<socket path>`, or `system`, the operating system's model. Anything else is refused. |
+| `endpoint` | string | `none (required)` | Where the model runs, on this computer: `http://127.0.0.1:<port>/v1` (or `[::1]`, `localhost`), `unix:<socket path>` or `system`. Anything else is refused. |
 | `model` | string | `none (required)` | The model's name, as the runtime serves it; none for `system`. |
-| `needs_action` | boolean | `true` | Mark questions and to-dos with the model; the detector answers when it cannot. |
-| `digest_summary` | boolean | `true` | Have the model summarise each digest, every statement citing its mail. |
-| `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
-| `reply_suggestion` | boolean | `true` | Offer a suggested reply beside the draft on mod+j. |
-| `rewrite` | boolean | `true` | Offer a rewrite of the draft or selection. |
-| `short_replies` | boolean | `true` | Offer short answers to a simple question. |
+| `needs_action` | boolean | `true` | Mark questions and to-dos. |
+| `digest_summary` | boolean | `true` | Summarise each digest, citing its mail. |
+| `like_this` | boolean | `true` | Digest mail like this. |
+| `thread_summary` | boolean | `true` | Summarise thread. |
+| `query_suggestion` | boolean | `true` | Suggested queries. |
+| `ask_mail` | boolean | `true` | Ask your mail. |
+| `catch_up` | boolean | `true` | Catch me up. |
+| `accounts` | table | `none` | Per-address, off only. |
+| `reply_suggestion` | boolean | `true` | Suggest a reply. |
+| `rewrite` | boolean | `true` | Rewrite a draft. |
+| `short_replies` | boolean | `true` | Short answers. |
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
 | `attachment_summary` | boolean | `true` | Offer "What's in this attachment", a summary with page references. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |

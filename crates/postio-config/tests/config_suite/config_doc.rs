@@ -130,9 +130,8 @@ const ENTRIES: &[Entry] = &[
         path: "storage.max_bytes",
         kind: "integer",
         default: "unset (no limit)",
-        description: "Ceiling on the local blob store, in bytes. Omit the key for no limit -- \
-                       the store is a cache and may evict what is refetchable, never message \
-                       text or drafts.",
+        description: "Ceiling on the local blob store, in bytes; omit for no limit. The store \
+                       is a cache: it evicts only what is refetchable.",
     },
     Entry {
         path: "compose.signature_on_reply",
@@ -152,8 +151,7 @@ const ENTRIES: &[Entry] = &[
         default: "\"\"",
         description: "The editor a draft is handed to: an application name (`\"BBEdit\"`), \
                       a bundle identifier (`\"com.apple.TextEdit\"`) or a path. Empty means \
-                      the desktop's text editor. A terminal program (`vim`) cannot be opened, \
-                      and Postio says so.",
+                      the desktop's text editor. A terminal program (`vim`) cannot be opened.",
     },
     Entry {
         path: "tui.preview",
@@ -272,10 +270,9 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.endpoint",
         kind: "string",
         default: "none (required)",
-        description: "Where the model runs, on this computer only: \
-                       `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, \
-                       `http://localhost:<port>/v1`, `unix:<socket path>`, or \
-                       `system`, the operating system's model. Anything else is refused.",
+        description: "Where the model runs, on this computer: `http://127.0.0.1:<port>/v1` \
+                       (or `[::1]`, `localhost`), `unix:<socket path>` or `system`. Anything \
+                       else is refused.",
     },
     Entry {
         path: "focus.model.model",
@@ -287,37 +284,67 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.needs_action",
         kind: "boolean",
         default: "true",
-        description: "Mark questions and to-dos with the model; the detector answers when it cannot.",
+        description: "Mark questions and to-dos.",
     },
     Entry {
         path: "focus.model.digest_summary",
         kind: "boolean",
         default: "true",
-        description: "Have the model summarise each digest, every statement citing its mail.",
+        description: "Summarise each digest, citing its mail.",
     },
     Entry {
         path: "focus.model.like_this",
         kind: "boolean",
         default: "true",
-        description: "Offer \"Digest mail like this\", which asks the model for a rule.",
+        description: "Digest mail like this.",
+    },
+    Entry {
+        path: "focus.model.thread_summary",
+        kind: "boolean",
+        default: "true",
+        description: "Summarise thread.",
+    },
+    Entry {
+        path: "focus.model.query_suggestion",
+        kind: "boolean",
+        default: "true",
+        description: "Suggested queries.",
+    },
+    Entry {
+        path: "focus.model.ask_mail",
+        kind: "boolean",
+        default: "true",
+        description: "Ask your mail.",
+    },
+    Entry {
+        path: "focus.model.catch_up",
+        kind: "boolean",
+        default: "true",
+        description: "Catch me up.",
+    },
+    Entry {
+        path: "focus.model.accounts",
+        kind: "table",
+        default: "none",
+        description: "Per-address, off only.",
     },
     Entry {
         path: "focus.model.reply_suggestion",
         kind: "boolean",
         default: "true",
-        description: "Offer a suggested reply beside the draft on mod+j.",
+        description: "Suggest a reply.",
     },
     Entry {
         path: "focus.model.rewrite",
         kind: "boolean",
         default: "true",
-        description: "Offer a rewrite of the draft or selection.",
+        description: "Rewrite a draft.",
     },
     Entry {
         path: "focus.model.short_replies",
         kind: "boolean",
         default: "true",
-        description: "Offer short answers to a simple question.",
+        description: "Short answers.",
     },
     Entry {
         path: "focus.model.semantic_search",

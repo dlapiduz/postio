@@ -53,7 +53,7 @@ command from inside a text field.
 | `k` or `Up` | Previous message | List, thread, reader, search, digest, Filtered view, search results, thread outline, calendar, calendar window |  | `prev_message` |
 | `g g` | First message | List, thread, reader, search, search results, calendar, calendar window |  | `first_message` |
 | `G` | Last message | List, thread, reader, search, search results, calendar, calendar window |  | `last_message` |
-| `Return` or `o` | Open message | List, thread, search, digest, Filtered view, search results, thread outline, calendar, calendar window |  | `open_message` |
+| `Return` or `o` | Open message | List, thread, reader, search, digest, Filtered view, search results, thread outline, calendar, calendar window |  | `open_message` |
 | `x` | Toggle selection | List, thread, reader, search, Filtered view, search results |  | `toggle_selection` |
 | `J` or `shift+Down` | Extend selection down | List, reader, search, Filtered view |  | `extend_selection_down` |
 | `K` or `shift+Up` | Extend selection up | List, reader, search, Filtered view |  | `extend_selection_up` |
@@ -61,8 +61,8 @@ command from inside a text field.
 | `u` | Previous view | List, thread, reader |  | `prev_view` |
 | `Escape` | Back | Everywhere |  | `back` |
 | `alt+o` | Toggle result order | Search, search results |  | `toggle_result_order` |
-| `]` or `n` or `alt+Down` | Next message in thread | Thread, reader |  | `next_in_thread` |
-| `[` or `p` or `alt+Up` | Previous message in thread | Thread, reader |  | `prev_in_thread` |
+| `]` or `n` or `alt+Down` | Next message in thread | List, thread, reader |  | `next_in_thread` |
+| `[` or `p` or `alt+Up` | Previous message in thread | List, thread, reader |  | `prev_in_thread` |
 | `Z` | Fold or unfold this message | Thread |  | `toggle_fold` |
 | `ctrl+o` | View original | List, thread, reader |  | `view_original` |
 | `ctrl+shift+o` or `alt+o` | Reader view | List, thread, reader |  | `toggle_reader_view` |
@@ -93,6 +93,9 @@ command from inside a text field.
 | `D` | Stop digesting this sender | Reader, digest | Undoable | `stop_digesting_sender` |
 | `V` | Source and verification | List, thread, reader |  | `view_source` |
 | `ctrl+p` | Print… | List, thread, reader |  | `print` |
+| `S` | Summarise thread | List, thread, reader |  | `summarise_thread` |
+| `g h` | Catch me up | List, thread, reader, search |  | `catch_me_up` |
+| `g m` | Show what was sent | List, thread, reader |  | `show_model_input` |
 | `A` | Open attachment or link… | List, thread, reader |  | `open_attachment_or_link` |
 | `-` | Dismiss marker | List, thread, reader | Undoable | `dismiss_marker` |
 | `.` | More actions | Reader |  | `more_actions` |

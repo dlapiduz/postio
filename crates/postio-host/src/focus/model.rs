@@ -19,6 +19,10 @@ pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
         ModelFeature::DigestSummary
         | ModelFeature::LikeThis
         | ModelFeature::AttachmentSummary
+        | ModelFeature::ThreadSummary
+        | ModelFeature::QuerySuggestion
+        | ModelFeature::AskMail
+        | ModelFeature::CatchUp
         | ModelFeature::Gist
         | ModelFeature::ReplySuggestion
         | ModelFeature::Rewrite
@@ -27,6 +31,7 @@ pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
 }
 
 pub(crate) struct Models {
+    last_sent: Arc<Mutex<Option<String>>>,
     transport: Option<Arc<dyn Transport>>,
     egress: Arc<dyn EgressSink>,
     client: Mutex<Option<(ModelEndpoint, String, Arc<Client>)>>,
@@ -50,6 +55,7 @@ impl Models {
         system_embedding: Option<Arc<dyn SystemEmbedding>>,
     ) -> Self {
         Self {
+            last_sent: Arc::default(),
             transport,
             egress,
             client: Mutex::new(None),
@@ -60,11 +66,23 @@ impl Models {
         }
     }
 
+    pub(crate) fn last_sent(&self) -> Option<String> {
+        self.last_sent.lock().expect("never poisoned").clone()
+    }
+
     pub(crate) fn client(
         &self,
         config: &FocusConfig,
         feature: ModelFeature,
     ) -> Option<Arc<dyn Model>> {
+        let asked = self.unrecorded(config, feature)?;
+        Some(Arc::new(Recording {
+            inner: asked,
+            last_sent: Arc::clone(&self.last_sent),
+        }))
+    }
+
+    fn unrecorded(&self, config: &FocusConfig, feature: ModelFeature) -> Option<Arc<dyn Model>> {
         let (endpoint, model) = match config.model_for(feature)? {
             ModelSource::Runtime { endpoint, model } => (endpoint, model),
             ModelSource::System => return self.system(feature),
@@ -138,5 +156,22 @@ impl Models {
     pub(crate) fn needs_action(&self, config: &FocusConfig) -> Option<Arc<NeedsActionModel>> {
         self.client(config, ModelFeature::NeedsAction)
             .map(|client| Arc::new(NeedsActionModel::new(client)))
+    }
+}
+
+#[derive(Debug)]
+struct Recording {
+    inner: Arc<dyn Model>,
+    last_sent: Arc<Mutex<Option<String>>>,
+}
+
+impl Model for Recording {
+    fn ask(
+        &self,
+        question: &postio_ai::Question<'_>,
+    ) -> Result<serde_json::Map<String, serde_json::Value>, postio_ai::AiError> {
+        *self.last_sent.lock().expect("never poisoned") =
+            Some(format!("{}\n\n{}", question.instructions, question.data));
+        self.inner.ask(question)
     }
 }
