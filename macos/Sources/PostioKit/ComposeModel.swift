@@ -8,6 +8,7 @@ public enum RecipientField: Equatable, Sendable {
 public struct SubjectSuggestion: Equatable, Sendable {
     public let text: String
     public let keys: String
+    public let spoken: String
 }
 
 /// Decides almost nothing: reply addressing, subject and quote are `postio_model::reply`'s, and

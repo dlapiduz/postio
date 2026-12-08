@@ -458,6 +458,7 @@ pub enum UiEvent {
     FocusSubjectSuggested {
         text: String,
         keys: String,
+        spoken: String,
     },
     /// Save what the composer holds -- open, or just closed -- now, and say
     /// how it went with `focus_draft_saved(composition, …)`.

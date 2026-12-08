@@ -458,7 +458,7 @@ public struct ComposeView: View {
         .padding(.leading, Metrics.inset + Metrics.labelWidth)
         .padding(.trailing, Metrics.inset)
         .padding(.bottom, 8)
-        .accessibilityLabel("\(offered.text). \(offered.keys)")
+        .accessibilityLabel(offered.spoken)
     }
 
     private func draftNote(_ note: String) -> some View {

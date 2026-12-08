@@ -435,15 +435,16 @@ async fn a_subject_is_suggested_from_the_body_with_its_keys() {
     let mut suggested = None;
     assert!(
         heard(&session, 5, |event| match event {
-            UiEvent::FocusSubjectSuggested { text, keys } => {
-                suggested = Some((text.clone(), keys.clone()));
+            UiEvent::FocusSubjectSuggested { text, keys, spoken } => {
+                suggested = Some((text.clone(), keys.clone(), spoken.clone()));
                 true
             }
             _ => false,
         })
         .await
     );
-    let (text, keys) = suggested.expect("a subject");
+    let (text, keys, spoken) = suggested.expect("a subject");
+    assert_eq!(spoken, format!("{text}. {keys}"));
     assert_eq!(text, "Slides for Thursday");
     assert_eq!(
         keys,

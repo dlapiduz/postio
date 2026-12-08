@@ -96,9 +96,9 @@ public final class ComposerWindow {
             guard let model else { return nil }
             model.draftNote = line
             return .threadChanged
-        case let .focusSubjectSuggested(text, keys):
+        case let .focusSubjectSuggested(text, keys, spoken):
             guard let model else { return nil }
-            model.subjectSuggestion = SubjectSuggestion(text: text, keys: keys)
+            model.subjectSuggestion = SubjectSuggestion(text: text, keys: keys, spoken: spoken)
             return .threadChanged
         default:
             return nil

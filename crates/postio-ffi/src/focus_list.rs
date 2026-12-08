@@ -1308,8 +1308,9 @@ impl FocusDriver {
             }
             Intent::DraftNote(line) => self.say(UiEvent::FocusDraftNote { line }),
             Intent::SubjectSuggested { text, source } => self.say(UiEvent::FocusSubjectSuggested {
-                text,
+                spoken: postio_ui::compose::subject_offer_spoken(&text, &source),
                 keys: postio_ui::compose::suggestion_keys(&source),
+                text,
             }),
             Intent::SaveSearch(save) => {
                 let saved = self.save_search(&save);

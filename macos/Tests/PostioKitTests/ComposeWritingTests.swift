@@ -129,8 +129,11 @@ import Testing
     @Test func aSubjectIsOfferedUnderTheFieldUntilTabTypingOrEsc() {
         let (window, _, model) = composing(Self.draft())
         let keys = "Suggestion from your model \u{b7} Tab use \u{b7} Esc dismiss"
-        _ = window.apply(.focusSubjectSuggested(text: "Slides for Thursday", keys: keys))
-        #expect(model.subjectSuggestion == SubjectSuggestion(text: "Slides for Thursday", keys: keys))
+        let spoken = "Slides for Thursday. \(keys)"
+        _ = window.apply(.focusSubjectSuggested(text: "Slides for Thursday", keys: keys, spoken: spoken))
+        #expect(
+            model.subjectSuggestion
+                == SubjectSuggestion(text: "Slides for Thursday", keys: keys, spoken: spoken))
         #expect(model.subject == "Re: the gate", "offered, not written")
 
         #expect(model.takeSubjectSuggestion())
@@ -141,11 +144,11 @@ import Testing
         model.undoSubject()
         #expect(model.subject == "Re: the gate")
 
-        _ = window.apply(.focusSubjectSuggested(text: "Slides", keys: keys))
+        _ = window.apply(.focusSubjectSuggested(text: "Slides", keys: keys, spoken: spoken))
         model.subject = "Re: the gate, again"
         #expect(model.subjectSuggestion == nil, "typing a subject answers the offer")
 
-        _ = window.apply(.focusSubjectSuggested(text: "Slides", keys: keys))
+        _ = window.apply(.focusSubjectSuggested(text: "Slides", keys: keys, spoken: spoken))
         #expect(ComposeCommands.run("back", on: model, through: nil), "Esc is the offer's first")
         #expect(model.subjectSuggestion == nil)
         #expect(!ComposeCommands.run("back", on: model, through: nil), "then the controller's")
