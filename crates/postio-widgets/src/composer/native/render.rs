@@ -63,6 +63,10 @@ pub(super) fn tags() -> gtk::TextTagTable {
         .name("quote-folded")
         .invisible(true)
         .build());
+    add(gtk::TextTag::builder()
+        .name("quote-fold-edge")
+        .pixels_below_lines(super::overlays::FOLD_NOTICE_ROOM)
+        .build());
     add(gtk::TextTag::builder().name("rule").editable(false).build());
     add(gtk::TextTag::builder()
         .name("table-header")
@@ -141,8 +145,11 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
                                 true,
                             )
                             .into();
-                        if let Some(from) = super::quoted::hidden(&text) {
+                        if let Some((from, _)) = super::quoted::held_back(&text) {
                             tag("quote-folded", at + from, to);
+                            let mut line = buffer.iter_at_offset((at + from) as i32);
+                            line.set_line_offset(0);
+                            tag("quote-fold-edge", line.offset() as u32, at + from);
                         }
                     }
                 }
