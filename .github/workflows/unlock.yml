@@ -1,14 +1,15 @@
 name: Unlock
 
-# Green on main reopens the merges the red locked: when `nightly.yml` ends green on main, re-run
-# `Last nightly` on every open PR whose latest CI run has the check red.
+# Green on main reopens the merges the red locked: while the latest `nightly.yml` run on main is
+# green, re-run `Nightly is green` on every open PR whose latest CI run has it red. It runs when the
+# nightly ends and again whenever a CI run ends, because GitHub will not re-run a job in a run that
+# is still going, and a PR's run can outlast the nightly by hours while it waits for a runner.
 # A workflow of its own: it needs `actions: write`, which a job in a workflow `full-suite.yml` calls
 # may not ask for.
 on:
   workflow_run:
-    workflows: [Nightly]
+    workflows: [Nightly, CI]
     types: [completed]
-    branches: [main]
 
 permissions:
   contents: read
@@ -18,7 +19,11 @@ permissions:
 jobs:
   unlock:
     name: Unlock the waiting pull requests
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    if: >-
+      github.event.workflow_run.name == 'CI'
+      || (github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'push'
+          && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     steps:
       - name: Re-ask `Nightly is green` where it was red
@@ -26,6 +31,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
+          last=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/nightly.yml/runs?status=completed&branch=main&per_page=1" \
+            --jq '.workflow_runs[0].conclusion' 2>/dev/null || true)
+          case "$last" in
+            success|cancelled|skipped) ;;
+            *) echo "main's latest full run is ${last:-unknown}: nothing to unlock."; exit 0 ;;
+          esac
           gh pr list -R "$GITHUB_REPOSITORY" --state open --json number,headRefOid \
             --jq '.[]|"\(.number) \(.headRefOid)"' |
           while read -r number sha; do
@@ -35,10 +47,9 @@ jobs:
             jobs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs?per_page=100" 2>/dev/null || echo '{"jobs":[]}')
             red=$(printf '%s' "$jobs" | jq -r '.jobs[]|select(.name=="Nightly is green" and .conclusion=="failure")|.id' | head -1)
             [ -n "$red" ] || continue
-            ask=$(printf '%s' "$jobs" | jq -r '.jobs[]|select(.name=="Last nightly")|.id' | head -1)
-            if gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/jobs/${ask:-$red}/rerun" >/dev/null 2>&1; then
+            if gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/jobs/${red}/rerun" >/dev/null 2>&1; then
               echo "#${number}: re-asking"
             else
-              echo "#${number}: could not re-run job ${ask:-$red}"
+              echo "#${number}: its run is still going; it is re-asked when that run ends"
             fi
           done

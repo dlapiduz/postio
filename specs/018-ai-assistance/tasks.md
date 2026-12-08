@@ -77,22 +77,22 @@ maintainer's decision (FR-071).
 
 ## Slice A: thread summary (US1; FR-020)
 
-- [ ] T012 `postio-ai`: `ThreadSummariser` and R2's schema, on the
+- [x] T012 `postio-ai`: `ThreadSummariser` and R2's schema, on the
   summariser's verified references, with "Asked of you" as byte-exact spans.
-- [ ] T013 `postio-storage`: `thread_summaries`, by thread, newest message
+- [x] T013 `postio-storage`: `thread_summaries`, by thread, newest message
   and model, deleted with its switch.
-- [ ] T014 `postio-config`: `thread_summary` (on); per-account overrides
+- [x] T014 `postio-config`: `thread_summary` (on); per-account overrides
   (FR-005).
-- [ ] T015 `postio-core`, `postio-focus`: `summarise_thread` (`S`) and
+- [x] T015 `postio-core`, `postio-focus`: `summarise_thread` (`S`) and
   `show_model_input`, each `requires` its switch; storyboards seen red.
-- [ ] T016 `postio-ui`: summary rows, references, footers, notices.
+- [x] T016 `postio-ui`: summary rows, references, footers, notices.
 - [ ] T017 GTK, Mac and terminal: the summary over the thread; a reference
   opens its passage; `Esc` returns.
 
 ## Slice C: query suggestion (US4; FR-024)
 
-- [ ] T018 `postio-ai`: `QuerySuggester` (R5), parsed by the one parser.
-- [ ] T019 The command bar: chips labelled "Suggested", after the rule-based
+- [x] T018 `postio-ai`: `QuerySuggester` (R5), parsed by the one parser.
+- [x] T019 The command bar: chips labelled "Suggested", after the rule-based
   lowering leaves free words, debounced.
 
 ## S1 and slice D: semantic search (US3; FR-022, FR-023)
@@ -122,9 +122,9 @@ maintainer's decision (FR-071).
 
 ## Slice E: ask your mail (US5; FR-025)
 
-- [ ] T026 `postio-ai`: `Answerer` over hybrid retrieval, R2's schema
+- [x] T026 `postio-ai`: `Answerer` over hybrid retrieval, R2's schema
   without `asked_of_you`, verified per statement.
-- [ ] T027 The command bar's "Ask your mail" row for a sentence ending in
+- [x] T027 The command bar's "Ask your mail" row for a sentence ending in
   `?`; the answer and its fallback to search results.
 
 ## Slice F: filing by the model (US8; C8; FR-063)
@@ -144,7 +144,7 @@ maintainer's decision (FR-071).
 ## Slice G: meaning (US7; C2, C15)
 
 - [ ] T030 "Earlier about this": nearest threads under the open message.
-- [ ] T031 "Catch me up": the brief over threads changed since the mark,
+- [x] T031 "Catch me up": the brief over threads changed since the mark,
   each line referenced, and the catch-up mark.
 
 ## Slice B: reply suggestion (US2; FR-021; waits on spec 015)

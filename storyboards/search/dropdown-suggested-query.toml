@@ -1,0 +1,37 @@
+# Words the bar cannot place offer a model's query as one chip under
+# "Suggested" (specs/018-ai-assistance US4; FR-024).
+#
+# The defect: on `main` the dropdown has no Suggested section. The demo's
+# model answers from the words it is shown. The chip appears after the
+# search results, never before them, and Return on it types the query into
+# the bar as a person would, so the results are the query's own.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-ai-assistance US4" }
+seed   = "search"
+vary   = { summaries = ["on"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+command = "search"
+check   = { overlay.kind = "finder", keyboard.region = "search" }
+
+[[step]]
+id      = "typed"
+type    = "what i missed"
+settle  = { until = { app.focus.dropdown.rows = "Nothing matches both filters | is:unread" } }
+check   = { overlay.kind = "finder", keyboard.region = "search", keyboard.typing = true, app.focus.dropdown.rows = "Nothing matches both filters | is:unread" }
+expect  = "A Suggested row holds one row reading is:unread, set like the Recent rows. The field still holds the person's own words."
+
+[[step]]
+id      = "move"
+key     = "Down"
+check   = { overlay.kind = "finder", keyboard.region = "search", keyboard.typing = true }
+expect  = "Down takes the focus ring from the first row onto the suggested query, as it would onto any other row; the field keeps the keyboard."
+
+[[step]]
+id      = "run"
+key     = "Return"
+check   = { keyboard.region = "search" }
+expect  = "Return runs the suggested query: the bar now holds is:unread and the dropdown shows what it finds."
