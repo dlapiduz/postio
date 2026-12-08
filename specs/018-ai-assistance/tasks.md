@@ -179,10 +179,11 @@ maintainer's decision (FR-071).
   `translate_message`. Left: the command and its drawing, a reply in the
   thread's language, and macOS's download sheet only on the person's
   gesture (FR-058).
-- [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
+- [x] T041 `Transcriber` over Speech: voice messages and audio attachments.
   Done: the Rust half, audio read through the `SystemReader` seam as
-  `Transcript` units behind `[focus.model] transcription`. Left: the Mac's
-  Speech reader conforming, which tells an audio file by its type.
+  `Transcript` units behind `[focus.model] transcription`; the Mac's reader
+  hearing audio by `SpeechTranscriber`, only in a language whose model is
+  installed, never a download.
 - [ ] T042 Image descriptions through the Mac's model, attachments only
   (FR-070).
 
