@@ -153,6 +153,7 @@ pub const NARROW_TO: &str = "Narrow to";
 pub const SUGGESTED: &str = "Suggested";
 pub const RETURN_ASKS: &str = "ask your mail";
 pub const RETURN_RUNS: &str = "run query";
+pub const RETURN_DOES: &str = "do it";
 pub const ASK_MAIL: &str = "Ask your mail";
 pub const ASK_MAIL_DETAIL: &str = "Reads the best matches and answers, citing each one";
 pub const READING_MAIL: &str = "Reading your mail\u{2026}";

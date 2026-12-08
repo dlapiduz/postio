@@ -1056,7 +1056,7 @@ pub enum Reply {
     },
     SuggestedQuery {
         stamp: u64,
-        query: Option<String>,
+        query: Option<postio_ui::search_view::SuggestedQuery>,
     },
     AskedMail {
         stamp: u64,
