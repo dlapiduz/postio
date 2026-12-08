@@ -54,6 +54,18 @@ pub fn translate(
     })
 }
 
+/// `draft` in the language of `answering`, the message it replies to.
+pub fn translate_reply(
+    translator: &dyn Translator,
+    draft: &str,
+    answering: &str,
+) -> Result<Translation, Untranslated> {
+    let into = translator
+        .language_of(answering)
+        .ok_or(Untranslated::UnknownLanguage)?;
+    translate(translator, draft, &into)
+}
+
 fn primary(tag: &str) -> &str {
     tag.split(['-', '_']).next().unwrap_or(tag)
 }
@@ -113,6 +125,60 @@ mod tests {
                 from: "de".to_owned(),
                 to: "en".to_owned()
             })
+        );
+    }
+
+    #[derive(Debug)]
+    struct GermanThread;
+
+    impl Translator for GermanThread {
+        fn language_of(&self, text: &str) -> Option<String> {
+            if text.contains("Rechnung") || text.contains("Danke") {
+                Some("de-DE".to_owned())
+            } else if text.contains("Thanks") {
+                Some("en".to_owned())
+            } else {
+                None
+            }
+        }
+
+        fn installed(&self, _: &str, _: &str) -> bool {
+            true
+        }
+
+        fn translate(&self, text: &str, from: &str, to: &str) -> Option<String> {
+            (text == "Thanks, it is paid." && from == "en" && to == "de-DE")
+                .then(|| "Danke, sie ist bezahlt.".to_owned())
+        }
+    }
+
+    const ANSWERING: &str = "Hallo, die Rechnung ist angehängt.";
+
+    #[test]
+    fn a_reply_is_translated_into_the_language_of_the_message_it_answers() {
+        assert_eq!(
+            translate_reply(&GermanThread, "Thanks, it is paid.", ANSWERING),
+            Ok(Translation {
+                text: "Danke, sie ist bezahlt.".to_owned(),
+                from: "en".to_owned(),
+                to: "de-DE".to_owned(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_reply_already_in_the_threads_language_is_left_alone() {
+        assert_eq!(
+            translate_reply(&GermanThread, "Danke, bezahlt.", ANSWERING),
+            Err(Untranslated::SameLanguage)
+        );
+    }
+
+    #[test]
+    fn a_thread_whose_language_cannot_be_told_gives_the_reply_nowhere_to_go() {
+        assert_eq!(
+            translate_reply(&GermanThread, "Thanks, it is paid.", "ok"),
+            Err(Untranslated::UnknownLanguage)
         );
     }
 
