@@ -806,6 +806,15 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::DismissBill,
+        title: "Dismiss bill",
+        default_binding: "plus",
+        contexts: ctx(MESSAGE_SURFACES),
+        recovery: Recovery::Undo,
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::MoreActions,
         title: "More actions",
         default_binding: ".",

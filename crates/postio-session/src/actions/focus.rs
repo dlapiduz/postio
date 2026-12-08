@@ -566,6 +566,55 @@ impl Actions {
 }
 
 impl Actions {
+    pub(super) async fn dismiss_bill(
+        &self,
+        message: postio_model::MessageId,
+        dismissed: bool,
+    ) -> Result<Applied, CommandError> {
+        use postio_storage::repository::{BillRepository, MessageRepository};
+        let (connection, _permit) = self.connect().await?;
+        let Some(row) = MessageRepository::new(&connection)
+            .get(message)
+            .await
+            .map_err(store_failure)?
+        else {
+            return Err(CommandError::rejected("There is no such bill"));
+        };
+        let bills = BillRepository::new(&connection);
+        if dismissed {
+            bills
+                .dismiss(message, Timestamp::now())
+                .await
+                .map_err(store_failure)?;
+        } else {
+            bills.restore(message).await.map_err(store_failure)?;
+        }
+        Ok(Applied {
+            folder: None,
+            contacts_changed: None,
+            rows: None,
+            lasts: None,
+            surfaced: false,
+            account: row.account_id,
+            kind: if dismissed {
+                UndoKind::DismissBill
+            } else {
+                UndoKind::UndismissBill
+            },
+            count: 1,
+            messages: vec![message],
+            removed: Vec::new(),
+            arrived: None,
+            reloaded: Vec::new(),
+            changed: Vec::new(),
+            mailboxes_changed: false,
+            inverse: vec![Command::DismissBill {
+                message,
+                dismissed: !dismissed,
+            }],
+        })
+    }
+
     pub(super) async fn dismiss_order(
         &self,
         order: postio_model::OrderId,

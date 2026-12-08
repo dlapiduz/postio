@@ -2088,3 +2088,55 @@ fn with_the_orders_switch_off_nothing_is_read() {
     );
     assert_eq!(runtime.connections(), 0);
 }
+
+fn a_statement(world: &World, subject: &str, text: &str) -> postio_model::MessageId {
+    let subject = subject.to_owned();
+    letter_from_tove(world, saturday_noon(), text, move |message| {
+        message.subject = Some(subject);
+    })
+}
+
+#[test]
+fn a_statement_with_a_due_date_in_its_body_becomes_a_bill_without_any_model() {
+    let world = World::new();
+    let statement = a_statement(
+        &world,
+        "Your statement is ready",
+        "Hi,\n\nPayment due on June 24, 2026.\n",
+    );
+    let runtime = FakeRuntime::always(Reply::content("{}"));
+    focus_with(&world, FocusConfig::default(), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let bills = world.rt.block_on(client.bills_due()).expect("a read");
+
+    assert_eq!(bills.len(), 1, "{bills:?}");
+    assert_eq!(bills[0].message, statement);
+    assert_eq!(bills[0].due, jiff::civil::date(2026, 6, 24));
+    assert_eq!(runtime.connections(), 0);
+}
+
+#[test]
+fn a_due_date_in_mail_that_is_no_statement_is_no_bill() {
+    let world = World::new();
+    a_statement(
+        &world,
+        "Slides for Thursday",
+        "Hi,\n\nThe draft is due on June 24, 2026.\n",
+    );
+    let runtime = FakeRuntime::always(Reply::content("{}"));
+    focus_with(&world, FocusConfig::default(), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    assert!(
+        world
+            .rt
+            .block_on(client.bills_due())
+            .expect("a read")
+            .is_empty()
+    );
+}

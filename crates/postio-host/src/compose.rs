@@ -625,6 +625,21 @@ pub async fn focus_counts(
     })
 }
 
+pub async fn bills_due(
+    database: &Store,
+) -> Result<Vec<postio_model::Bill>, postio_model::listing::StoreError> {
+    let read = async {
+        let connection = database.read().await?;
+        postio_storage::repository::BillRepository::new(&connection)
+            .unpaid(BILLS_SHOWN)
+            .await
+    };
+    read.await.map_err(|error| {
+        tracing::warn!(%error, "could not read the bills due");
+        postio_model::listing::StoreError::new(error.to_string())
+    })
+}
+
 pub async fn on_the_way(
     database: &Store,
     now: jiff::Timestamp,
@@ -640,6 +655,8 @@ pub async fn on_the_way(
         postio_model::listing::StoreError::new(error.to_string())
     })
 }
+
+const BILLS_SHOWN: u32 = 20;
 
 const ORDERS_SHOWN: u32 = 20;
 

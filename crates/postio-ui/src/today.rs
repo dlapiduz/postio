@@ -3,7 +3,7 @@ use postio_model::calendar::AgendaEntry;
 use postio_model::ids::{EventId, MessageId};
 use postio_model::listing::MarkerKind;
 use postio_model::today::NeedsYou;
-use postio_model::{Order, OrderId, OrderStatus};
+use postio_model::{Bill, Order, OrderId, OrderStatus};
 
 use crate::times;
 
@@ -19,6 +19,7 @@ pub enum PartKind {
     NeedsYou,
     Calendar,
     OnTheWay,
+    BillsDue,
 }
 
 impl PartKind {
@@ -28,6 +29,7 @@ impl PartKind {
             PartKind::NeedsYou => "Needs you",
             PartKind::Calendar => "Calendar",
             PartKind::OnTheWay => "On the way",
+            PartKind::BillsDue => "Bills due",
         }
     }
 }
@@ -40,6 +42,7 @@ pub enum RowKey {
     /// A line of the brief: its message, and the passage it quotes.
     Brief(MessageId, String),
     BriefMore,
+    Bill(MessageId),
     More,
 }
 
@@ -114,6 +117,7 @@ pub struct Inputs<'a> {
     pub loaded: bool,
     pub whys: &'a std::collections::HashMap<MessageId, String>,
     pub orders: &'a [Order],
+    pub bills: &'a [Bill],
     /// What the model read in an order's mail about its arrival.
     pub readings: &'a std::collections::HashMap<OrderId, String>,
     pub brief: Option<&'a Brief>,
@@ -123,6 +127,7 @@ pub fn row_count(
     needs: &[NeedsYou],
     events: &[AgendaEntry],
     orders: &[Order],
+    bills: &[Bill],
     brief: Option<&Brief>,
     now: jiff::Timestamp,
     zone: &TimeZone,
@@ -131,6 +136,7 @@ pub fn row_count(
         + needs_rows(needs, &Default::default(), now, zone).len()
         + todays_events(events, now, zone).len()
         + orders.len()
+        + bills.len()
 }
 
 pub fn screen(inputs: &Inputs) -> TodayScreen {
@@ -138,12 +144,14 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
     let mut events = event_rows(inputs.events, inputs.now, inputs.zone);
     let mut on_the_way = order_rows(inputs.orders, inputs.readings);
     let mut brief = inputs.brief.map(brief_rows).unwrap_or_default();
+    let mut owed = bill_rows(inputs.bills, inputs.now, inputs.zone);
     if let Some(at) = inputs.cursor {
         for (place, row) in brief
             .iter_mut()
             .chain(needs.iter_mut())
             .chain(events.iter_mut())
             .chain(on_the_way.iter_mut())
+            .chain(owed.iter_mut())
             .enumerate()
         {
             row.cursor = place == at;
@@ -177,6 +185,14 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
             kind: PartKind::OnTheWay,
             note: String::new(),
             rows: on_the_way,
+            empty: "",
+        });
+    }
+    if !owed.is_empty() {
+        parts.push(TodayPart {
+            kind: PartKind::BillsDue,
+            note: String::new(),
+            rows: owed,
             empty: "",
         });
     }
@@ -235,6 +251,33 @@ fn order_rows(
             cursor: false,
         })
         .collect()
+}
+
+fn bill_rows(bills: &[Bill], now: jiff::Timestamp, zone: &TimeZone) -> Vec<TodayRow> {
+    let today = now.to_zoned_datetime(zone.clone()).date();
+    bills
+        .iter()
+        .map(|bill| TodayRow {
+            key: RowKey::Bill(bill.message),
+            title: bill.domain.clone(),
+            detail: due_words(bill.due, today),
+            mark: String::new(),
+            why: None,
+            cursor: false,
+        })
+        .collect()
+}
+
+fn due_words(due: jiff::civil::Date, today: jiff::civil::Date) -> String {
+    if due < today {
+        format!("Overdue \u{b7} was due {}", due.strftime("%-d %b"))
+    } else if due == today {
+        "Due today".to_owned()
+    } else if Some(due) == today.tomorrow().ok() {
+        "Due tomorrow".to_owned()
+    } else {
+        format!("Due {}", due.strftime("%a %-d %b"))
+    }
 }
 
 fn status_words(status: OrderStatus) -> &'static str {

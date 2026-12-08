@@ -219,6 +219,10 @@ commands! {
         order: postio_model::OrderId = postio_model::OrderId::new(0),
         dismissed: bool = true,
     } => "dismiss_order",
+    DismissBill {
+        message: MessageId = MessageId::new(0),
+        dismissed: bool = true,
+    } => "dismiss_bill",
     MoreActions => "more_actions",
     ToggleReadingPane => "toggle_reading_pane",
 

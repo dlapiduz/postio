@@ -20,6 +20,7 @@ const NOT_YET: &[&str] = &[
     "go_to_mail",
     "go_to_today",
     "dismiss_order",
+    "dismiss_bill",
     "calendar_previous",
     "calendar_next",
     "calendar_today",

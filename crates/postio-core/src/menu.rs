@@ -220,6 +220,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::OpenAttachmentOrLink
         | C::DismissMarker
         | C::DismissOrder
+        | C::DismissBill
         | C::MoreActions
         | C::ToggleReadingPane
         | C::BackToWords

@@ -154,6 +154,7 @@ impl Req {
             Req::TodayOrder(_) => "TodayOrder",
             Req::OrderReading(_) => "OrderReading",
             Req::OnTheWay { .. } => "OnTheWay",
+            Req::BillsDue => "BillsDue",
             Req::UndoTop => "UndoTop",
             Req::ReplySource(_) => "ReplySource",
             Req::DraftBehind(_) => "DraftBehind",
@@ -1240,6 +1241,11 @@ impl Client {
             only!(Resp::OnTheWay),
         )
         .await
+    }
+
+    pub async fn bills_due(&self) -> Result<Vec<postio_model::Bill>, StoreError> {
+        self.read(Req::BillsDue, "the bills due", only!(Resp::BillsDue))
+            .await
     }
 
     /// Asks the model for any message without a cached line; empty with the switch off.

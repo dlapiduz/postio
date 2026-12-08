@@ -150,6 +150,7 @@ fn opened_with(needs: Vec<NeedsYou>) -> (FocusController, TodayScreen) {
                 needs: Ok(needs),
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -214,6 +215,7 @@ fn a_change_in_the_mail_reads_again_and_an_old_answer_is_ignored() {
                 needs: Ok(Vec::new()),
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -227,6 +229,7 @@ fn a_change_in_the_mail_reads_again_and_an_old_answer_is_ignored() {
                 needs: Ok(Vec::new()),
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -307,6 +310,7 @@ fn return_on_an_event_opens_it_in_calendar() {
                 needs: Ok(vec![mail(1, MarkerKind::Question, 0)]),
                 events: Ok(vec![event]),
                 orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -381,6 +385,7 @@ fn once_the_rows_are_read_the_why_is_asked_for_them_and_fills_in_when_it_arrives
                 needs: Ok(vec![mail(1, MarkerKind::Question, 0)]),
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -458,6 +463,7 @@ fn pressing_a_row_with_a_why_opens_the_message_at_the_passage_it_quotes() {
                 needs: Ok(vec![mail(7, MarkerKind::Question, 0)]),
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -522,6 +528,7 @@ fn an_order_is_a_row_the_ring_reaches_and_opens_on_its_latest_message() {
                 needs: Ok(Vec::new()),
                 events: Ok(Vec::new()),
                 orders: Ok(vec![parcel()]),
+                bills: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -556,6 +563,7 @@ fn done_on_an_order_dismisses_it_and_a_changed_store_reads_again() {
                 needs: Ok(Vec::new()),
                 events: Ok(Vec::new()),
                 orders: Ok(vec![parcel()]),
+                bills: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -597,6 +605,7 @@ fn today_read(
                 needs: Ok(needs),
                 events: Ok(Vec::new()),
                 orders: Ok(orders),
+                bills: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -750,6 +759,140 @@ fn on_the_way(screen: &TodayScreen) -> &str {
     &part.rows[0].detail
 }
 
+fn owed() -> postio_model::Bill {
+    postio_model::Bill {
+        account: AccountId::new(1),
+        message: MessageId::new(77),
+        domain: "power.example.test".to_owned(),
+        sent_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
+        due: jiff::civil::date(2027, 1, 24),
+    }
+}
+
+fn with_a_bill() -> (FocusController, Vec<Effect>) {
+    let mut focus = linux();
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&asked).expect("Today reads the store");
+    let read = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(Vec::new()),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+                bills: Ok(vec![owed()]),
+            },
+        ),
+        &NoRows,
+    );
+    (focus, read)
+}
+
+#[test]
+fn a_bill_is_a_row_the_ring_reaches_and_opens_on_its_statement() {
+    let (mut focus, read) = with_a_bill();
+    let screen = drawn(&read).expect("drawn");
+    assert!(
+        screen
+            .parts
+            .iter()
+            .any(|part| part.kind == postio_ui::today::PartKind::BillsDue)
+    );
+
+    let opened = press(&mut focus, CommandId::OpenMessage);
+    assert!(
+        shown(&opened)
+            .iter()
+            .any(|intent| matches!(intent, Intent::OpenMessage { message, .. } if *message == MessageId::new(77))),
+        "{:?}",
+        shown(&opened)
+    );
+}
+
+#[test]
+fn done_on_a_bill_dismisses_it_and_a_changed_store_reads_again() {
+    let (mut focus, _) = with_a_bill();
+
+    let done = press(&mut focus, CommandId::Archive);
+
+    assert!(
+        asks(&done).iter().any(|(_, request)| matches!(
+            request,
+            Request::Post(postio_core::Command::DismissBill { message, dismissed: true })
+                if *message == MessageId::new(77)
+        )),
+        "{:?}",
+        asks(&done)
+    );
+    let heard = focus.handle_on(
+        Input::Event(postio_core::Event::ActionCompleted {
+            description: "Dismissed 1 bill".to_owned(),
+            undoable: true,
+        }),
+        &NoRows,
+    );
+    assert!(asked_today(&heard).is_some(), "Today reads again");
+}
+
+#[test]
+fn when_the_row_under_the_cursor_goes_the_cursor_stays_near_it() {
+    let mut focus = linux();
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&asked).expect("Today reads the store");
+    let _ = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(vec![
+                    mail(1, MarkerKind::Todo, 1),
+                    mail(2, MarkerKind::Todo, 2),
+                ]),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+                bills: Ok(vec![owed()]),
+            },
+        ),
+        &NoRows,
+    );
+    for _ in 0..3 {
+        let _ = press(&mut focus, CommandId::NextMessage);
+    }
+    let _ = press(&mut focus, CommandId::Archive);
+    let asked = focus.handle_on(
+        Input::Event(postio_core::Event::ActionCompleted {
+            description: "Dismissed 1 bill".to_owned(),
+            undoable: true,
+        }),
+        &NoRows,
+    );
+    let (ticket, stamp) = asked_today(&asked).expect("Today reads again");
+    let read = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(vec![
+                    mail(1, MarkerKind::Todo, 1),
+                    mail(2, MarkerKind::Todo, 2),
+                ]),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
+            },
+        ),
+        &NoRows,
+    );
+    let screen = drawn(&read).expect("drawn");
+    let on = screen
+        .parts
+        .iter()
+        .flat_map(|part| part.rows.iter())
+        .position(|row| row.cursor);
+    assert_eq!(on, Some(1), "the cursor stays on the last row, not the top");
+}
+
 const MODEL: &str =
     "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n";
 
@@ -864,6 +1007,7 @@ fn a_brief_lands_at_the_top_and_the_ring_stays_on_the_row_it_was_on() {
                 needs: Ok(vec![mail(1, MarkerKind::Question, 0)]),
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
             },
         ),
         &NoRows,

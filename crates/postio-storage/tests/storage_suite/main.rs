@@ -6,6 +6,7 @@
 
 mod accounts;
 mod actions;
+mod bills;
 mod blob;
 mod blob_encryption;
 mod body_failures;

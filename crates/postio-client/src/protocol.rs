@@ -254,6 +254,7 @@ pub enum Req {
     OnTheWay {
         now: jiff::Timestamp,
     },
+    BillsDue,
     UndoTop,
     ReplySource(MessageId),
     DraftBehind(MessageId),
@@ -724,6 +725,7 @@ pub enum Resp {
     TodayOrder(Vec<MessageId>),
     OrderReading(Vec<(postio_model::OrderId, postio_model::OrderWords)>),
     OnTheWay(Vec<postio_model::Order>),
+    BillsDue(Vec<postio_model::Bill>),
     UndoTop(Option<String>),
     ReplySource(Option<Box<(postio_model::Message, Account)>>),
     Draft(Option<Box<Draft>>),
