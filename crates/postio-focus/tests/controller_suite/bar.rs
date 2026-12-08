@@ -478,7 +478,7 @@ fn the_go_to_keys_go_to_their_places() {
     );
     let mut focus = mac();
     assert_eq!(
-        shown(&run(&mut focus, CommandId::GoToFiltered, &rows)),
+        shown_but_the_footer(&run(&mut focus, CommandId::GoToFiltered, &rows)),
         vec![Intent::ShowFiltered]
     );
     for command in [
@@ -723,7 +723,7 @@ fn the_popover_lists_filtered_while_focus_files_mail() {
     let filtered = focus.places("filtered");
     assert_eq!(filtered.len(), 1);
     let effects = focus.handle_on(Input::OpenPlace(filtered[0].0), &rows);
-    assert_eq!(shown(&effects), vec![Intent::ShowFiltered]);
+    assert_eq!(shown_but_the_footer(&effects), vec![Intent::ShowFiltered]);
 }
 
 /// The popover open by then is told the places changed, and a token it read before is spent rather

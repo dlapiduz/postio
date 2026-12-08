@@ -1,4 +1,4 @@
-use crate::search_support::{asks, shown};
+use crate::search_support::{asks, shown, shown_but_the_footer};
 use postio_client::protocol::FilteredRow;
 use postio_config::paths::Platform;
 use postio_core::{Command, CommandId, MessageTarget};
@@ -27,6 +27,28 @@ impl Rows for List {
     fn position_of(&self, message: MessageId) -> Option<u32> {
         let at = message.get() - 100;
         (0..3).contains(&at).then_some(at as u32)
+    }
+    fn row(&self, position: u32) -> Option<postio_ui::focus_list::FocusRow> {
+        let mut inbox = filed(100 + i64::from(position), "", 0).message;
+        inbox.subject = Some("Invitation: an inbox row".to_owned());
+        inbox.thread = Some(ThreadId::new(500 + i64::from(position)));
+        Some(postio_ui::focus_list::FocusRow::conversation(
+            postio_model::listing::ThreadSummary {
+                id: inbox.thread,
+                subject: inbox.subject.clone(),
+                participants: Vec::new(),
+                message_count: 1,
+                unread_count: 0,
+                flagged: false,
+                has_attachments: false,
+                last_at: inbox.received_at,
+                marker: None,
+                copies: Vec::new(),
+                muted: None,
+                blocked: false,
+                representative: inbox,
+            },
+        ))
     }
 }
 
@@ -78,8 +100,8 @@ fn filed(id: i64, reason: &str, minutes: i64) -> FilteredRow {
 }
 
 fn opened(focus: &mut FocusController, rows: Vec<FilteredRow>) -> Vec<Effect> {
-    let asked = asks(&run(focus, CommandId::GoToFiltered));
-    let mut effects = Vec::new();
+    let mut effects = run(focus, CommandId::GoToFiltered);
+    let asked = asks(&effects);
     for (ticket, request) in asked {
         let reply = match request {
             Request::FilteredTabs => Reply::FilteredTabs(Ok(vec![
@@ -103,7 +125,7 @@ fn opened(focus: &mut FocusController, rows: Vec<FilteredRow>) -> Vec<Effect> {
 fn g_f_shows_filtered_with_seven_reason_tabs_and_their_counts() {
     let mut focus = mac();
     let effects = run(&mut focus, CommandId::GoToFiltered);
-    assert_eq!(shown(&effects), vec![Intent::ShowFiltered]);
+    assert_eq!(shown_but_the_footer(&effects), vec![Intent::ShowFiltered]);
     let asked: Vec<Request> = asks(&effects).into_iter().map(|(_, asked)| asked).collect();
     assert!(asked.contains(&Request::FilteredTabs), "{asked:?}");
     assert!(
@@ -732,4 +754,99 @@ fn a_picker_over_a_message_opened_from_filtered_names_it() {
         })
         .expect("a snooze picker");
     assert!(picker.target.contains("Issue 7"), "{:?}", picker.target);
+}
+
+fn footers(effects: &[Effect]) -> Vec<postio_ui::scope::FooterView> {
+    shown(effects)
+        .into_iter()
+        .filter_map(|intent| match intent {
+            Intent::Footer(footer) => Some(footer),
+            _ => None,
+        })
+        .collect()
+}
+
+fn labels(footer: &postio_ui::scope::FooterView) -> Vec<&str> {
+    footer
+        .keys
+        .iter()
+        .map(|(_, label)| label.as_str())
+        .collect()
+}
+
+#[test]
+fn filtered_opens_with_a_footer_for_its_ringed_row_and_its_own_keys() {
+    let mut focus = mac();
+    let effects = opened(
+        &mut focus,
+        vec![filed(7, "notification", 5), filed(8, "spam", 9)],
+    );
+    let footer = footers(&effects).pop().expect("a footer as Filtered opens");
+    assert_eq!(footer.title, "Issue 7");
+    assert_eq!(
+        labels(&footer),
+        vec![
+            "move",
+            "restore + never filter sender",
+            "reason tabs",
+            "open",
+            "inbox"
+        ],
+        "Filtered's keys, not the inbox's reply, forward and archive"
+    );
+
+    let moved = footers(&run(&mut focus, CommandId::NextMessage));
+    assert_eq!(moved.len(), 1);
+    assert_eq!(moved[0].title, "Issue 8");
+    assert_eq!(labels(&moved[0]), labels(&footer));
+}
+
+#[test]
+fn a_tab_switch_keeps_the_footer_on_its_first_row() {
+    let mut focus = mac();
+    let _ = opened(&mut focus, vec![filed(7, "notification", 5)]);
+    let switched = run(&mut focus, CommandId::FilteredTab2);
+    let mut effects = switched.clone();
+    for (ticket, request) in asks(&switched) {
+        if let Request::Filtered { stamp, offset, .. } = request {
+            effects.extend(focus.handle_on(
+                Input::Reply(
+                    ticket,
+                    Reply::Filtered {
+                        stamp,
+                        offset,
+                        answer: Ok(vec![filed(8, "spam", 9)]),
+                    },
+                ),
+                &List,
+            ));
+        }
+    }
+    let footer = footers(&effects)
+        .pop()
+        .expect("the footer stays under Filtered");
+    assert_eq!(footer.title, "Issue 8");
+}
+
+#[test]
+fn the_inbox_under_filtered_does_not_take_its_footer() {
+    let mut focus = mac();
+    let _ = opened(&mut focus, vec![filed(7, "notification", 5)]);
+    let effects = focus.landed(&List, true);
+    assert!(
+        footers(&effects)
+            .iter()
+            .all(|footer| footer.title == "Issue 7" && labels(footer).contains(&"inbox")),
+        "an inbox row named under Filtered: {:?}",
+        footers(&effects)
+    );
+}
+
+#[test]
+fn an_empty_tab_keeps_the_keys_that_still_work() {
+    let mut focus = mac();
+    let effects = opened(&mut focus, Vec::new());
+    let footer = footers(&effects).pop().expect("a footer over an empty tab");
+    assert_eq!(footer.title, "");
+    assert_eq!(labels(&footer), vec!["reason tabs", "inbox"]);
 }
