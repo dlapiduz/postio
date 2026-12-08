@@ -65,6 +65,8 @@ pub enum DraftEditFfi {
     ForwardThread,
     ForwardAttachments,
     ReplyToLatest,
+    SuggestSubject,
+    CheckDraft,
 }
 
 impl DraftEditFfi {
@@ -77,6 +79,8 @@ impl DraftEditFfi {
             }
             Edit::ForwardForm(_) => DraftEditFfi::ForwardThis,
             Edit::ReplyToLatest => DraftEditFfi::ReplyToLatest,
+            Edit::SuggestSubject => DraftEditFfi::SuggestSubject,
+            Edit::CheckDraft => DraftEditFfi::CheckDraft,
             _ => return None,
         })
     }
@@ -89,8 +93,121 @@ impl DraftEditFfi {
             DraftEditFfi::ForwardThread => Edit::ForwardForm(Form::Thread),
             DraftEditFfi::ForwardAttachments => Edit::ForwardForm(Form::Attachments),
             DraftEditFfi::ReplyToLatest => Edit::ReplyToLatest,
+            DraftEditFfi::SuggestSubject => Edit::SuggestSubject,
+            DraftEditFfi::CheckDraft => Edit::CheckDraft,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RewriteStyleFfi {
+    Shorter,
+    Friendlier,
+    MoreFormal,
+    Grammar,
+}
+
+impl From<postio_ui::compose::RewriteStyle> for RewriteStyleFfi {
+    fn from(style: postio_ui::compose::RewriteStyle) -> Self {
+        use postio_ui::compose::RewriteStyle as Style;
+        match style {
+            Style::Shorter => RewriteStyleFfi::Shorter,
+            Style::Friendlier => RewriteStyleFfi::Friendlier,
+            Style::MoreFormal => RewriteStyleFfi::MoreFormal,
+            Style::Grammar => RewriteStyleFfi::Grammar,
+        }
+    }
+}
+
+impl From<RewriteStyleFfi> for postio_ui::compose::RewriteStyle {
+    fn from(style: RewriteStyleFfi) -> Self {
+        use postio_ui::compose::RewriteStyle as Style;
+        match style {
+            RewriteStyleFfi::Shorter => Style::Shorter,
+            RewriteStyleFfi::Friendlier => Style::Friendlier,
+            RewriteStyleFfi::MoreFormal => Style::MoreFormal,
+            RewriteStyleFfi::Grammar => Style::Grammar,
+        }
+    }
+}
+
+/// What taking a suggestion removes, in one undo step: nothing, the selection, or everything
+/// the person wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ReplacingFfi {
+    Nothing,
+    Selection,
+    Draft,
+}
+
+impl From<postio_ui::compose::Replacing> for ReplacingFfi {
+    fn from(replacing: postio_ui::compose::Replacing) -> Self {
+        use postio_ui::compose::Replacing;
+        match replacing {
+            Replacing::Nothing => ReplacingFfi::Nothing,
+            Replacing::Selection => ReplacingFfi::Selection,
+            Replacing::Draft => ReplacingFfi::Draft,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SuggestionChoiceFfi {
+    pub paragraphs: Vec<String>,
+    pub line: String,
+}
+
+/// Drawn beside the draft, never in it or saved with it; `FocusSuggestion { view: None }` puts it
+/// away. One choice is read as paragraphs with `used` under it;
+/// several are buttons, the first taking `used.key`. A click is `focus_use_choice(index)`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SuggestionFfi {
+    pub title: String,
+    pub choices: Vec<SuggestionChoiceFfi>,
+    pub used: crate::focus_surfaces::FocusHintFfi,
+    pub dismissed: crate::focus_surfaces::FocusHintFfi,
+}
+
+const TAB: &str = "the editor's Tab, taken only while a suggestion is up";
+const ESC: &str = "Esc is Back, read as dismiss while a suggestion is up";
+
+impl From<postio_ui::compose::Suggested> for SuggestionFfi {
+    fn from(suggested: postio_ui::compose::Suggested) -> Self {
+        use postio_ui::compose::{DISMISS_SUGGESTION, USE_SUGGESTION};
+        SuggestionFfi {
+            title: suggested.title,
+            choices: suggested
+                .choices
+                .into_iter()
+                .map(|paragraphs| SuggestionChoiceFfi {
+                    line: paragraphs.join(" "),
+                    paragraphs,
+                })
+                .collect(),
+            used: postio_ui::hints::fixed("Tab", USE_SUGGESTION, TAB).into(),
+            dismissed: postio_ui::hints::fixed("Esc", DISMISS_SUGGESTION, ESC).into(),
+        }
+    }
+}
+
+fn own_words(draft: &crate::DraftFfi) -> String {
+    let fresh = postio_model::Draft::new(postio_model::ids::AccountId::new(draft.account));
+    postio_body::own_text(&crate::compose::from_ffi(fresh, draft).body)
+}
+
+/// A reply goes under what is written and a rewrite replaces it: plain text has no selection.
+#[uniffi::export]
+pub fn plain_with_suggestion(
+    body: String,
+    paragraphs: Vec<String>,
+    replacing: ReplacingFfi,
+) -> String {
+    let suggested = paragraphs.join("\n\n");
+    let written = body.trim_end();
+    if replacing != ReplacingFfi::Nothing || written.is_empty() {
+        return suggested;
+    }
+    format!("{written}\n\n{suggested}")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -232,6 +349,40 @@ impl Session {
                 edit.into_edit(),
                 Box::new(draft),
             ));
+    }
+
+    /// Answers `FocusSuggestReplyWanted`; the model reads only what the person wrote in `draft`.
+    pub fn focus_suggest_reply(&self, draft: crate::DraftFfi) {
+        self.focus_driver()
+            .input(postio_focus::Input::SuggestReply {
+                draft: own_words(&draft),
+            });
+    }
+
+    /// Answers `FocusRewriteWanted { style }`. `selected` is the document's selection, and wins
+    /// when it holds words; `draft` is `None` when there is no document to put a rewrite into.
+    pub fn focus_rewrite(
+        &self,
+        style: RewriteStyleFfi,
+        selected: Option<String>,
+        draft: Option<crate::DraftFfi>,
+    ) {
+        let selected = selected.filter(|text| !text.trim().is_empty());
+        let (text, selection) = match (draft, selected) {
+            (None, _) => (String::new(), false),
+            (Some(_), Some(text)) => (text, true),
+            (Some(draft), None) => (own_words(&draft), false),
+        };
+        self.focus_driver().input(postio_focus::Input::Rewrite {
+            style: style.into(),
+            text,
+            selection,
+        });
+    }
+
+    pub fn focus_use_choice(&self, at: u32) {
+        self.focus_driver()
+            .input(postio_focus::Input::UseChoice(at as usize));
     }
 
     pub fn focus_forward_form_clicked(&self, form: ForwardFormFfi) {

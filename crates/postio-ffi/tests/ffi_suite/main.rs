@@ -37,6 +37,7 @@ mod focus_states;
 mod focus_surfaces;
 mod focus_threads;
 mod focus_times;
+mod focus_writing;
 mod foreign_stack;
 mod host;
 mod keys;

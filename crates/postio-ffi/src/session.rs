@@ -3446,6 +3446,16 @@ impl Session {
         let key_context = self.focus_list.key_context().unwrap_or_else(|| {
             postio_ui::keymap::KeyContext::from(postio_core::Context::from(context))
         });
+        if key_context == postio_ui::keymap::KeyContext::Composer
+            && self.focus_list.suggestion_shown()
+            && "Tab"
+                .parse()
+                .is_ok_and(|tab: postio_ui::keymap::Chord| tab == chord)
+        {
+            return crate::KeyOutcomeFfi::Command {
+                id: postio_core::CommandId::UseSuggestion.as_str().to_owned(),
+            };
+        }
         // In a picker, a digit or a space typed into an empty filter is the
         // picker's (`1` chooses, Space toggles): there is nothing to type
         // into yet. Typed after a letter, it is typing, as everywhere.
