@@ -797,6 +797,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::DismissWarning,
+        title: "Dismiss warning",
+        default_binding: "_",
+        contexts: Context::Reader.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::MoreActions,
         title: "More actions",
         default_binding: ".",

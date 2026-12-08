@@ -217,6 +217,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::ShowModelInput
         | C::OpenAttachmentOrLink
         | C::DismissMarker
+        | C::DismissWarning
         | C::MoreActions
         | C::ToggleReadingPane
         | C::BackToWords

@@ -29,8 +29,11 @@ pub fn a_warning_stands_over_the_message_and_dismissing_it_takes_it_away() {
 
         let dismiss =
             support::button_labelled(&reading.view(), postio_ui::reader::watched::DISMISS);
-        support::settle_still(&dismiss, &window);
-        support::click(&window, &dismiss, 1);
+        assert!(
+            support::texts(&dismiss).iter().any(|label| label == "_"),
+            "the line shows the key that dismisses it"
+        );
+        support::keys(&window, &["underscore"]);
         assert!(crate::settle_until(async || reading.warned_said().is_none()).await);
         assert!(
             crate::settle_until(async || client

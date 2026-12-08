@@ -1497,6 +1497,11 @@ impl FocusWindow {
                 | CommandId::Unsubscribe),
             ) => self.act(id),
             Ok(CommandId::DismissMarker) => self.dismiss_marker(),
+            Ok(CommandId::DismissWarning) => {
+                let _ = self
+                    .reading()
+                    .is_some_and(|reading| reading.dismiss_warning());
+            }
             Ok(CommandId::ToggleReadingPane) => self.toggle_reading_pane(),
             Ok(CommandId::OpenMessage) if self.offered_on_open_draft(CommandId::OpenMessage) => {
                 self.act(CommandId::OpenMessage);
@@ -1977,6 +1982,11 @@ impl FocusWindow {
                 }
             }
             CommandId::DismissMarker => self.dismiss_marker(),
+            CommandId::DismissWarning => {
+                let _ = self
+                    .reading()
+                    .is_some_and(|reading| reading.dismiss_warning());
+            }
             CommandId::MoreActions => {
                 if let Some(reading) = self.reading() {
                     reading.show_more();

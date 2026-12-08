@@ -1325,12 +1325,14 @@ impl OpenMessage {
         }
     }
 
-    fn dismiss_warning(&self) {
-        if let Some(message) = self.shown.get() {
-            self.warned.set(None);
-            self.warning.replace(None);
-            self.ask_watched(message, None);
-        }
+    pub fn dismiss_warning(&self) -> bool {
+        let Some(message) = self.shown.get().filter(|_| self.warning.borrow().is_some()) else {
+            return false;
+        };
+        self.warned.set(None);
+        self.warning.replace(None);
+        self.ask_watched(message, None);
+        true
     }
 
     fn show_warning(&self, message: MessageId, generation: u64) {
@@ -1339,6 +1341,8 @@ impl OpenMessage {
 
     fn ask_watched(&self, message: MessageId, reading: Option<u64>) {
         let client = self.client.clone();
+        let key = hints::key(&self.keymap.borrow(), CommandId::DismissWarning)
+            .map(|key| hints::short(&key));
         let (current, warned, warning) = (
             Rc::clone(&self.generation),
             Rc::clone(&self.warned),
@@ -1357,7 +1361,7 @@ impl OpenMessage {
             warned.set(
                 sentence
                     .as_deref()
-                    .map(postio_ui::reader::watched::banner)
+                    .map(|sentence| postio_ui::reader::watched::banner(sentence, key))
                     .as_ref(),
             );
             warning.replace(sentence);

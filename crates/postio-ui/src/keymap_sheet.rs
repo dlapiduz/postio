@@ -135,6 +135,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::RetrySend
         | C::CancelSend
         | C::DismissMarker
+        | C::DismissWarning
         | C::MoreActions
         | C::PickerChoose0
         | C::PickerChoose1

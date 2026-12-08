@@ -215,6 +215,7 @@ commands! {
         target: MessageTarget = MessageTarget::Selection,
         dismissed: bool = true,
     } => "dismiss_marker",
+    DismissWarning => "dismiss_warning",
     MoreActions => "more_actions",
     ToggleReadingPane => "toggle_reading_pane",
 
