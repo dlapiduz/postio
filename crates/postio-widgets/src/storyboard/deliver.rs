@@ -153,8 +153,6 @@ fn activate(target: &gtk::Widget, key: gdk::Key, state: gdk::ModifierType) -> Op
         .downcast_ref::<gtk::Switch>()
         .filter(|_| enter || matches!(key, gdk::Key::space | gdk::Key::KP_Space))
     {
-        // GTK's own activation flips it only when its toggle animation ends, which a still film
-        // never reaches.
         switch.set_active(!switch.is_active());
         return Some(Delivery::Delivered {
             stopped_at: "GtkSwitch (activate)".to_owned(),
@@ -175,8 +173,6 @@ fn activate(target: &gtk::Widget, key: gdk::Key, state: gdk::ModifierType) -> Op
     })
 }
 
-/// GTK's own Tab: the next control inside the innermost dialog (or the window), wrapping at the
-/// end, as the window's key navigation does.
 fn tab(target: &gtk::Widget, backwards: bool) -> Delivery {
     let direction = if backwards {
         gtk::DirectionType::TabBackward

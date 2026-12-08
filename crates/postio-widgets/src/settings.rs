@@ -3386,8 +3386,6 @@ impl SettingsPanel {
 
     fn replace_text_in_one_change(&self, text: &str) {
         let imp = self.imp();
-        // `set_text` empties the buffer first and says so: a pane redrawn over the empty file hides
-        // its controls, and GTK takes the keyboard off a hidden one.
         imp.loading.set(true);
         imp.buffer.set_text(text);
         imp.loading.set(false);
@@ -3404,8 +3402,6 @@ impl SettingsPanel {
         {
             Ok(patched) => {
                 controls.problem.set_label("");
-                // Off and on again starts filing afresh: the corrections that stopped it no longer
-                // count (spec 018 US8.4).
                 if !on {
                     self.imp().model_filing_stopped.set(false);
                 }

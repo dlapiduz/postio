@@ -1293,8 +1293,6 @@ impl App {
         };
         model.filing = !model.filing;
         let on = model.filing;
-        // Off and on again starts filing afresh: the corrections that stopped it no longer count
-        // (spec 018 US8.4).
         if !on && let Some(counts) = self.counts.as_mut() {
             counts.model_filing_stopped = false;
         }
