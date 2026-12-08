@@ -789,6 +789,10 @@ const CASES: &[(&str, fn())] = &[
         filtered::g_f_lists_filtered_mail_and_its_number_keys_narrow_it as fn(),
     ),
     (
+        "filtered::restoring_a_row_leaves_the_ring_on_the_row_that_moved_up",
+        filtered::restoring_a_row_leaves_the_ring_on_the_row_that_moved_up as fn(),
+    ),
+    (
         "digest::enter_opens_a_digest_and_e_archives_all_of_it",
         digest::enter_opens_a_digest_and_e_archives_all_of_it as fn(),
     ),
