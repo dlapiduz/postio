@@ -136,8 +136,29 @@ fn activate(target: &gtk::Widget, key: gdk::Key, state: gdk::ModifierType) -> Op
         key,
         gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter
     );
+    let backwards = match key {
+        gdk::Key::Tab | gdk::Key::KP_Tab if state.is_empty() => Some(false),
+        gdk::Key::ISO_Left_Tab | gdk::Key::Tab if state == gdk::ModifierType::SHIFT_MASK => {
+            Some(true)
+        }
+        _ => None,
+    };
+    if let Some(backwards) = backwards {
+        return Some(tab(target, backwards));
+    }
     if !state.is_empty() {
         return None;
+    }
+    if let Some(switch) = target
+        .downcast_ref::<gtk::Switch>()
+        .filter(|_| enter || matches!(key, gdk::Key::space | gdk::Key::KP_Space))
+    {
+        // GTK's own activation flips it only when its toggle animation ends, which a still film
+        // never reaches.
+        switch.set_active(!switch.is_active());
+        return Some(Delivery::Delivered {
+            stopped_at: "GtkSwitch (activate)".to_owned(),
+        });
     }
     if let Some(text) = target.downcast_ref::<gtk::Text>().filter(|_| enter) {
         text.emit_by_name::<()>("activate", &[]);
@@ -152,6 +173,33 @@ fn activate(target: &gtk::Widget, key: gdk::Key, state: gdk::ModifierType) -> Op
     Some(Delivery::Delivered {
         stopped_at: "GtkButton (activate)".to_owned(),
     })
+}
+
+/// GTK's own Tab: the next control inside the innermost dialog (or the window), wrapping at the
+/// end, as the window's key navigation does.
+fn tab(target: &gtk::Widget, backwards: bool) -> Delivery {
+    let direction = if backwards {
+        gtk::DirectionType::TabBackward
+    } else {
+        gtk::DirectionType::TabForward
+    };
+    let scope = std::iter::successors(Some(target.clone()), |widget| widget.parent())
+        .find(|widget| widget.is::<adw::Dialog>())
+        .or_else(|| target.root().map(|root| root.upcast()));
+    let Some(scope) = scope else {
+        return Delivery::Dropped;
+    };
+    if !scope.child_focus(direction) {
+        if let Some(window) = scope.downcast_ref::<gtk::Window>() {
+            gtk::prelude::GtkWindowExt::set_focus(window, None::<&gtk::Widget>);
+        } else if let Some(dialog) = scope.downcast_ref::<adw::Dialog>() {
+            adw::prelude::AdwDialogExt::set_focus(dialog, None::<&gtk::Widget>);
+        }
+        scope.child_focus(direction);
+    }
+    Delivery::Delivered {
+        stopped_at: format!("{} (focus)", scope.type_().name()),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

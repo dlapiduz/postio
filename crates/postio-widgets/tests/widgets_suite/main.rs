@@ -510,6 +510,14 @@ const CASES: &[(&str, fn())] = &[
         storyboard_chain_delivery::return_in_a_text_field_activates_it as fn(),
     ),
     (
+        "storyboard_chain_delivery::tab_moves_the_keyboard_to_the_next_control_and_shift_tab_back",
+        storyboard_chain_delivery::tab_moves_the_keyboard_to_the_next_control_and_shift_tab_back as fn(),
+    ),
+    (
+        "storyboard_chain_delivery::space_on_a_switch_flips_it",
+        storyboard_chain_delivery::space_on_a_switch_flips_it as fn(),
+    ),
+    (
         "storyboard_chain_delivery::return_or_space_on_a_button_presses_it",
         storyboard_chain_delivery::return_or_space_on_a_button_presses_it as fn(),
     ),
