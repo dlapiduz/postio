@@ -313,22 +313,24 @@ thread it answers is still third-party data)
 | C25 | An event from prose: "can we meet Thursday at 3?" offers an event on the message (spec 017) | L | with C7's marker | a byte-exact span; Return adds it (FR-069) | invitations only |
 | C26 | Contact details from a signature (name, title, phone), offered for the sender's card (spec 011) | L | on demand | byte-exact spans; Return saves (FR-069) | as today |
 
-**Reaching Postio from macOS** (each is the maintainer's call before it is
-designed, because mail text would leave Postio's store or reach a service
-that may use Apple's servers; FR-071)
+**Reaching Postio from macOS** (each was the maintainer's call, because mail
+text would leave Postio's store or reach a service that may use Apple's
+servers; FR-071). Decided 2026-12-06: "It is fine to use those tools in the
+Mac since they respect privacy." C27 is on in the composer; C28 is
+deferred; C29 is not now.
 
 - **C27. Writing Tools**, macOS's own proofreading and rewriting panel.
   Postio can neither see nor choose where Apple runs a request, and an
   optional extension can send it further. C19 does the same on this Mac
-  only. Recommendation: off in the reader, where mail is third-party text,
-  and off in the composer.
+  only. **Decided: on in the composer, off in the reader**, where mail is
+  third-party text.
 - **C28. Siri and Shortcuts**: "find Ada's mail about the venue", "summarise
   my unread". An action that opens, searches or starts a draft hands Siri no
   mail text. An action that returns mail text does, and Siri may use Apple's
-  servers. Recommendation: the first kind only.
+  servers. **Decided: deferred**; neither kind is built for 0.9.
 - **C29. Spotlight**: mail found from anywhere in macOS. It copies mail text
-  out of Postio's encrypted store into the system's index. Recommendation:
-  no.
+  out of Postio's encrypted store into the system's index. **Decided: not
+  now.**
 
 **Left out, and why**
 
@@ -985,9 +987,10 @@ the person's gesture.
   byte-exact span of the message, and MUST be saved only on Return.
 - **FR-070**: An image description (C5) MUST describe only an attachment on
   this machine, never remote content.
-- **FR-071**: Postio MUST NOT offer Writing Tools, a Siri or Shortcuts action
-  that returns mail text, or Spotlight indexing of mail (C27 to C29) until
-  the maintainer decides each.
+- **FR-071**: Postio MUST offer Writing Tools in the composer only, never
+  over a message being read (C27). It MUST NOT offer a Siri or Shortcuts
+  action (C28) or index mail in Spotlight (C29) until the maintainer
+  schedules them.
 
 ### Key Entities
 

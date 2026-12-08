@@ -39,6 +39,12 @@ impl App {
         self.open.find.as_ref()
     }
 
+    pub fn open_earlier(
+        &self,
+    ) -> Option<&(postio_model::MessageId, postio_ui::earlier::EarlierView)> {
+        self.open.earlier.as_ref()
+    }
+
     pub fn find_rows(&self) -> u16 {
         u16::from(self.open.find.is_some())
     }

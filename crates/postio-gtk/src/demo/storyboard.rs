@@ -110,6 +110,7 @@ pub fn runner_info() -> RunnerInfo {
         ("scheme", &["light", "dark"][..]),
         ("width", &["normal", "wide", "narrow"][..]),
         ("text", &["100", "200"][..]),
+        ("meaning", &["off", "on"][..]),
         ("summaries", &["off", "on"][..]),
     ]
     .into_iter()
@@ -500,7 +501,7 @@ async fn acting(
     hold_body: bool,
     vault: bool,
     reuse_seed: bool,
-    summaries: bool,
+    (meaning, summaries): (bool, bool),
 ) -> Result<Started, String> {
     let (database, account) = if reuse_seed {
         seeded_once_then_copied(seed).await
@@ -509,6 +510,9 @@ async fn acting(
     };
     if hold_body {
         super::hold_back_body(&database, account).await?;
+    }
+    if meaning {
+        postio_demo::embed_demo(&database).await;
     }
     let vault = vault
         .then(super::demo_vault)
@@ -520,12 +524,11 @@ async fn acting(
             super::config(),
             vault.path().display()
         ),
+        None if meaning => postio_demo::earlier_config(),
         None => super::config(),
     };
     let config = if summaries {
-        format!(
-            "{config}\n[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"demo\"\n"
-        )
+        format!("{config}{}", super::DEMO_MODEL)
     } else {
         config
     };
@@ -1229,11 +1232,22 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
     let vault = board.preset.as_deref() == Some(Preset::Vault.id());
+    let meaning = options.variant.get("meaning").is_some_and(|on| on == "on");
     let summaries = options
         .variant
         .get("summaries")
         .is_some_and(|on| on == "on");
-    let started = match acting(base, size, &board.name, hold_body, vault, false, summaries).await {
+    let started = match acting(
+        base,
+        size,
+        &board.name,
+        hold_body,
+        vault,
+        false,
+        (meaning, summaries),
+    )
+    .await
+    {
         Ok(started) => started,
         Err(message) => {
             played.status = Status::Error { message };
@@ -1616,9 +1630,17 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
     );
     hold_still();
     let (size, _) = apply_variant(&BTreeMap::new());
-    let started = acting(seed, size, "every-command", false, false, true, false)
-        .await
-        .ok()?;
+    let started = acting(
+        seed,
+        size,
+        "every-command",
+        false,
+        false,
+        true,
+        (false, false),
+    )
+    .await
+    .ok()?;
     deliver::drain();
     for command in setup {
         let _ = deliver_input(

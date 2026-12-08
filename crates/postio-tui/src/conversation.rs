@@ -145,6 +145,7 @@ pub enum At {
     Nothing,
     Fold(usize),
     Link(String),
+    Earlier(MessageId),
 }
 
 #[cfg(test)]

@@ -34,6 +34,14 @@ public final class SettingsStore {
     /// `nil` until known; the pane says it only while filtering is on.
     public var filteredToday: UInt32?
 
+    /// `FocusCountsFfi.modelFilingStopped`, set by whoever reads the store's counts.
+    public var modelFilingStopped = false
+
+    /// Why filing by the model stopped, while its switch is on; `nil` otherwise.
+    public var filingStopped: String? {
+        settingsModelFilingNotice(text: text, stopped: modelFilingStopped)
+    }
+
     /// `nil` disables the pane: showing defaults would draw settings that are not the user's, and
     /// saving would erase the file they opened the window to fix.
     public var filtering: FilteringPageFfi? {

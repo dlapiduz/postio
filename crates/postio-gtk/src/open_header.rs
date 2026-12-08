@@ -60,9 +60,8 @@ const LONGEST_WHOLE_ADDRESS: usize = 40;
 fn address_label(address: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(address));
     label.add_css_class("focus-open-address");
-    // The domain is what a person checks to trust a sender, so an address is laid out whole before
-    // anything else gives;
-    // only one too long for any line shortens, from the front, so the domain stays.
+    // The domain is what a person checks to trust a sender: an address is laid out whole before
+    // anything else gives, and one too long for any line shortens from the front.
     if address.chars().count() > LONGEST_WHOLE_ADDRESS {
         label.set_ellipsize(pango::EllipsizeMode::Start);
         label.set_width_chars(LONGEST_WHOLE_ADDRESS as i32);

@@ -234,6 +234,10 @@ pub struct Embedding {
 
 pub trait Embedder: Send + Sync + std::fmt::Debug {
     fn embed(&self, text: &str, account: Option<AccountId>) -> Result<Embedding, AiError>;
+
+    fn family(&self) -> Option<String> {
+        None
+    }
 }
 
 impl Embedder for Client {
