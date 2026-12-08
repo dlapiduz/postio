@@ -489,6 +489,11 @@ pub enum Req {
         message: MessageId,
         target: String,
     },
+    /// `draft` in the language of `answering`.
+    TranslateReply {
+        answering: MessageId,
+        draft: String,
+    },
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
     SuggestReply {

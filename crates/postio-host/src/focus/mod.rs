@@ -39,7 +39,7 @@ pub(crate) use suggest::{rewrite, suggest_reply};
 pub(crate) use summary::{attachment_summary, digest_summary};
 pub(crate) use surfaced::surfaced;
 pub(crate) use thread_summary::{last_model_input, thread_summary};
-pub(crate) use translate::{can_translate, translate_message};
+pub(crate) use translate::{can_translate, translate_message, translate_reply};
 
 use postio_config::FocusConfig;
 use postio_sync::{FilingPass, FocusFiling};
