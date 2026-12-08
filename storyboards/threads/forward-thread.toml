@@ -46,8 +46,8 @@ expect  = "Whole thread is ringed. The subject reads Fwd: Harbor API draft v3 (6
 [[step]]
 id      = "expand"
 key     = "mod+shift+q"
-check   = { composer.open = true, app.focus.compose.quoted_expanded = true, app.focus.compose.forwarded.rows = 0 }
-expect  = "The collapsed rows open into the messages they stand for; what is above them does not move, and the attachments stay under the messages."
+check   = { composer.open = true, app.focus.compose.quoted_expanded = true, app.focus.compose.forwarded.rows = 0, app.focus.compose.within_window = true }
+expect  = "The collapsed rows open into the messages they stand for; what is above them does not move, and the attachments stay under the messages. The composer keeps its size inside the window: its header and verbs stay at the top and the messages run on under them to its bottom edge."
 
 [[step]]
 id      = "attachments"

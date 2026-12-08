@@ -7518,6 +7518,18 @@ impl FocusWindow {
                 "focus.compose.quoted_expanded".to_owned(),
                 serde_json::json!(parts.quoted_expanded()),
             );
+            let within_window = self
+                .compose_dialog()
+                .filter(|dialog| dialog.is_mapped())
+                .and_then(|dialog| dialog.child())
+                .and_then(|content| content.compute_bounds(self))
+                .map(|drawn| {
+                    drawn.y() >= 0.0 && drawn.y() + drawn.height() <= self.height() as f32
+                });
+            app.insert(
+                "focus.compose.within_window".to_owned(),
+                serde_json::json!(within_window),
+            );
             app.insert(
                 "focus.compose.replying_to".to_owned(),
                 serde_json::json!(self.imp().replying_to.get()),
