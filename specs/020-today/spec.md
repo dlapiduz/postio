@@ -5,7 +5,8 @@
 **Created**: 2026-12-06
 
 **Status**: Draft. Scheduled by the maintainer on 2026-12-06, to land before
-0.9 with spec 018's local-model use cases. Q1 is open.
+0.9 with spec 018's local-model use cases. Q1 answered the same day
+(slice F).
 
 **Input**: The maintainer, 2026-12-06: "We should also create a 'day/plan'
 view along with mail and calendar that uses the local model to show the
@@ -108,22 +109,23 @@ answered for the same message.
 
 ## Clarifications
 
-### Open
+### Answered
 
-- **Q1. What else belongs in Today?** "Some other things", from the
-  maintainer. Candidates, each a part of its own that the maintainer picks
-  or drops:
-  - **A: Coming up from mail**: bookings, check-ins, flights and appointments
-    found in mail and not yet in the calendar, each offering "Add to
-    calendar" (spec 018 C25).
+- **Q1. What else belongs in Today?** The maintainer, 2026-12-06: all four
+  candidates, each a widget of its own that shows only when it has
+  something, so a quiet day shows only what it has. Making the widgets
+  customizable (which show, and in what order) is planned in its own spec,
+  022, and not built for 0.9.
+  - **A: Coming up**: bookings, check-ins, flights and appointments found in
+    mail in the next seven days and not yet in the calendar, each offering
+    "Add to calendar" (spec 018 C25). Shown only while one falls in the
+    next seven days.
   - **B: Bills due**: statements and invoices with a due date read from the
-    mail, until paid or dismissed.
+    mail, until paid or dismissed. Shown only while one is unpaid.
   - **C: Follow-ups**: questions the person sent that got no answer (spec 018
-    C9).
+    C9). Shown only while one is waiting.
   - **D: Catch me up**: the brief of what was decided while they were away
-    (spec 018 C2), at the top when they have been away.
-
-  Nothing in Q1 is built before the maintainer chooses.
+    (spec 018 C2), at the top when they have been away a day or more.
 
 ## User Scenarios & Testing *(mandatory)*
 

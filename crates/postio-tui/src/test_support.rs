@@ -214,6 +214,7 @@ pub fn drawing_counts() -> postio_client::protocol::FocusCounts {
         unread: 41,
         has_action: 7,
         filtered_today: 186,
+        model_filing_stopped: false,
     }
 }
 

@@ -92,6 +92,9 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::ThreadMenu
         | C::ViewSource
         | C::Print
+        | C::SummariseThread
+        | C::CatchMeUp
+        | C::ShowModelInput
         | C::OpenAttachmentOrLink
         | C::ViewOriginal
         | C::ToggleReaderView

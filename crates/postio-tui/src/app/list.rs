@@ -143,7 +143,8 @@ impl App {
             | Intent::OlderBanner(_)
             | Intent::NewReply(_)
             | Intent::ReplyTo(_)
-            | Intent::MatchBanner(_)) => self.show_reader_intent(intent),
+            | Intent::MatchBanner(_)
+            | Intent::ThreadSummary(_)) => self.show_reader_intent(intent),
             intent @ (Intent::OpenSource { .. }
             | Intent::Source(_)
             | Intent::CloseSurface(SurfaceKind::Source)) => self.show_source_intent(intent),
@@ -292,6 +293,11 @@ impl App {
             let _ = self.tell(postio_focus::Input::Reply(ticket, reply));
         }
         self.counts = Some(counts);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn intent_for_tests(&mut self, intent: Intent) {
+        self.show_intent(intent);
     }
 
     pub(crate) fn folders_for_tests(&self) -> Vec<postio_model::mailbox::Mailbox> {

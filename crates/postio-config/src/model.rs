@@ -33,6 +33,17 @@ pub struct FocusModel {
     #[serde(default)]
     pub orders: bool,
     #[serde(default = "crate::yes")]
+    pub thread_summary: bool,
+    #[serde(default = "crate::yes")]
+    pub query_suggestion: bool,
+    #[serde(default = "crate::yes")]
+    pub ask_mail: bool,
+    #[serde(default = "crate::yes")]
+    pub catch_up: bool,
+    /// Keyed by the account's address, as `[mcp.accounts]` is.
+    #[serde(default)]
+    pub accounts: std::collections::BTreeMap<String, AccountSwitches>,
+    #[serde(default = "crate::yes")]
     pub attachment_summary: bool,
     #[serde(default)]
     pub semantic_search: bool,
@@ -41,11 +52,53 @@ pub struct FocusModel {
     #[serde(default)]
     pub text_recognition: bool,
     #[serde(default)]
+    pub follow_ups: bool,
+    #[serde(default)]
+    pub scam_warnings: bool,
+    #[serde(default)]
+    pub gist: bool,
+    #[serde(default)]
     pub transcription: bool,
     #[serde(default)]
     pub filing: bool,
     #[serde(flatten)]
     pub extras: Extras,
+}
+
+/// An account can only turn a feature off: its mail is never sent where the section is on and its
+/// own switch is off.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AccountSwitches {
+    pub needs_action: Option<bool>,
+    pub digest_summary: Option<bool>,
+    pub like_this: Option<bool>,
+    pub thread_summary: Option<bool>,
+    pub filing: Option<bool>,
+    #[serde(flatten)]
+    pub extras: Extras,
+}
+
+impl AccountSwitches {
+    fn allows(&self, feature: ModelFeature) -> bool {
+        match feature {
+            ModelFeature::NeedsAction => self.needs_action,
+            ModelFeature::DigestSummary => self.digest_summary,
+            ModelFeature::LikeThis => self.like_this,
+            ModelFeature::ThreadSummary => self.thread_summary,
+            ModelFeature::Filing => self.filing,
+            ModelFeature::QuerySuggestion
+            | ModelFeature::AskMail
+            | ModelFeature::CatchUp
+            | ModelFeature::TodayWhy
+            | ModelFeature::TodayOrder
+            | ModelFeature::Orders
+            | ModelFeature::AttachmentSummary
+            | ModelFeature::FollowUps
+            | ModelFeature::ScamWarnings
+            | ModelFeature::Gist => None,
+        }
+        .unwrap_or(true)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -58,16 +111,34 @@ pub enum ModelFeature {
     Orders,
     AttachmentSummary,
     Filing,
+    ThreadSummary,
+    QuerySuggestion,
+    AskMail,
+    CatchUp,
+    FollowUps,
+    ScamWarnings,
+    Gist,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 6] = [
+    pub const ALL: [ModelFeature; 10] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
         ModelFeature::TodayWhy,
         ModelFeature::AttachmentSummary,
         ModelFeature::Filing,
+        ModelFeature::ThreadSummary,
+        ModelFeature::QuerySuggestion,
+        ModelFeature::AskMail,
+        ModelFeature::CatchUp,
+    ];
+
+    /// Background features over mail nobody pointed at: off until the person switches them on.
+    pub const WATCHING: [ModelFeature; 3] = [
+        ModelFeature::FollowUps,
+        ModelFeature::ScamWarnings,
+        ModelFeature::Gist,
     ];
 }
 
@@ -87,9 +158,25 @@ impl FocusModel {
             ModelFeature::TodayWhy => self.today_why,
             ModelFeature::TodayOrder => self.today_order,
             ModelFeature::Orders => self.orders,
+            ModelFeature::FollowUps => self.follow_ups,
+            ModelFeature::ScamWarnings => self.scam_warnings,
+            ModelFeature::Gist => self.gist,
             ModelFeature::AttachmentSummary => self.attachment_summary,
             ModelFeature::Filing => self.filing,
+            ModelFeature::ThreadSummary => self.thread_summary,
+            ModelFeature::QuerySuggestion => self.query_suggestion,
+            ModelFeature::AskMail => self.ask_mail,
+            ModelFeature::CatchUp => self.catch_up,
         }
+    }
+
+    pub fn switched_on_for(&self, feature: ModelFeature, account: &str) -> bool {
+        self.switched_on(feature)
+            && self
+                .accounts
+                .iter()
+                .filter(|(address, _)| address.trim().eq_ignore_ascii_case(account))
+                .all(|(_, switches)| switches.allows(feature))
     }
 
     /// A background feature, so it stays off until switched on (D1). The Mac's own embedder is the
@@ -102,6 +189,16 @@ impl FocusModel {
         match self.usable().ok()? {
             ModelSource::Runtime { endpoint, .. } if !model.is_empty() => Some((endpoint, model)),
             _ => None,
+        }
+    }
+
+    pub fn embedding_source(&self) -> Option<ModelSource<'_>> {
+        if !self.semantic_search {
+            return None;
+        }
+        match self.usable().ok()? {
+            ModelSource::System => Some(ModelSource::System),
+            runtime => self.embedding().map(|_| runtime),
         }
     }
 
@@ -414,10 +511,67 @@ mod tests {
     }
 
     #[test]
+    fn follow_ups_are_off_until_switched_on() {
+        use crate::model::ModelFeature::FollowUps;
+        let config = |text: &str| -> crate::FocusConfig { toml::from_str(text).expect("a config") };
+        assert!(!section("endpoint = \"system\"").follow_ups);
+        assert!(section("follow_ups = true").follow_ups);
+        assert!(
+            config("[model]\nendpoint = \"system\"")
+                .model_for(FollowUps)
+                .is_none()
+        );
+        assert_eq!(
+            config("[model]\nendpoint = \"system\"\nfollow_ups = true").model_for(FollowUps),
+            Some(ModelSource::System)
+        );
+    }
+
+    #[test]
+    fn scam_warnings_are_off_until_switched_on() {
+        use crate::model::ModelFeature::ScamWarnings;
+        let config = |text: &str| -> crate::FocusConfig { toml::from_str(text).expect("a config") };
+        assert!(!section("endpoint = \"system\"").scam_warnings);
+        assert!(section("scam_warnings = true").scam_warnings);
+        assert!(
+            config("[model]\nendpoint = \"system\"")
+                .model_for(ScamWarnings)
+                .is_none()
+        );
+        assert_eq!(
+            config("[model]\nendpoint = \"system\"\nscam_warnings = true").model_for(ScamWarnings),
+            Some(ModelSource::System)
+        );
+    }
+
+    #[test]
+    fn the_gist_is_off_until_switched_on() {
+        use crate::model::ModelFeature::Gist;
+        let config = |text: &str| -> crate::FocusConfig { toml::from_str(text).expect("a config") };
+        assert!(!section("endpoint = \"system\"").gist);
+        assert!(section("gist = true").gist);
+        assert!(
+            config("[model]\nendpoint = \"system\"")
+                .model_for(Gist)
+                .is_none()
+        );
+        assert_eq!(
+            config("[model]\nendpoint = \"system\"\ngist = true").model_for(Gist),
+            Some(ModelSource::System)
+        );
+    }
+
+    #[test]
     fn the_switch_is_kept_when_the_section_is_written_back() {
-        let on = section("text_recognition = true");
+        let on = section(
+            "text_recognition = true\nfollow_ups = true\nscam_warnings = true\ngist = true",
+        );
         let written = toml::to_string(&on).expect("written");
-        assert!(section(&written).text_recognition, "{written}");
+        let back = section(&written);
+        assert!(
+            back.text_recognition && back.follow_ups && back.scam_warnings && back.gist,
+            "{written}"
+        );
     }
 
     fn loopback(endpoint: &ModelEndpoint) -> Vec<SocketAddr> {

@@ -98,14 +98,14 @@ fn the_folder_list_reaches_search_and_the_go_to_family() {
 #[test]
 fn a_rebind_reaches_a_sequence_too() {
     let directory = TempDir::new().expect("a temporary directory");
-    let path = write(directory.path(), "[keys]\nfirst_message = \"g m\"\n");
+    let path = write(directory.path(), "[keys]\nfirst_message = \"g 5\"\n");
     let service = ConfigService::load(&path);
 
     let (mut resolver, problems) = Resolver::from_commands(service.keymap());
     assert!(problems.is_empty(), "{problems:?}");
 
     assert_eq!(
-        command(&mut resolver, "g m").as_deref(),
+        command(&mut resolver, "g 5").as_deref(),
         Some("first_message")
     );
     assert_eq!(

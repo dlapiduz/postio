@@ -1,0 +1,23 @@
+# Other conversations about the same thing are listed under the open message
+# (specs/018-ai-assistance T030). Opening a row is a click or Return on a
+# button, which the runner cannot deliver; the terminal's tests cover it.
+#
+# `meaning = "on"` gives the demo store a meaning for every message with
+# semantic search switched on, so opening a message lists the nearest other
+# conversations beneath its words, newest first, a line each with a heading
+# over them. A build
+# without the feature ignores the axis and shows no section.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-ai-assistance" }
+proof  = "base"
+seed   = "small"
+vary   = { meaning = ["on"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+command = "open_message"
+settle  = { until = { view = "reader", app.focus.reading.earlier = "shown" } }
+check   = { view = "reader", keyboard.region = "reader", app.focus.reading.earlier = "shown" }
+expect  = "Under the open message's words a quiet heading, Earlier about this, lists a few other conversations, newest first, one line each with subject, sender and when, set apart from the message by a hairline; the message itself is unchanged and the keyboard is still on it."

@@ -611,6 +611,12 @@ pub async fn focus_counts(
             filtered_today: postio_storage::repository::FilterDecisionRepository::new(&connection)
                 .count_since(midnight)
                 .await?,
+            model_filing_stopped: postio_session::focus::model_filing_stopped(
+                database,
+                jiff::Timestamp::now(),
+            )
+            .await
+            .unwrap_or(false),
         })
     };
     counted.await.map_err(|error| {
