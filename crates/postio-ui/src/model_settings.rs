@@ -87,9 +87,47 @@ pub fn filing_stopped_notice(switch_on: bool, stopped: bool) -> Option<&'static 
     )
 }
 
+/// Nothing while the switch is off or the host has nothing to count; otherwise
+/// "12,400 of 81,700 messages".
+pub fn embedding_progress_line(switch_on: bool, embedded: u64, total: u64) -> Option<String> {
+    (switch_on && total > 0).then(|| {
+        format!(
+            "{} of {} messages",
+            grouped(embedded.min(total)),
+            grouped(total)
+        )
+    })
+}
+
+fn grouped(count: u64) -> String {
+    let digits = count.to_string();
+    let mut out = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_meaning_index_says_how_far_it_has_read_only_while_it_is_on_and_has_mail() {
+        assert_eq!(
+            embedding_progress_line(true, 12_400, 81_700).as_deref(),
+            Some("12,400 of 81,700 messages")
+        );
+        assert_eq!(
+            embedding_progress_line(true, 0, 950).as_deref(),
+            Some("0 of 950 messages")
+        );
+        assert_eq!(embedding_progress_line(false, 12_400, 81_700), None);
+        assert_eq!(embedding_progress_line(true, 0, 0), None);
+    }
 
     #[test]
     fn the_model_says_why_it_stopped_filing_only_while_it_is_stopped_and_on() {
