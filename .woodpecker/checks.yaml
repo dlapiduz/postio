@@ -1,0 +1,13 @@
+# Runs on the homelab's Woodpecker agent (local backend: steps run on the host, `image` is the shell).
+# The job itself is scripts/ci-woodpecker.sh, in a persistent checkout that keeps target/ warm.
+when:
+  - event: pull_request
+  - event: push
+    branch: [main, "gh-readonly-queue/**"]
+  - event: manual
+
+steps:
+  - name: checks
+    image: bash
+    commands:
+      - scripts/ci-woodpecker.sh checks
