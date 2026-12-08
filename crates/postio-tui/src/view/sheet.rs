@@ -236,7 +236,7 @@ mod tests {
         let after = screen(60, 17, &app);
         assert!(!after.contains("Move and select"), "{after}");
         assert!(
-            after.contains("Obsidian"),
+            after.contains("Filter what is in the inbox"),
             "the last group is reached:\n{after}"
         );
         for _ in 0..120 {
