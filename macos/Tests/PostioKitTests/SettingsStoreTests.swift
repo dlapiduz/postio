@@ -87,6 +87,27 @@ import Testing
         #expect(store.selected == "accounts", "the window opens on the nav's first pane")
     }
 
+    @Test func theModelSaysWhyItStoppedFilingOnlyWhileItIsOnAndStopped() throws {
+        let path = tempPath("filing-stopped")
+        let on = "[focus.model]\nendpoint = \"system\"\nfiling = true\n"
+        try on.write(toFile: path, atomically: true, encoding: .utf8)
+        let store = SettingsStore(path: path)
+        #expect(store.filingStopped == nil, "nothing is said before the store answers")
+
+        store.modelFilingStopped = true
+        let said = try #require(store.filingStopped)
+        #expect(said.contains("stopped because you corrected its filing"), "\(said)")
+
+        store.modelFilingStopped = false
+        #expect(store.filingStopped == nil)
+
+        try "[focus.model]\nendpoint = \"system\"\nfiling = false\n"
+            .write(toFile: path, atomically: true, encoding: .utf8)
+        let off = SettingsStore(path: path)
+        off.modelFilingStopped = true
+        #expect(off.filingStopped == nil, "a switch that is off has nothing to say")
+    }
+
     @Test func eachModelChoiceIsWrittenToTheFileAndReadBack() throws {
         let path = tempPath("model")
         try "[focus]\nfiltering = true\n".write(toFile: path, atomically: true, encoding: .utf8)

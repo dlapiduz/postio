@@ -499,6 +499,29 @@ fn needs_action_markers_stay_with_the_detector_on_the_mac_s_model() {
     assert!(system.asks().is_empty(), "the Mac's model was not asked");
 }
 
+struct Silent;
+
+impl postio_model::egress::EgressSink for Silent {
+    fn record(&self, _: postio_model::egress::EgressEvent) {}
+}
+
+fn models_with(system: Option<FakeSystemModel>) -> crate::focus::model::Models {
+    crate::focus::model::Models::new(
+        None,
+        Arc::new(Silent),
+        system.map(|system| Arc::new(system) as Arc<dyn postio_ai::SystemModel>),
+        None,
+    )
+}
+
+fn watching(endpoint: &str, switch: &str) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n{switch}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
 fn filing_on(endpoint: &str) -> FocusConfig {
     postio_config::Config::from_toml_str(&format!(
         "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n\
@@ -516,6 +539,57 @@ fn searching(on: Option<bool>, embedder: &str) -> FocusConfig {
     ))
     .expect("a config")
     .focus
+}
+
+#[test]
+fn follow_ups_use_the_mac_s_model_only_with_a_passing_record() {
+    use postio_config::ModelFeature::FollowUps;
+    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+    assert!(
+        models
+            .client(&watching("system", "follow_ups = true"), FollowUps)
+            .is_none(),
+        "nothing is recorded for this Mac yet"
+    );
+}
+
+#[test]
+fn follow_ups_use_the_person_s_runtime_when_its_switch_is_on() {
+    use postio_config::ModelFeature::FollowUps;
+    let models = models_with(None);
+    let url = "http://127.0.0.1:11434/v1";
+    assert!(
+        models
+            .client(&watching(url, "follow_ups = true"), FollowUps)
+            .is_some()
+    );
+    assert!(
+        models.client(&watching(url, ""), FollowUps).is_none(),
+        "off until switched on"
+    );
+}
+
+#[test]
+fn a_feature_that_marks_mail_has_a_record_name_and_one_that_writes_has_none() {
+    use crate::focus::model::recorded_as;
+    use postio_config::ModelFeature::{DigestSummary, FollowUps, Gist, NeedsAction, ScamWarnings};
+    assert_eq!(recorded_as(NeedsAction), Some("needs_action"));
+    assert_eq!(recorded_as(FollowUps), Some("follow_ups"));
+    assert_eq!(recorded_as(ScamWarnings), Some("scam_warnings"));
+    assert_eq!(recorded_as(DigestSummary), None);
+    assert_eq!(recorded_as(Gist), None);
+}
+
+#[test]
+fn scam_warnings_use_the_mac_s_model_only_with_a_passing_record() {
+    use postio_config::ModelFeature::ScamWarnings;
+    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+    assert!(
+        models
+            .client(&watching("system", "scam_warnings = true"), ScamWarnings)
+            .is_none(),
+        "nothing is recorded for this Mac yet"
+    );
 }
 
 fn a_stranger_queued_for_the_model(world: &World) -> postio_model::MessageId {
@@ -578,6 +652,34 @@ fn with_filing_on_the_person_s_runtime_files_what_the_rules_left() {
 }
 
 #[test]
+fn scam_warnings_use_the_person_s_runtime_when_its_switch_is_on() {
+    use postio_config::ModelFeature::ScamWarnings;
+    let models = models_with(None);
+    let url = "http://127.0.0.1:11434/v1";
+    assert!(
+        models
+            .client(&watching(url, "scam_warnings = true"), ScamWarnings)
+            .is_some()
+    );
+    assert!(models.client(&watching(url, ""), ScamWarnings).is_none());
+}
+
+#[test]
+fn the_gist_needs_no_record_because_it_must_point_into_its_message() {
+    use postio_config::ModelFeature::Gist;
+    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+    assert!(
+        models
+            .client(&watching("system", "gist = true"), Gist)
+            .is_some()
+    );
+    assert!(
+        models.client(&watching("system", ""), Gist).is_none(),
+        "off until switched on"
+    );
+}
+
+#[test]
 fn the_mac_s_model_files_nothing_until_it_has_been_measured_on_this_system() {
     let world = World::new();
     let system = FakeSystemModel::always(Ok(r#"{"file":"promotion"}"#.to_owned()));
@@ -585,6 +687,7 @@ fn the_mac_s_model_files_nothing_until_it_has_been_measured_on_this_system() {
         None,
         world.host().wiring().egress.clone(),
         Some(Arc::new(system.clone())),
+        None,
     );
     assert!(
         models.filing(&filing_on("system")).is_none(),
@@ -753,6 +856,36 @@ fn earlier_about_this_lists_the_nearest_other_threads_and_is_empty_without_seman
     assert_eq!(earlier(&world), vec![near, far]);
 }
 
+#[test]
+fn earlier_about_this_names_each_thread_by_its_newest_message() {
+    let world = World::new();
+    let open = letter_from_tove(&world, saturday_noon(), "the lease", |_| {});
+    let near = letter_from_tove(&world, saturday_noon(), "the apartment contract", |_| {});
+    let reply = letter_from_tove(&world, saturday_noon(), "a reply to it", |message| {
+        message.received_at = jiff::Timestamp::now();
+    });
+    in_threads(
+        &world,
+        &[
+            (open, 1, "an-embedder", [1.0, 0.0]),
+            (near, 3, "an-embedder", [0.9, 0.2]),
+            (reply, 3, "unscanned", [0.0, 1.0]),
+        ],
+    );
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let rows = world.rt.block_on(client.earlier_about(open)).expect("rows");
+
+    assert_eq!(
+        rows.iter().map(|row| row.id).collect::<Vec<_>>(),
+        vec![reply]
+    );
+}
+
 fn found_by(
     world: &World,
     client: &postio_client::Client,
@@ -823,6 +956,80 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_e
     );
 }
 
+const GRACE: &str = "Can we move the launch to May? The venue is free from the 4th.";
+const ADA: &str = "May works for me. Please send the revised budget by Friday.";
+
+fn a_thread(world: &World, texts: &[(&str, &str, &str)]) -> Vec<postio_model::MessageId> {
+    let ids: Vec<_> = texts
+        .iter()
+        .map(|(name, address, text)| {
+            letter_from_tove(world, saturday_noon(), text, |message| {
+                message.from = vec![postio_model::EmailAddress::new(Some(*name), *address)];
+                message.subject = Some("Launch date".to_owned());
+            })
+        })
+        .collect();
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let threads = postio_storage::repository::ThreadRepository::new(&connection);
+        let thread = threads
+            .create(&mut postio_model::Thread::new(world.account))
+            .await
+            .expect("a conversation");
+        for id in &ids {
+            threads.add_message(thread, *id).await.expect("joined");
+        }
+    });
+    ids
+}
+
+fn a_launch_thread(world: &World) -> Vec<postio_model::MessageId> {
+    a_thread(
+        world,
+        &[
+            ("Grace", "grace@example.org", GRACE),
+            ("Ada", "ada@example.org", ADA),
+        ],
+    )
+}
+
+fn summarising_threads(extra: &str) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\nneeds_action = false\n\
+         {extra}"
+    ))
+    .expect("a config")
+    .focus
+}
+
+fn focus_with_system_embedding(world: &World, system: &postio_ai::fake::FakeSystemEmbedding) {
+    let config = postio_config::Config::from_toml_str(
+        "[focus.model]\nendpoint = \"system\"\nsemantic_search = true\n",
+    )
+    .expect("a config")
+    .focus;
+    let focus = world.host().enable_focus(
+        crate::FocusSetup::default()
+            .with_config(config)
+            .with_system_embedding(Arc::new(system.clone())),
+    );
+    eventually(world, || focus.caught_up().then_some(()));
+}
+
+fn one_model_per_language(text: &str) -> Option<postio_ai::Embedding> {
+    let (language, vector) = if text.contains("καλημέρα") {
+        return None;
+    } else if text.contains("bonjour") {
+        ("french", vec![0.0, 1.0])
+    } else {
+        ("english", vec![1.0, 0.0])
+    };
+    Some(postio_ai::Embedding {
+        vector,
+        model: format!("macos27-sentence-{language}"),
+    })
+}
+
 fn summarising_attachments(attachment_summary: bool) -> FocusConfig {
     postio_config::Config::from_toml_str(&format!(
         "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
@@ -831,6 +1038,569 @@ fn summarising_attachments(attachment_summary: bool) -> FocusConfig {
     ))
     .expect("a config")
     .focus
+}
+
+fn launch_answer() -> Reply {
+    Reply::content(
+        serde_json::json!({ "statements": [
+            { "kind": "decided", "statement": "The launch moves to May.", "message": 2,
+              "passage": "May works for me" },
+            { "kind": "context", "statement": "Never said.", "message": 1,
+              "passage": "the venue is free from the 9th" },
+        ] })
+        .to_string(),
+    )
+}
+
+fn asked_for_a_summary(
+    world: &World,
+    message: postio_model::MessageId,
+) -> postio_client::protocol::ThreadSummaryReply {
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world
+        .rt
+        .block_on(client.thread_summary(message))
+        .expect("a read")
+}
+
+#[test]
+fn a_thread_summary_keeps_what_it_can_quote_and_is_logged_without_content() {
+    let world = World::new();
+    let ids = a_launch_thread(&world);
+    let runtime = FakeRuntime::always(launch_answer());
+    focus_with(&world, summarising_threads(""), &runtime);
+
+    let reply = asked_for_a_summary(&world, ids[1]);
+    let postio_client::protocol::ThreadSummaryReply::Written {
+        synopsis,
+        model,
+        sources,
+    } = reply
+    else {
+        panic!("a summary: {reply:?}");
+    };
+    assert_eq!(model, "a-small-model");
+    assert_eq!(synopsis.newest, ids[1]);
+    let texts: Vec<&str> = synopsis
+        .statements
+        .iter()
+        .map(|s| s.text.as_str())
+        .collect();
+    assert_eq!(texts, ["The launch moves to May."]);
+    assert_eq!((synopsis.used, synopsis.messages), (2, 2));
+    let who: Vec<&str> = sources
+        .iter()
+        .map(|source| source.sender.as_str())
+        .collect();
+    assert_eq!(who, ["Grace", "Ada"]);
+    assert_eq!(runtime.connections(), 1);
+    let logged = eventually(&world, || {
+        let logged = egress(&world);
+        (!logged.is_empty()).then_some(logged)
+    });
+    assert_eq!(logged, ["model"]);
+}
+
+#[test]
+fn a_summary_is_kept_until_the_thread_gets_a_new_message() {
+    let world = World::new();
+    let ids = a_launch_thread(&world);
+    let runtime = FakeRuntime::always(launch_answer());
+    focus_with(&world, summarising_threads(""), &runtime);
+
+    let _ = asked_for_a_summary(&world, ids[1]);
+    let again = asked_for_a_summary(&world, ids[0]);
+    assert!(matches!(
+        again,
+        postio_client::protocol::ThreadSummaryReply::Written { .. }
+    ));
+    assert_eq!(runtime.connections(), 1, "the kept one answered");
+
+    let newest = letter_from_tove(&world, saturday_noon(), "Thanks both.", |message| {
+        message.subject = Some("Launch date".to_owned());
+    });
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let threads = postio_storage::repository::ThreadRepository::new(&connection);
+        let thread = postio_storage::repository::MessageRepository::new(&connection)
+            .get(ids[0])
+            .await
+            .expect("a read")
+            .and_then(|row| row.thread_id)
+            .expect("its thread");
+        threads.add_message(thread, newest).await.expect("joined");
+    });
+    let _ = asked_for_a_summary(&world, ids[0]);
+    assert_eq!(runtime.connections(), 2, "a new message made it stale");
+}
+
+#[test]
+fn with_no_model_or_the_switch_off_or_the_account_off_nothing_is_asked() {
+    for (why, config) in [
+        ("no section", FocusConfig::default()),
+        (
+            "switch off",
+            summarising_threads("thread_summary = false\n"),
+        ),
+        (
+            "account off",
+            summarising_threads(
+                "\n[focus.model.accounts.\"test@example.com\"]\nthread_summary = false\n",
+            ),
+        ),
+    ] {
+        let world = World::new();
+        let ids = a_launch_thread(&world);
+        let runtime = FakeRuntime::always(launch_answer());
+        focus_with(&world, config, &runtime);
+        assert_eq!(
+            asked_for_a_summary(&world, ids[1]),
+            postio_client::protocol::ThreadSummaryReply::Off,
+            "{why}"
+        );
+        assert_eq!(runtime.connections(), 0, "{why}");
+    }
+}
+
+#[test]
+fn a_model_that_is_not_running_says_where_it_was_not_answering() {
+    let world = World::new();
+    let ids = a_launch_thread(&world);
+    let runtime = FakeRuntime::refusing();
+    focus_with(&world, summarising_threads(""), &runtime);
+    assert_eq!(
+        asked_for_a_summary(&world, ids[1]),
+        postio_client::protocol::ThreadSummaryReply::NotAnswering {
+            at: "127.0.0.1:11434".to_owned()
+        }
+    );
+}
+
+#[test]
+fn a_summary_with_no_statement_left_says_so() {
+    let world = World::new();
+    let ids = a_launch_thread(&world);
+    let runtime = FakeRuntime::always(Reply::content(
+        r#"{"statements":[{"kind":"open","statement":"Made up.","message":1,"passage":"not in the mail"}]}"#,
+    ));
+    focus_with(&world, summarising_threads(""), &runtime);
+    assert_eq!(
+        asked_for_a_summary(&world, ids[1]),
+        postio_client::protocol::ThreadSummaryReply::Nothing {
+            model: "a-small-model".to_owned()
+        }
+    );
+}
+
+#[test]
+fn what_was_sent_is_the_last_request_from_memory_and_nothing_before_one() {
+    let world = World::new();
+    let ids = a_launch_thread(&world);
+    let runtime = FakeRuntime::always(launch_answer());
+    focus_with(&world, summarising_threads(""), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    let sent = || world.rt.block_on(client.model_input()).expect("a read");
+
+    assert_eq!(sent(), None, "nothing has been asked yet");
+    let _ = asked_for_a_summary(&world, ids[1]);
+    let text = sent().expect("the request");
+    assert!(
+        text.contains("May works for me"),
+        "the thread's words: {text}"
+    );
+    assert!(text.contains("You summarise one email thread"), "{text}");
+}
+
+fn suggesting(extra: &str) -> FocusConfig {
+    summarising_threads(extra)
+}
+
+fn asked_for_a_query(world: &World, words: &str, stamp: u64) -> Option<String> {
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world
+        .rt
+        .block_on(client.suggest_query(
+            words.to_owned(),
+            vec!["Waiting on reply".to_owned()],
+            stamp,
+        ))
+        .expect("a read")
+}
+
+#[test]
+fn a_query_is_suggested_from_words_and_names_and_never_mail() {
+    let world = World::new();
+    let runtime = FakeRuntime::always(Reply::content(r#"{"query":"from:ada has:attachment"}"#));
+    focus_with(&world, suggesting(""), &runtime);
+
+    let query = asked_for_a_query(&world, "files from ada", 1);
+    assert_eq!(query.as_deref(), Some("from:ada has:attachment"));
+    let sent = runtime.requests();
+    let data = sent[0].data();
+    assert!(data.contains("files from ada"), "{data}");
+    assert!(data.contains("Waiting on reply"), "{data}");
+    assert!(
+        data.contains("INBOX"),
+        "folder names come from the store: {data}"
+    );
+}
+
+#[test]
+fn a_newer_typing_leaves_the_older_words_unasked() {
+    let world = World::new();
+    let runtime = FakeRuntime::always(Reply::content(r#"{"query":"from:ada"}"#));
+    focus_with(&world, suggesting(""), &runtime);
+    let client = std::sync::Arc::new(
+        world
+            .host()
+            .connect(postio_client::protocol::ClientKind::Test),
+    );
+    let (older, newer) = world.rt.block_on(async {
+        let first = client.suggest_query("ad".into(), Vec::new(), 1);
+        let second = client.suggest_query("ada".into(), Vec::new(), 2);
+        tokio::join!(first, second)
+    });
+    assert_eq!(older.expect("a read"), None, "superseded while it waited");
+    assert_eq!(newer.expect("a read").as_deref(), Some("from:ada"));
+    assert_eq!(runtime.requests().len(), 1);
+}
+
+#[test]
+fn with_the_switch_off_the_model_is_not_asked() {
+    let world = World::new();
+    let runtime = FakeRuntime::always(Reply::content(r#"{"query":"from:ada"}"#));
+    focus_with(&world, suggesting("query_suggestion = false\n"), &runtime);
+    assert_eq!(asked_for_a_query(&world, "files from ada", 1), None);
+    assert_eq!(runtime.connections(), 0);
+}
+
+fn asked_by(world: &World, question: &str, shown: &str) -> postio_client::protocol::AskedMail {
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    let query = postio_search::parse(shown, jiff::ZonedDateTime::now().date());
+    world
+        .rt
+        .block_on(client.ask_mail(question.to_owned(), query))
+        .expect("a read")
+}
+
+const CONFIRMATION: &str = "Your dentist appointment is confirmed for Thursday 3 Dec at 15:00.";
+
+fn the_dentist_letter(world: &World) -> postio_model::MessageId {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_index::index::ensure_schema(&connection)
+            .await
+            .expect("the index");
+    });
+    letter_from_tove(world, saturday_noon(), CONFIRMATION, |message| {
+        message.subject = Some("Dentist appointment".to_owned());
+        message.from = vec![postio_model::EmailAddress::new(
+            Some("Dr Okafor"),
+            "okafor@example.org",
+        )];
+    })
+}
+
+#[test]
+fn a_question_is_answered_from_the_mail_that_search_finds_and_each_statement_cites_it() {
+    let world = World::new();
+    let letter = the_dentist_letter(&world);
+    let runtime = FakeRuntime::always(Reply::content(
+        serde_json::json!({ "statements": [
+            { "kind": "decided", "statement": "Thursday 3 Dec at 15:00.", "message": 1,
+              "passage": "confirmed for Thursday 3 Dec at 15:00" },
+            { "kind": "decided", "statement": "Made up.", "message": 1,
+              "passage": "confirmed for Friday" },
+        ] })
+        .to_string(),
+    ));
+    focus_with(&world, summarising_threads(""), &runtime);
+
+    let postio_client::protocol::AskedMail::Answered(statements) = asked_by(
+        &world,
+        "when is the dentist appointment?",
+        "dentist appointment",
+    ) else {
+        panic!("an answer");
+    };
+    assert_eq!(statements.len(), 1, "the unquotable one is dropped");
+    assert_eq!(statements[0].message, letter);
+    assert_eq!(statements[0].sender, "Dr Okafor");
+    assert_eq!(statements[0].number, 1);
+    let data = runtime.requests()[0].data().to_owned();
+    assert!(
+        data.contains("Question: when is the dentist appointment?"),
+        "{data}"
+    );
+    assert!(data.contains(CONFIRMATION), "{data}");
+}
+
+#[test]
+fn only_what_the_shown_query_finds_is_read_for_the_answer() {
+    let world = World::new();
+    let _ = the_dentist_letter(&world);
+    letter_from_tove(
+        &world,
+        saturday_noon(),
+        "The caterer wants a headcount.",
+        |message| {
+            message.subject = Some("Catering".to_owned());
+        },
+    );
+    let runtime = FakeRuntime::always(Reply::content(r#"{"statements":[]}"#));
+    focus_with(&world, summarising_threads(""), &runtime);
+
+    let _ = asked_by(
+        &world,
+        "when is the dentist appointment?",
+        "dentist appointment",
+    );
+    let data = runtime.requests()[0].data().to_owned();
+    assert!(data.contains(CONFIRMATION), "{data}");
+    assert!(
+        !data.contains("caterer"),
+        "a message the shown search did not find is not a source: {data}"
+    );
+}
+
+#[test]
+fn a_question_nothing_backs_is_nothing_and_a_switch_off_is_off() {
+    let world = World::new();
+    let _ = the_dentist_letter(&world);
+    let runtime = FakeRuntime::always(Reply::content(r#"{"statements":[]}"#));
+    focus_with(&world, summarising_threads(""), &runtime);
+    assert_eq!(
+        asked_by(
+            &world,
+            "when is the dentist appointment?",
+            "dentist appointment"
+        ),
+        postio_client::protocol::AskedMail::Nothing
+    );
+    assert_eq!(
+        asked_by(&world, "what is the weather on Mars?", "weather mars"),
+        postio_client::protocol::AskedMail::Nothing,
+        "no mail found, so the model is not asked"
+    );
+    assert_eq!(runtime.requests().len(), 1);
+
+    let world = World::new();
+    let _ = the_dentist_letter(&world);
+    let runtime = FakeRuntime::always(Reply::content(r#"{"statements":[]}"#));
+    focus_with(&world, summarising_threads("ask_mail = false\n"), &runtime);
+    assert_eq!(
+        asked_by(
+            &world,
+            "when is the dentist appointment?",
+            "dentist appointment"
+        ),
+        postio_client::protocol::AskedMail::Off
+    );
+    assert_eq!(runtime.connections(), 0);
+}
+
+#[test]
+fn the_answer_reads_what_meaning_added_to_the_shown_results() {
+    let world = World::new();
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_index::index::ensure_schema(&connection)
+            .await
+            .expect("the index");
+    });
+    let lease = letter_from_tove(&world, saturday_noon(), "the lease", |message| {
+        message.subject = Some("Lease renewal".to_owned());
+    });
+    let contract = letter_from_tove(&world, saturday_noon(), "the contract terms", |message| {
+        message.subject = Some("Apartment contract".to_owned());
+    });
+    in_threads(
+        &world,
+        &[
+            (lease, 1, "an-embedder", [1.0, 0.0]),
+            (contract, 2, "an-embedder", [0.9, 0.2]),
+        ],
+    );
+    let runtime = FakeRuntime::new(|request| {
+        if request.path.ends_with("/embeddings") {
+            Reply::Embedding(vec![1.0, 0.0])
+        } else {
+            Reply::content(r#"{"statements":[]}"#)
+        }
+    });
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    let (client, events) = world.frontend(postio_client::protocol::ClientKind::Test);
+
+    assert_eq!(found_by(&world, &client, "lease"), vec![lease]);
+    world.hear(
+        &events,
+        |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
+    );
+    let query = postio_search::parse("lease", jiff::civil::date(2026, 12, 6));
+    let _ = world
+        .rt
+        .block_on(client.ask_mail("what is the lease?".to_owned(), query));
+    let sent: Vec<_> = runtime
+        .requests()
+        .into_iter()
+        .filter(|request| !request.path.ends_with("/embeddings"))
+        .collect();
+    let data = sent[0].data();
+    assert!(
+        data.contains("the contract terms"),
+        "meaning's match is a source, as it is in the dropdown: {data}"
+    );
+}
+
+const VENUE: &str = "Please confirm the venue by Friday.";
+
+fn catching_up(extra: &str) -> FocusConfig {
+    summarising_threads(extra)
+}
+
+fn venue_answer() -> Reply {
+    Reply::content(
+        serde_json::json!({ "statements": [
+            { "kind": "asked_of_you", "statement": "Confirm the venue.", "message": 1,
+              "passage": "Please confirm the venue by Friday" },
+            { "kind": "decided", "statement": "Made up.", "message": 1,
+              "passage": "The venue is booked" },
+        ] })
+        .to_string(),
+    )
+}
+
+fn set_mark(world: &World, mark: &str) {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::SettingsRepository::new(&connection)
+            .set("catch_up_mark", mark)
+            .await
+            .expect("a mark");
+    });
+}
+
+fn the_mark(world: &World) -> Option<String> {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::SettingsRepository::new(&connection)
+            .get("catch_up_mark")
+            .await
+            .expect("a read")
+    })
+}
+
+fn caught_up(world: &World) -> postio_client::protocol::CatchUpReply {
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world.rt.block_on(client.catch_up()).expect("a read")
+}
+
+fn threads_of_one(world: &World, count: usize) {
+    for at in 0..count {
+        a_thread(world, &[("Grace", "grace@example.org", VENUE)]);
+        let _ = at;
+    }
+}
+
+#[test]
+fn a_catch_up_covers_the_newest_threads_that_fit_and_says_how_many_it_cut() {
+    let world = World::new();
+    threads_of_one(&world, 27);
+    set_mark(&world, "2000-01-01T00:00:00Z");
+    let runtime = FakeRuntime::always(venue_answer());
+    focus_with(&world, catching_up(""), &runtime);
+
+    let postio_client::protocol::CatchUpReply::Written {
+        synopsis,
+        covered,
+        total,
+        ..
+    } = caught_up(&world)
+    else {
+        panic!("a brief");
+    };
+    assert_eq!(
+        (covered, total),
+        (25, 28),
+        "the 27 made here and the world's own"
+    );
+    assert_eq!(
+        synopsis.statements.len(),
+        24,
+        "a verified line a thread, bar the world's own, which quotes nothing"
+    );
+    let numbers: Vec<u32> = synopsis
+        .statements
+        .iter()
+        .map(|statement| statement.reference.number)
+        .collect();
+    assert_eq!(
+        numbers,
+        (1..=24).collect::<Vec<_>>(),
+        "numbered across threads"
+    );
+    assert_eq!(
+        runtime.requests().len(),
+        24,
+        "a thread with nothing to read asks nothing"
+    );
+}
+
+#[test]
+fn threads_not_changed_since_the_mark_are_left_out_and_the_mark_moves() {
+    let world = World::new();
+    threads_of_one(&world, 2);
+    set_mark(&world, "2999-01-01T00:00:00Z");
+    let runtime = FakeRuntime::always(venue_answer());
+    focus_with(&world, catching_up(""), &runtime);
+
+    assert!(matches!(
+        caught_up(&world),
+        postio_client::protocol::CatchUpReply::Nothing { total: 0, .. }
+    ));
+    assert_eq!(runtime.connections(), 0, "nothing to read, nothing asked");
+
+    set_mark(&world, "2000-01-01T00:00:00Z");
+    let _ = caught_up(&world);
+    let mark = the_mark(&world).expect("a mark");
+    assert!(
+        mark.as_str() > "2026-12-01T00:00:00Z",
+        "the mark is when the brief was written: {mark}"
+    );
+}
+
+#[test]
+fn with_no_mark_the_catch_up_covers_the_last_day_and_off_is_off() {
+    let world = World::new();
+    threads_of_one(&world, 1);
+    let runtime = FakeRuntime::always(venue_answer());
+    focus_with(&world, catching_up(""), &runtime);
+    let reply = caught_up(&world);
+    assert!(
+        matches!(
+            reply,
+            postio_client::protocol::CatchUpReply::Written { total: 2, .. }
+        ),
+        "threads from the last day are covered when there is no mark: {reply:?}"
+    );
+
+    let world = World::new();
+    let runtime = FakeRuntime::always(venue_answer());
+    focus_with(&world, catching_up("catch_up = false\n"), &runtime);
+    assert_eq!(
+        caught_up(&world),
+        postio_client::protocol::CatchUpReply::Off
+    );
 }
 
 const TERMS: &str = "The term is twelve months from 1 March.";
@@ -875,6 +1645,85 @@ fn a_lease(world: &World) -> postio_model::AttachmentId {
             .expect("indexed");
         id
     })
+}
+
+#[test]
+fn the_systems_embedder_embeds_each_language_and_a_message_it_declines_does_not_stall_the_rest() {
+    let world = World::new();
+    letter_from_tove(&world, saturday_noon(), "καλημέρα, a Greek note", |_| {});
+    letter_from_tove(&world, saturday_noon(), "bonjour, un mot", |_| {});
+    letter_from_tove(&world, saturday_noon(), "Good morning, a note", |_| {});
+    let system =
+        postio_ai::fake::FakeSystemEmbedding::new("macos27-sentence-", one_model_per_language);
+
+    focus_with_system_embedding(&world, &system);
+
+    eventually(&world, || {
+        (vectors_of(&world, "macos27-sentence-english") == 1
+            && vectors_of(&world, "macos27-sentence-french") == 1)
+            .then_some(())
+    });
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    let progress = world
+        .rt
+        .block_on(client.embedding_progress())
+        .expect("progress");
+    assert_eq!(
+        progress.embedded, 3,
+        "the Greek note is done, not owed: {progress:?}"
+    );
+    let greek = system
+        .asked()
+        .iter()
+        .filter(|text| text.contains("καλημέρα"))
+        .count();
+    assert_eq!(greek, 1, "asked once, then never again");
+}
+
+#[test]
+fn a_new_system_release_deletes_its_vectors_and_another_language_of_this_one_is_kept() {
+    let world = World::new();
+    let old = letter_from_tove(&world, saturday_noon(), "Good morning, a note", |_| {});
+    let other_language = letter_from_tove(&world, saturday_noon(), "bonjour, un mot", |_| {});
+    seed_vector(&world, old, "macos26-sentence-english");
+    seed_vector(&world, other_language, "macos27-sentence-french");
+    let system =
+        postio_ai::fake::FakeSystemEmbedding::new("macos27-sentence-", one_model_per_language);
+
+    focus_with_system_embedding(&world, &system);
+
+    eventually(&world, || {
+        (vectors_of(&world, "macos26-sentence-english") == 0
+            && vectors_of(&world, "macos27-sentence-english") == 1)
+            .then_some(())
+    });
+    assert_eq!(vectors_of(&world, "macos27-sentence-french"), 1);
+    assert!(
+        !system.asked().iter().any(|text| text.contains("bonjour")),
+        "the French vector was kept, so it was not made again"
+    );
+}
+
+#[test]
+fn a_runtime_that_is_down_ends_the_pass_and_skips_nothing() {
+    let world = World::new();
+    let note = letter_from_tove(&world, saturday_noon(), "Good morning, a note", |_| {});
+    let runtime = FakeRuntime::always(Reply::Status(503));
+
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    eventually(&world, || (!runtime.requests().is_empty()).then_some(()));
+
+    assert_eq!(vectors_of(&world, "an-embedder"), 0);
+    let owed = world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::EmbeddingRepository::new(&connection)
+            .unembedded(world.account, 10)
+            .await
+            .expect("owed")
+    });
+    assert_eq!(owed, vec![note], "still owed, not skipped");
 }
 
 #[test]

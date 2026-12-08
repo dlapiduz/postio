@@ -81,9 +81,9 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `filtering` | boolean | `true` | Focus files spam and automated updates away as they arrive, each with its reason and one key from restored. `false` stops filing new mail away; what is already filtered stays where it is. |
+| `filtering` | boolean | `true` | Focus files spam and automated updates away as they arrive, each with its reason and one key from restored. `false` stops new filing; what is filtered stays. |
 | `reading` | string | `"dialog"` | Where Enter opens a message in Focus: `dialog`, over the list, or `pane`, beside it. A window narrower than 980 px uses the dialog whatever this says. F8 switches it. |
-| `after_unsubscribe` | string | `"archive"` | What the notice after you unsubscribe (M) offers to do with the mail that list already sent: `archive` or `delete`. Either is one undoable action, and nothing moves unless you press the notice's button. |
+| `after_unsubscribe` | string | `"archive"` | What the notice after you unsubscribe (M) offers for the list's mail: `archive` or `delete`. Either is one undoable action; nothing moves unless you press the button. |
 
 Focus's settings: what it files away, what it holds into digests, and the model and vault it may use. The desktop app and the terminal read them; the macOS app reads none. The contract they are built to is [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).
 
@@ -115,6 +115,9 @@ digest_summary = true
 like_this = true
 attachment_summary = true
 text_recognition = false
+follow_ups = false
+scam_warnings = false
+gist = false
 transcription = false
 
 [focus.vault]
@@ -128,7 +131,7 @@ projects = "Projects"
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `never` | array of strings | `[]` | Senders Focus never files away: pinned, or restored from Filtered. An entry is an address (`ada@example.com`) or a whole domain (`@example.com`), which covers that domain only. |
-| `stop_markers` | array of tables | `[]` | Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` `question` or `todo`. Focus writes one when a kind is dismissed three times for the same sender, and undo takes it back. |
+| `stop_markers` | array of tables | `[]` | Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` `question` or `todo`. Focus writes one after three dismissals; undo takes it back. |
 
 Validation reports an entry that is not an address or a whole domain, or a stopped marker with no sender or an unknown kind. It names the entry by its position, never by its content, and that entry is ignored.
 
@@ -142,21 +145,26 @@ Validation reports an entry that is not an address or a whole domain, or a stopp
 | `day` | string or integer | `unset` | A weekday for a weekly rule (`saturday`), a day from 1 to 28 for a monthly one, and absent for a daily one. |
 | `at` | string | `none (required)` | The local time it comes due, as `HH:MM`. |
 
-One table per rule. The file's order is the order the rules are matched in, and the first rule that matches holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.
+One table per rule, matched in file order; the first match holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.
 
-**When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery, or after the rule was made, in the local time zone. Days are calendar days, so a weekly digest keeps its time across a change of the clocks. A time the clocks skip is pushed forward by the gap; one they repeat comes due once, at its first occurrence. Monthly days stop at 28, so every month has one. A delivery that came due while Focus was closed is made once when it next opens, and a delivery with nothing held is not made at all.
+**When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery, or after the rule was made, in the local time zone. Days are calendar days, so a weekly digest keeps its time across clock changes. A skipped time is pushed forward by the gap; a repeated one comes due once. Monthly days stop at 28, so every month has one. A delivery due while Focus was closed is made once when it opens; one with nothing held is not made.
 
-A rule that does not validate is not applied, and the other rules still are. Validation reports a missing or repeated name, an empty or unreadable query, an unknown cadence, and a day or time that does not fit.
+A rule that does not validate is not applied; the others still are. Validation reports a missing or repeated name, a missing, empty or unreadable query, an unknown cadence, a day that does not fit it, and a bad time.
 
 ## `[focus.model]`
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `endpoint` | string | `none (required)` | Where the model runs, on this computer only: `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, `http://localhost:<port>/v1`, `unix:<socket path>`, or `system`, the operating system's model. Anything else is refused. |
+| `endpoint` | string | `none (required)` | Where the model runs, on this computer: `http://127.0.0.1:<port>/v1` (or `[::1]`, `localhost`), `unix:<socket path>` or `system`. Anything else is refused. |
 | `model` | string | `none (required)` | The model's name, as the runtime serves it; none for `system`. |
-| `needs_action` | boolean | `true` | Mark questions and to-dos with the model; the detector answers when it cannot. |
-| `digest_summary` | boolean | `true` | Have the model summarise each digest, every statement citing its mail. |
-| `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
+| `needs_action` | boolean | `true` | Mark questions and to-dos. |
+| `digest_summary` | boolean | `true` | Summarise each digest, citing its mail. |
+| `like_this` | boolean | `true` | Digest mail like this. |
+| `thread_summary` | boolean | `true` | Summarise thread. |
+| `query_suggestion` | boolean | `true` | Suggested queries. |
+| `ask_mail` | boolean | `true` | Ask your mail. |
+| `catch_up` | boolean | `true` | Catch me up. |
+| `accounts` | table | `none` | Per-address, off only. |
 | `today_why` | boolean | `true` | Say why a row waits on you. |
 | `today_order` | boolean | `false` | Order Needs you. |
 | `orders` | boolean | `false` | Read orders' arrival and items. |
@@ -166,6 +174,9 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
 | `transcription` | boolean | `false` | Hear voice messages and audio attachments, for search. |
 | `filing` | boolean | `false` | File new mail no rule decides; unsure mail stays put. |
+| `follow_ups` | boolean | `false` | Bring back a sent question nobody answered. |
+| `scam_warnings` | boolean | `false` | Warn when a stranger asks for a password or payment. |
+| `gist` | boolean | `false` | A one-line gist under a long message's subject. |
 
 **Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. It uses the model you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app. A section naming no usable model is reported and unused.
 

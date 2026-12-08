@@ -71,3 +71,22 @@ the maintainer chooses them.
 
 - [x] T021 An order with no news for 30 days leaves On the way (D5); its mail
   stays where filtering put it; the same counted read.
+
+## Slice F: widgets that show only with something in them (Q1)
+
+Each is a part of its own, hidden while it has nothing to show, drawn by
+every frontend from `postio_ui::today`; the Mac drawing of each is the Mac
+session's.
+
+- [ ] T022 Coming up: bookings, check-ins, flights and appointments read
+  from mail for the next seven days and not already in the calendar,
+  through spec 018 C25's verified event reading; "Add to calendar" on
+  Return; hidden when nothing falls in the week.
+- [ ] T023 Bills due: statements and invoices with a due date read from the
+  mail (rules first, the model's reading with byte-exact spans after E1),
+  until paid or dismissed (`e`); hidden when none is unpaid.
+- [ ] T024 Follow-ups: questions the person sent with no answer, from spec
+  018 C9's scan; Return opens the thread; hidden when none waits.
+- [ ] T025 Catch me up: spec 018 C2's brief, at the top after a day or
+  more away; hidden otherwise.
+- [ ] T026 Mac: the four widgets.

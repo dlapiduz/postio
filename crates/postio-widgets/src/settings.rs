@@ -398,6 +398,7 @@ pub struct ModelControls {
     pub model_label: gtk::Label,
     pub model: gtk::Entry,
     pub problem: gtk::Label,
+    pub filing_stopped: gtk::Label,
 }
 
 pub struct FilteringControls {
@@ -483,6 +484,7 @@ mod imp {
         pub composing_controls: OnceCell<ComposingControls>,
         pub filtering_controls: OnceCell<FilteringControls>,
         pub filtered_today: Cell<Option<u32>>,
+        pub model_filing_stopped: Cell<bool>,
         pub contact_rules: RefCell<Vec<postio_config::ContactRule>>,
         pub contact_take_back: RefCell<Option<ContactTakeBack>>,
         pub keymap: RefCell<postio_core::Keymap>,
@@ -631,6 +633,7 @@ mod imp {
                 composing_controls: OnceCell::new(),
                 filtering_controls: OnceCell::new(),
                 filtered_today: Cell::new(None),
+                model_filing_stopped: Cell::new(false),
                 contact_rules: RefCell::default(),
                 contact_take_back: RefCell::default(),
                 keymap: RefCell::new(postio_core::Keymap::defaults().clone()),
@@ -3315,6 +3318,7 @@ impl SettingsPanel {
     fn redraw_model(&self) {
         use postio_config::ModelChoice;
         use postio_ui::model_settings as words;
+        let imp = self.imp();
         let controls = self.ensure_model_controls();
         let Ok(choice) = postio_config::model_choice(&self.text()) else {
             return;
@@ -3341,6 +3345,17 @@ impl SettingsPanel {
             widget.set_visible(runtime);
         }
         controls.problem.set_label("");
+        let switch_on = Config::from_toml_str(&self.text()).is_ok_and(|config| {
+            config
+                .focus
+                .model
+                .is_some_and(|model| model.switched_on(postio_config::ModelFeature::Filing))
+        });
+        let stopped = words::filing_stopped_notice(switch_on, imp.model_filing_stopped.get());
+        controls
+            .filing_stopped
+            .set_label(stopped.unwrap_or_default());
+        controls.filing_stopped.set_visible(stopped.is_some());
         if let ModelChoice::Runtime { endpoint, model } = choice {
             controls.endpoint.set_text(&endpoint);
             controls.model.set_text(&model);
@@ -3396,6 +3411,7 @@ impl SettingsPanel {
         ));
         let said = note("postio-settings-model-said");
         let problem = note("postio-settings-model-problem");
+        let filing_stopped = note("postio-settings-model-filing-stopped");
 
         let field = |css: &str, label: &str, placeholder: &str| {
             let heading = gtk::Label::new(Some(label));
@@ -3439,6 +3455,7 @@ impl SettingsPanel {
         group.control(&endpoint);
         group.block(&model_label);
         group.control(&model);
+        group.block(&filing_stopped);
         group.block(&problem);
 
         let _ = imp.model_controls.set(ModelControls {
@@ -3449,6 +3466,7 @@ impl SettingsPanel {
             model_label,
             model,
             problem,
+            filing_stopped,
         });
         imp.model_controls.get().expect("just set")
     }
@@ -3870,6 +3888,15 @@ impl SettingsPanel {
     #[doc(hidden)]
     pub fn test_press_on_focus(&self, keyval: gtk::gdk::Key, state: gtk::gdk::ModifierType) {
         let _ = self.start_from_focused_keycap(keyval, state);
+    }
+
+    /// The host's `model_filing_stopped`; the pane shows it only while the `filing` switch is on.
+    pub fn set_model_filing_stopped(&self, stopped: bool) {
+        if self.imp().model_filing_stopped.replace(stopped) != stopped
+            && self.imp().model_controls.get().is_some()
+        {
+            self.redraw_model();
+        }
     }
 
     /// The host's count; `None` while unknown, and the line says nothing rather than a guess.

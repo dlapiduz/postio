@@ -203,6 +203,9 @@ commands! {
         message: Option<MessageId> = None,
     } => "view_source",
     Print => "print",
+    SummariseThread => "summarise_thread",
+    CatchMeUp => "catch_me_up",
+    ShowModelInput => "show_model_input",
     OpenAttachmentOrLink {
         message: Option<MessageId> = None,
     } => "open_attachment_or_link",

@@ -43,6 +43,7 @@ struct Inner {
     notify: Mutex<postio_config::SyncConfig>,
     engines: Engines,
     focus: Mutex<Option<FocusHandle>>,
+    suggest_stamp: std::sync::atomic::AtomicU64,
     config_path: Mutex<Option<std::path::PathBuf>>,
     contacts_moved: std::sync::atomic::AtomicBool,
     treatments_moved: std::sync::atomic::AtomicBool,
@@ -461,6 +462,7 @@ impl Host {
             asked_bodies: Arc::clone(&engines.asked),
             engines,
             focus: Mutex::new(None),
+            suggest_stamp: std::sync::atomic::AtomicU64::new(0),
             config_path: Mutex::new(None),
             contacts_moved: std::sync::atomic::AtomicBool::new(false),
             treatments_moved: std::sync::atomic::AtomicBool::new(false),
@@ -1942,6 +1944,21 @@ impl Inner {
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),
+            Req::CatchUp => focus::catch_me_up(self)
+                .await
+                .map_or_else(Resp::Failed, Resp::CaughtUp),
+            Req::AskMail { question, query } => focus::ask_mail(self, question, query)
+                .await
+                .map_or_else(Resp::Failed, Resp::AskedMail),
+            Req::SuggestQuery {
+                words,
+                saved,
+                stamp,
+            } => Resp::SuggestedQuery(focus::suggest_query(self, words, saved, stamp).await),
+            Req::ModelInput => Resp::ModelInput(focus::last_model_input(self)),
+            Req::ThreadSummary(message) => focus::thread_summary(self, message)
+                .await
+                .map_or_else(Resp::Failed, Resp::ThreadSummary),
             Req::AttachmentSummary(attachment) => focus::attachment_summary(self, attachment)
                 .await
                 .map_or_else(Resp::Failed, Resp::AttachmentSummary),
@@ -2677,9 +2694,35 @@ impl Inner {
     }
 
     async fn earlier_about(&self, message: postio_model::MessageId) -> Resp {
-        let ids = match focus::earlier_about(self, message).await {
+        use postio_model::listing::StoreError;
+        use postio_storage::repository::{ThreadOrder, ThreadRepository};
+        let nearest = match focus::earlier_about(self, message).await {
             Ok(ids) => ids,
             Err(error) => return Resp::Failed(error),
+        };
+        let newest = async {
+            let reader = self.wiring.database.read().await?;
+            let threads = ThreadRepository::new(&reader);
+            let messages = postio_storage::repository::MessageRepository::new(&reader);
+            let mut ids = Vec::new();
+            for id in nearest {
+                let thread = messages.get(id).await?.and_then(|row| row.thread_id);
+                let named = match thread {
+                    Some(thread) => threads
+                        .messages(thread, ThreadOrder::Newest)
+                        .await?
+                        .first()
+                        .map_or(id, |row| row.id),
+                    None => id,
+                };
+                ids.push(named);
+            }
+            Ok::<_, postio_storage::Error>(ids)
+        }
+        .await;
+        let ids = match newest {
+            Ok(ids) => ids,
+            Err(error) => return Resp::Failed(StoreError::from(error)),
         };
         self.wiring
             .store

@@ -7,7 +7,7 @@ use postio_config::FocusConfig;
 use postio_model::embedding::EmbeddingProgress;
 use postio_model::listing::StoreError;
 use postio_model::{AccountId, MessageBody, MessageId};
-use postio_storage::repository::{AccountRepository, EmbeddingRepository, MessageRepository};
+use postio_storage::repository::{AccountRepository, EmbeddingRepository, Kept, MessageRepository};
 use postio_storage::{Store, WritePriority};
 
 use super::model::Models;
@@ -51,11 +51,12 @@ async fn embed_owed(
     models: &Models,
     config: &FocusConfig,
 ) -> Result<usize, postio_storage::Error> {
-    let wanted = config.embedding().map(|(_, model)| model.to_owned());
+    let embedder = models.embedder(config);
+    let kept = kept_of(config, embedder.as_deref());
     let stale = {
         let reader = database.read().await?;
         EmbeddingRepository::new(&reader)
-            .any_not_of(wanted.as_deref())
+            .any_stale(kept.as_ref().map(Owned::borrow))
             .await?
     };
     if stale {
@@ -64,14 +65,12 @@ async fn embed_owed(
             .write_gate()
             .acquire(WritePriority::Background)
             .await;
-        let store = EmbeddingRepository::new(&connection);
-        let gone = match &wanted {
-            Some(model) => store.delete_not_of(model).await?,
-            None => store.delete_all().await?,
-        };
+        let gone = EmbeddingRepository::new(&connection)
+            .delete_stale(kept.as_ref().map(Owned::borrow))
+            .await?;
         tracing::debug!(gone, "Focus deleted embeddings");
     }
-    let Some(embedder) = models.embedder(config) else {
+    let (Some(embedder), Some(kept)) = (embedder, kept) else {
         return Ok(0);
     };
     let mut written = 0;
@@ -92,10 +91,11 @@ async fn embed_owed(
             }
             for message in owed {
                 super::yield_to_reads(database).await;
-                if !embed_one(database, &embedder, account.id, message).await? {
-                    return Ok(written);
+                match embed_one(database, &embedder, &kept, account.id, message).await? {
+                    Outcome::Stored => written += 1,
+                    Outcome::Skipped => {}
+                    Outcome::Down => return Ok(written),
                 }
-                written += 1;
                 tokio::time::sleep(BREATHER).await;
             }
         }
@@ -103,12 +103,43 @@ async fn embed_owed(
     Ok(written)
 }
 
+enum Outcome {
+    Stored,
+    Skipped,
+    Down,
+}
+
+enum Owned {
+    Model(String),
+    Family(String),
+}
+
+impl Owned {
+    fn borrow(&self) -> Kept<'_> {
+        match self {
+            Owned::Model(model) => Kept::Model(model),
+            Owned::Family(family) => Kept::Family(family),
+        }
+    }
+}
+
+fn kept_of(config: &FocusConfig, embedder: Option<&dyn Embedder>) -> Option<Owned> {
+    let embedder = embedder?;
+    match embedder.family() {
+        Some(family) => Some(Owned::Family(family)),
+        None => config
+            .embedding()
+            .map(|(_, model)| Owned::Model(model.to_owned())),
+    }
+}
+
 async fn embed_one(
     database: &Store,
     embedder: &Arc<dyn Embedder>,
+    kept: &Owned,
     account: AccountId,
     message: MessageId,
-) -> Result<bool, postio_storage::Error> {
+) -> Result<Outcome, postio_storage::Error> {
     let text = {
         let reader = database.read().await?;
         let messages = MessageRepository::new(&reader);
@@ -134,20 +165,26 @@ async fn embed_one(
     let embedder = Arc::clone(embedder);
     let embedded = tokio::task::spawn_blocking(move || embedder.embed(&text, Some(account)))
         .await
-        .ok()
-        .and_then(Result::ok);
-    let Some(embedded) = embedded else {
-        return Ok(false);
-    };
+        .unwrap_or(Err(postio_ai::AiError::Down));
     let connection = database.connect_background().await?;
     let _permit = connection
         .write_gate()
         .acquire(WritePriority::Background)
         .await;
-    EmbeddingRepository::new(&connection)
-        .store(message, &embedded.model, &embedded.vector)
-        .await?;
-    Ok(true)
+    let store = EmbeddingRepository::new(&connection);
+    match embedded {
+        Ok(embedded) => {
+            store
+                .store(message, &embedded.model, &embedded.vector)
+                .await?;
+            Ok(Outcome::Stored)
+        }
+        Err(postio_ai::AiError::Declined) => {
+            store.store_skipped(message, kept.borrow()).await?;
+            Ok(Outcome::Skipped)
+        }
+        Err(_) => Ok(Outcome::Down),
+    }
 }
 
 fn input_of(subject: &str, own: &str) -> String {
@@ -181,19 +218,22 @@ pub(crate) async fn earlier_about(
     inner: &Inner,
     message: MessageId,
 ) -> Result<Vec<MessageId>, StoreError> {
-    let model = {
+    let switched_on = {
         let focus = inner.focus.lock().expect("never poisoned");
         let Some(focus) = focus.as_ref() else {
             return Ok(Vec::new());
         };
         let config = focus.config.read().expect("never poisoned");
-        config.embedding().map(|(_, model)| model.to_owned())
+        config.embedding_source().is_some()
     };
-    let Some(model) = model else {
+    if !switched_on {
         return Ok(Vec::new());
-    };
+    }
     let reader = inner.wiring.database.read().await?;
     let store = EmbeddingRepository::new(&reader);
+    let Some(model) = store.model_of(message).await? else {
+        return Ok(Vec::new());
+    };
     if !store.holds_at_most(&model, postio_index::SCAN_CAP).await? {
         return Ok(Vec::new());
     }
@@ -234,8 +274,11 @@ pub(crate) fn meaning_of(inner: &Inner, query: &postio_search::ParsedQuery) -> O
             Arc::clone(&focus.meanings),
         )
     };
-    let (_, model) = config.embedding()?;
-    let key = (model.to_owned(), text.clone());
+    let model = match config.embedding_source()? {
+        postio_config::ModelSource::Runtime { model, .. } => model.to_owned(),
+        postio_config::ModelSource::System => "system".to_owned(),
+    };
+    let key = (model, text.clone());
     if let Some(known) = meanings.known.lock().expect("never poisoned").get(&key) {
         return Some(known.clone());
     }

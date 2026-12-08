@@ -391,6 +391,55 @@ fn thread_rows(rows: &mut Rows, thread: &Thread) {
         ];
         banner_rows(rows, &found.text, &actions);
     }
+    if let Some(summary) = &thread.summary {
+        summary_rows(rows, summary);
+    }
+}
+
+fn summary_rows(rows: &mut Rows, summary: &postio_focus::ThreadSummaryView) {
+    use postio_focus::ThreadSummaryBody as Body;
+    let theme = rows.theme;
+    let (text, dim, accent) = (
+        theme.style(Role::Text),
+        theme.style(Role::Dim),
+        theme.style(Role::Accent),
+    );
+    let say = |rows: &mut Rows, words: String, style| {
+        for line in wrap(&Line::styled(words, style), rows.width) {
+            rows.plain(line);
+        }
+    };
+    match &summary.body {
+        Body::Waiting(words) | Body::Notice(words) => say(rows, words.clone(), dim),
+        Body::Sections { sections, focused } => {
+            for section in sections {
+                say(rows, section.heading.to_owned(), accent);
+                for line in &section.lines {
+                    let style = if Some(line.index) == *focused {
+                        theme.style(Role::Selection)
+                    } else {
+                        text
+                    };
+                    say(rows, format!("{} [{}]", line.text, line.number), style);
+                }
+            }
+        }
+        Body::Passage { title, quote } => {
+            say(rows, title.clone(), accent);
+            say(rows, quote.clone(), theme.style(Role::Quote));
+        }
+    }
+    if let Some(footer) = &summary.footer {
+        say(rows, footer.clone(), dim);
+    }
+    let keys: Vec<String> = summary
+        .keys
+        .iter()
+        .map(|(words, key)| format!("{words} {}", cap(key)))
+        .collect();
+    if !keys.is_empty() {
+        say(rows, keys.join("  "), dim);
+    }
 }
 
 fn banner_rows(rows: &mut Rows, text: &str, actions: &[(&str, Option<&str>, CommandId)]) {
@@ -618,6 +667,28 @@ pub fn document(app: &App, theme: &Theme, width: u16, now: jiff::ZonedDateTime) 
     }
     if let Some((line, at)) = closing_fold {
         rows.push(line, at, Vec::new());
+    }
+    if let Some((_, earlier)) = app
+        .open_earlier()
+        .filter(|(message, _)| *message == member.id)
+    {
+        rows.blank();
+        rows.plain(Line::styled(earlier.heading, theme.style(Role::Dim)));
+        for row in &earlier.rows {
+            let count = row
+                .count
+                .as_deref()
+                .map_or_else(String::new, |count| format!(" ({count})"));
+            let line = format!(
+                "{}{count} \u{b7} {} \u{b7} {}",
+                row.subject, row.from, row.when
+            );
+            rows.push(
+                Line::styled(fit(SafeText::new(&line).as_str(), usize::from(width)), text),
+                At::Earlier(row.message),
+                Vec::new(),
+            );
+        }
     }
     if let Some(find) = app.find() {
         let text: Vec<String> = rows.lines.iter().map(|row| row.line.to_string()).collect();
@@ -1258,6 +1329,59 @@ mod tests {
     }
 
     #[test]
+    fn a_thread_summary_reads_over_the_message_under_its_headings_with_its_footer() {
+        use postio_focus::{Intent, ThreadSummaryBody, ThreadSummaryView};
+        let mut app = opened((120, 36));
+        let view = |body, footer: Option<&str>| {
+            Intent::ThreadSummary(Some(Box::new(ThreadSummaryView {
+                message: MessageId::new(6),
+                title: None,
+                body,
+                footer: footer.map(str::to_owned),
+                keys: vec![("Back", "Escape".to_owned())],
+                reference: None,
+            })))
+        };
+        app.intent_for_tests(view(
+            ThreadSummaryBody::Waiting("Summarising\u{2026}".into()),
+            None,
+        ));
+        assert!(screen(120, 36, &app).contains("Summarising\u{2026}"));
+
+        let section = postio_ui::thread_summary::Section {
+            heading: "Decided",
+            lines: vec![postio_ui::thread_summary::Line {
+                index: 0,
+                text: "The launch moves to May.".into(),
+                number: 2,
+                message: MessageId::new(5),
+            }],
+        };
+        app.intent_for_tests(view(
+            ThreadSummaryBody::Sections {
+                sections: vec![section],
+                focused: Some(0),
+            },
+            Some("Written by a-small-model on this computer \u{b7} All 6 messages"),
+        ));
+        let drawn = screen(120, 36, &app);
+        for said in [
+            "Decided",
+            "The launch moves to May. [2]",
+            "Written by a-small-model on this computer",
+        ] {
+            assert!(drawn.contains(said), "{said}:\n{drawn}");
+        }
+        assert!(
+            drawn.contains("Uploaded v3"),
+            "the message is still there:\n{drawn}"
+        );
+
+        app.intent_for_tests(Intent::ThreadSummary(None));
+        assert!(!screen(120, 36, &app).contains("Decided"));
+    }
+
+    #[test]
     fn a_signed_message_says_signed_after_the_sender_as_a_quiet_word() {
         use postio_ui::reader::authenticity::Mark;
         let drawn = screen(
@@ -1438,6 +1562,96 @@ mod tests {
         assert!(
             drawn.contains("▸ 2 quoted lines"),
             "the fold line:\n{drawn}"
+        );
+    }
+
+    fn earlier_thread(id: i64, subject: &str) -> postio_model::listing::MessageSummary {
+        postio_model::listing::MessageSummary {
+            id: MessageId::new(id),
+            thread: None,
+            from: Some(EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")),
+            subject: Some(subject.to_owned()),
+            preview: None,
+            received_at: jiff::Timestamp::from_second(1_700_000_000).unwrap(),
+            seen: true,
+            flagged: false,
+            answered: false,
+            send_state: None,
+            send_at: None,
+            has_attachments: false,
+            thread_count: 1,
+            to: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn earlier_about_this_lists_the_nearest_threads_under_the_body_and_only_when_there_are_some() {
+        let mut app = opened((120, 36));
+        let bare = screen(120, 36, &app);
+        assert!(!bare.contains("Earlier about this"), "{bare}");
+
+        update(
+            &mut app,
+            Input::Earlier {
+                message: MessageId::new(6),
+                found: vec![earlier_thread(41, "Harbor lease renewal")],
+            },
+        );
+        let drawn = screen(120, 36, &app);
+        let text = reader(&drawn);
+        let heading = text
+            .iter()
+            .position(|line| line.contains("Earlier about this"))
+            .unwrap_or_else(|| panic!("the section is missing:\n{drawn}"));
+        assert!(
+            text[heading + 1].contains("Harbor lease renewal")
+                && text[heading + 1].contains("Ada Lovelace"),
+            "{drawn}"
+        );
+        assert!(
+            text.iter()
+                .position(|line| line.contains("Hi all,"))
+                .unwrap()
+                < heading,
+            "under the body:\n{drawn}"
+        );
+    }
+
+    #[test]
+    fn an_earlier_row_opens_its_conversation_by_a_click_and_from_the_menu() {
+        let size = (120, 36);
+        let found = || {
+            let mut row = earlier_thread(41, "Harbor lease renewal");
+            row.thread_count = 3;
+            Input::Earlier {
+                message: MessageId::new(6),
+                found: vec![row],
+            }
+        };
+
+        let mut app = opened(size);
+        update(&mut app, found());
+        let drawn = screen(size.0, size.1, &app);
+        assert!(drawn.contains("Harbor lease renewal (3)"), "{drawn}");
+        let (x, y) = find(&app, size, "Harbor lease", 0);
+        let effects = click_at(&mut app, size, x, y);
+        assert!(
+            effects.contains(&Effect::ReadBody(MessageId::new(41))),
+            "a click opens it: {effects:?}"
+        );
+
+        let mut app = opened(size);
+        update(&mut app, found());
+        update(&mut app, press('A'));
+        let drawn = screen(size.0, size.1, &app);
+        assert!(
+            drawn.contains("Harbor lease renewal"),
+            "in the menu:\n{drawn}"
+        );
+        let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(
+            effects.contains(&Effect::ReadBody(MessageId::new(41))),
+            "Return opens it: {effects:?}"
         );
     }
 
