@@ -3193,8 +3193,11 @@ fn the_results_are_asked_again_when_their_querys_meaning_is_ready_and_only_then(
     );
     assert_eq!(
         results_reads(&effects),
-        [(ConversationOrder::BestMatch, 0, 3)],
-        "only the top hits are ordered by meaning; the pages stay drawn"
+        [
+            (ConversationOrder::BestMatch, 0, 3),
+            (ConversationOrder::Newest, 0, 50)
+        ],
+        "the top hits and the pages drawn are asked again together, so the count and the dates agree"
     );
 }
 
