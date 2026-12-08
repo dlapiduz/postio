@@ -399,6 +399,7 @@ pub struct ModelControls {
     pub model: gtk::Entry,
     pub problem: gtk::Label,
     pub filing_stopped: gtk::Label,
+    pub embedding: gtk::Label,
 }
 
 pub struct FilteringControls {
@@ -485,6 +486,7 @@ mod imp {
         pub filtering_controls: OnceCell<FilteringControls>,
         pub filtered_today: Cell<Option<u32>>,
         pub model_filing_stopped: Cell<bool>,
+        pub embedding: Cell<Option<(u64, u64)>>,
         pub contact_rules: RefCell<Vec<postio_config::ContactRule>>,
         pub contact_take_back: RefCell<Option<ContactTakeBack>>,
         pub keymap: RefCell<postio_core::Keymap>,
@@ -634,6 +636,7 @@ mod imp {
                 filtering_controls: OnceCell::new(),
                 filtered_today: Cell::new(None),
                 model_filing_stopped: Cell::new(false),
+                embedding: Cell::new(None),
                 contact_rules: RefCell::default(),
                 contact_take_back: RefCell::default(),
                 keymap: RefCell::new(postio_core::Keymap::defaults().clone()),
@@ -3356,6 +3359,19 @@ impl SettingsPanel {
             .filing_stopped
             .set_label(stopped.unwrap_or_default());
         controls.filing_stopped.set_visible(stopped.is_some());
+        let meaning_on = Config::from_toml_str(&self.text()).is_ok_and(|config| {
+            config
+                .focus
+                .model
+                .is_some_and(|model| model.semantic_search)
+        });
+        let reading = imp.embedding.get().and_then(|(embedded, total)| {
+            words::embedding_progress_line(meaning_on, embedded, total)
+        });
+        controls
+            .embedding
+            .set_label(reading.as_deref().unwrap_or_default());
+        controls.embedding.set_visible(reading.is_some());
         if let ModelChoice::Runtime { endpoint, model } = choice {
             controls.endpoint.set_text(&endpoint);
             controls.model.set_text(&model);
@@ -3412,6 +3428,7 @@ impl SettingsPanel {
         let said = note("postio-settings-model-said");
         let problem = note("postio-settings-model-problem");
         let filing_stopped = note("postio-settings-model-filing-stopped");
+        let embedding = note("postio-settings-model-embedding");
 
         let field = |css: &str, label: &str, placeholder: &str| {
             let heading = gtk::Label::new(Some(label));
@@ -3456,6 +3473,7 @@ impl SettingsPanel {
         group.block(&model_label);
         group.control(&model);
         group.block(&filing_stopped);
+        group.block(&embedding);
         group.block(&problem);
 
         let _ = imp.model_controls.set(ModelControls {
@@ -3467,6 +3485,7 @@ impl SettingsPanel {
             model,
             problem,
             filing_stopped,
+            embedding,
         });
         imp.model_controls.get().expect("just set")
     }
@@ -3893,6 +3912,15 @@ impl SettingsPanel {
     /// The host's `model_filing_stopped`; the pane shows it only while the `filing` switch is on.
     pub fn set_model_filing_stopped(&self, stopped: bool) {
         if self.imp().model_filing_stopped.replace(stopped) != stopped
+            && self.imp().model_controls.get().is_some()
+        {
+            self.redraw_model();
+        }
+    }
+
+    /// The host's `(embedded, total)`; the pane says it only while semantic search is on.
+    pub fn set_embedding_progress(&self, progress: Option<(u64, u64)>) {
+        if self.imp().embedding.replace(progress) != progress
             && self.imp().model_controls.get().is_some()
         {
             self.redraw_model();

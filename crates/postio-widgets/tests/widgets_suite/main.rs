@@ -1069,6 +1069,10 @@ const CASES: &[(&str, fn())] = &[
         settings_model::the_model_pane_says_why_filing_stopped_while_the_switch_is_on as fn(),
     ),
     (
+        "settings_model::the_model_pane_says_how_far_the_meaning_index_has_read_while_semantic_search_is_on",
+        settings_model::the_model_pane_says_how_far_the_meaning_index_has_read_while_semantic_search_is_on as fn(),
+    ),
+    (
         "settings_sync::the_local_store_box_follows_the_accounts_and_their_weights",
         settings_sync::the_local_store_box_follows_the_accounts_and_their_weights as fn(),
     ),
