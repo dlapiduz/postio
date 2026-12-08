@@ -132,7 +132,7 @@ pub fn start(
 }
 
 pub const DEMO_MODEL: &str = "\n[focus.model]\nendpoint = \"http://127.0.0.1:1/v1\"\nmodel = \"demo\"\n\
-needs_action = false\ndigest_summary = false\nlike_this = false\n";
+needs_action = false\ndigest_summary = false\nlike_this = false\nvision = true\n";
 
 fn opening_of(text: &str) -> String {
     text.split_inclusive(['.', '?'])

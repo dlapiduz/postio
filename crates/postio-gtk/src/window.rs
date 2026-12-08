@@ -7144,6 +7144,17 @@ impl FocusWindow {
                     serde_json::json!("offered"),
                 );
             }
+            if self.imp().focus_config.borrow().describes_images()
+                && !self.choices_shown().is_empty()
+                && self.imp().choices.borrow().iter().any(|choice| {
+                    matches!(choice, crate::chooser::Choice::Part { picture: true, .. })
+                })
+            {
+                app.insert(
+                    "focus.chooser.describe".to_owned(),
+                    serde_json::json!("offered"),
+                );
+            }
             if let Some(mark) = reading.mark_shown() {
                 app.insert("focus.reading.mark".to_owned(), serde_json::json!(mark));
             }
