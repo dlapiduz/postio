@@ -194,6 +194,8 @@ impl Compose {
     }
 
     pub fn sync_forwarded(&self, cap: Option<&str>) {
+        self.composer
+            .set_quote_folded(!self.thread.quoted_expanded());
         if self.thread.quoted_expanded() {
             self.composer.unfold_forwarded();
             self.thread.show_forwarded(&[], None);

@@ -31,13 +31,18 @@ pub(super) fn wire(inner: &Rc<Inner>) {
     inner.view.add_controller(click);
 }
 
-pub(super) fn hidden(text: &str) -> Option<u32> {
+pub(super) fn held_back(text: &str) -> Option<(u32, usize)> {
     let mut seen = 0;
     for (index, c) in text.chars().enumerate() {
         if c == '\n' {
             seen += 1;
             if seen == SHOWN_LINES {
-                return Some(index as u32);
+                let rest = text.chars().skip(index + 1).collect::<String>();
+                let lines = rest
+                    .split('\n')
+                    .filter(|line| !line.trim().is_empty())
+                    .count();
+                return (lines > 0).then_some((index as u32, lines));
             }
         }
     }
@@ -45,7 +50,7 @@ pub(super) fn hidden(text: &str) -> Option<u32> {
 }
 
 impl Inner {
-    fn fold(&self, folded: bool) {
+    pub(super) fn fold(&self, folded: bool) {
         self.quote_folded.set(folded);
         let quotes: Vec<std::ops::Range<u32>> = self
             .session
@@ -67,6 +72,24 @@ impl Inner {
             super::render::retag(self, range);
         }
     }
+}
+
+/// The notice a folded quote shows, `None` when nothing is held back.
+pub fn fold_notice(root: &gtk::Widget) -> Option<gtk::Button> {
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if let Some(button) = widget.downcast_ref::<gtk::Button>()
+            && button.has_css_class("postio-quote-fold")
+            && button.is_visible()
+        {
+            return Some(button.clone());
+        }
+        if let Some(found) = fold_notice(&widget) {
+            return Some(found);
+        }
+        child = widget.next_sibling();
+    }
+    None
 }
 
 impl NativeSurface {
