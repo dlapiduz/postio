@@ -223,3 +223,8 @@ reason  = "bound, and the composer's dialog has no arm for it; Focus has no sett
 command = "dismiss_order"
 context = "list"
 reason  = "acts on an order row in Today; the list has no order"
+
+[[gap]]
+command = "dismiss_bill"
+context = "list"
+reason  = "acts on a bill row in Today; the list has no bill"

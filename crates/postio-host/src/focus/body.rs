@@ -202,6 +202,7 @@ async fn classify(
     let mut bounced = Vec::new();
     let mut noticed = Vec::new();
     let mut lines = Vec::new();
+    let mut billed = Vec::new();
     // Whether to read signatures and forwarding headers; read once per batch.
     let suggestions = postio_storage::repository::ContactSuggestionRepository::new(connection)
         .get()
@@ -224,6 +225,11 @@ async fn classify(
             if !found.is_empty() {
                 noticed.push((message, found));
             }
+        }
+    }
+    for &message in batch {
+        if let Some(event) = bill_of(connection, message).await {
+            billed.push(event);
         }
     }
     for &message in batch {
@@ -276,6 +282,11 @@ async fn classify(
         for (message, found) in &noticed {
             postio_storage::repository::ContactRepository::new(&transaction)
                 .record_evidence(*message, found)
+                .await?;
+        }
+        for event in &billed {
+            postio_storage::repository::BillRepository::new(&transaction)
+                .record(event)
                 .await?;
         }
         for (bounce, at) in &bounced {
@@ -346,6 +357,31 @@ async fn follow_answered(
 
 /// `None` when no body is here, which leaves the column NULL. Cutting parses and sanitises HTML, so
 /// it runs off the runtime's threads.
+async fn bill_of(connection: &Checkout, message: MessageId) -> Option<postio_model::BillEvent> {
+    let row = MessageRepository::new(connection)
+        .get(message)
+        .await
+        .ok()??;
+    let domain = row.from.first().and_then(EmailAddress::domain)?;
+    let stored = MessageRepository::new(connection)
+        .body(message)
+        .await
+        .ok()??;
+    let reading = postio_classify::Bills::shipped().read(
+        row.subject.as_deref().unwrap_or_default(),
+        stored.text.as_deref().unwrap_or_default(),
+    )?;
+    Some(postio_model::BillEvent {
+        account: row.account_id,
+        message,
+        domain: domain.to_ascii_lowercase(),
+        sent_at: row.date.unwrap_or(row.received_at),
+        kind: reading.kind,
+        due: reading.due,
+        at: reading.at,
+    })
+}
+
 async fn own_line_of(connection: &Checkout, message: MessageId) -> Option<String> {
     let stored = MessageRepository::new(connection)
         .body(message)

@@ -1,0 +1,15 @@
+From: Lantern Power <billing@power.example.test>
+To: Ada Norwood <ada@example.com>
+Subject: Your statement is ready
+Date: Mon, 1 Jun 2026 08:00:00 +0000
+Message-ID: <stmt-0601@power.example.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Your June statement is ready.
+
+Amount: $84.20.
+Payment due on June 24, 2026.
+
+Pay from your account page.

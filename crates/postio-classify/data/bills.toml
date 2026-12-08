@@ -1,0 +1,47 @@
+# What a bill's mail says (specs/020-today Q1 B): the words that make a
+# statement or an invoice, the phrases that put a due date after them, and
+# the phrases of a paid notice. Generic forms only, never a biller (constitution VII).
+#
+# A mail is a bill when its subject holds one of `bill_words` and a
+# `due_phrases` entry is followed by a date: `2026-03-14`, `March 14, 2026`,
+# `14 March 2026` or `3/14/2026`. A date without a year is not read. A mail
+# that holds a `paid_phrases` entry is a paid notice, which settles the
+# sender's earlier bills.
+
+bill_words = ["statement", "invoice", "bill", "payment"]
+
+due_phrases = [
+  "payment due on",
+  "payment due by",
+  "payment due",
+  "amount due on",
+  "amount due by",
+  "due on",
+  "due by",
+  "due date",
+  "pay by",
+]
+
+paid_phrases = [
+  "payment received",
+  "thank you for your payment",
+  "we received your payment",
+  "we have received your payment",
+  "your payment was successful",
+  "payment confirmation",
+]
+
+months = [
+  ["january", "jan"],
+  ["february", "feb"],
+  ["march", "mar"],
+  ["april", "apr"],
+  ["may"],
+  ["june", "jun"],
+  ["july", "jul"],
+  ["august", "aug"],
+  ["september", "sep", "sept"],
+  ["october", "oct"],
+  ["november", "nov"],
+  ["december", "dec"],
+]

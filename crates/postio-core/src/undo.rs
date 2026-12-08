@@ -33,6 +33,8 @@ pub enum UndoKind {
     UndismissMarker,
     DismissOrder,
     UndismissOrder,
+    DismissBill,
+    UndismissBill,
     Restore,
     Refilter,
     Sweep,
@@ -145,6 +147,8 @@ impl UndoKind {
             UndoKind::Tentative => "Accepted tentatively".to_owned(),
             UndoKind::DismissMarker => format!("Dismissed {count} {}", markers(count)),
             UndoKind::DismissOrder => format!("Dismissed {count} {}", orders(count)),
+            UndoKind::DismissBill => format!("Dismissed {count} {}", bills(count)),
+            UndoKind::UndismissBill => format!("Brought back {count} {}", bills(count)),
             UndoKind::UndismissOrder => format!("Brought back {count} {}", orders(count)),
             UndoKind::UndismissMarker => format!("Brought back {count} {}", markers(count)),
             UndoKind::Restore => format!("Restored {messages}"),
@@ -166,6 +170,10 @@ fn senders(count: usize) -> &'static str {
 
 fn orders(count: usize) -> &'static str {
     if count == 1 { "order" } else { "orders" }
+}
+
+fn bills(count: usize) -> &'static str {
+    if count == 1 { "bill" } else { "bills" }
 }
 
 fn markers(count: usize) -> &'static str {

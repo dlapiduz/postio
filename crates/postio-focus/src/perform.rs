@@ -725,6 +725,7 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                     .on_the_way(now)
                     .await
                     .map_err(|error| error.to_string()),
+                bills: client.bills_due().await.map_err(|error| error.to_string()),
             }
         }
         Request::AgendaPage {
