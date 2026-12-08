@@ -702,14 +702,18 @@ impl FocusWindow {
         {
             return compose.composer().handle_key(key, state);
         }
-        if key == gdk::Key::Tab
+        if matches!(key, gdk::Key::Tab | gdk::Key::Escape)
             && state.is_empty()
             && self.key_context() == KeyContext::Composer
             && self
                 .compose()
                 .is_some_and(|compose| compose.thread.suggestion().is_some())
         {
-            self.run_in_controller(CommandId::UseSuggestion);
+            self.run_in_controller(if key == gdk::Key::Tab {
+                CommandId::UseSuggestion
+            } else {
+                CommandId::DismissSuggestion
+            });
             return glib::Propagation::Stop;
         }
         // A picker at the row has the keyboard: its keys are the picker context's. The row menu has
