@@ -600,6 +600,17 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::TranslateReply {
+            answering,
+            draft,
+            stamp,
+        } => Reply::ReplyTranslated {
+            stamp,
+            answer: client
+                .translate_reply(answering, draft)
+                .await
+                .map_err(|error| error.to_string()),
+        },
         Request::DigestLikeThis { message, stamp } => Reply::LikeThis {
             stamp,
             answer: client

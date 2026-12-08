@@ -37,9 +37,55 @@ pub fn language_from_environment(var: impl Fn(&str) -> Option<String>) -> String
         .unwrap_or_else(|| "en".to_owned())
 }
 
+/// A language tag's English name, region ignored; the tag itself for a language not listed.
+pub fn language_name(tag: &str) -> String {
+    const NAMES: &[(&str, &str)] = &[
+        ("ar", "Arabic"),
+        ("cs", "Czech"),
+        ("da", "Danish"),
+        ("de", "German"),
+        ("el", "Greek"),
+        ("en", "English"),
+        ("es", "Spanish"),
+        ("fi", "Finnish"),
+        ("fr", "French"),
+        ("he", "Hebrew"),
+        ("hi", "Hindi"),
+        ("id", "Indonesian"),
+        ("it", "Italian"),
+        ("ja", "Japanese"),
+        ("ko", "Korean"),
+        ("nb", "Norwegian"),
+        ("nl", "Dutch"),
+        ("no", "Norwegian"),
+        ("pl", "Polish"),
+        ("pt", "Portuguese"),
+        ("ru", "Russian"),
+        ("sv", "Swedish"),
+        ("th", "Thai"),
+        ("tr", "Turkish"),
+        ("uk", "Ukrainian"),
+        ("vi", "Vietnamese"),
+        ("zh", "Chinese"),
+    ];
+    let language = tag.split(['-', '_']).next().unwrap_or(tag).to_lowercase();
+    NAMES
+        .iter()
+        .find(|(code, _)| *code == language)
+        .map_or_else(|| tag.to_owned(), |(_, name)| (*name).to_owned())
+}
+
 #[cfg(test)]
 mod language_tests {
-    use super::language_from_environment;
+    use super::{language_from_environment, language_name};
+
+    #[test]
+    fn a_tag_is_named_in_words_whatever_its_region() {
+        assert_eq!(language_name("de"), "German");
+        assert_eq!(language_name("pt-BR"), "Portuguese");
+        assert_eq!(language_name("zh_Hans"), "Chinese");
+        assert_eq!(language_name("tlh"), "tlh");
+    }
 
     fn from(pairs: &'static [(&str, &str)]) -> String {
         language_from_environment(|name| {

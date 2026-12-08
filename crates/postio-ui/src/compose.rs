@@ -1229,3 +1229,21 @@ mod frame_tests {
         assert_eq!(kept_note(None), "Draft saved to Drafts");
     }
 }
+
+pub const NOTHING_TO_TRANSLATE: &str = "Write your reply first, then translate it";
+pub const ALREADY_IN_THREADS_LANGUAGE: &str = "Your reply is already in the thread's language";
+pub const THREADS_LANGUAGE_UNKNOWN: &str = "Postio cannot tell which language this thread is in";
+pub const REPLY_NOT_TRANSLATED: &str = "Your reply could not be translated";
+
+pub fn translated_reply_title(into: &str) -> String {
+    format!("Your reply in {}", crate::translation::language_name(into))
+}
+
+pub fn pair_not_installed(from: &str, to: &str) -> String {
+    use crate::translation::language_name;
+    format!(
+        "{} to {} is not installed on this computer",
+        language_name(from),
+        language_name(to)
+    )
+}
