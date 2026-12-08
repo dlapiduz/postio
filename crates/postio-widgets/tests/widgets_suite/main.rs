@@ -89,6 +89,7 @@ mod settings_agents;
 mod settings_filters;
 mod settings_frame;
 mod settings_keys;
+mod settings_model;
 mod settings_privacy;
 mod settings_sync;
 mod settings_unsubscribe;
@@ -165,6 +166,18 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_native_quote::the_quote_opens_folded_to_its_first_lines",
         composer_native_quote::the_quote_opens_folded_to_its_first_lines as fn(),
+    ),
+    (
+        "composer_native_quote::a_folded_quote_says_how_many_lines_it_holds_back_and_its_notice_opens_it",
+        composer_native_quote::a_folded_quote_says_how_many_lines_it_holds_back_and_its_notice_opens_it as fn(),
+    ),
+    (
+        "composer_native_quote::the_notice_never_covers_the_text_below_the_quote",
+        composer_native_quote::the_notice_never_covers_the_text_below_the_quote as fn(),
+    ),
+    (
+        "composer_native_quote::the_count_leaves_out_the_blank_lines_between_paragraphs",
+        composer_native_quote::the_count_leaves_out_the_blank_lines_between_paragraphs as fn(),
     ),
     (
         "composer_native_image::an_inline_image_is_a_picture_of_its_blob_at_its_place",
@@ -1034,6 +1047,26 @@ const CASES: &[(&str, fn())] = &[
     (
         "settings_privacy::the_read_receipt_count_states_the_number_and_says_none_are_sent",
         settings_privacy::the_read_receipt_count_states_the_number_and_says_none_are_sent as fn(),
+    ),
+    (
+        "settings_model::the_gtk_app_offers_none_and_your_own_runtime_and_shows_the_file",
+        settings_model::the_gtk_app_offers_none_and_your_own_runtime_and_shows_the_file as fn(),
+    ),
+    (
+        "settings_model::choosing_none_removes_the_model_table_and_leaves_the_rest",
+        settings_model::choosing_none_removes_the_model_table_and_leaves_the_rest as fn(),
+    ),
+    (
+        "settings_model::a_runtime_is_written_on_return_and_another_computer_is_refused_in_words",
+        settings_model::a_runtime_is_written_on_return_and_another_computer_is_refused_in_words as fn(),
+    ),
+    (
+        "settings_model::a_file_that_says_system_selects_nothing_and_says_why",
+        settings_model::a_file_that_says_system_selects_nothing_and_says_why as fn(),
+    ),
+    (
+        "settings_model::the_model_pane_says_why_filing_stopped_while_the_switch_is_on",
+        settings_model::the_model_pane_says_why_filing_stopped_while_the_switch_is_on as fn(),
     ),
     (
         "settings_sync::the_local_store_box_follows_the_accounts_and_their_weights",

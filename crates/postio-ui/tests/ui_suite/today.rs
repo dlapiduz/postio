@@ -112,6 +112,7 @@ fn screen(needs: &[NeedsYou], events: &[AgendaEntry]) -> today::TodayScreen {
         loaded: true,
         whys: &Default::default(),
         orders: &[],
+        bills: &[],
         readings: &Default::default(),
     })
 }
@@ -206,7 +207,7 @@ fn an_event_says_when_it_is_and_whether_it_overlaps_another() {
 fn the_cursor_is_one_row_across_both_parts() {
     let needs = [mail(1, MarkerKind::Question), mail(2, MarkerKind::Todo)];
     let events = [event(3, "Vendor call", at(7, 15, 0), 45)];
-    let rows = today::row_count(&needs, &events, &[], now(), &TimeZone::UTC);
+    let rows = today::row_count(&needs, &events, &[], &[], now(), &TimeZone::UTC);
     assert_eq!(rows, 3);
 
     let screen = today::screen(&today::Inputs {
@@ -217,6 +218,7 @@ fn the_cursor_is_one_row_across_both_parts() {
         cursor: Some(2),
         whys: &Default::default(),
         orders: &[],
+        bills: &[],
         readings: &Default::default(),
         loaded: true,
     });
@@ -246,6 +248,7 @@ fn a_row_carries_the_models_why_only_when_it_has_one() {
         loaded: true,
         whys: &whys,
         orders: &[],
+        bills: &[],
         readings: &Default::default(),
     });
     let shown = &part(&screen, PartKind::NeedsYou).rows;
@@ -276,6 +279,7 @@ fn with_orders(orders: &[postio_model::Order]) -> today::TodayScreen {
         loaded: true,
         whys: &Default::default(),
         orders,
+        bills: &[],
         readings: &Default::default(),
     })
 }
@@ -322,7 +326,7 @@ fn the_ring_walks_on_into_the_orders() {
     let events = [event(3, "Vendor call", at(7, 15, 0), 45)];
     let orders = [parcel(1, postio_model::OrderStatus::Shipped, Some("4821"))];
     assert_eq!(
-        today::row_count(&[], &events, &orders, now(), &TimeZone::UTC),
+        today::row_count(&[], &events, &orders, &[], now(), &TimeZone::UTC),
         2
     );
 }
@@ -343,10 +347,91 @@ fn what_the_mail_says_about_arrival_follows_the_status() {
         loaded: true,
         whys: &Default::default(),
         orders: &orders,
+        bills: &[],
         readings: &readings,
     });
     assert_eq!(
         part(&screen, PartKind::OnTheWay).rows[0].detail,
         "Shipped \u{b7} arrive on Friday 12 June"
+    );
+}
+
+fn owed(message: i64, domain: &str, due: jiff::civil::Date) -> postio_model::Bill {
+    postio_model::Bill {
+        account: postio_model::AccountId::new(1),
+        message: postio_model::MessageId::new(message),
+        domain: domain.to_owned(),
+        sent_at: at(1, 9, 0),
+        due,
+    }
+}
+
+fn with_bills(bills: &[postio_model::Bill]) -> today::TodayScreen {
+    today::screen(&today::Inputs {
+        needs: &[],
+        events: &[],
+        now: now(),
+        zone: &TimeZone::UTC,
+        cursor: None,
+        loaded: true,
+        whys: &Default::default(),
+        orders: &[],
+        bills,
+        readings: &Default::default(),
+    })
+}
+
+#[test]
+fn bills_due_is_a_part_only_while_one_is_unpaid_and_comes_last() {
+    assert!(
+        with_bills(&[])
+            .parts
+            .iter()
+            .all(|part| part.kind != PartKind::BillsDue)
+    );
+    let screen = with_bills(&[owed(
+        7,
+        "power.example.test",
+        jiff::civil::date(2026, 12, 24),
+    )]);
+    assert_eq!(
+        screen.parts.last().map(|part| part.kind),
+        Some(PartKind::BillsDue)
+    );
+    assert_eq!(PartKind::BillsDue.title(), "Bills due");
+}
+
+#[test]
+fn a_bill_says_who_and_when_in_words_a_person_uses() {
+    let today = now().to_zoned_datetime(TimeZone::UTC).date();
+    let screen = with_bills(&[
+        owed(1, "late.example.test", today.yesterday().unwrap()),
+        owed(2, "now.example.test", today),
+        owed(3, "soon.example.test", today.tomorrow().unwrap()),
+        owed(4, "later.example.test", jiff::civil::date(2026, 12, 24)),
+    ]);
+    let rows = &part(&screen, PartKind::BillsDue).rows;
+    let details: Vec<&str> = rows.iter().map(|row| row.detail.as_str()).collect();
+    assert_eq!(rows[0].title, "late.example.test");
+    assert!(details[0].starts_with("Overdue"), "{details:?}");
+    assert_eq!(details[1], "Due today");
+    assert_eq!(details[2], "Due tomorrow");
+    assert_eq!(details[3], "Due Thu 24 Dec");
+    assert_eq!(
+        rows[0].key,
+        today::RowKey::Bill(postio_model::MessageId::new(1))
+    );
+}
+
+#[test]
+fn the_ring_walks_on_into_the_bills() {
+    let bills = [owed(
+        7,
+        "power.example.test",
+        jiff::civil::date(2026, 12, 24),
+    )];
+    assert_eq!(
+        today::row_count(&[], &[], &[], &bills, now(), &TimeZone::UTC),
+        1
     );
 }

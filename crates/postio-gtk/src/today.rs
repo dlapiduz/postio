@@ -62,6 +62,14 @@ impl TodayView {
         said
     }
 
+    pub fn show_scope(&self, footer: &postio_ui::scope::FooterView) {
+        self.footer.set(footer);
+    }
+
+    pub fn has_keyboard(&self) -> bool {
+        self.scroller.is_focus()
+    }
+
     pub fn focus(&self) {
         self.scroller.grab_focus();
     }

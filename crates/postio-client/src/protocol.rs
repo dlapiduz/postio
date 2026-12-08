@@ -28,6 +28,7 @@ pub struct FocusCounts {
     pub unread: u32,
     pub has_action: u32,
     pub filtered_today: u32,
+    pub model_filing_stopped: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -253,6 +254,7 @@ pub enum Req {
     OnTheWay {
         now: jiff::Timestamp,
     },
+    BillsDue,
     UndoTop,
     ReplySource(MessageId),
     DraftBehind(MessageId),
@@ -477,6 +479,19 @@ pub enum Req {
         entry: postio_vault::NoteEntry,
     },
     DigestSummary(postio_model::DeliveryId),
+    ThreadSummary(MessageId),
+    ModelInput,
+    CatchUp,
+    AskMail {
+        question: String,
+        query: postio_search::ParsedQuery,
+    },
+    SuggestQuery {
+        words: String,
+        saved: Vec<String>,
+        stamp: u64,
+    },
+    AttachmentSummary(postio_model::ids::AttachmentId),
     EmbeddingProgress,
     EarlierAbout(MessageId),
     /// `None` when no model with `like_this` on is configured, or the model picked none.
@@ -544,6 +559,66 @@ impl DigestRuleDraft {
             at,
         })
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThreadSummarySource {
+    pub message: MessageId,
+    pub sender: String,
+    pub sent: Option<jiff::Timestamp>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThreadSummaryReply {
+    Off,
+    Written {
+        synopsis: postio_model::summary::ThreadSynopsis,
+        model: String,
+        sources: Vec<ThreadSummarySource>,
+    },
+    NotAnswering {
+        at: String,
+    },
+    Nothing {
+        model: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CatchUpReply {
+    Off,
+    Written {
+        synopsis: postio_model::summary::ThreadSynopsis,
+        model: String,
+        sources: Vec<ThreadSummarySource>,
+        threads: Vec<(MessageId, postio_model::ThreadId)>,
+        since: jiff::Timestamp,
+        covered: u32,
+        total: u32,
+    },
+    NotAnswering {
+        at: String,
+    },
+    Nothing {
+        since: jiff::Timestamp,
+        total: u32,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AskedStatement {
+    pub number: u32,
+    pub message: MessageId,
+    pub sender: String,
+    pub text: String,
+    pub excerpt: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AskedMail {
+    Off,
+    Answered(Vec<AskedStatement>),
+    Nothing,
 }
 
 /// Queries in the one language, never text a model wrote.
@@ -647,6 +722,7 @@ pub enum Resp {
     TodayOrder(Vec<MessageId>),
     OrderReading(Vec<(postio_model::OrderId, postio_model::OrderWords)>),
     OnTheWay(Vec<postio_model::Order>),
+    BillsDue(Vec<postio_model::Bill>),
     UndoTop(Option<String>),
     ReplySource(Option<Box<(postio_model::Message, Account)>>),
     Draft(Option<Box<Draft>>),
@@ -693,6 +769,12 @@ pub enum Resp {
     DigestPreview(DigestPreview),
     DigestLikeThis(Option<LikeThisRule>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
+    ThreadSummary(ThreadSummaryReply),
+    ModelInput(Option<String>),
+    SuggestedQuery(Option<String>),
+    AskedMail(AskedMail),
+    CaughtUp(CatchUpReply),
+    AttachmentSummary(Option<postio_model::summary::AttachmentSummary>),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),

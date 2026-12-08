@@ -46,13 +46,13 @@ const ENTRIES: &[Entry] = &[
         path: "reader.zoom",
         kind: "integer",
         default: "100",
-        description: "How large messages are drawn, in percent: one of 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250 or 300. Another value loads as the nearest step.",
+        description: "Message size in percent, from 50 to 300; another value loads as the nearest step.",
     },
     Entry {
         path: "sync.check_for_mail",
         kind: "string",
         default: "\"idle\"",
-        description: "How Postio learns about new mail: `idle` (hold an `IDLE` connection on INBOX for push delivery), `poll` (no `IDLE`, every mailbox reconciled on `poll_interval_secs`), or `manual` (never checks on its own).",
+        description: "How Postio learns of new mail: `idle` (push over `IDLE` on INBOX), `poll` (every mailbox each `poll_interval_secs`) or `manual` (never on its own).",
     },
     Entry {
         path: "sync.poll_interval_secs",
@@ -88,7 +88,7 @@ const ENTRIES: &[Entry] = &[
         path: "sync.max_inline_bytes",
         kind: "integer",
         default: "262144",
-        description: "The largest inline part fetched with the message's text. A `cid:` image under this size arrives with the body, so HTML mail reads offline; `0` turns this off.",
+        description: "The largest inline part fetched with the text, so `cid:` images read offline; `0` turns this off.",
     },
     Entry {
         path: "sync.initial_sync_messages",
@@ -118,13 +118,13 @@ const ENTRIES: &[Entry] = &[
         path: "sync.empty_junk_after_days",
         kind: "integer",
         default: "0 (never)",
-        description: "Permanently delete Junk older than this many days, here and on the server. Flagged mail is kept. 0 leaves Junk alone.",
+        description: "Delete Junk older than this many days, here and on the server. Flagged mail stays. 0 keeps all.",
     },
     Entry {
         path: "sync.empty_trash_after_days",
         kind: "integer",
         default: "0 (never)",
-        description: "Permanently delete Trash older than this many days, here and on the server. Flagged mail is kept. 0 leaves Trash alone.",
+        description: "Delete Trash older than this many days, here and on the server. Flagged mail stays. 0 keeps all.",
     },
     Entry {
         path: "storage.max_bytes",
@@ -203,8 +203,8 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "true",
         description: "Focus files spam and automated updates away as they arrive, each \
-                       with its reason and one key from restored. `false` stops filing new \
-                       mail away; what is already filtered stays where it is.",
+                       with its reason and one key from restored. `false` stops new filing; \
+                       what is filtered stays.",
     },
     Entry {
         path: "focus.reading",
@@ -218,9 +218,9 @@ const ENTRIES: &[Entry] = &[
         path: "focus.after_unsubscribe",
         kind: "string",
         default: "\"archive\"",
-        description: "What the notice after you unsubscribe (M) offers to do with the mail \
-                       that list already sent: `archive` or `delete`. Either is one undoable \
-                       action, and nothing moves unless you press the notice's button.",
+        description: "What the notice after you unsubscribe (M) offers for the list's mail: \
+                       `archive` or `delete`. Either is one undoable action; nothing moves \
+                       unless you press the button.",
     },
     Entry {
         path: "focus.filter.never",
@@ -235,8 +235,8 @@ const ENTRIES: &[Entry] = &[
         kind: "array of tables",
         default: "[]",
         description: "Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` \
-                       `question` or `todo`. Focus writes one when a kind is dismissed three \
-                       times for the same sender, and undo takes it back.",
+                       `question` or `todo`. Focus writes one after three dismissals; undo \
+                       takes it back.",
     },
     Entry {
         path: "focus.digests.name",
@@ -274,10 +274,9 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.endpoint",
         kind: "string",
         default: "none (required)",
-        description: "Where the model runs, on this computer only: \
-                       `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, \
-                       `http://localhost:<port>/v1`, `unix:<socket path>`, or \
-                       `system`, the operating system's model. Anything else is refused.",
+        description: "Where the model runs, on this computer: `http://127.0.0.1:<port>/v1` \
+                       (or `[::1]`, `localhost`), `unix:<socket path>` or `system`. Anything \
+                       else is refused.",
     },
     Entry {
         path: "focus.model.model",
@@ -289,25 +288,55 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.needs_action",
         kind: "boolean",
         default: "true",
-        description: "Mark questions and to-dos with the model; the detector answers when it cannot.",
+        description: "Mark questions and to-dos.",
     },
     Entry {
         path: "focus.model.digest_summary",
         kind: "boolean",
         default: "true",
-        description: "Have the model summarise each digest, every statement citing its mail.",
+        description: "Summarise each digest, citing its mail.",
     },
     Entry {
         path: "focus.model.like_this",
         kind: "boolean",
         default: "true",
-        description: "Offer \"Digest mail like this\", which asks the model for a rule.",
+        description: "Digest mail like this.",
+    },
+    Entry {
+        path: "focus.model.thread_summary",
+        kind: "boolean",
+        default: "true",
+        description: "Summarise thread.",
+    },
+    Entry {
+        path: "focus.model.query_suggestion",
+        kind: "boolean",
+        default: "true",
+        description: "Suggested queries.",
+    },
+    Entry {
+        path: "focus.model.ask_mail",
+        kind: "boolean",
+        default: "true",
+        description: "Ask your mail.",
+    },
+    Entry {
+        path: "focus.model.catch_up",
+        kind: "boolean",
+        default: "true",
+        description: "Catch me up.",
+    },
+    Entry {
+        path: "focus.model.accounts",
+        kind: "table",
+        default: "none",
+        description: "Per-address, off only.",
     },
     Entry {
         path: "focus.model.today_why",
         kind: "boolean",
         default: "true",
-        description: "Say why a row waits on you.",
+        description: "Say why a row waits.",
     },
     Entry {
         path: "focus.model.today_order",
@@ -319,13 +348,19 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.orders",
         kind: "boolean",
         default: "false",
-        description: "Read orders' arrival and items.",
+        description: "Read orders' arrival.",
     },
     Entry {
         path: "focus.model.semantic_search",
         kind: "boolean",
         default: "false",
         description: "Also find mail by meaning. Off deletes the embeddings.",
+    },
+    Entry {
+        path: "focus.model.attachment_summary",
+        kind: "boolean",
+        default: "true",
+        description: "Offer \"What's in this attachment\", a summary with page references.",
     },
     Entry {
         path: "focus.model.embedding_model",
@@ -340,10 +375,34 @@ const ENTRIES: &[Entry] = &[
         description: "Read the words in images and scanned PDFs, for search.",
     },
     Entry {
+        path: "focus.model.transcription",
+        kind: "boolean",
+        default: "false",
+        description: "Hear voice messages and audio attachments, for search.",
+    },
+    Entry {
         path: "focus.model.filing",
         kind: "boolean",
         default: "false",
         description: "File new mail no rule decides; unsure mail stays put.",
+    },
+    Entry {
+        path: "focus.model.follow_ups",
+        kind: "boolean",
+        default: "false",
+        description: "Bring back a sent question nobody answered.",
+    },
+    Entry {
+        path: "focus.model.scam_warnings",
+        kind: "boolean",
+        default: "false",
+        description: "Warn when a stranger asks for a password or payment.",
+    },
+    Entry {
+        path: "focus.model.gist",
+        kind: "boolean",
+        default: "false",
+        description: "A one-line gist under a long message's subject.",
     },
     Entry {
         path: "focus.vault.path",
@@ -420,7 +479,12 @@ model = \"a-small-model\"
 needs_action = true
 digest_summary = true
 like_this = true
+attachment_summary = true
 text_recognition = false
+follow_ups = false
+scam_warnings = false
+gist = false
+transcription = false
 
 [focus.vault]
 path = \"~/Notes\"
@@ -460,39 +524,38 @@ const PROSE: &[(&str, &str)] = &[
     ),
     (
         "focus.digests",
-        "One table per rule. The file's order is the order the rules are \
-         matched in, and the first rule that matches holds the message. Mail \
+        "One table per rule, matched in file order; the first match holds \
+         the message. Mail \
          with an invitation, a question or a to-do in it is never held, and \
          neither is a thread you have written in.\n\
          \n\
          **When a rule comes due.** The next delivery is the first time the \
          cadence, day and `at` name after the previous delivery, or after the \
-         rule was made, in the local time zone. Days are calendar days, so a weekly digest \
-         keeps its time across a change of the clocks. A time the clocks skip is pushed \
-         forward by the gap; one they repeat comes due once, at its first \
-         occurrence. Monthly days stop at 28, so every month has one. A \
-         delivery that came due while Focus was closed is made once when it \
-         next opens, and a delivery with nothing held is not made at all.\n\
+         rule was made, in the local time zone. Days are calendar \
+         days, so a weekly digest keeps its time across clock changes. A \
+         skipped time is pushed forward by the gap; a repeated one comes due \
+         once. Monthly days stop at 28, so every month has one. A delivery \
+         due while Focus was closed is made once when it opens; one with \
+         nothing held is not made.\n\
          \n\
-         A rule that does not validate is not applied, and the other rules \
-         still are. Validation reports a missing or repeated name, an empty \
-         or unreadable query, an unknown cadence, and a day or time that does \
-         not fit.\n",
+         A rule that does not validate is not applied; the others still are. \
+         Validation reports a missing or repeated name, a missing, empty or \
+         unreadable query, an unknown cadence, a day that does not fit it, and \
+         a bad time.\n",
     ),
     (
         "focus.model",
         "**Absent means off.** Without this section nothing connects to a \
          model: the built-in detector marks questions and to-dos. It uses the model you \
          run, through the OpenAI-compatible `/chat/completions`, or with \
-         `system` Apple Intelligence in the Mac app. A section naming no \
-         usable model is reported and unused.\n",
+         `system` Apple Intelligence in the Mac app.\n",
     ),
     (
         "focus.vault",
-        "Where Focus captures a message as a task or a note. A task is one \
+        "Where messages become tasks or notes. A task is one \
          Obsidian Tasks line whose link opens the message in Focus, as \
          `postio://message/<id>`. A vault that is not a folder here, or a \
-         note named outside it, is reported, and nothing is captured.\n",
+         note named outside it, is reported.\n",
     ),
 ];
 

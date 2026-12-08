@@ -16,6 +16,13 @@ fn now() -> jiff::Timestamp {
         .timestamp()
 }
 
+fn far_future() -> jiff::Timestamp {
+    jiff::civil::datetime(2100, 1, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+}
+
 fn ago(hours: i64) -> jiff::Timestamp {
     now() - jiff::SignedDuration::from_hours(hours)
 }
@@ -214,7 +221,7 @@ async fn mail_the_person_answered_or_put_away_or_dismissed_never_needs_them() {
     )
     .await;
     MessageRepository::new(&connection)
-        .snooze(&[asleep], now() + jiff::SignedDuration::from_hours(48))
+        .snooze(&[asleep], far_future())
         .await
         .expect("snoozed");
     for message in [asked, replied_to, archived, dismissed, asleep] {

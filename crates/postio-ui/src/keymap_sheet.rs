@@ -92,6 +92,9 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::ThreadMenu
         | C::ViewSource
         | C::Print
+        | C::SummariseThread
+        | C::CatchMeUp
+        | C::ShowModelInput
         | C::OpenAttachmentOrLink
         | C::ViewOriginal
         | C::ToggleReaderView
@@ -133,6 +136,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CancelSend
         | C::DismissMarker
         | C::DismissOrder
+        | C::DismissBill
         | C::MoreActions
         | C::PickerChoose0
         | C::PickerChoose1

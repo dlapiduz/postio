@@ -25,7 +25,7 @@ public final class PostioSession {
         PostioSession(
             inner: try Session.openAt(
                 storePath: nil, systemModel: SystemModels.provided(), systemReader: nil,
-                translator: nil))
+                systemEmbedder: AppleSystemEmbedder(), translator: nil))
     }
 
     /// `false` for an unknown word, and always outside a demo build.
@@ -524,6 +524,17 @@ public final class PostioSession {
 
     public nonisolated func openChoices(_ message: Int64, _ document: String) -> OpenChoicesFfi {
         inner.openChoices(message: message, document: document)
+    }
+
+    public nonisolated func readingAttachment(_ name: String) -> String {
+        inner.readingAttachment(name: name)
+    }
+
+    /// Never on the main actor: it waits on the model.
+    public nonisolated func attachmentSummary(_ attachment: Int64, name: String) async
+        -> AttachmentSaidFfi
+    {
+        await inner.attachmentSummary(attachment: attachment, name: name)
     }
 
     /// Never on the main actor, as `openAttachment`.

@@ -15,6 +15,8 @@ public protocol MessageWindowSource: AnyObject, Sendable {
     func activateUnsubscribe(_ message: Int64) -> String?
     func listMailOffer(_ message: Int64) -> ListMailOfferFfi?
     func clearListMail(_ message: Int64, _ delete: Bool) -> String?
+    func readingAttachment(_ name: String) -> String
+    func attachmentSummary(_ attachment: Int64, name: String) async -> AttachmentSaidFfi
 }
 
 extension PostioSession: MessageWindowSource {}
@@ -28,6 +30,11 @@ public final class MessageWindowModel {
         public let message: Int64
         public let index: UInt32
         public let total: UInt32
+    }
+
+    public struct Said: Equatable, Sendable {
+        public let title: String
+        public let statements: [AttachmentStatementFfi]
     }
 
     /// Chrome and body are read together so neither is drawn over the other message's.
@@ -87,6 +94,7 @@ public final class MessageWindowModel {
     /// The one place a chosen attachment leaves Postio.
     @ObservationIgnored private let handOff: (URL) -> Void
     public private(set) var notice: String?
+    public private(set) var said: Said?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var away = false
     /// Not started again for this message until another is shown.
@@ -193,6 +201,7 @@ public final class MessageWindowModel {
         unsubscribing.clear()
         notice = nil
         noticeTask?.cancel()
+        said = nil
         if wasOpen != (false, false) { tell() }
     }
 
@@ -279,6 +288,29 @@ public final class MessageWindowModel {
                     present(choices)
                 }
             })
+    }
+
+    public func askWhatsIn(_ attachment: Int64, name: String) {
+        guard displayed != nil else { return }
+        let source = engine
+        say(source.readingAttachment(name))
+        pending.append(
+            Task { [weak self] in
+                let answer = await Task.detached {
+                    await source.attachmentSummary(attachment, name: name)
+                }.value
+                guard let self, self.place != nil else { return }
+                switch answer {
+                case let .said(title, statements):
+                    self.said = Said(title: title, statements: statements)
+                case let .notice(words):
+                    self.say(words)
+                }
+            })
+    }
+
+    public func dismissSaid() {
+        said = nil
     }
 
     public func openLink(_ target: String) {

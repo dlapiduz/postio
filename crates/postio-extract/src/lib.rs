@@ -16,7 +16,7 @@ mod system;
 mod text;
 pub mod wire;
 
-pub use system::{SystemReader, is_scan_candidate, read_scan};
+pub use system::{SystemReader, is_audio, is_scan_candidate, read_scan, read_transcript};
 
 use limits::{Budget, Stop};
 

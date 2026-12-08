@@ -110,6 +110,9 @@ pub fn runner_info() -> RunnerInfo {
         ("scheme", &["light", "dark"][..]),
         ("width", &["normal", "wide", "narrow"][..]),
         ("text", &["100", "200"][..]),
+        ("meaning", &["off", "on"][..]),
+        ("summaries", &["off", "on"][..]),
+        ("bills", &["off", "on"][..]),
     ]
     .into_iter()
     .map(|(axis, values)| {
@@ -148,7 +151,7 @@ pub enum Preset {
 }
 
 impl Preset {
-    pub const ALL: [Preset; 22] = [
+    pub const ALL: [Preset; 23] = [
         Preset::Settings(Section::Accounts),
         Preset::Settings(Section::Calendars),
         Preset::Settings(Section::Filtering),
@@ -159,6 +162,7 @@ impl Preset {
         Preset::Settings(Section::Privacy),
         Preset::Settings(Section::ConfigFile),
         Preset::Settings(Section::Agents),
+        Preset::Settings(Section::Model),
         Preset::AccountForm,
         Preset::SignatureEditor,
         Preset::AccountWeights,
@@ -185,6 +189,7 @@ impl Preset {
             Preset::Settings(Section::Privacy) => "settings/privacy",
             Preset::Settings(Section::ConfigFile) => "settings/configfile",
             Preset::Settings(Section::Agents) => "settings/agents",
+            Preset::Settings(Section::Model) => "settings/model",
             Preset::Settings(_) => "settings",
             Preset::AccountForm => "settings/account-form",
             Preset::SignatureEditor => "settings/signature-editor",
@@ -490,6 +495,45 @@ fn config_path(name: &str) -> PathBuf {
 
 /// `hold_body` takes one seeded body away before the window opens, for a `body_arrived` step to
 /// bring back.
+async fn record_a_bill(
+    database: &postio_storage::Store,
+    account: postio_model::AccountId,
+) -> Result<(), String> {
+    let connection = database
+        .connect()
+        .await
+        .map_err(|error| error.to_string())?;
+    let message = postio_storage::sql::scalar(
+        &connection,
+        "SELECT id FROM messages WHERE account_id = ?1 ORDER BY id LIMIT 1",
+        [account.get()],
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+    postio_storage::repository::BillRepository::new(&connection)
+        .record(&postio_model::BillEvent {
+            account,
+            message: postio_model::MessageId::new(message),
+            domain: "power.example.test".to_owned(),
+            sent_at: jiff::Timestamp::now(),
+            kind: postio_model::BillKind::Due,
+            due: Some(jiff::civil::date(2026, 6, 24)),
+            at: postio_model::Found {
+                part: postio_model::Part::Text,
+                span: 0..10,
+            },
+        })
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[derive(Clone, Copy, Default)]
+struct Seeded {
+    meaning: bool,
+    summaries: bool,
+    bills: bool,
+}
+
 async fn acting(
     seed: Seed,
     size: (i32, i32),
@@ -497,6 +541,7 @@ async fn acting(
     hold_body: bool,
     vault: bool,
     reuse_seed: bool,
+    with: Seeded,
 ) -> Result<Started, String> {
     let (database, account) = if reuse_seed {
         seeded_once_then_copied(seed).await
@@ -505,6 +550,9 @@ async fn acting(
     };
     if hold_body {
         super::hold_back_body(&database, account).await?;
+    }
+    if with.meaning {
+        postio_demo::embed_demo(&database).await;
     }
     let vault = vault
         .then(super::demo_vault)
@@ -516,8 +564,17 @@ async fn acting(
             super::config(),
             vault.path().display()
         ),
+        None if with.meaning => postio_demo::earlier_config(),
         None => super::config(),
     };
+    let config = if with.summaries {
+        format!("{config}{}", super::DEMO_MODEL)
+    } else {
+        config
+    };
+    if with.bills {
+        record_a_bill(&database, account).await?;
+    }
     let config = if seed == Seed::Proposal {
         format!("{config}\n{}", proposal_sharing(&database, account).await?)
     } else {
@@ -1218,7 +1275,27 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
     let vault = board.preset.as_deref() == Some(Preset::Vault.id());
-    let started = match acting(base, size, &board.name, hold_body, vault, false).await {
+    let meaning = options.variant.get("meaning").is_some_and(|on| on == "on");
+    let summaries = options
+        .variant
+        .get("summaries")
+        .is_some_and(|on| on == "on");
+    let bills = options.variant.get("bills").is_some_and(|on| on == "on");
+    let started = match acting(
+        base,
+        size,
+        &board.name,
+        hold_body,
+        vault,
+        false,
+        Seeded {
+            meaning,
+            summaries,
+            bills,
+        },
+    )
+    .await
+    {
         Ok(started) => started,
         Err(message) => {
             played.status = Status::Error { message };
@@ -1601,9 +1678,17 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
     );
     hold_still();
     let (size, _) = apply_variant(&BTreeMap::new());
-    let started = acting(seed, size, "every-command", false, false, true)
-        .await
-        .ok()?;
+    let started = acting(
+        seed,
+        size,
+        "every-command",
+        false,
+        false,
+        true,
+        Seeded::default(),
+    )
+    .await
+    .ok()?;
     deliver::drain();
     for command in setup {
         let _ = deliver_input(

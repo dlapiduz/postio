@@ -336,6 +336,10 @@ impl FocusConfig {
             .is_some_and(|model| model.text_recognition)
     }
 
+    pub fn transcription(&self) -> bool {
+        self.model.as_ref().is_some_and(|model| model.transcription)
+    }
+
     /// Reading it connects to nothing and looks nothing up.
     pub fn model_for(
         &self,
@@ -348,8 +352,25 @@ impl FocusConfig {
         model.usable().ok()
     }
 
+    /// `model_for`, unless the account's own switch is off.
+    pub fn model_for_account(
+        &self,
+        feature: crate::model::ModelFeature,
+        account: &str,
+    ) -> Option<crate::model::ModelSource<'_>> {
+        let model = self.model.as_ref()?;
+        if !model.switched_on_for(feature, account) {
+            return None;
+        }
+        model.usable().ok()
+    }
+
     pub fn embedding(&self) -> Option<(crate::model::ModelEndpoint, &str)> {
         self.model.as_ref()?.embedding()
+    }
+
+    pub fn embedding_source(&self) -> Option<crate::model::ModelSource<'_>> {
+        self.model.as_ref()?.embedding_source()
     }
 
     /// A rule validation reports is left out and the others still apply (ADR 0008 Q6). Whether each

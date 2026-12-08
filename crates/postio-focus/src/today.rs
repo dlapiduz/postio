@@ -15,6 +15,7 @@ pub(crate) struct Today {
     needs: Vec<NeedsYou>,
     events: Vec<AgendaEntry>,
     orders: Vec<postio_model::Order>,
+    bills: Vec<postio_model::Bill>,
     position: Option<usize>,
     stamp: u64,
     loaded: bool,
@@ -80,6 +81,7 @@ impl FocusController {
             needs: Vec::new(),
             events: Vec::new(),
             orders: Vec::new(),
+            bills: Vec::new(),
             position: None,
             stamp: 0,
             loaded: false,
@@ -116,11 +118,13 @@ impl FocusController {
         needs: Result<Vec<NeedsYou>, String>,
         events: Result<Vec<AgendaEntry>, String>,
         orders: Result<Vec<postio_model::Order>, String>,
+        bills: Result<Vec<postio_model::Bill>, String>,
     ) -> Vec<Step> {
         let Some(today) = self.today.as_mut().filter(|today| today.stamp == stamp) else {
             return Vec::new();
         };
-        let held = today.position.and_then(|at| self.row_key(at));
+        let before = today.position;
+        let held = before.and_then(|at| self.row_key(at));
         let today = self.today.as_mut().expect("checked above");
         if let Ok(mut found) = needs {
             postio_model::today::rule_order(&mut found);
@@ -132,10 +136,14 @@ impl FocusController {
         if let Ok(found) = orders {
             today.orders = found;
         }
+        if let Ok(found) = bills {
+            today.bills = found;
+        }
         today.loaded = true;
-        let position = held
-            .and_then(|key| self.find_row(&key))
-            .or_else(|| (self.today_rows() > 0).then_some(0));
+        let position = held.and_then(|key| self.find_row(&key)).or_else(|| {
+            let rows = self.today_rows();
+            (rows > 0).then(|| before.unwrap_or(0).min(rows - 1))
+        });
         if let Some(today) = self.today.as_mut() {
             today.position = position;
         }
@@ -271,6 +279,7 @@ impl FocusController {
                 &today.needs,
                 &today.events,
                 &today.orders,
+                &today.bills,
                 self.now().timestamp(),
                 &Self::zone(),
             )
@@ -290,6 +299,7 @@ impl FocusController {
             loaded: today.loaded,
             whys: &today.whys,
             orders: &today.orders,
+            bills: &today.bills,
             readings: &today.readings,
         })
         .parts
@@ -306,7 +316,7 @@ impl FocusController {
         self.shown_rows().iter().position(|row| &row.key == key)
     }
 
-    fn draw_today(&self) -> Vec<Step> {
+    pub(crate) fn draw_today(&self) -> Vec<Step> {
         let Some(today) = self.today.as_ref() else {
             return Vec::new();
         };
@@ -319,6 +329,7 @@ impl FocusController {
             loaded: today.loaded,
             whys: &today.whys,
             orders: &today.orders,
+            bills: &today.bills,
             readings: &today.readings,
         });
         screen.footer = today::footer(self.bar.keymap());
@@ -460,6 +471,14 @@ impl FocusController {
                 }
                 steps
             }
+            RowKey::Bill(message) => {
+                let mut held = crate::cursor::Cursor::default();
+                std::mem::swap(&mut self.cursor, &mut held);
+                self.cursor.moved_to(Some(0));
+                let steps = self.list_steps(CommandId::OpenMessage, &OrderRows(message));
+                std::mem::swap(&mut self.cursor, &mut held);
+                steps
+            }
             RowKey::Order(_, latest) => {
                 let mut held = crate::cursor::Cursor::default();
                 std::mem::swap(&mut self.cursor, &mut held);
@@ -497,6 +516,16 @@ impl FocusController {
         let Some(today) = self.today.as_ref() else {
             return Vec::new();
         };
+        if id == CommandId::Archive
+            && let Some(RowKey::Bill(message)) = today.position.and_then(|at| self.row_key(at))
+        {
+            return vec![Step::Ask(Request::Post(
+                postio_core::Command::DismissBill {
+                    message,
+                    dismissed: true,
+                },
+            ))];
+        }
         if id == CommandId::Archive
             && let Some(RowKey::Order(order, _)) = today.position.and_then(|at| self.row_key(at))
         {

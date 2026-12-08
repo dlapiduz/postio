@@ -4,18 +4,40 @@
 use std::sync::{Arc, Mutex};
 
 use postio_ai::{
-    Client, Embedder, FilingModel, Model, NeedsActionModel, OrderReader, System, SystemModel,
-    Transport,
+    Client, Embedder, FilingModel, Model, NeedsActionModel, OrderReader, System, SystemEmbedder,
+    SystemEmbedding, SystemModel, Transport,
 };
 use postio_config::{FocusConfig, ModelEndpoint, ModelFeature, ModelSource};
 use postio_model::egress::EgressSink;
 
+pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
+    match feature {
+        ModelFeature::NeedsAction => Some("needs_action"),
+        ModelFeature::Filing => Some("filing"),
+        ModelFeature::TodayOrder => Some("today_order"),
+        ModelFeature::FollowUps => Some("follow_ups"),
+        ModelFeature::ScamWarnings => Some("scam_warnings"),
+        ModelFeature::DigestSummary
+        | ModelFeature::LikeThis
+        | ModelFeature::AttachmentSummary
+        | ModelFeature::ThreadSummary
+        | ModelFeature::QuerySuggestion
+        | ModelFeature::AskMail
+        | ModelFeature::CatchUp
+        | ModelFeature::TodayWhy
+        | ModelFeature::Orders
+        | ModelFeature::Gist => None,
+    }
+}
+
 pub(crate) struct Models {
+    last_sent: Arc<Mutex<Option<String>>>,
     transport: Option<Arc<dyn Transport>>,
     egress: Arc<dyn EgressSink>,
     client: Mutex<Option<(ModelEndpoint, String, Arc<Client>)>>,
     embedder: Mutex<Option<(ModelEndpoint, String, Arc<Client>)>>,
     system: Option<Arc<dyn SystemModel>>,
+    system_embedding: Option<Arc<dyn SystemEmbedding>>,
     asked_of_system: Mutex<Option<Arc<System>>>,
 }
 
@@ -30,15 +52,22 @@ impl Models {
         transport: Option<Arc<dyn Transport>>,
         egress: Arc<dyn EgressSink>,
         system: Option<Arc<dyn SystemModel>>,
+        system_embedding: Option<Arc<dyn SystemEmbedding>>,
     ) -> Self {
         Self {
+            last_sent: Arc::default(),
             transport,
             egress,
             client: Mutex::new(None),
             embedder: Mutex::new(None),
             system,
+            system_embedding,
             asked_of_system: Mutex::new(None),
         }
+    }
+
+    pub(crate) fn last_sent(&self) -> Option<String> {
+        self.last_sent.lock().expect("never poisoned").clone()
     }
 
     pub(crate) fn client(
@@ -46,6 +75,14 @@ impl Models {
         config: &FocusConfig,
         feature: ModelFeature,
     ) -> Option<Arc<dyn Model>> {
+        let asked = self.unrecorded(config, feature)?;
+        Some(Arc::new(Recording {
+            inner: asked,
+            last_sent: Arc::clone(&self.last_sent),
+        }))
+    }
+
+    fn unrecorded(&self, config: &FocusConfig, feature: ModelFeature) -> Option<Arc<dyn Model>> {
         let (endpoint, model) = match config.model_for(feature)? {
             ModelSource::Runtime { endpoint, model } => (endpoint, model),
             ModelSource::System => return self.system(feature),
@@ -67,7 +104,15 @@ impl Models {
     }
 
     pub(crate) fn embedder(&self, config: &FocusConfig) -> Option<Arc<dyn Embedder>> {
-        let (endpoint, model) = config.embedding()?;
+        let Some((endpoint, model)) = config.embedding() else {
+            return self
+                .system_embedding
+                .as_ref()
+                .filter(|_| matches!(config.embedding_source(), Some(ModelSource::System)))
+                .map(|embedding| {
+                    Arc::new(SystemEmbedder(Arc::clone(embedding))) as Arc<dyn Embedder>
+                });
+        };
         let mut kept = self.embedder.lock().expect("never poisoned");
         if let Some((kept_endpoint, kept_model, client)) = &*kept
             && *kept_endpoint == endpoint
@@ -89,16 +134,10 @@ impl Models {
             .system
             .as_ref()
             .filter(|system| system.is_available())?;
-        // Markers and filing act on mail nobody pointed at, so the path without the model keeps
-        // doing it until this model has been measured against that path on this system.
-        let measured = match feature {
-            ModelFeature::NeedsAction => Some("needs_action"),
-            ModelFeature::Filing => Some("filing"),
-            ModelFeature::TodayOrder => Some("today_order"),
-            _ => None,
-        };
-        if let Some(feature) = measured
-            && !postio_ai::evaluation::passed(feature, &provided.identity())
+        // Marks land on mail nobody pointed at, so the path without the model stands until this
+        // model has been measured against it on this system.
+        if recorded_as(feature)
+            .is_some_and(|row| !postio_ai::evaluation::passed(row, &provided.identity()))
         {
             return None;
         }
@@ -122,6 +161,23 @@ impl Models {
     pub(crate) fn needs_action(&self, config: &FocusConfig) -> Option<Arc<NeedsActionModel>> {
         self.client(config, ModelFeature::NeedsAction)
             .map(|client| Arc::new(NeedsActionModel::new(client)))
+    }
+}
+
+#[derive(Debug)]
+struct Recording {
+    inner: Arc<dyn Model>,
+    last_sent: Arc<Mutex<Option<String>>>,
+}
+
+impl Model for Recording {
+    fn ask(
+        &self,
+        question: &postio_ai::Question<'_>,
+    ) -> Result<serde_json::Map<String, serde_json::Value>, postio_ai::AiError> {
+        *self.last_sent.lock().expect("never poisoned") =
+            Some(format!("{}\n\n{}", question.instructions, question.data));
+        self.inner.ask(question)
     }
 }
 
@@ -150,7 +206,7 @@ mod tests {
     #[test]
     fn only_the_system_model_needs_a_passing_record_to_order_needs_you() {
         let system: Arc<dyn SystemModel> = Arc::new(FakeSystemModel::always(Ok(String::new())));
-        let models = Models::new(None, Arc::new(Nowhere), Some(system));
+        let models = Models::new(None, Arc::new(Nowhere), Some(system), None);
 
         let on_system = config("system");
         assert!(models.client(&on_system, ModelFeature::TodayWhy).is_some());

@@ -71,6 +71,7 @@ pub struct SessionOptions {
     secrets: Option<Arc<dyn postio_account::secret::SecretStore>>,
     system_model: Option<Arc<dyn postio_ai::SystemModel>>,
     system_reader: Option<Arc<dyn postio_extract::SystemReader>>,
+    system_embedding: Option<Arc<dyn postio_ai::SystemEmbedding>>,
     translator: Option<Arc<dyn postio_ai::Translator>>,
     #[cfg(feature = "testing")]
     in_memory: bool,
@@ -115,6 +116,7 @@ impl SessionOptions {
             secrets: None,
             system_model: None,
             system_reader: None,
+            system_embedding: None,
             translator: None,
             #[cfg(feature = "testing")]
             in_memory: false,
@@ -142,6 +144,11 @@ impl SessionOptions {
 
     pub fn with_system_model(mut self, model: Arc<dyn postio_ai::SystemModel>) -> Self {
         self.system_model = Some(model);
+        self
+    }
+
+    pub fn with_system_embedding(mut self, embedding: Arc<dyn postio_ai::SystemEmbedding>) -> Self {
+        self.system_embedding = Some(embedding);
         self
     }
 
@@ -331,6 +338,7 @@ fn engage_focus(
     source: &ConfigSource,
     remote_images: &std::path::Path,
     system_model: Option<Arc<dyn postio_ai::SystemModel>>,
+    system_embedding: Option<Arc<dyn postio_ai::SystemEmbedding>>,
 ) -> postio_host::FocusHandle {
     let path = source.path();
     // The Filtering pane reads a file and a person's pin is not in it: it
@@ -361,8 +369,12 @@ fn engage_focus(
     });
     let setup = postio_host::FocusSetup::from_config(focus.clone(), path.as_deref())
         .with_remote_images_path(remote_images.to_path_buf());
-    host.enable_focus(match system_model {
+    let setup = match system_model {
         Some(model) => setup.with_system_model(model),
+        None => setup,
+    };
+    host.enable_focus(match system_embedding {
+        Some(embedding) => setup.with_system_embedding(embedding),
         None => setup,
     })
 }
@@ -630,6 +642,7 @@ impl Session {
         store_path: Option<String>,
         system_model: Option<Arc<dyn crate::SystemModelFfi>>,
         system_reader: Option<Arc<dyn crate::SystemReaderFfi>>,
+        system_embedder: Option<Arc<dyn crate::SystemEmbedderFfi>>,
         translator: Option<Arc<dyn crate::TranslatorFfi>>,
     ) -> Result<Arc<Self>, SessionError> {
         let mut options = match store_path {
@@ -641,6 +654,10 @@ impl Session {
         }
         if let Some(reader) = system_reader {
             options = options.with_system_reader(Arc::new(crate::system_reader::Provided(reader)));
+        }
+        if let Some(embedder) = system_embedder {
+            options =
+                options.with_system_embedding(Arc::new(crate::system_embedder::Provided(embedder)));
         }
         if let Some(translator) = translator {
             options = options.with_translator_ffi(translator);
@@ -1121,6 +1138,51 @@ impl Session {
             parts,
             save: postio_ui::reader::parts::SAVE.to_owned(),
             save_all: postio_ui::reader::parts::SAVE_ALL.to_owned(),
+            whats_in_it: self
+                .focus_config()
+                .model_for(postio_config::model::ModelFeature::AttachmentSummary)
+                .map(|_| postio_ui::reader::parts::WHATS_IN_IT.to_owned()),
+        }
+    }
+
+    #[uniffi::method(name = "readingAttachment")]
+    pub fn reading_attachment(&self, name: String) -> String {
+        postio_ui::reader::parts::reading(&name)
+    }
+
+    /// What a model says is in `attachment`, each statement with its place, read from the bytes
+    /// already on this machine. Waits on the model, so never from the main actor.
+    #[uniffi::method(name = "attachmentSummary")]
+    pub async fn attachment_summary(
+        &self,
+        attachment: i64,
+        name: String,
+    ) -> crate::AttachmentSaidFfi {
+        let nothing = || crate::AttachmentSaidFfi::Notice {
+            words: postio_ui::reader::parts::nothing_to_say(&name),
+        };
+        let Some(client) = self.client() else {
+            return nothing();
+        };
+        match client
+            .attachment_summary(postio_model::ids::AttachmentId::new(attachment))
+            .await
+        {
+            Ok(Some(summary)) if !summary.is_empty() => crate::AttachmentSaidFfi::Said {
+                title: postio_ui::reader::parts::whats_in(&name),
+                statements: summary
+                    .statements
+                    .into_iter()
+                    .map(|statement| crate::AttachmentStatementFfi {
+                        text: statement.text,
+                        place: statement.place,
+                    })
+                    .collect(),
+            },
+            Ok(_) => nothing(),
+            Err(error) => crate::AttachmentSaidFfi::Notice {
+                words: error.to_string(),
+            },
         }
     }
 
@@ -1525,6 +1587,7 @@ impl Session {
         let caller = options.bridge;
         let system_model = options.system_model;
         let system_reader = options.system_reader;
+        let system_embedding = options.system_embedding;
         let translator = options.translator;
 
         #[cfg(feature = "testing")]
@@ -1601,7 +1664,7 @@ impl Session {
                 wiring.events.subscribe("indexer"),
                 &wiring.runtime,
             );
-            postio_session::spawn_attachment_indexer(
+            postio_session::spawn_attachment_indexer_hearing(
                 wiring.database.clone(),
                 wiring.blobs.clone(),
                 wiring.events.subscribe("attachment-indexer"),
@@ -1609,6 +1672,9 @@ impl Session {
                 system_reader
                     .clone()
                     .filter(|_| config.focus.text_recognition()),
+                system_reader
+                    .clone()
+                    .filter(|_| config.focus.transcription()),
             );
             // A file of its own per session: an in-memory store has no directory, and one shared
             // path made a grant from one test true for the next.
@@ -1657,6 +1723,7 @@ impl Session {
                     &source,
                     &allow_list_at,
                     system_model.clone(),
+                    system_embedding.clone(),
                 ),
                 focus_config: Mutex::new(config.focus.clone()),
                 notices: Mutex::new(crate::NoticesFfi::from(&sync_config)),
@@ -1718,12 +1785,15 @@ impl Session {
             wiring.events.subscribe("indexer"),
             &wiring.runtime,
         );
-        postio_session::spawn_attachment_indexer(
+        postio_session::spawn_attachment_indexer_hearing(
             wiring.database.clone(),
             wiring.blobs.clone(),
             wiring.events.subscribe("attachment-indexer"),
             &wiring.runtime,
-            system_reader.filter(|_| focus_config.text_recognition()),
+            system_reader
+                .clone()
+                .filter(|_| focus_config.text_recognition()),
+            system_reader.filter(|_| focus_config.transcription()),
         );
         let allow_list_at = store_at
             .parent()
@@ -1756,7 +1826,14 @@ impl Session {
             link: Mutex::new(Some(link)),
             wired: host.wired(),
             translator,
-            _focus: engage_focus(&host, &focus_config, &source, &allow_list_at, system_model),
+            _focus: engage_focus(
+                &host,
+                &focus_config,
+                &source,
+                &allow_list_at,
+                system_model,
+                system_embedding,
+            ),
             focus_config: Mutex::new(focus_config.clone()),
             notices: Mutex::new(crate::NoticesFfi::from(&sync_config)),
             _host: host,

@@ -203,6 +203,9 @@ commands! {
         message: Option<MessageId> = None,
     } => "view_source",
     Print => "print",
+    SummariseThread => "summarise_thread",
+    CatchMeUp => "catch_me_up",
+    ShowModelInput => "show_model_input",
     OpenAttachmentOrLink {
         message: Option<MessageId> = None,
     } => "open_attachment_or_link",
@@ -216,6 +219,10 @@ commands! {
         order: postio_model::OrderId = postio_model::OrderId::new(0),
         dismissed: bool = true,
     } => "dismiss_order",
+    DismissBill {
+        message: MessageId = MessageId::new(0),
+        dismissed: bool = true,
+    } => "dismiss_bill",
     MoreActions => "more_actions",
     ToggleReadingPane => "toggle_reading_pane",
 

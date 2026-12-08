@@ -547,6 +547,8 @@ final class Engine {
                 panel.allowsMultipleSelection = false
                 panel.prompt = choices.saveAll
                 self.ask(panel, over: window) { model.saveAttachments(to: $0) }
+            case let .whatsIn(id, name):
+                model.askWhatsIn(id, name: name)
             }
         }
         attachmentMenu = menu

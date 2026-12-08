@@ -303,6 +303,7 @@ fn put_location(out: &mut Vec<u8>, location: &Location) {
             out.extend_from_slice(&row.to_le_bytes());
         }
         Location::ImageText => out.push(6),
+        Location::Transcript => out.push(7),
     }
 }
 
@@ -321,6 +322,7 @@ fn read_location(input: &mut &[u8]) -> Result<Location, Error> {
             row: read_u32(input)?,
         },
         6 => Location::ImageText,
+        7 => Location::Transcript,
         _ => return Err(Error::Malformed("an unknown location")),
     })
 }

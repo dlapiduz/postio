@@ -36,7 +36,9 @@ struct MessageWindowModelTests {
         private var _opened: [(Int64, Int64)] = []
         var opened: [(Int64, Int64)] { lock.withLock { _opened } }
         var written: Result<String, Error> = .success("/tmp/postio-test/report.pdf")
-        var choices = OpenChoicesFfi(links: [], parts: [], nothing: "Nothing to open", save: "Save", saveAll: "Save all")
+        var choices = OpenChoicesFfi(
+            links: [], parts: [], nothing: "Nothing to open", save: "Save", saveAll: "Save all",
+            whatsInIt: nil)
         private var _asked: [(Int64, String)] = []
         var asked: [(Int64, String)] { lock.withLock { _asked } }
 
@@ -78,6 +80,17 @@ struct MessageWindowModelTests {
         func clearListMail(_ message: Int64, _ delete: Bool) -> String? {
             lock.withLock { _cleared.append((message, delete)) }
             return nil
+        }
+
+        var said: AttachmentSaidFfi = .notice(words: "Nothing to say about report.pdf")
+        private var _summarised: [Int64] = []
+        var summarised: [Int64] { lock.withLock { _summarised } }
+
+        func readingAttachment(_ name: String) -> String { "Reading \(name)\u{2026}" }
+
+        func attachmentSummary(_ attachment: Int64, name: String) async -> AttachmentSaidFfi {
+            lock.withLock { _summarised.append(attachment) }
+            return said
         }
     }
 
@@ -548,7 +561,7 @@ struct MessageWindowModelTests {
         source.choices = OpenChoicesFfi(
             links: [OpenLinkFfi(words: "the report", target: "https://example.com/report")],
             parts: [FocusAttachmentFfi(id: 41, name: "report.pdf", size: "48 KB", saveName: "report.pdf")],
-            nothing: nil, save: "Save", saveAll: "Save all")
+            nothing: nil, save: "Save", saveAll: "Save all", whatsInIt: nil)
         let (model, _) = Self.model(source)
         _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
         await model.settled()
@@ -593,6 +606,33 @@ struct MessageWindowModelTests {
         await model.settled()
         try? await Task.sleep(for: MessageWindowModel.drawPatience * 2)
         #expect(model.find.request == nil)
+    }
+
+    @Test func askingWhatIsInAPartSaysItIsReadingThenShowsWhatTheModelSaid() async {
+        let source = Source()
+        let statements = [AttachmentStatementFfi(text: "The total due is 99 EUR.", place: "Page 2")]
+        source.said = .said(title: "What's in report.pdf", statements: statements)
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        model.askWhatsIn(41, name: "report.pdf")
+        #expect(model.notice == "Reading report.pdf\u{2026}", "said at once, before the model answers")
+        await settle(model) { model.said != nil }
+        #expect(source.summarised == [41])
+        #expect(model.said?.title == "What's in report.pdf")
+        #expect(model.said?.statements == statements)
+        model.dismissSaid()
+        #expect(model.said == nil)
+    }
+
+    @Test func aPartTheModelHasNothingToSayAboutIsANoticeAndNoSheet() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        model.askWhatsIn(41, name: "report.pdf")
+        await settle(model) { model.notice == "Nothing to say about report.pdf" }
+        #expect(model.said == nil)
     }
 
     @Test func savingAPartWritesItWhereThePersonSaidAndSaysSo() async {

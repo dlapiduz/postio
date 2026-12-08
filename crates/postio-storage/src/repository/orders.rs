@@ -10,6 +10,7 @@ use crate::sql::{self, RowExt as _, bind};
 use crate::store::Connection;
 
 const DAY_MILLIS: i64 = 24 * 60 * 60 * 1000;
+const NO_NEWS_MILLIS: i64 = 30 * DAY_MILLIS;
 
 const NEWEST_EVENT: &str = "SELECT message_id FROM order_events
                        WHERE order_id = o.id ORDER BY sent_at DESC, message_id DESC LIMIT 1";
@@ -85,7 +86,8 @@ impl<'a> OrderRepository<'a> {
     }
 
     /// Newest first. An order is gone a day after its delivery message was sent, at once when
-    /// cancelled or returned, and while dismissed.
+    /// cancelled or returned, while dismissed, and 30 days after its latest news; none of them
+    /// touches its mail.
     pub async fn on_the_way(&self, now: jiff::Timestamp, limit: u32) -> Result<Vec<Order>> {
         sql::all(
             self.connection,
@@ -97,9 +99,14 @@ impl<'a> OrderRepository<'a> {
                   WHERE o.dismissed_at IS NULL
                     AND e.status NOT IN ('cancelled', 'returned')
                     AND (e.status != 'delivered' OR e.sent_at > ?1)
+                    AND e.sent_at > ?3
                   ORDER BY e.sent_at DESC, o.id DESC LIMIT ?2"
             ),
-            bind![to_millis(now) - DAY_MILLIS, i64::from(limit)],
+            bind![
+                to_millis(now) - DAY_MILLIS,
+                i64::from(limit),
+                to_millis(now) - NO_NEWS_MILLIS
+            ],
             |row| {
                 Ok(Order {
                     id: OrderId::new(row.col(0)?),

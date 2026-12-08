@@ -90,7 +90,13 @@ impl FocusController {
             let said = effects
                 .iter()
                 .any(|effect| matches!(effect, Effect::Show(Intent::Footer(_))));
-            if was != Owner::List && !said {
+            if was != Owner::List && !said && self.today.is_some() {
+                for step in self.draw_today() {
+                    if let crate::feed::Step::Show(intent) = step {
+                        effects.push(Effect::Show(intent));
+                    }
+                }
+            } else if was != Owner::List && !said {
                 let footer = self
                     .list_footer(raw)
                     .or_else(|| (was == Owner::Source).then(FooterView::default));
@@ -100,10 +106,13 @@ impl FocusController {
             }
             return;
         };
+        let redrawn = effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Show(Intent::Today(_))));
         let before = effects.len();
         effects.retain(|effect| !matches!(effect, Effect::Show(Intent::Footer(_))));
         let dropped = effects.len() != before;
-        if dropped || was != owner || self.footer.said.as_ref() != Some(&own) {
+        if dropped || redrawn || was != owner || self.footer.said.as_ref() != Some(&own) {
             self.footer.said = Some(own.clone());
             effects.push(Effect::Show(Intent::Footer(own)));
         }

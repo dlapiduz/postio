@@ -6,6 +6,7 @@
 pub mod account;
 pub mod address;
 pub mod attachment;
+pub mod bill;
 pub mod calendar;
 pub mod card;
 pub mod clock;
@@ -58,6 +59,7 @@ pub use account::{
 };
 pub use address::EmailAddress;
 pub use attachment::{Attachment, Disposition};
+pub use bill::{Bill, BillEvent, BillKind};
 pub use contact::{
     AddressMove, CARD_RECENT, CardKey, Contact, ContactAddress, ContactCardRead, ContactDetail,
     ContactGlance, ContactKind, ContactListRow, ContactSource, ContactState, ContactStats,

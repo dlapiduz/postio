@@ -8,6 +8,7 @@ mod a11y_sweep;
 mod across_apps;
 mod add_account_running;
 mod archive_frames;
+mod attachment_summary;
 mod bar;
 mod body_lands;
 mod buttons;
@@ -113,6 +114,7 @@ mod storyboard_determinism;
 mod storyboards;
 mod support;
 mod surfaced;
+mod thread_summary;
 mod threads;
 mod times;
 mod today;
@@ -337,6 +339,14 @@ const CASES: &[(&str, fn())] = &[
         today::mod_3_shows_today_with_its_parts_and_escape_goes_back_to_mail as fn(),
     ),
     (
+        "today::a_message_opened_from_today_has_the_readers_footer_not_todays",
+        today::a_message_opened_from_today_has_the_readers_footer_not_todays as fn(),
+    ),
+    (
+        "today::escape_from_a_message_opened_on_today_returns_the_keyboard_to_todays_rows",
+        today::escape_from_a_message_opened_on_today_returns_the_keyboard_to_todays_rows as fn(),
+    ),
+    (
         "calendar::g_e_opens_plan_on_the_next_event_and_return_and_escape_walk_back_home",
         calendar::g_e_opens_plan_on_the_next_event_and_return_and_escape_walk_back_home as fn(),
     ),
@@ -352,6 +362,11 @@ const CASES: &[(&str, fn())] = &[
     (
         "contacts::ctrl_e_edits_escape_arms_before_it_discards_and_ctrl_s_saves",
         contacts::ctrl_e_edits_escape_arms_before_it_discards_and_ctrl_s_saves as fn(),
+    ),
+    (
+        "thread_summary::the_card_draws_each_state_as_plain_text_and_hides_when_there_is_none",
+        thread_summary::the_card_draws_each_state_as_plain_text_and_hides_when_there_is_none
+            as fn(),
     ),
     (
         "printing::ctrl_p_prints_the_row_s_conversation",
@@ -1349,6 +1364,19 @@ const CASES: &[(&str, fn())] = &[
         registry_parity::every_offered_command_that_is_whole_reaches_a_handler as fn(),
     ),
     (
+        "attachment_summary::the_chooser_offers_whats_in_it_only_while_its_switch_has_a_model_behind_it",
+        attachment_summary::the_chooser_offers_whats_in_it_only_while_its_switch_has_a_model_behind_it
+            as fn(),
+    ),
+    (
+        "attachment_summary::pressing_it_with_nothing_to_say_tells_the_person_so",
+        attachment_summary::pressing_it_with_nothing_to_say_tells_the_person_so as fn(),
+    ),
+    (
+        "attachment_summary::a_summary_lists_each_statement_with_the_page_it_came_from",
+        attachment_summary::a_summary_lists_each_statement_with_the_page_it_came_from as fn(),
+    ),
+    (
         "save_attachments::save_in_the_chooser_writes_the_part_where_the_person_chose",
         save_attachments::save_in_the_chooser_writes_the_part_where_the_person_chose as fn(),
     ),
@@ -1602,6 +1630,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "settings::every_section_focus_shows_is_reachable_and_appearance_is_not",
         settings::every_section_focus_shows_is_reachable_and_appearance_is_not as fn(),
+    ),
+    (
+        "settings::the_model_pane_reads_at_a_glance",
+        settings::the_model_pane_reads_at_a_glance as fn(),
     ),
     (
         "settings::the_signature_editor_has_the_keyboard_and_says_what_it_is",

@@ -128,6 +128,36 @@ private func json(_ schema: GenerationSchema) throws -> [String: Any] {
     }
 
     @Test(.enabled(if: appleIntelligenceIsOn()))
+    func theMacsModelIsMeasuredOnFollowUpsAndScamWarnings() throws {
+        guard #available(macOS 26.0, *) else { return }
+        let model = try #require(SystemModels.provided())
+        for (name, measured) in [
+            ("follow_ups", evaluateFollowUps(model: model)),
+            ("scam_warnings", evaluateScamWarnings(model: model)),
+        ] {
+            print(
+                "E1 \(name) on \(model.identity()): \(measured.messages) messages; model right",
+                "\(measured.model.right), wrong marks \(measured.model.wrongMarks), missed",
+                "\(measured.model.missed), fell back \(measured.fellBack); without it right",
+                "\(measured.withoutModel.right), wrong marks \(measured.withoutModel.wrongMarks),",
+                "missed \(measured.withoutModel.missed); passes \(measured.passes)")
+            #expect(measured.messages > 0)
+        }
+    }
+
+    @Test(.enabled(if: appleIntelligenceIsOn()))
+    func permissiveGuardrailsAreMeasuredOnScamWarnings() throws {
+        guard #available(macOS 26.0, *) else { return }
+        let measured = evaluateScamWarnings(
+            model: AppleSystemModel(guardrails: .permissiveContentTransformations))
+        print(
+            "E1 scam_warnings, permissive guardrails: model right \(measured.model.right),",
+            "wrong marks \(measured.model.wrongMarks), missed \(measured.model.missed), fell back",
+            "\(measured.fellBack); passes \(measured.passes)")
+        #expect(measured.messages > 0)
+    }
+
+    @Test(.enabled(if: appleIntelligenceIsOn()))
     func contentTaggingIsMeasuredAgainstTheGeneralModelOnFiling() throws {
         guard #available(macOS 26.0, *) else { return }
         let tagging = evaluateFiling(model: AppleSystemModel(useCase: .contentTagging))
