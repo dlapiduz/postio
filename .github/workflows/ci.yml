@@ -264,17 +264,19 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/build-cache-save
 
-  # The lock: nothing merges while the latest full run on `main` is red. `Last nightly` reads the
-  # latest `nightly.yml` conclusion on `main`; `Nightly is green` (required) fails every PR while it
-  # is red, except one labelled `fixes-nightly`. Its merge runs the suite again, and a green run
-  # unlocks the rest (`unlock.yml` re-asks the check). The label is a social rule: a PR wearing it
-  # that does not fix `main` leaves it red.
-  nightly-status:
-    name: Last nightly
+  # The lock: nothing merges while the latest full run on `main` is red. `Nightly is green`
+  # (required) asks for the latest `nightly.yml` conclusion on `main` in the same job that decides,
+  # so re-running it always asks again; it fails every PR while that run is red, except one
+  # labelled `fixes-nightly`. Its merge runs the suite again, and a green run unlocks the rest
+  # (`unlock.yml` re-runs the check). The label is a social rule: a PR wearing it that does not fix
+  # `main` leaves it red.
+  nightly:
+    name: Nightly is green
     runs-on: ubuntu-latest
-    outputs:
-      green: ${{ steps.ask.outputs.green }}
-      url: ${{ steps.ask.outputs.url }}
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
     steps:
       - name: Ask what the latest full run on main concluded
         id: ask
@@ -306,17 +308,6 @@ jobs:
               echo "::warning::The latest full run on main failed ($url). Nothing merges until a pull request labelled fixes-nightly turns it green."
               ;;
           esac
-
-  nightly:
-    name: Nightly is green
-    needs: nightly-status
-    # `always()`: a skipped required check proves nothing while looking like it did.
-    if: always()
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
@@ -326,8 +317,8 @@ jobs:
       - uses: ./.github/actions/python
       - name: Decide
         env:
-          GREEN: ${{ needs.nightly-status.outputs.green }}
-          URL: ${{ needs.nightly-status.outputs.url }}
+          GREEN: ${{ steps.ask.outputs.green }}
+          URL: ${{ steps.ask.outputs.url }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
           MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}

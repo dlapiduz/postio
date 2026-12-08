@@ -185,7 +185,10 @@ impl FocusController {
     }
 
     pub(crate) fn cursor_to_walk(&mut self, rows: &dyn Rows) -> Vec<Step> {
-        if !self.surfaces.has(SurfaceKind::Message) || self.surfaces.origin() != Origin::List {
+        if !self.surfaces.has(SurfaceKind::Message)
+            || self.surfaces.origin() != Origin::List
+            || self.results.is_some()
+        {
             return Vec::new();
         }
         let Some(thread) = self.walk.as_ref().map(|walk| walk.view.thread) else {
@@ -653,6 +656,16 @@ impl FocusController {
             return Some(Vec::new());
         };
         Some(self.walk_show(target))
+    }
+
+    pub(crate) fn walk_index_of(&self, message: MessageId) -> Option<usize> {
+        let walk = self.walk.as_ref()?;
+        let at = walk
+            .view
+            .members
+            .iter()
+            .position(|member| member.id == message)?;
+        (walk.at() != Some(at)).then_some(at)
     }
 
     pub(crate) fn chip_clicked(&mut self, index: u32) -> Vec<Step> {

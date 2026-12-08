@@ -106,20 +106,20 @@ fn every_registry_command_is_reachable_from_some_context() {
         frontend: postio_core::Frontend::Terminal,
         ..an_account()
     };
-    let with_a_translator = Availability {
-        translator: true,
-        ..an_account()
-    };
     for spec in registry::all().filter(|spec| keymap.offers(spec.id)) {
-        let reachable = [an_account(), terminal, with_a_translator]
-            .into_iter()
-            .any(|state| {
-                Context::ALL.iter().any(|context| {
-                    entries(&keymap, *context, state, spec.title)
-                        .iter()
-                        .any(|entry| entry.id == spec.id.into())
-                })
-            });
+        let reachable = [an_account(), terminal].into_iter().any(|state| {
+            let state = Availability {
+                thread_summary: true,
+                catch_up: true,
+                translator: true,
+                ..state
+            };
+            Context::ALL.iter().any(|context| {
+                entries(&keymap, *context, state, spec.title)
+                    .iter()
+                    .any(|entry| entry.id == spec.id.into())
+            })
+        });
         assert!(reachable, "`{}` cannot be found in the palette", spec.id);
     }
 }

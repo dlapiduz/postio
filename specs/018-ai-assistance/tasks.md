@@ -77,22 +77,22 @@ maintainer's decision (FR-071).
 
 ## Slice A: thread summary (US1; FR-020)
 
-- [ ] T012 `postio-ai`: `ThreadSummariser` and R2's schema, on the
+- [x] T012 `postio-ai`: `ThreadSummariser` and R2's schema, on the
   summariser's verified references, with "Asked of you" as byte-exact spans.
-- [ ] T013 `postio-storage`: `thread_summaries`, by thread, newest message
+- [x] T013 `postio-storage`: `thread_summaries`, by thread, newest message
   and model, deleted with its switch.
-- [ ] T014 `postio-config`: `thread_summary` (on); per-account overrides
+- [x] T014 `postio-config`: `thread_summary` (on); per-account overrides
   (FR-005).
-- [ ] T015 `postio-core`, `postio-focus`: `summarise_thread` (`S`) and
+- [x] T015 `postio-core`, `postio-focus`: `summarise_thread` (`S`) and
   `show_model_input`, each `requires` its switch; storyboards seen red.
-- [ ] T016 `postio-ui`: summary rows, references, footers, notices.
+- [x] T016 `postio-ui`: summary rows, references, footers, notices.
 - [ ] T017 GTK, Mac and terminal: the summary over the thread; a reference
   opens its passage; `Esc` returns.
 
 ## Slice C: query suggestion (US4; FR-024)
 
-- [ ] T018 `postio-ai`: `QuerySuggester` (R5), parsed by the one parser.
-- [ ] T019 The command bar: chips labelled "Suggested", after the rule-based
+- [x] T018 `postio-ai`: `QuerySuggester` (R5), parsed by the one parser.
+- [x] T019 The command bar: chips labelled "Suggested", after the rule-based
   lowering leaves free words, debounced.
 
 ## S1 and slice D: semantic search (US3; FR-022, FR-023)
@@ -105,18 +105,26 @@ maintainer's decision (FR-071).
   with progress in Settings; deletion with the switch or a new model.
 - [x] T024 `postio-index`: the hybrid merge (reciprocal rank fusion),
   keeping every full-text hit, under the counted budget.
-- [ ] T025 The Mac's embeddings. Done: `PostioKit.SystemEmbedding` over
+- [x] T025 The Mac's embeddings. `PostioKit.SystemEmbedding` over
   `NLEmbedding.sentenceEmbedding` (R3/R9's measurement), model id per
-  language and revision. Left: a `SystemEmbedder` behind the `Embedder` seam
-  and its foreign trait, handed to the backfill job (T023) when
-  `[focus.model]` names `system`; the merge compares a query only with
-  vectors of its own model id.
+  release and language (`macos27-sentence-en`); `SystemEmbedder` behind the `Embedder` seam and
+  `SystemEmbedderFfi`, handed through `Session.openAt` and `FocusSetup` when
+  `[focus.model]` names `system`. Stale vectors are judged by the family
+  (`macos<major>-sentence-`); a message the system has no model for is
+  skipped, not asked again; the merge compares a query only with vectors of
+  its own model id.
+
+- [ ] T051 Meaning past 50,000 messages, until spec 021's index: the scan
+  cap rises to 250,000; full-text results are drawn at once within the
+  budget, and the meaning results join the same list when the scan
+  answers, off the UI path, with the cursor's row kept and a late answer
+  for an older query dropped. Counted reads on both steps.
 
 ## Slice E: ask your mail (US5; FR-025)
 
-- [ ] T026 `postio-ai`: `Answerer` over hybrid retrieval, R2's schema
+- [x] T026 `postio-ai`: `Answerer` over hybrid retrieval, R2's schema
   without `asked_of_you`, verified per statement.
-- [ ] T027 The command bar's "Ask your mail" row for a sentence ending in
+- [x] T027 The command bar's "Ask your mail" row for a sentence ending in
   `?`; the answer and its fallback to search results.
 
 ## Slice F: filing by the model (US8; C8; FR-063)
@@ -124,18 +132,19 @@ maintainer's decision (FR-071).
 - [x] T028 `postio-ai`: the filing question behind `ModelLayer::filter`; a
   filing set (Inbox or Filtered) for E1, measured against the rules, and
   `.contentTagging` against `.general`.
-- [ ] T029 Filing by the model. Done: the `filing` switch (off); arrivals
+- [x] T029 Filing by the model. Done: the `filing` switch (off); arrivals
   the rules leave queued for the model; a background pass asking only about
   what every guard and rule leaves open, outside the write gate; the reason
   naming the layer; E1's record gating the Mac's model; the person's
   corrections stopping it over 30 days (US8.4); the queue emptied when the
-  switch goes off. Left: Settings saying why it stopped, and turning the
-  switch off and on starting it again.
+  switch goes off; Settings saying why it stopped, and turning the switch off
+  and on starting it again (corrections count only since it last came on),
+  in GTK, the terminal and the Mac's Model pane.
 
 ## Slice G: meaning (US7; C2, C15)
 
 - [ ] T030 "Earlier about this": nearest threads under the open message.
-- [ ] T031 "Catch me up": the brief over threads changed since the mark,
+- [x] T031 "Catch me up": the brief over threads changed since the mark,
   each line referenced, and the catch-up mark.
 
 ## Slice B: reply suggestion (US2; FR-021; waits on spec 015)
@@ -213,3 +222,9 @@ maintainer's decision (FR-071).
   byte for byte, D4); the host serves it on the Mac's model with no record,
   since it writes rather than marks. Left: asking it in the background and
   keeping the line; drawing it in place of the snippet.
+
+## Slice L: reaching Postio from macOS (C27; FR-071)
+
+- [ ] T050 Mac: Writing Tools in the composer. The native composer's text
+  view offers macOS's Writing Tools in full; the reader's never does
+  (`writingToolsBehavior` none there). A test of each view's setting.

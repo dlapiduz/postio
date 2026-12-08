@@ -525,12 +525,16 @@ fn the_vocabulary_before_the_store_is_the_chrome_and_nothing_else() {
         store_open: false,
         frontend: postio_core::Frontend::Focus,
         translator: false,
+        thread_summary: false,
+        catch_up: false,
     };
     let open = Availability {
         scope: account,
         store_open: true,
         frontend: postio_core::Frontend::Focus,
         translator: false,
+        thread_summary: false,
+        catch_up: false,
     };
 
     let before: Vec<CommandId> = registry::reachable_in(Context::List, closed)
@@ -588,12 +592,16 @@ fn a_command_can_need_more_than_one_thing_at_once() {
         store_open: true,
         frontend: postio_core::Frontend::Focus,
         translator: false,
+        thread_summary: false,
+        catch_up: false,
     };
     let account_and_closed = Availability {
         scope: Scope::Account(AccountId::new(1)),
         store_open: false,
         frontend: postio_core::Frontend::Focus,
         translator: false,
+        thread_summary: false,
+        catch_up: false,
     };
     for unmet in [unified_and_open, account_and_closed] {
         assert!(

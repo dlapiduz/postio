@@ -71,6 +71,7 @@ pub struct SessionOptions {
     secrets: Option<Arc<dyn postio_account::secret::SecretStore>>,
     system_model: Option<Arc<dyn postio_ai::SystemModel>>,
     system_reader: Option<Arc<dyn postio_extract::SystemReader>>,
+    system_embedding: Option<Arc<dyn postio_ai::SystemEmbedding>>,
     translator: Option<Arc<dyn postio_ai::Translator>>,
     #[cfg(feature = "testing")]
     in_memory: bool,
@@ -115,6 +116,7 @@ impl SessionOptions {
             secrets: None,
             system_model: None,
             system_reader: None,
+            system_embedding: None,
             translator: None,
             #[cfg(feature = "testing")]
             in_memory: false,
@@ -142,6 +144,11 @@ impl SessionOptions {
 
     pub fn with_system_model(mut self, model: Arc<dyn postio_ai::SystemModel>) -> Self {
         self.system_model = Some(model);
+        self
+    }
+
+    pub fn with_system_embedding(mut self, embedding: Arc<dyn postio_ai::SystemEmbedding>) -> Self {
+        self.system_embedding = Some(embedding);
         self
     }
 
@@ -332,6 +339,7 @@ fn engage_focus(
     remote_images: &std::path::Path,
     system_model: Option<Arc<dyn postio_ai::SystemModel>>,
     translator: Option<Arc<dyn postio_ai::Translator>>,
+    system_embedding: Option<Arc<dyn postio_ai::SystemEmbedding>>,
 ) -> postio_host::FocusHandle {
     let path = source.path();
     // The Filtering pane reads a file and a person's pin is not in it: it
@@ -366,8 +374,12 @@ fn engage_focus(
         Some(model) => setup.with_system_model(model),
         None => setup,
     };
-    host.enable_focus(match translator {
+    let setup = match translator {
         Some(translator) => setup.with_translator(translator),
+        None => setup,
+    };
+    host.enable_focus(match system_embedding {
+        Some(embedding) => setup.with_system_embedding(embedding),
         None => setup,
     })
 }
@@ -635,6 +647,7 @@ impl Session {
         store_path: Option<String>,
         system_model: Option<Arc<dyn crate::SystemModelFfi>>,
         system_reader: Option<Arc<dyn crate::SystemReaderFfi>>,
+        system_embedder: Option<Arc<dyn crate::SystemEmbedderFfi>>,
         translator: Option<Arc<dyn crate::TranslatorFfi>>,
     ) -> Result<Arc<Self>, SessionError> {
         let mut options = match store_path {
@@ -646,6 +659,10 @@ impl Session {
         }
         if let Some(reader) = system_reader {
             options = options.with_system_reader(Arc::new(crate::system_reader::Provided(reader)));
+        }
+        if let Some(embedder) = system_embedder {
+            options =
+                options.with_system_embedding(Arc::new(crate::system_embedder::Provided(embedder)));
         }
         if let Some(translator) = translator {
             options = options.with_translator_ffi(translator);
@@ -1575,6 +1592,7 @@ impl Session {
         let caller = options.bridge;
         let system_model = options.system_model;
         let system_reader = options.system_reader;
+        let system_embedding = options.system_embedding;
         let translator = options.translator;
         let can_translate = translator.is_some();
 
@@ -1712,6 +1730,7 @@ impl Session {
                     &allow_list_at,
                     system_model.clone(),
                     translator.clone(),
+                    system_embedding.clone(),
                 ),
                 focus_config: Mutex::new(config.focus.clone()),
                 notices: Mutex::new(crate::NoticesFfi::from(&sync_config)),
@@ -1822,6 +1841,7 @@ impl Session {
                 &allow_list_at,
                 system_model,
                 translator,
+                system_embedding,
             ),
             focus_config: Mutex::new(focus_config.clone()),
             notices: Mutex::new(crate::NoticesFfi::from(&sync_config)),
