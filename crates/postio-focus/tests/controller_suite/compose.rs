@@ -1272,7 +1272,7 @@ fn the_translation_sits_beside_the_draft_and_tab_replaces_the_draft() {
     assert_eq!(
         suggested(&effects),
         vec![Some(Suggested {
-            title: "Your reply in German".to_owned(),
+            title: "Your reply in German \u{b7} translated on this computer".to_owned(),
             choices: vec![vec!["Danke.".to_owned(), "Bis bald".to_owned()]],
             replacing: Replacing::Draft,
         })]

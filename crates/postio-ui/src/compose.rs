@@ -1236,7 +1236,10 @@ pub const THREADS_LANGUAGE_UNKNOWN: &str = "Postio cannot tell which language th
 pub const REPLY_NOT_TRANSLATED: &str = "Your reply could not be translated";
 
 pub fn translated_reply_title(into: &str) -> String {
-    format!("Your reply in {}", crate::translation::language_name(into))
+    format!(
+        "Your reply in {} \u{b7} translated on this computer",
+        crate::translation::language_name(into)
+    )
 }
 
 pub fn pair_not_installed(from: &str, to: &str) -> String {

@@ -1153,7 +1153,7 @@ async fn held_message(
 }
 
 /// Stores `text` as the body of `row`'s first message, which the seed leaves undownloaded.
-pub async fn give_first_body(
+pub async fn give_newest_body(
     store: &Store,
     account: AccountId,
     row: &str,
@@ -1163,15 +1163,16 @@ pub async fn give_first_body(
         .iter()
         .position(|today| today.name == row)
         .ok_or_else(|| format!("the seed has no row from {row}"))?;
+    let newest = TODAY[at].messages.saturating_sub(1);
     let connection = store.connect().await.map_err(text_of)?;
-    let rfc = RfcMessageId::new(format!("<demo.{at}.0@example.test>"));
+    let rfc = RfcMessageId::new(format!("<demo.{at}.{newest}@example.test>"));
     let id = MessageRepository::new(&connection)
         .ids_by_rfc_message_id(account, &rfc)
         .await
         .map_err(text_of)?
         .into_iter()
         .next()
-        .ok_or_else(|| "the row has no first message".to_owned())?;
+        .ok_or_else(|| "the row has no newest message".to_owned())?;
     MessageRepository::new(&connection)
         .set_body(
             id,

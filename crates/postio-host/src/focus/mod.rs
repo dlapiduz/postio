@@ -541,7 +541,7 @@ impl postio_ai::Translator for CannedTranslator {
 
     fn translate(&self, _: &str, _: &str, to: &str) -> Option<String> {
         Some(if to.starts_with("de") {
-            "Danke, Montag um 8 Uhr passt.\n\nIch lasse die Tür offen.".to_owned()
+            "Danke, Montag um 8 Uhr passt. Ich lasse die Tür offen.".to_owned()
         } else {
             "The crew arrives Monday at 8 am to take down the old upper cabinets.".to_owned()
         })

@@ -179,7 +179,7 @@ maintainer's decision (FR-071).
   `translate_message`. Done: the `translate_message` command (`t`, offered
   where the session reports a translator), the controller asking for it with
   Esc back, and `UiEvent::FocusTranslation`. Done: a reply in the thread's
-  language (`translate_reply`, Ctrl+Alt+L in GTK's composer, waiting in the
+  language (`translate_reply`, Ctrl+Shift+L in GTK's composer, waiting in the
   suggestion block until Tab). Left: `SystemTranslation` conforming, the
   Mac's drawing of the event and of the reply's suggestion,
   `set_translation_language` with the person's language; macOS's download

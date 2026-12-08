@@ -266,7 +266,7 @@ command from inside a text field.
 | `ctrl+alt+k` | Rewrite friendlier | Composer (not the terminal) |  | `rewrite_friendlier` |
 | `ctrl+alt+p` | Rewrite more formal | Composer (not the terminal) |  | `rewrite_formal` |
 | `ctrl+alt+g` | Fix spelling and grammar | Composer (not the terminal) |  | `fix_grammar` |
-| `ctrl+alt+l` | Translate my reply | Composer (not the terminal) |  | `translate_reply` |
+| `ctrl+shift+l` | Translate my reply | Composer (not the terminal) |  | `translate_reply` |
 | `ctrl+alt+j` | Use the suggestion | Composer (not the terminal) |  | `use_suggestion` |
 | `ctrl+alt+d` | Dismiss the suggestion | Composer (not the terminal) |  | `dismiss_suggestion` |
 | `g c` | Contacts | List, thread, reader, search, folder list, calendar, calendar window (not the terminal) |  | `open_contacts` |

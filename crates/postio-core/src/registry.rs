@@ -2251,7 +2251,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::TranslateReply,
         title: "Translate my reply",
-        default_binding: "mod+alt+l",
+        default_binding: "mod+shift+l",
         contexts: Context::Composer.as_set(),
         requires: TRANSLATOR_COMPOSER,
         ..BASE
