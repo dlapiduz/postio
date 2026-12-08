@@ -14,6 +14,10 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
     ),
     (CommandId::DigestLikeThis, "specs/009-focus-macos T115"),
     (
+        CommandId::DismissWarning,
+        "#2640 (the Mac draws the warning line)",
+    ),
+    (
         CommandId::ContactsToggleEveryone,
         "specs/011-focus-contacts",
     ),
