@@ -203,8 +203,8 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "true",
         description: "Focus files spam and automated updates away as they arrive, each \
-                       with its reason and one key from restored. `false` stops filing new \
-                       mail away; what is already filtered stays where it is.",
+                       with its reason and one key from restored. `false` stops new filing; \
+                       what is filtered stays.",
     },
     Entry {
         path: "focus.reading",
@@ -218,9 +218,9 @@ const ENTRIES: &[Entry] = &[
         path: "focus.after_unsubscribe",
         kind: "string",
         default: "\"archive\"",
-        description: "What the notice after you unsubscribe (M) offers to do with the mail \
-                       that list already sent: `archive` or `delete`. Either is one undoable \
-                       action, and nothing moves unless you press the notice's button.",
+        description: "What the notice after you unsubscribe (M) offers for the list's mail: \
+                       `archive` or `delete`. Either is one undoable action; nothing moves \
+                       unless you press the button.",
     },
     Entry {
         path: "focus.filter.never",
@@ -235,8 +235,8 @@ const ENTRIES: &[Entry] = &[
         kind: "array of tables",
         default: "[]",
         description: "Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` \
-                       `question` or `todo`. Focus writes one when a kind is dismissed three \
-                       times for the same sender, and undo takes it back.",
+                       `question` or `todo`. Focus writes one after three dismissals; undo \
+                       takes it back.",
     },
     Entry {
         path: "focus.digests.name",
@@ -274,10 +274,9 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.endpoint",
         kind: "string",
         default: "none (required)",
-        description: "Where the model runs, on this computer only: \
-                       `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, \
-                       `http://localhost:<port>/v1`, `unix:<socket path>`, or \
-                       `system`, the operating system's model. Anything else is refused.",
+        description: "Where the model runs, on this computer: `http://127.0.0.1:<port>/v1` \
+                       (or `[::1]`, `localhost`), `unix:<socket path>` or `system`. Anything \
+                       else is refused.",
     },
     Entry {
         path: "focus.model.model",
@@ -289,19 +288,49 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.needs_action",
         kind: "boolean",
         default: "true",
-        description: "Mark questions and to-dos with the model; the detector answers when it cannot.",
+        description: "Mark questions and to-dos.",
     },
     Entry {
         path: "focus.model.digest_summary",
         kind: "boolean",
         default: "true",
-        description: "Have the model summarise each digest, every statement citing its mail.",
+        description: "Summarise each digest, citing its mail.",
     },
     Entry {
         path: "focus.model.like_this",
         kind: "boolean",
         default: "true",
-        description: "Offer \"Digest mail like this\", which asks the model for a rule.",
+        description: "Digest mail like this.",
+    },
+    Entry {
+        path: "focus.model.thread_summary",
+        kind: "boolean",
+        default: "true",
+        description: "Summarise thread.",
+    },
+    Entry {
+        path: "focus.model.query_suggestion",
+        kind: "boolean",
+        default: "true",
+        description: "Suggested queries.",
+    },
+    Entry {
+        path: "focus.model.ask_mail",
+        kind: "boolean",
+        default: "true",
+        description: "Ask your mail.",
+    },
+    Entry {
+        path: "focus.model.catch_up",
+        kind: "boolean",
+        default: "true",
+        description: "Catch me up.",
+    },
+    Entry {
+        path: "focus.model.accounts",
+        kind: "table",
+        default: "none",
+        description: "Per-address, off only.",
     },
     Entry {
         path: "focus.model.semantic_search",
@@ -350,6 +379,24 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "false",
         description: "File new mail no rule decides; unsure mail stays put.",
+    },
+    Entry {
+        path: "focus.model.follow_ups",
+        kind: "boolean",
+        default: "false",
+        description: "Bring back a sent question nobody answered.",
+    },
+    Entry {
+        path: "focus.model.scam_warnings",
+        kind: "boolean",
+        default: "false",
+        description: "Warn when a stranger asks for a password or payment.",
+    },
+    Entry {
+        path: "focus.model.gist",
+        kind: "boolean",
+        default: "false",
+        description: "A one-line gist under a long message's subject.",
     },
     Entry {
         path: "focus.vault.path",
@@ -430,6 +477,9 @@ image_description = true
 vision = false
 attachment_summary = true
 text_recognition = false
+follow_ups = false
+scam_warnings = false
+gist = false
 transcription = false
 
 [focus.vault]
@@ -470,26 +520,24 @@ const PROSE: &[(&str, &str)] = &[
     ),
     (
         "focus.digests",
-        "One table per rule. The file's order is the order the rules are \
-         matched in, and the first rule that matches holds the message. Mail \
+        "One table per rule, matched in file order; the first match holds \
+         the message. Mail \
          with an invitation, a question or a to-do in it is never held, and \
          neither is a thread you have written in.\n\
          \n\
          **When a rule comes due.** The next delivery is the first time the \
          cadence, day and `at` name after the previous delivery, or after the \
-         rule was made, in the local time zone. Days are counted on the \
-         calendar, not as 24-hour spans, so a weekly digest keeps its time \
-         across a change of the clocks. A time the clocks skip is pushed \
-         forward by the gap, and a time they repeat comes due once, at its \
-         first occurrence. Monthly days stop at 28, so every month has one. A \
-         delivery that came due while Focus was closed is made once when it \
-         next opens, and a delivery with nothing held is not made at all.\n\
+         rule was made, in the local time zone. Days are calendar \
+         days, so a weekly digest keeps its time across clock changes. A \
+         skipped time is pushed forward by the gap; a repeated one comes due \
+         once. Monthly days stop at 28, so every month has one. A delivery \
+         due while Focus was closed is made once when it opens; one with \
+         nothing held is not made.\n\
          \n\
-         A rule that does not validate is not applied, and the other rules \
-         still are. Validation reports a missing or repeated name, a rule with \
-         no query, an empty query or one the search language cannot read, an \
-         unknown cadence, a day that does not fit the cadence, and a time that \
-         is not one.\n",
+         A rule that does not validate is not applied; the others still are. \
+         Validation reports a missing or repeated name, a missing, empty or \
+         unreadable query, an unknown cadence, a day that does not fit it, and \
+         a bad time.\n",
     ),
     (
         "focus.model",

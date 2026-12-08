@@ -224,6 +224,11 @@ impl Req {
             Req::DigestPreview { .. } => "DigestPreview",
             Req::DigestSummary(_) => "DigestSummary",
             Req::DescribeImage(_) => "DescribeImage",
+            Req::ThreadSummary(_) => "ThreadSummary",
+            Req::ModelInput => "ModelInput",
+            Req::AskMail { .. } => "AskMail",
+            Req::CatchUp => "CatchUp",
+            Req::SuggestQuery { .. } => "SuggestQuery",
             Req::AttachmentSummary(_) => "AttachmentSummary",
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
@@ -2157,6 +2162,63 @@ impl Client {
         .await
     }
 
+    pub async fn thread_summary(
+        &self,
+        message: MessageId,
+    ) -> Result<crate::protocol::ThreadSummaryReply, StoreError> {
+        self.read(
+            Req::ThreadSummary(message),
+            "a thread's summary",
+            only!(Resp::ThreadSummary),
+        )
+        .await
+    }
+
+    pub async fn catch_up(&self) -> Result<crate::protocol::CatchUpReply, StoreError> {
+        self.read(Req::CatchUp, "a catch-up", only!(Resp::CaughtUp))
+            .await
+    }
+
+    pub async fn ask_mail(
+        &self,
+        question: String,
+        query: postio_search::ParsedQuery,
+    ) -> Result<crate::protocol::AskedMail, StoreError> {
+        self.read(
+            Req::AskMail { question, query },
+            "an answer from mail",
+            only!(Resp::AskedMail),
+        )
+        .await
+    }
+
+    pub async fn suggest_query(
+        &self,
+        words: String,
+        saved: Vec<String>,
+        stamp: u64,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::SuggestQuery {
+                words,
+                saved,
+                stamp,
+            },
+            "a suggested query",
+            only!(Resp::SuggestedQuery),
+        )
+        .await
+    }
+
+    pub async fn model_input(&self) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::ModelInput,
+            "what the model was sent",
+            only!(Resp::ModelInput),
+        )
+        .await
+    }
+
     pub async fn earlier_about(
         &self,
         message: MessageId,
@@ -2461,6 +2523,7 @@ mod tests {
             unread: 41,
             has_action: 7,
             filtered_today: 186,
+            ..Default::default()
         };
         let (client, fake) = client(vec![Ok(Resp::FocusCounts(counts))]);
         assert_eq!(client.focus_counts().await, Ok(counts));

@@ -114,8 +114,16 @@ pub const EXAMPLE: &str = "invoices from ada last month";
 pub const TOP_HITS: &str = "Top hits";
 pub const TOP_HITS_NOTE: &str = "ranked by sender, recency and where the words matched";
 pub const NARROW_TO: &str = "Narrow to";
+pub const SUGGESTED: &str = "Suggested";
+pub const RETURN_ASKS: &str = "ask your mail";
+pub const RETURN_RUNS: &str = "run query";
+pub const ASK_MAIL: &str = "Ask your mail";
+pub const ASK_MAIL_DETAIL: &str = "Reads the best matches and answers, citing each one";
+pub const READING_MAIL: &str = "Reading your mail\u{2026}";
+pub const ANSWER: &str = "Answer";
+pub const NOTHING_IN_MAIL: &str = "I couldn't find that in your mail";
 pub const SHOW_ALL_DETAIL: &str = "in the main window, with filters, a timeline and Quick Look";
-pub const NOTHING_DETAIL: &str = "Return offers looser searches";
+pub const NOTHING_DETAIL: &str = "Opens the results, with looser searches";
 
 pub fn results_count(n: u64, capped: bool) -> String {
     match (n, capped) {

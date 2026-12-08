@@ -27,6 +27,7 @@ pub enum MenuAction {
     Link(String),
     Part(MessageId, AttachmentId),
     Picture(MessageId, AttachmentId),
+    Earlier(MessageId),
     Said,
 }
 
@@ -52,6 +53,7 @@ pub struct Thread {
     pub new_reply: Option<BannerView>,
     pub reply_to: Option<String>,
     pub matches: Option<MatchBannerView>,
+    pub summary: Option<postio_focus::ThreadSummaryView>,
 }
 
 #[derive(Debug, Default)]
@@ -67,6 +69,8 @@ pub(super) struct Open {
     pub holds: u64,
     pub place: (u32, u32),
     pub thread: Thread,
+    pub earlier: Option<(MessageId, postio_ui::earlier::EarlierView)>,
+    pub earlier_rows: Vec<postio_model::listing::MessageSummary>,
 }
 
 /// A body read within one frame (16 ms) is painted once with it; a slow read is painted without it.
@@ -476,6 +480,7 @@ impl App {
             Intent::NewReply(banner) => thread.new_reply = banner,
             Intent::ReplyTo(text) => thread.reply_to = text,
             Intent::MatchBanner(banner) => thread.matches = banner,
+            Intent::ThreadSummary(view) => thread.summary = view.map(|view| *view),
             _ => return Vec::new(),
         }
         vec![Effect::Redraw]
@@ -495,6 +500,30 @@ impl App {
             // The rest are said only for a message with no thread to step through.
             _ => Vec::new(),
         }
+    }
+
+    pub(super) fn earlier_read(
+        &mut self,
+        message: MessageId,
+        found: &[postio_model::listing::MessageSummary],
+    ) -> Vec<Effect> {
+        self.open.earlier =
+            postio_ui::earlier::view(found, postio_ui::clock::now()).map(|view| (message, view));
+        self.open.earlier_rows = found.to_vec();
+        vec![Effect::Redraw]
+    }
+
+    pub(super) fn open_earlier_row(&mut self, message: MessageId) -> Vec<Effect> {
+        let Some(summary) = self
+            .open
+            .earlier_rows
+            .iter()
+            .find(|row| row.id == message)
+            .cloned()
+        else {
+            return Vec::new();
+        };
+        self.open_for_itself(crate::row::Row::from(summary), Focus::List)
     }
 
     pub(super) fn addressed(
@@ -657,6 +686,17 @@ impl App {
                     MenuAction::Part(member.id, part.id)
                 },
             });
+        }
+        if let Some((shown, earlier)) = &self.open.earlier
+            && *shown == member.id
+        {
+            for row in &earlier.rows {
+                items.push(MenuItem {
+                    words: SafeText::new(&row.subject).as_str().to_owned(),
+                    detail: SafeText::new(&row.from).as_str().to_owned(),
+                    action: MenuAction::Earlier(row.message),
+                });
+            }
         }
         if items.is_empty() {
             return self.say(postio_ui::focus_target::NOTHING_TO_OPEN);
@@ -884,6 +924,7 @@ impl App {
                 effects.push(Effect::OpenLink(target));
                 effects
             }
+            MenuAction::Earlier(message) => self.open_earlier_row(message),
             MenuAction::Said => Vec::new(),
             MenuAction::Part(message, attachment) | MenuAction::Picture(message, attachment) => {
                 vec![

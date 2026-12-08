@@ -5,7 +5,7 @@ use std::time::Duration;
 use postio_model::egress::{EgressEvent, EgressOutcome, EgressSink, EgressSubsystem};
 use serde_json::{Map, Value};
 
-use crate::client::{AiError, Model, Question, Rest, fence, instructions};
+use crate::client::{AiError, Embedder, Embedding, Model, Question, Rest, fence, instructions};
 use crate::transport::TIMEOUT;
 
 /// The operating system's model, as the app provides it. `ask` blocks until the model answers or
@@ -38,6 +38,28 @@ pub trait SystemModel: Send + Sync + fmt::Debug {
     fn is_available(&self) -> bool;
 
     fn identity(&self) -> String;
+}
+
+/// The operating system's sentence embedding, as the app provides it. `None` means no model for
+/// this text's language. `family` is the prefix every model id it gives shares, so a vector of
+/// another language is kept and one of another system release is not.
+pub trait SystemEmbedding: Send + Sync + fmt::Debug {
+    fn embed(&self, text: &str) -> Option<Embedding>;
+
+    fn family(&self) -> String;
+}
+
+#[derive(Debug)]
+pub struct SystemEmbedder(pub Arc<dyn SystemEmbedding>);
+
+impl Embedder for SystemEmbedder {
+    fn embed(&self, text: &str, _: Option<postio_model::AccountId>) -> Result<Embedding, AiError> {
+        self.0.embed(text).ok_or(AiError::Declined)
+    }
+
+    fn family(&self) -> Option<String> {
+        Some(self.0.family())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,6 +207,31 @@ mod tests {
         fn record(&self, event: EgressEvent) {
             self.0.lock().unwrap().push(event);
         }
+    }
+
+    #[test]
+    fn the_system_embedder_gives_what_the_app_gave_and_declines_what_it_has_no_model_for() {
+        use crate::client::{AiError, Embedder, Embedding};
+        use crate::fake::FakeSystemEmbedding;
+
+        let fake = FakeSystemEmbedding::new("macos27-sentence-", |text| {
+            (text != "καλημέρα").then(|| Embedding {
+                vector: vec![1.0, 2.0],
+                model: "macos27-sentence-english".to_owned(),
+            })
+        });
+        let embedder = SystemEmbedder(Arc::new(fake.clone()));
+
+        let made = embedder.embed("Good morning", None).expect("a vector");
+        assert_eq!(made.model, "macos27-sentence-english");
+        assert_eq!(made.vector, vec![1.0, 2.0]);
+        assert_eq!(
+            embedder.embed("καλημέρα", None),
+            Err(AiError::Declined),
+            "no model for the language is a decline, not a down model"
+        );
+        assert_eq!(embedder.family().as_deref(), Some("macos27-sentence-"));
+        assert_eq!(fake.asked(), ["Good morning", "καλημέρα"]);
     }
 
     #[test]

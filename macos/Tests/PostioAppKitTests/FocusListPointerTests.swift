@@ -130,7 +130,7 @@ struct AttachmentMenuTests {
             FocusAttachmentFfi(id: 41, name: "report.pdf", size: "48 KB", saveName: "report.pdf"),
             FocusAttachmentFfi(id: 42, name: "photo.png", size: "2 MB", saveName: "photo.png"),
         ],
-        nothing: nil, save: "Save", saveAll: "Save all")
+        nothing: nil, save: "Save", saveAll: "Save all", whatsInIt: nil)
 
     private func choose(_ title: String, in menu: NSMenu) {
         guard let item = menu.items.first(where: { $0.title == title }) else {
@@ -153,6 +153,19 @@ struct AttachmentMenuTests {
         }
     }
 
+    @Test func whatIsInEachPartIsAskedOnlyWhereAModelCanSay() {
+        var withModel = Self.choices
+        withModel.whatsInIt = "What's in it?"
+        var chosen: [AttachmentMenu.Choice] = []
+        let menu = AttachmentMenu { chosen.append($0) }
+        let built = menu.menu(for: withModel)
+        #expect(
+            Array(built.items.map(\.title).suffix(4)) == ["", "What's in it?", "report.pdf", "photo.png"])
+        choose("photo.png", in: built)
+        #expect(chosen == [.whatsIn(id: 42, name: "photo.png")])
+        #expect(!AttachmentMenu { _ in }.menu(for: Self.choices).items.contains { $0.title == "What's in it?" })
+    }
+
     @Test func eachItemSaysWhatWasChosen() {
         var chosen: [AttachmentMenu.Choice] = []
         let menu = AttachmentMenu { chosen.append($0) }
@@ -170,7 +183,8 @@ struct AttachmentMenuTests {
     @Test func aMessageWithOnlyLinksOffersNothingToSave() {
         let built = AttachmentMenu { _ in }.menu(
             for: OpenChoicesFfi(
-                links: Self.choices.links, parts: [], nothing: nil, save: "Save", saveAll: "Save all"))
+                links: Self.choices.links, parts: [], nothing: nil, save: "Save", saveAll: "Save all",
+                whatsInIt: "What's in it?"))
         #expect(built.items.map(\.title) == ["https://example.com"])
     }
 }

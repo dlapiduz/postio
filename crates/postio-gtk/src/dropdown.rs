@@ -222,6 +222,10 @@ impl Dropdown {
             .collect()
     }
 
+    pub fn row_titles(&self) -> Vec<String> {
+        self.rows().map(|row| runs_text(&row.title)).collect()
+    }
+
     pub fn highlighted_row(&self) -> Option<(DropdownRowKind, String)> {
         let token = self.highlighted()?;
         let row = self.rows().find(|row| row.token == token)?;
