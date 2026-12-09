@@ -25,34 +25,34 @@ nightly_coverage() {
         cargo install cargo-llvm-cov --locked --version 0.9.0 --force
     fi
     # Coverage roughly doubles test wall-clock, so only the crates in coverage-floors.json are gated.
-    nice -n 10 scripts/coverage.sh
+    nice -n 19 scripts/coverage.sh
 }
 
 nightly_doc() {
     # Denying warnings makes rustdoc's link checking mean something (#96).
     RUSTDOCFLAGS="-D warnings -A rustdoc::private_intra_doc_links" \
-        nice -n 10 cargo doc --workspace --no-deps --document-private-items
+        nice -n 19 cargo doc --workspace --no-deps --document-private-items
 }
 
 # profile.ci-full holds out cache_pressure; the flake-retry script retries a failure alone (#886).
 nightly_tests() {
     local failed="$results/failed-tests.txt"
-    POSTIO_FAILED_TESTS_FILE=$failed nice -n 10 dbus-run-session -- \
+    POSTIO_FAILED_TESTS_FILE=$failed nice -n 19 dbus-run-session -- \
         scripts/test-with-flake-retry.sh "$profile" ""
     # The frontends' merge-path cases get the 20 s a GTK window may take, timed the way the gtk
     # workflow times them (their own run, on the agent's timed lock), not inside the niced suite.
     local package
     for package in postio-gtk postio-widgets; do
         # Built outside the timed lock: the suite above built the workspace's feature set, not this.
-        nice -n 10 cargo nextest run --profile ci --no-run -p "$package"
+        nice -n 19 cargo nextest run --profile ci --no-run -p "$package"
         wp_timed dbus-run-session -- scripts/test-with-flake-retry.sh ci "$package"
-        scripts/ci-test-budget.py target/nextest/ci/junit-run.xml 20
+        wp_budget target/nextest/ci/junit-run.xml 20
     done
 }
 
 # nextest does not run doctests and does not say so (#1440).
 nightly_doctests() {
-    nice -n 10 dbus-run-session -- cargo test --workspace --doc
+    nice -n 19 dbus-run-session -- cargo test --workspace --doc
 }
 
 nightly_storyboards() {

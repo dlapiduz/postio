@@ -34,6 +34,9 @@ else
         checks | docs | supply-chain | flatpak) wp_checkout "$job" aux ;;
         *) wp_checkout "$job" ;;
     esac
+    # The library this tree's job scripts were written against: the checkout can be newer than the
+    # pull request branch this script was loaded from (a merge ref carries main's job scripts).
+    . scripts/woodpecker/lib.sh
     wp_toolchain
     wp_affected
 fi
