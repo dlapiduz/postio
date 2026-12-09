@@ -40,7 +40,7 @@ public enum SystemReading {
             heard.text = await SystemTranscription.transcribe(data, mimeType: mimeType)
             done.signal()
         }
-        done.wait()
+        guard done.wait(timeout: .now() + .seconds(150)) == .success else { return nil }
         return heard.text
     }
 

@@ -12,8 +12,32 @@ public enum SystemTranscription {
         await installed(equivalentTo: locale) != nil
     }
 
-    /// `nil` unless macOS 26 or later reads the audio and has `locale`'s model installed.
-    public static func transcribe(_ data: Data, mimeType: String, locale: Locale = .current) async
+    /// `nil` unless macOS 26 or later reads the audio and has `locale`'s model installed, within
+    /// `deadline`.
+    public static func transcribe(
+        _ data: Data, mimeType: String, locale: Locale = .current,
+        deadline: Duration = .seconds(120)
+    ) async -> String? {
+        await within(deadline) { await transcribeNow(data, mimeType: mimeType, locale: locale) }
+    }
+
+    /// `nil` when `work` has not answered by `limit`; the work is cancelled and left behind, since
+    /// Speech can wait on a service that never answers.
+    public static func within<Value: Sendable>(
+        _ limit: Duration, _ work: @escaping @Sendable () async -> Value?
+    ) async -> Value? {
+        await withCheckedContinuation { continuation in
+            let first = FirstAnswer(continuation)
+            let task = Task { first.give(await work()) }
+            Task {
+                try? await Task.sleep(for: limit)
+                task.cancel()
+                first.give(nil)
+            }
+        }
+    }
+
+    private static func transcribeNow(_ data: Data, mimeType: String, locale: Locale) async
         -> String?
     {
         let type = mimeType.lowercased()
@@ -64,6 +88,10 @@ public enum SystemTranscription {
     #endif
 
     private static func installed(equivalentTo locale: Locale) async -> Locale? {
+        await within(.seconds(5)) { await installedNow(equivalentTo: locale) }
+    }
+
+    private static func installedNow(equivalentTo locale: Locale) async -> Locale? {
         #if canImport(Speech)
         if #available(macOS 26.0, *) {
             guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale)
@@ -76,5 +104,22 @@ public enum SystemTranscription {
         }
         #endif
         return nil
+    }
+}
+
+private final class FirstAnswer<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Value?, Never>?
+
+    init(_ continuation: CheckedContinuation<Value?, Never>) {
+        self.continuation = continuation
+    }
+
+    func give(_ value: Value?) {
+        let waiting = lock.withLock { () -> CheckedContinuation<Value?, Never>? in
+            defer { continuation = nil }
+            return continuation
+        }
+        waiting?.resume(returning: value)
     }
 }
