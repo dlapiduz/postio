@@ -12,6 +12,16 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/lib.sh"
 [ -f "$here/jobs/$job.sh" ] || die "unknown job: $job"
 
+# A pull request's storyboards: Woodpecker lists its files (CI_PIPELINE_FILES; unset past its cap,
+# `[]` when unknown). None under storyboards/ means nothing to play, settled without holding a
+# build tree a compiling job is waiting for.
+if [ "$job" = storyboards ] && [ "${CI_PIPELINE_EVENT:-}" = pull_request ] &&
+    [ -n "${CI_PIPELINE_FILES:-}" ] && [ "$CI_PIPELINE_FILES" != "[]" ] &&
+    ! printf '%s' "$CI_PIPELINE_FILES" | grep -qE '"storyboards/[^"]*\.toml"'; then
+    echo "this pull request changes no storyboard; the whole catalogue runs in the nightly"
+    exit 0
+fi
+
 if [ "${2:-}" = --light ]; then
     WP_TREE=$(cd "$here/../.." && pwd)
     cd "$WP_TREE"
