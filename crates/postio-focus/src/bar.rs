@@ -2090,6 +2090,16 @@ impl Bar {
         })]
     }
 
+    fn highlighted_hit(&self) -> Option<MessageId> {
+        let token = self.highlighted?;
+        let landed = self.drop.as_ref()?.landed.as_ref()?;
+        landed
+            .hits
+            .iter()
+            .find(|shown| shown.token == token)
+            .map(|shown| shown.hit.best)
+    }
+
     fn refined(&mut self, query: &str) -> Vec<Step> {
         let typed = self.typed.trim().to_owned();
         if !self.is_open() || self.drop.is_none() || typed.is_empty() {
@@ -2104,6 +2114,7 @@ impl Bar {
         if !asked.iter().any(|input| input == query) {
             return Vec::new();
         }
+        self.pending = self.highlighted_hit().or(self.pending);
         self.answer()
     }
 

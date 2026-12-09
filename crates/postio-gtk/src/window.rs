@@ -7330,6 +7330,10 @@ impl FocusWindow {
                 serde_json::json!(composer.quote_fold_notice()),
             );
             app.insert(
+                "focus.composer.subtitle".to_owned(),
+                serde_json::json!(compose.subtitle_text()),
+            );
+            app.insert(
                 "focus.composer.reads_as".to_owned(),
                 serde_json::json!(composer.body_reads_as()),
             );
@@ -7581,6 +7585,18 @@ impl FocusWindow {
                 "focus.compose.quoted_expanded".to_owned(),
                 serde_json::json!(parts.quoted_expanded()),
             );
+            let within_window = self
+                .compose_dialog()
+                .filter(|dialog| dialog.is_mapped())
+                .and_then(|dialog| dialog.child())
+                .and_then(|content| content.compute_bounds(self))
+                .map(|drawn| {
+                    drawn.y() >= 0.0 && drawn.y() + drawn.height() <= self.height() as f32
+                });
+            app.insert(
+                "focus.compose.within_window".to_owned(),
+                serde_json::json!(within_window),
+            );
             app.insert(
                 "focus.compose.replying_to".to_owned(),
                 serde_json::json!(self.imp().replying_to.get()),
@@ -7808,15 +7824,22 @@ impl FocusWindow {
                     || (focus.is_none() && dialog.is_none() && self.is_visible()),
                 widget: path.join("/"),
             },
-            cursor: Cursor {
-                index: at,
-                id: row.as_ref().map(|row| row.id().get().to_string()),
-                subject: row.as_ref().and_then(|row| match row {
-                    crate::list::FocusRow::Digest(digest) => Some(digest.rule.clone()),
-                    other => other
-                        .as_conversation()
-                        .and_then(|row| row.summary.subject.clone()),
-                }),
+            cursor: match self.filtered() {
+                Some(view) => Cursor {
+                    index: view.focused_position(),
+                    id: view.focused().map(|id| id.get().to_string()),
+                    subject: view.focused_subject(),
+                },
+                None => Cursor {
+                    index: at,
+                    id: row.as_ref().map(|row| row.id().get().to_string()),
+                    subject: row.as_ref().and_then(|row| match row {
+                        crate::list::FocusRow::Digest(digest) => Some(digest.rule.clone()),
+                        other => other
+                            .as_conversation()
+                            .and_then(|row| row.summary.subject.clone()),
+                    }),
+                },
             },
             rows: Rows {
                 first_visible: None,

@@ -315,8 +315,7 @@ impl Outside for FocusOutside {
             let updating = postio_widgets::present::settings::credential::update(
                 &window, &client, account, open_link, saved,
             );
-            // POSTIO-GLIB-SAFE: reading the account is a client call, a
-            // oneshot receive; the host answers on its own runtime.
+            // POSTIO-GLIB-SAFE: reading the account is a client call, a oneshot receive.
             updating.await;
         });
     }
@@ -638,6 +637,16 @@ impl crate::window::FocusWindow {
                 .and_then(|pane| pane.feed().counts())
                 .is_some_and(|counts| counts.model_filing_stopped),
         );
+        if let Some(client) = self.imp().client.borrow().clone() {
+            let panel = settings.panel().downgrade();
+            glib::spawn_future_local(async move {
+                // POSTIO-GLIB-SAFE: a oneshot receive; the host counts on its runtime (ADR 0041).
+                let counted = client.embedding_progress().await;
+                if let (Some(panel), Ok(progress)) = (panel.upgrade(), counted) {
+                    panel.set_embedding_progress(Some((progress.embedded, progress.total)));
+                }
+            });
+        }
         settings
             .panel()
             .set_contact_rules(self.imp().focus_config.borrow().contacts().to_vec());

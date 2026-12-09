@@ -150,6 +150,10 @@ reason  = "the small seed files no conversation of more than one message"
 command = "prev_message"
 context = "filtered"
 reason  = "the cursor is on the first row, so there is nothing above it"
+[[gap]]
+command = "filtered_tab_1"
+context = "filtered"
+reason  = "the view opens on its first tab, so choosing it again changes nothing"
 
 # -- digest: the Weekly digest window, on its summary
 [[gap]]
