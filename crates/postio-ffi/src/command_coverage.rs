@@ -30,43 +30,32 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
     (CommandId::TableDelete, "#2438"),
 ];
 
-/// Whether Focus's controller answers `id`: on the list, with the command bar up, or over a surface
-/// that keeps its keys only while it is up.
-fn the_controller_answers(id: CommandId) -> bool {
-    use postio_focus::{FocusController, Input, Policy, SurfaceKind};
-    let fresh =
-        || FocusController::new(Policy::for_platform(postio_config::paths::Platform::Apple));
-    let with_bar = || {
-        let mut focus = fresh();
-        let _ = focus.handle(Input::Command(CommandId::Search));
-        focus.answers(id)
-    };
-    let with_results = || {
-        let mut focus = fresh();
-        let _ = focus.handle(Input::Command(CommandId::Search));
-        let _ = focus.handle(Input::Typed {
+// Pre-built Focus controller states so checking all commands avoids rebuilding the keymap per id.
+struct ControllerProbes {
+    controllers: Vec<postio_focus::FocusController>,
+    pop_in: postio_focus::FocusController,
+}
+
+impl ControllerProbes {
+    fn new() -> Self {
+        use postio_focus::{FocusController, Input, Policy, SurfaceKind};
+        let fresh =
+            || FocusController::new(Policy::for_platform(postio_config::paths::Platform::Apple));
+        let mut with_bar = fresh();
+        let _ = with_bar.handle(Input::Command(CommandId::Search));
+        let mut with_results = fresh();
+        let _ = with_results.handle(Input::Command(CommandId::Search));
+        let _ = with_results.handle(Input::Typed {
             text: "atlas".to_owned(),
         });
-        let _ = focus.handle(Input::Command(CommandId::ShowAllResults));
-        focus.answers(id)
-    };
-    let in_calendar = || {
-        let mut focus = fresh();
-        let _ = focus.handle(Input::Command(CommandId::GoToCalendar));
-        focus.answers(id)
-    };
-    let pop_in_from_its_window = || {
-        let mut focus = fresh();
-        let _ = focus.handle(Input::Command(CommandId::GoToCalendar));
-        let _ = focus.handle(Input::Command(CommandId::PopOut));
-        id == CommandId::PopIn && focus.answers(id)
-    };
-    fresh().answers(id)
-        || pop_in_from_its_window()
-        || with_bar()
-        || with_results()
-        || in_calendar()
-        || [
+        let _ = with_results.handle(Input::Command(CommandId::ShowAllResults));
+        let mut in_calendar = fresh();
+        let _ = in_calendar.handle(Input::Command(CommandId::GoToCalendar));
+        let mut pop_in = fresh();
+        let _ = pop_in.handle(Input::Command(CommandId::GoToCalendar));
+        let _ = pop_in.handle(Input::Command(CommandId::PopOut));
+        let mut controllers = vec![fresh(), with_bar, with_results, in_calendar];
+        for kind in [
             SurfaceKind::Filtered,
             SurfaceKind::Digest,
             SurfaceKind::Capture,
@@ -78,13 +67,21 @@ fn the_controller_answers(id: CommandId) -> bool {
             SurfaceKind::ThreadMenu,
             SurfaceKind::Outline,
             SurfaceKind::Proposal,
-        ]
-        .into_iter()
-        .any(|kind| {
+        ] {
             let mut focus = fresh();
             let _ = focus.handle(Input::SurfaceOpened(kind));
-            focus.answers(id)
-        })
+            controllers.push(focus);
+        }
+        Self {
+            controllers,
+            pop_in,
+        }
+    }
+
+    fn answers(&self, id: CommandId) -> bool {
+        (id == CommandId::PopIn && self.pop_in.answers(id))
+            || self.controllers.iter().any(|focus| focus.answers(id))
+    }
 }
 
 /// Scoped away from the platform, or requiring what the Mac is not (the terminal composer), means
@@ -121,6 +118,7 @@ async fn wired() -> Vec<CommandId> {
 #[tokio::test(flavor = "multi_thread")]
 async fn every_command_reaches_a_handler_a_window_or_this_boundary() {
     let wired = wired().await;
+    let probes = ControllerProbes::new();
     let known: Vec<CommandId> = KNOWN_ORPHANS.iter().map(|(id, _)| *id).collect();
 
     let orphans: Vec<CommandId> = CommandId::ALL
@@ -129,7 +127,7 @@ async fn every_command_reaches_a_handler_a_window_or_this_boundary() {
         .filter(|id| {
             !wired.contains(id)
                 && !INTERCEPTED.contains(id)
-                && !the_controller_answers(*id)
+                && !probes.answers(*id)
                 && !known.contains(id)
                 && offered_on_the_mac(*id)
         })
@@ -150,12 +148,13 @@ async fn every_command_reaches_a_handler_a_window_or_this_boundary() {
 async fn a_command_that_gained_a_handler_leaves_the_orphan_list() {
     // An entry that is answered now claims something untrue; the list may only shrink.
     let wired = wired().await;
+    let probes = ControllerProbes::new();
     let stale: Vec<String> = KNOWN_ORPHANS
         .iter()
         .filter(|(id, _)| {
             wired.contains(id)
                 || INTERCEPTED.contains(id)
-                || the_controller_answers(*id)
+                || probes.answers(*id)
                 || !offered_on_the_mac(*id)
         })
         .map(|(id, issue)| format!("{id} ({issue})"))
