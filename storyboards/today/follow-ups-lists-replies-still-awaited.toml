@@ -53,5 +53,5 @@ key     = "j"
 [[step]]
 id      = "open"
 key     = "Return"
-check   = { view = "reader" }
+check   = { view = "reader", app.focus.reader.place = "From Today" }
 expect  = "The first Follow-ups row has the cursor and the thread its question was sent in opens in the reader, with the subject of the row that was open."

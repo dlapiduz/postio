@@ -331,7 +331,7 @@ async fn the_replies_still_awaited_are_the_standing_reminders_oldest_first_with_
         let mut message = Message::new(account.id, inbox, at(hour));
         message.rfc_message_id = Some(RfcMessageId::new(rfc));
         message.subject = Some(subject.to_owned());
-        message.from = vec![EmailAddress::new(None::<String>, "me@example.com")];
+        message.from = vec![account.address.clone()];
         message.to = vec![EmailAddress::new(Some("Grace"), "grace@example.org")];
         let id = MessageRepository::new(&connection)
             .create(&mut message)
@@ -368,4 +368,32 @@ async fn the_replies_still_awaited_are_the_standing_reminders_oldest_first_with_
     assert_eq!(waiting[0].to, "Grace");
     assert_eq!(waiting[0].sent_at, at(1));
     assert_eq!(reminders.waiting(1).await.expect("a read").len(), 1);
+}
+
+#[tokio::test]
+async fn a_reminder_on_mail_the_account_received_is_not_a_reply_awaited() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let mut received = Message::new(account.id, inbox, at(1));
+    received.rfc_message_id = Some(RfcMessageId::new("in@x.test"));
+    received.subject = Some("Lunch?".to_owned());
+    received.from = vec![EmailAddress::new(Some("Grace"), "grace@example.org")];
+    received.to = vec![account.address.clone()];
+    let id = MessageRepository::new(&connection)
+        .create(&mut received)
+        .await
+        .expect("create");
+    let thread = ThreadingRepository::new(&connection, account.id)
+        .thread(&received)
+        .await
+        .expect("thread")
+        .thread_id;
+    let reminders = ReminderRepository::new(&connection);
+    reminders.set(thread, id, at(80), at(2)).await.expect("set");
+
+    assert!(
+        reminders.waiting(10).await.expect("a read").is_empty(),
+        "nobody owes an answer to mail they received"
+    );
 }

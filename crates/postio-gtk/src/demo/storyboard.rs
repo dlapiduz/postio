@@ -113,7 +113,7 @@ pub fn runner_info() -> RunnerInfo {
         ("meaning", &["off", "on"][..]),
         ("summaries", &["off", "on"][..]),
         ("bills", &["off", "on"][..]),
-        ("follow_ups", &["off", "on"][..]),
+        ("follow_ups", &["off", "on", "none"][..]),
     ]
     .into_iter()
     .map(|(axis, values)| {
@@ -513,31 +513,82 @@ fn config_path(name: &str) -> PathBuf {
         .join("config.toml")
 }
 
-async fn await_a_reply(
-    database: &postio_storage::Store,
-    account: postio_model::AccountId,
-) -> Result<(), String> {
+async fn nothing_awaited(database: &postio_storage::Store) -> Result<(), String> {
     let connection = database
         .connect()
         .await
         .map_err(|error| error.to_string())?;
-    let (message, thread) = (
-        "SELECT m.id FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id\n         WHERE m.account_id = ?1 AND b.name = 'Sent' ORDER BY m.id LIMIT 1",
-        "SELECT m.thread_id FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id\n         WHERE m.account_id = ?1 AND b.name = 'Sent' ORDER BY m.id LIMIT 1",
-    );
-    let message = postio_storage::sql::scalar(&connection, message, [account.get()])
+    postio_storage::sql::execute(
+        &connection,
+        "DELETE FROM reminders",
+        postio_storage::sql::bind![],
+    )
+    .await
+    .map(|_| ())
+    .map_err(|error| error.to_string())
+}
+
+async fn await_a_reply(
+    database: &postio_storage::Store,
+    account: postio_model::AccountId,
+) -> Result<(), String> {
+    use postio_storage::repository::{MessageRepository, ReminderRepository, ThreadingRepository};
+
+    let connection = database
+        .connect()
         .await
         .map_err(|error| error.to_string())?;
-    let thread = postio_storage::sql::scalar(&connection, thread, [account.get()])
+    let mailbox = postio_storage::sql::scalar(
+        &connection,
+        "SELECT id FROM mailboxes WHERE account_id = ?1 ORDER BY (name = 'Sent') DESC, id LIMIT 1",
+        [account.get()],
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+    let sent_at = postio_demo::today() - jiff::SignedDuration::from_hours(96);
+    let mut message =
+        postio_model::Message::new(account, postio_model::MailboxId::new(mailbox), sent_at);
+    message.rfc_message_id = Some(postio_model::RfcMessageId::new(
+        "venue-question@example.com",
+    ));
+    message.subject = Some("Can you confirm the venue by Friday?".to_owned());
+    message.from = vec![postio_model::EmailAddress::new(
+        Some("Test User"),
+        "test@example.com",
+    )];
+    message.to = vec![postio_model::EmailAddress::new(
+        Some("Tamsin Okafor"),
+        "tamsin@example.org",
+    )];
+    let id = MessageRepository::new(&connection)
+        .create(&mut message)
         .await
         .map_err(|error| error.to_string())?;
-    let now = jiff::Timestamp::now();
-    postio_storage::repository::ReminderRepository::new(&connection)
+    MessageRepository::new(&connection)
+        .set_body(
+            id,
+            &postio_storage::repository::StoredBody {
+                text: Some("Can you confirm the venue by Friday?\n".to_owned()),
+                html: None,
+                headers: None,
+                headers_truncated: false,
+                encoding_problems: false,
+            },
+            postio_model::BodyState::Full,
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    let thread = ThreadingRepository::new(&connection, account)
+        .thread(&message)
+        .await
+        .map_err(|error| error.to_string())?
+        .thread_id;
+    ReminderRepository::new(&connection)
         .set(
-            postio_model::ThreadId::new(thread),
-            postio_model::MessageId::new(message),
-            now + jiff::SignedDuration::from_hours(72),
-            now,
+            thread,
+            id,
+            sent_at + jiff::SignedDuration::from_hours(72),
+            sent_at,
         )
         .await
         .map(|_| ())
@@ -587,6 +638,7 @@ struct Flags {
     summaries: bool,
     bills: bool,
     follow_ups: bool,
+    nothing_waits: bool,
 }
 
 async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Result<Started, String> {
@@ -598,6 +650,7 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
         summaries,
         bills,
         follow_ups,
+        nothing_waits,
     } = flags;
     let model = preset == Some(Preset::Model);
     let translate = preset == Some(Preset::Translate);
@@ -642,6 +695,9 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
     }
     if follow_ups {
         await_a_reply(&database, account).await?;
+    }
+    if nothing_waits {
+        nothing_awaited(&database).await?;
     }
     let config = if seed == Seed::Watched {
         format!(
@@ -1441,6 +1497,10 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .variant
         .get("follow_ups")
         .is_some_and(|on| on == "on");
+    let nothing_waits = options
+        .variant
+        .get("follow_ups")
+        .is_some_and(|none| none == "none");
     let started = match acting(
         base,
         size,
@@ -1452,6 +1512,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
             summaries,
             bills,
             follow_ups,
+            nothing_waits,
             ..Flags::default()
         },
     )
@@ -1866,6 +1927,84 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
 #[cfg(test)]
 mod tests {
     use super::{chrome_faces, second_window};
+
+    #[test]
+    fn a_reply_the_seed_awaits_has_its_body_to_read() {
+        let missing = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (database, _) = crate::demo::seeded(crate::demo::Seed::Small).await;
+                let connection = database.connect().await.unwrap();
+                let waiting = postio_storage::repository::ReminderRepository::new(&connection)
+                    .waiting(10)
+                    .await
+                    .unwrap();
+                let messages = postio_storage::repository::MessageRepository::new(&connection);
+                let mut missing = Vec::new();
+                for row in waiting {
+                    if messages
+                        .body(row.message)
+                        .await
+                        .unwrap()
+                        .and_then(|body| body.text)
+                        .is_none()
+                    {
+                        missing.push(row.subject);
+                    }
+                }
+                missing
+            });
+        assert!(missing.is_empty(), "no body to open for {missing:?}");
+    }
+
+    #[test]
+    fn nothing_is_awaited_once_the_seed_forgets_its_reminders() {
+        let waiting = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (database, _) = crate::demo::seeded(crate::demo::Seed::Small).await;
+                let connection = database.connect().await.unwrap();
+                let reminders = postio_storage::repository::ReminderRepository::new(&connection);
+                assert!(
+                    !reminders.waiting(10).await.unwrap().is_empty(),
+                    "the seed awaits a reply or two"
+                );
+                super::nothing_awaited(&database).await.unwrap();
+                reminders.waiting(10).await.unwrap()
+            });
+        assert!(waiting.is_empty());
+    }
+
+    #[test]
+    fn the_seeded_follow_up_is_a_sent_message_whose_recipient_is_someone_else() {
+        let waiting = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (database, account) = crate::demo::seeded(crate::demo::Seed::Small).await;
+                super::await_a_reply(&database, account).await.unwrap();
+                let connection = database.connect().await.unwrap();
+                postio_storage::repository::ReminderRepository::new(&connection)
+                    .waiting(10)
+                    .await
+                    .unwrap()
+            });
+        assert!(
+            waiting.iter().any(|row| row.to == "Tamsin Okafor"),
+            "the seeded reply names who it went to: {waiting:?}"
+        );
+        assert!(
+            waiting
+                .iter()
+                .all(|row| row.sent_at <= postio_demo::today()),
+            "a seeded reply is dated by the demo's frozen day, not the real clock: {waiting:?}"
+        );
+    }
 
     #[test]
     fn the_popped_out_calendar_is_filmed_while_it_has_the_keyboard() {

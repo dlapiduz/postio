@@ -5542,6 +5542,12 @@ impl FocusWindow {
             && let Some(pane) = self.pane()
             && let Some(reading) = self.reading_dialog()
         {
+            if self.today().is_some() {
+                reading.show_from_today(self, message);
+                crate::a11y::teach_shortcuts(&reading.view());
+                crate::motion::keep_to_budget(&reading.view());
+                return;
+            }
             let on_row = self.cursor_row().or_else(|| {
                 let open = pane.feed().shown().open_thread()?;
                 pane.feed()
@@ -7921,6 +7927,16 @@ impl FocusWindow {
             app.insert(
                 "focus.footer.note".to_owned(),
                 serde_json::json!(footer.note()),
+            );
+        }
+        if let Some(reading) = self.reading().filter(|reading| reading.is_open()) {
+            app.insert(
+                "focus.reader.title".to_owned(),
+                serde_json::json!(reading.title()),
+            );
+            app.insert(
+                "focus.reader.place".to_owned(),
+                serde_json::json!(reading.subtitle()),
             );
         }
         let child = self.cursor_child();
