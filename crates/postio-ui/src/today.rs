@@ -127,6 +127,7 @@ pub struct Inputs<'a> {
     pub brief: Option<&'a Brief>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn row_count(
     needs: &[NeedsYou],
     events: &[AgendaEntry],
