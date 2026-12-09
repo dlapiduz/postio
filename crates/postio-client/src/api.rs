@@ -1076,6 +1076,7 @@ impl Client {
 
     rpc_read!(mail_stats(account: postio_model::AccountScope, query: String, mailboxes: Vec<postio_model::MailboxId>, group_by: postio_search::results::GroupBy, groups: u32) -> Option<postio_search::results::MailStats> => (Req::MailStats { account, query, mailboxes, group_by, groups, }, "counts of a search", Resp::Stats));
 
+    #[doc(hidden)]
     pub async fn search_hits(
         &self,
         account: postio_model::AccountScope,
@@ -1355,6 +1356,7 @@ impl Client {
         self.done(Req::NoteMove(mailbox), "a recent move").await
     }
 
+    #[doc(hidden)]
     pub async fn save_account(
         &self,
         submission: postio_ui::onboarding::Submission,

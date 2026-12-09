@@ -5853,6 +5853,7 @@ dependencies = [
  "postio-core",
  "postio-demo",
  "postio-extract",
+ "postio-host",
  "postio-index",
  "postio-model",
  "postio-runtime",

@@ -41,6 +41,7 @@ tracing = { workspace = true }
 postio-workspace-hack.workspace = true
 
 [dev-dependencies]
+postio-host = { path = ".", features = ["test-support"] }
 jiff = { workspace = true }
 base64 = { workspace = true }
 postio-ai = { workspace = true, features = ["test-support"] }
@@ -57,4 +58,5 @@ turso = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 
 [features]
+test-support = []
 storyboard-model = ["postio-ai/test-support"]

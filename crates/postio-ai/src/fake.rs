@@ -283,12 +283,14 @@ impl FakeSystemModel {
         model
     }
 
+    #[doc(hidden)]
     pub fn taking_images(self, images: bool) -> Self {
         self.images
             .store(images, std::sync::atomic::Ordering::SeqCst);
         self
     }
 
+    #[doc(hidden)]
     pub fn set_available(&self, available: bool) {
         self.available
             .store(available, std::sync::atomic::Ordering::SeqCst);

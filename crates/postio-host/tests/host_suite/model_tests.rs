@@ -17,13 +17,18 @@ fn with_model(needs_action: bool) -> FocusConfig {
     .focus
 }
 
-fn focus_with(world: &World, config: FocusConfig, runtime: &FakeRuntime) {
+fn focus_with(
+    world: &World,
+    config: FocusConfig,
+    runtime: &FakeRuntime,
+) -> postio_host::FocusHandle {
     let focus = world.host().enable_focus(
-        crate::FocusSetup::default()
+        postio_host::FocusSetup::default()
             .with_config(config)
             .with_model_transport(Arc::new(runtime.clone())),
     );
     eventually(world, || focus.caught_up().then_some(()));
+    focus
 }
 
 fn the_question(world: &World) -> postio_model::MessageId {
@@ -428,7 +433,7 @@ fn on_the_system_model(needs_action: bool) -> FocusConfig {
 }
 
 fn on_the_system(world: &World, config: FocusConfig, system: Option<&FakeSystemModel>) {
-    let setup = crate::FocusSetup::default()
+    let setup = postio_host::FocusSetup::default()
         .with_config(config)
         .with_model_transport(Arc::new(FakeRuntime::refusing()));
     let setup = match system {
@@ -518,7 +523,7 @@ fn rules_world(
     std::fs::write(&path, config).expect("the file");
     let runtime = FakeRuntime::always(Reply::content(reply));
     let focus = world.host().enable_focus(
-        crate::FocusSetup::default()
+        postio_host::FocusSetup::default()
             .with_config(
                 postio_config::Config::from_toml_str(config)
                     .expect("a config")
@@ -537,8 +542,7 @@ fn rules_world(
 fn filter_rules(world: &World) -> (Vec<String>, Vec<String>) {
     let config = world
         .host()
-        .inner
-        .wiring
+        .wiring()
         .focus
         .config()
         .expect("Focus mode is on");
@@ -664,29 +668,6 @@ fn without_the_switch_or_a_model_rules_from_words_is_absent_and_nothing_connects
     }
 }
 
-struct Silent;
-
-impl postio_model::egress::EgressSink for Silent {
-    fn record(&self, _: postio_model::egress::EgressEvent) {}
-}
-
-fn models_with(system: Option<FakeSystemModel>) -> crate::focus::model::Models {
-    crate::focus::model::Models::new(
-        None,
-        Arc::new(Silent),
-        system.map(|system| Arc::new(system) as Arc<dyn postio_ai::SystemModel>),
-        None,
-    )
-}
-
-fn watching(endpoint: &str, switch: &str) -> FocusConfig {
-    postio_config::Config::from_toml_str(&format!(
-        "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n{switch}\n"
-    ))
-    .expect("a config")
-    .focus
-}
-
 fn filing_on(endpoint: &str) -> FocusConfig {
     postio_config::Config::from_toml_str(&format!(
         "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n\
@@ -704,57 +685,6 @@ fn searching(on: Option<bool>, embedder: &str) -> FocusConfig {
     ))
     .expect("a config")
     .focus
-}
-
-#[test]
-fn follow_ups_use_the_mac_s_model_only_with_a_passing_record() {
-    use postio_config::ModelFeature::FollowUps;
-    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
-    assert!(
-        models
-            .client(&watching("system", "follow_ups = true"), FollowUps)
-            .is_none(),
-        "nothing is recorded for this Mac yet"
-    );
-}
-
-#[test]
-fn follow_ups_use_the_person_s_runtime_when_its_switch_is_on() {
-    use postio_config::ModelFeature::FollowUps;
-    let models = models_with(None);
-    let url = "http://127.0.0.1:11434/v1";
-    assert!(
-        models
-            .client(&watching(url, "follow_ups = true"), FollowUps)
-            .is_some()
-    );
-    assert!(
-        models.client(&watching(url, ""), FollowUps).is_none(),
-        "off until switched on"
-    );
-}
-
-#[test]
-fn a_feature_that_marks_mail_has_a_record_name_and_one_that_writes_has_none() {
-    use crate::focus::model::recorded_as;
-    use postio_config::ModelFeature::{DigestSummary, FollowUps, Gist, NeedsAction, ScamWarnings};
-    assert_eq!(recorded_as(NeedsAction), Some("needs_action"));
-    assert_eq!(recorded_as(FollowUps), Some("follow_ups"));
-    assert_eq!(recorded_as(ScamWarnings), Some("scam_warnings"));
-    assert_eq!(recorded_as(DigestSummary), None);
-    assert_eq!(recorded_as(Gist), None);
-}
-
-#[test]
-fn scam_warnings_use_the_mac_s_model_only_with_a_passing_record() {
-    use postio_config::ModelFeature::ScamWarnings;
-    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
-    assert!(
-        models
-            .client(&watching("system", "scam_warnings = true"), ScamWarnings)
-            .is_none(),
-        "nothing is recorded for this Mac yet"
-    );
 }
 
 fn a_stranger_queued_for_the_model(world: &World) -> postio_model::MessageId {
@@ -816,55 +746,6 @@ fn with_filing_on_the_person_s_runtime_files_what_the_rules_left() {
     );
 }
 
-#[test]
-fn scam_warnings_use_the_person_s_runtime_when_its_switch_is_on() {
-    use postio_config::ModelFeature::ScamWarnings;
-    let models = models_with(None);
-    let url = "http://127.0.0.1:11434/v1";
-    assert!(
-        models
-            .client(&watching(url, "scam_warnings = true"), ScamWarnings)
-            .is_some()
-    );
-    assert!(models.client(&watching(url, ""), ScamWarnings).is_none());
-}
-
-#[test]
-fn the_gist_needs_no_record_because_it_must_point_into_its_message() {
-    use postio_config::ModelFeature::Gist;
-    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
-    assert!(
-        models
-            .client(&watching("system", "gist = true"), Gist)
-            .is_some()
-    );
-    assert!(
-        models.client(&watching("system", ""), Gist).is_none(),
-        "off until switched on"
-    );
-}
-
-#[test]
-fn the_mac_s_model_files_nothing_until_it_has_been_measured_on_this_system() {
-    let world = World::new();
-    let system = FakeSystemModel::always(Ok(r#"{"file":"promotion"}"#.to_owned()));
-    let models = crate::focus::model::Models::new(
-        None,
-        world.host().wiring().egress.clone(),
-        Some(Arc::new(system.clone())),
-        None,
-    );
-    assert!(
-        models.filing(&filing_on("system")).is_none(),
-        "\"a fake system model\" has no record"
-    );
-    assert!(
-        models
-            .filing(&filing_on("http://127.0.0.1:11434/v1"))
-            .is_some()
-    );
-}
-
 fn vectors_of(world: &World, model: &str) -> u64 {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
@@ -881,10 +762,8 @@ fn semantic_search_is_off_until_it_is_switched_on() {
     letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
     let runtime = FakeRuntime::always(Reply::Embedding(vec![0.5, 0.25, -1.0]));
 
-    focus_with(&world, searching(None, "an-embedder"), &runtime);
-    world.rt.block_on(async {
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-    });
+    let focus = focus_with(&world, searching(None, "an-embedder"), &runtime);
+    world.rt.block_on(focus.wait_embedding_pass());
 
     assert_eq!(runtime.connections(), 0);
     assert_eq!(vectors_of(&world, "an-embedder"), 0);
@@ -1037,11 +916,10 @@ fn earlier_about_this_scans_no_more_than_its_own_cap_which_is_not_the_searchs() 
     );
     let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
     focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
-    let inner = &world.host().inner;
     let within = |cap| {
         world
             .rt
-            .block_on(crate::focus::earlier_within(inner, open, cap))
+            .block_on(world.host().earlier_within(open, cap))
             .expect("a read")
     };
 
@@ -1130,12 +1008,12 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_after_the_query_is_
     );
     let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
     let focus = world.host().enable_focus(
-        crate::FocusSetup::default()
+        postio_host::FocusSetup::default()
             .with_config(searching(Some(true), "an-embedder"))
             .with_model_transport(Arc::new(runtime.clone())),
     );
     eventually(&world, || focus.caught_up().then_some(()));
-    let held = world.rt.block_on(focus.meanings.hold_scans());
+    let held = world.rt.block_on(focus.hold_scans());
     let (client, events) = world.frontend(postio_client::protocol::ClientKind::Test);
 
     assert_eq!(found_by(&world, &client, "lease"), vec![lease]);
@@ -1222,7 +1100,7 @@ fn a_message_is_translated_for_the_asker_and_never_written_back() {
         .connect(postio_client::protocol::ClientKind::Test);
     world
         .host()
-        .enable_focus(crate::FocusSetup::default().with_translator(Arc::new(Fixed)));
+        .enable_focus(postio_host::FocusSetup::default().with_translator(Arc::new(Fixed)));
 
     assert_eq!(world.rt.block_on(client.can_translate()), Ok(true));
     let shown = world
@@ -1265,7 +1143,9 @@ fn without_a_translator_nothing_is_offered_or_translated() {
     let client = world
         .host()
         .connect(postio_client::protocol::ClientKind::Test);
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
 
     assert_eq!(world.rt.block_on(client.can_translate()), Ok(false));
     assert_eq!(
@@ -1312,9 +1192,9 @@ fn a_reply_is_translated_into_the_language_of_the_letter_it_answers() {
     let client = world
         .host()
         .connect(postio_client::protocol::ClientKind::Test);
-    world
-        .host()
-        .enable_focus(crate::FocusSetup::default().with_translator(Arc::new(EnglishToGerman)));
+    world.host().enable_focus(
+        postio_host::FocusSetup::default().with_translator(Arc::new(EnglishToGerman)),
+    );
 
     let shown = world
         .rt
@@ -1338,7 +1218,9 @@ fn without_a_translator_a_reply_is_not_translated() {
     let client = world
         .host()
         .connect(postio_client::protocol::ClientKind::Test);
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
 
     assert_eq!(
         world
@@ -1597,7 +1479,7 @@ fn focus_with_system_embedding(world: &World, system: &postio_ai::fake::FakeSyst
     .expect("a config")
     .focus;
     let focus = world.host().enable_focus(
-        crate::FocusSetup::default()
+        postio_host::FocusSetup::default()
             .with_config(config)
             .with_system_embedding(Arc::new(system.clone())),
     );
@@ -1925,7 +1807,7 @@ fn a_query_that_finds_nothing_offers_the_query_and_no_command() {
 
 #[test]
 fn a_query_that_finds_more_than_a_run_holds_offers_the_query_and_no_command() {
-    crate::focus::query_suggestion::RUN_AT_ONCE.store(3, std::sync::atomic::Ordering::Relaxed);
+    postio_host::test_support::set_run_at_once(3);
     let world = World::new();
     let _first = the_dentist_letter(&world);
     for number in 0..3 {
@@ -2956,8 +2838,8 @@ fn with_follow_ups_off_sent_mail_is_not_read_and_nothing_connects() {
         let runtime = FakeRuntime::always(Reply::content(format!(
             r#"{{"kind":"question","quote":"{ROOMS_VENUE}"}}"#
         )));
-        focus_with(&world, config, &runtime);
-        std::thread::sleep(std::time::Duration::from_millis(600));
+        let focus = focus_with(&world, config, &runtime);
+        world.rt.block_on(focus.wait_watching_pass());
 
         assert!(standing(&world, thread).is_none());
         assert!(!looked_at(&world, question));
@@ -3011,13 +2893,10 @@ fn a_stranger_who_asks_for_a_code_is_warned_about_and_a_correspondent_is_not_ask
         r#"{{"kind":"scam","quote":"{CODE}"}}"#
     )));
 
-    focus_with(&world, following_up("scam_warnings = true"), &runtime);
+    let focus = focus_with(&world, following_up("scam_warnings = true"), &runtime);
 
-    assert_eq!(
-        eventually(&world, || warning_on(&world, stranger)).as_str(),
-        CODE
-    );
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    world.rt.block_on(focus.wait_watching_pass());
+    assert_eq!(warning_on(&world, stranger).as_deref(), Some(CODE));
     assert_eq!(
         warning_on(&world, friend),
         None,
@@ -3107,7 +2986,7 @@ fn switching_the_gist_off_takes_the_lines_away() {
 
     let off = FakeRuntime::refusing();
     world.host().enable_focus(
-        crate::FocusSetup::default()
+        postio_host::FocusSetup::default()
             .with_config(following_up("gist = false"))
             .with_model_transport(Arc::new(off)),
     );

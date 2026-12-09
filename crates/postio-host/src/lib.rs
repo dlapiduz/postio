@@ -51,8 +51,14 @@ struct Inner {
     links: Arc<reading::Links>,
     calendars: postio_session::calendar_sync::Polling,
     places: Arc<LatestPlaceWins>,
-    #[cfg(test)]
+    #[cfg(feature = "test-support")]
     searches_in_flight: AtomicU64,
+    #[cfg(feature = "test-support")]
+    body_requests_in_flight: Arc<(AtomicU64, tokio::sync::Notify)>,
+    #[cfg(feature = "test-support")]
+    ceiling_passes: tokio::sync::watch::Sender<u64>,
+    #[cfg(feature = "test-support")]
+    auto_empty_passes: tokio::sync::watch::Sender<u64>,
 }
 
 #[derive(Default)]
@@ -61,10 +67,10 @@ struct LatestPlaceWins {
     landed: tokio::sync::Mutex<u64>,
 }
 
-#[cfg(test)]
+#[cfg(feature = "test-support")]
 struct SearchProbe<'a>(&'a AtomicU64);
 
-#[cfg(test)]
+#[cfg(feature = "test-support")]
 impl SearchProbe<'_> {
     fn start(counter: &AtomicU64) -> SearchProbe<'_> {
         counter.fetch_add(1, Ordering::SeqCst);
@@ -72,10 +78,30 @@ impl SearchProbe<'_> {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "test-support")]
 impl Drop for SearchProbe<'_> {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+#[cfg(feature = "test-support")]
+struct InFlightGuard(Arc<(AtomicU64, tokio::sync::Notify)>);
+
+#[cfg(feature = "test-support")]
+impl InFlightGuard {
+    fn start(counter: &Arc<(AtomicU64, tokio::sync::Notify)>) -> Self {
+        counter.0.fetch_add(1, Ordering::SeqCst);
+        Self(Arc::clone(counter))
+    }
+}
+
+#[cfg(feature = "test-support")]
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        if self.0.0.fetch_sub(1, Ordering::SeqCst) == 1 {
+            self.0.1.notify_waiters();
+        }
     }
 }
 
@@ -89,6 +115,8 @@ struct EngineTable {
     asked: Arc<reading::AskedBodies>,
     /// Held while engines start, so two simultaneous asks cannot both find none running.
     starting: tokio::sync::Mutex<()>,
+    #[cfg(feature = "test-support")]
+    sync_starts_in_flight: Arc<(AtomicU64, tokio::sync::Notify)>,
 }
 
 #[derive(Clone)]
@@ -472,8 +500,14 @@ impl Host {
             links: Arc::default(),
             calendars,
             places: Arc::default(),
-            #[cfg(test)]
+            #[cfg(feature = "test-support")]
             searches_in_flight: AtomicU64::new(0),
+            #[cfg(feature = "test-support")]
+            body_requests_in_flight: Arc::default(),
+            #[cfg(feature = "test-support")]
+            ceiling_passes: tokio::sync::watch::channel(0u64).0,
+            #[cfg(feature = "test-support")]
+            auto_empty_passes: tokio::sync::watch::channel(0u64).0,
         });
         let connecting = Arc::clone(&inner);
         inner.runtime().spawn(async move {
@@ -589,6 +623,7 @@ impl Host {
         &self.inner.wiring
     }
 
+    #[doc(hidden)]
     pub fn focus_enabled(&self) -> bool {
         self.inner.focus.lock().expect("never poisoned").is_some()
     }
@@ -596,13 +631,23 @@ impl Host {
     pub fn start_syncing(&self) {
         let wiring = self.inner.wiring.clone();
         let engines = Arc::clone(&self.inner.engines);
-        self.inner
-            .runtime()
-            .spawn(async move { start_sync(wiring, engines).await });
+        #[cfg(feature = "test-support")]
+        let guard = InFlightGuard::start(&engines.sync_starts_in_flight);
+        self.inner.runtime().spawn(async move {
+            #[cfg(feature = "test-support")]
+            let _guard = guard;
+            start_sync(wiring, engines).await
+        });
     }
 
     pub fn start_idle_passes(&self) {
+        #[cfg(not(feature = "test-support"))]
         maintenance::spawn_idle_passes(&self.inner.wiring);
+        #[cfg(feature = "test-support")]
+        maintenance::spawn_idle_passes_notifying(
+            &self.inner.wiring,
+            self.inner.auto_empty_passes.clone(),
+        );
     }
 
     /// Delayed so the first frontend's first pages have the runtime to themselves (#1604).
@@ -987,7 +1032,7 @@ impl Inner {
 
     /// Nothing here waits on the network: a remote effect is a command, queued.
     async fn answer(&self, client: ClientId, request: Req) -> Resp {
-        #[cfg(test)]
+        #[cfg(feature = "test-support")]
         let _search = matches!(&request, Req::Conversations { .. })
             .then(|| SearchProbe::start(&self.searches_in_flight));
         let request = match self.answer_in_order(client, request) {
@@ -1820,7 +1865,14 @@ impl Inner {
                 }
             }
             Req::StorageCeiling(max_bytes) => {
+                #[cfg(not(feature = "test-support"))]
                 maintenance::enforce_ceiling(&self.wiring, max_bytes);
+                #[cfg(feature = "test-support")]
+                maintenance::enforce_ceiling_notifying(
+                    &self.wiring,
+                    max_bytes,
+                    self.ceiling_passes.clone(),
+                );
                 Resp::Done
             }
             Req::DraftCounts(account) => store
@@ -2291,7 +2343,11 @@ impl Inner {
             tracing::debug!(message = message.get(), "no engine to fetch that body");
             return;
         };
+        #[cfg(feature = "test-support")]
+        let guard = InFlightGuard::start(&self.body_requests_in_flight);
         self.runtime().spawn(async move {
+            #[cfg(feature = "test-support")]
+            let _guard = guard;
             if let Err(error) = engine.request_body(message).await {
                 tracing::warn!(message = message.get(), %error, "cannot fetch that body");
             }
@@ -3036,18 +3092,10 @@ pub mod search;
 pub mod settings;
 pub mod source;
 pub mod startup;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub mod test_support;
 pub mod threads;
-
-#[cfg(test)]
-mod calendar_tests;
-#[cfg(test)]
-mod model_tests;
-#[cfg(test)]
-mod proposals_tests;
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod verbs_tests;
 
 fn forwarded(built: Result<postio_model::Forwarded, String>) -> Resp {
     match built {

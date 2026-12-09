@@ -27,6 +27,7 @@ pub struct Reminder {
 }
 
 impl Reminder {
+    #[doc(hidden)]
     pub fn is_surfaced(&self) -> bool {
         self.fired_at.is_some() && self.cancelled_at.is_none() && self.settled_at.is_none()
     }

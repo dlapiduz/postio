@@ -440,6 +440,7 @@ impl Engine {
         })
     }
 
+    #[doc(hidden)]
     pub fn files_arrivals(&self) -> bool {
         self.filing.get().is_some()
     }
@@ -483,6 +484,7 @@ impl Engine {
     }
 
     /// Every queued message is in exactly one count, so a progress display adds up.
+    #[doc(hidden)]
     pub async fn backfill_progress(&self) -> Result<BackfillProgress, EngineError> {
         self.tell(|reply| Job::BackfillProgress { reply }).await
     }
@@ -491,6 +493,7 @@ impl Engine {
         self.ask(|reply| Job::Sync { mailbox, reply }).await
     }
 
+    #[doc(hidden)]
     pub async fn seed_backfill(
         &self,
         mailbox: MailboxId,
@@ -3360,11 +3363,14 @@ mod tests {
 
         let busy = Busy::new();
         busy.set("the body backfill (message 7)");
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
         let thread = EngineThread {
             handle: Mutex::new(Some(
                 std::thread::Builder::new()
-                    .spawn(|| std::thread::sleep(Duration::from_millis(200)))
-                    .expect("a sleeper thread"),
+                    .spawn(move || {
+                        let _ = release_rx.recv();
+                    })
+                    .expect("a gated thread"),
             )),
             busy,
         };
@@ -3376,6 +3382,7 @@ mod tests {
             .with_ansi(false)
             .finish();
         tracing::subscriber::with_default(subscriber, || thread.join_until(Instant::now()));
+        drop(release_tx);
 
         let log = String::from_utf8_lossy(&captured.0.lock().expect("not poisoned")).into_owned();
         assert!(

@@ -253,4 +253,125 @@ mod tests {
             "the person's own runtime is not gated by a record"
         );
     }
+
+    fn models_with(system: Option<FakeSystemModel>) -> Models {
+        Models::new(
+            None,
+            Arc::new(Nowhere),
+            system.map(|system| Arc::new(system) as Arc<dyn SystemModel>),
+            None,
+        )
+    }
+
+    fn watching(endpoint: &str, switch: &str) -> FocusConfig {
+        postio_config::Config::from_toml_str(&format!(
+            "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n{switch}\n"
+        ))
+        .expect("a config")
+        .focus
+    }
+
+    fn filing_on(endpoint: &str) -> FocusConfig {
+        postio_config::Config::from_toml_str(&format!(
+            "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n\
+             needs_action = false\nfiling = true\n"
+        ))
+        .expect("a config")
+        .focus
+    }
+
+    #[test]
+    fn follow_ups_use_the_mac_s_model_only_with_a_passing_record() {
+        use postio_config::ModelFeature::FollowUps;
+        let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+        assert!(
+            models
+                .client(&watching("system", "follow_ups = true"), FollowUps)
+                .is_none(),
+            "nothing is recorded for this Mac yet"
+        );
+    }
+
+    #[test]
+    fn follow_ups_use_the_person_s_runtime_when_its_switch_is_on() {
+        use postio_config::ModelFeature::FollowUps;
+        let models = models_with(None);
+        let url = "http://127.0.0.1:11434/v1";
+        assert!(
+            models
+                .client(&watching(url, "follow_ups = true"), FollowUps)
+                .is_some()
+        );
+        assert!(
+            models.client(&watching(url, ""), FollowUps).is_none(),
+            "off until switched on"
+        );
+    }
+
+    #[test]
+    fn a_feature_that_marks_mail_has_a_record_name_and_one_that_writes_has_none() {
+        use postio_config::ModelFeature::{
+            DigestSummary, FollowUps, Gist, NeedsAction, ScamWarnings,
+        };
+        assert_eq!(recorded_as(NeedsAction), Some("needs_action"));
+        assert_eq!(recorded_as(FollowUps), Some("follow_ups"));
+        assert_eq!(recorded_as(ScamWarnings), Some("scam_warnings"));
+        assert_eq!(recorded_as(DigestSummary), None);
+        assert_eq!(recorded_as(Gist), None);
+    }
+
+    #[test]
+    fn scam_warnings_use_the_mac_s_model_only_with_a_passing_record() {
+        use postio_config::ModelFeature::ScamWarnings;
+        let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+        assert!(
+            models
+                .client(&watching("system", "scam_warnings = true"), ScamWarnings)
+                .is_none(),
+            "nothing is recorded for this Mac yet"
+        );
+    }
+
+    #[test]
+    fn scam_warnings_use_the_person_s_runtime_when_its_switch_is_on() {
+        use postio_config::ModelFeature::ScamWarnings;
+        let models = models_with(None);
+        let url = "http://127.0.0.1:11434/v1";
+        assert!(
+            models
+                .client(&watching(url, "scam_warnings = true"), ScamWarnings)
+                .is_some()
+        );
+        assert!(models.client(&watching(url, ""), ScamWarnings).is_none());
+    }
+
+    #[test]
+    fn the_gist_needs_no_record_because_it_must_point_into_its_message() {
+        use postio_config::ModelFeature::Gist;
+        let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+        assert!(
+            models
+                .client(&watching("system", "gist = true"), Gist)
+                .is_some()
+        );
+        assert!(
+            models.client(&watching("system", ""), Gist).is_none(),
+            "off until switched on"
+        );
+    }
+
+    #[test]
+    fn the_mac_s_model_files_nothing_until_it_has_been_measured_on_this_system() {
+        let system = FakeSystemModel::always(Ok(r#"{"file":"promotion"}"#.to_owned()));
+        let models = models_with(Some(system));
+        assert!(
+            models.filing(&filing_on("system")).is_none(),
+            "\"a fake system model\" has no record"
+        );
+        assert!(
+            models
+                .filing(&filing_on("http://127.0.0.1:11434/v1"))
+                .is_some()
+        );
+    }
 }

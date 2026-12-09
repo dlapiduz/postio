@@ -10,7 +10,7 @@ use postio_storage::repository::MessageRepository;
 use postio_storage::test_support;
 use std::time::Duration;
 
-use super::Host;
+use postio_host::Host;
 
 pub(crate) struct World {
     pub(crate) rt: tokio::runtime::Runtime,
@@ -78,7 +78,7 @@ impl World {
 
     pub(crate) fn relaunch(&mut self) {
         if let Some(host) = self.host.take() {
-            host.close();
+            host.close_for_relaunch();
         }
         let blobs =
             postio_storage::BlobStore::open(self.blob_dir.clone(), &test_support::blob_keys())
@@ -935,8 +935,7 @@ fn saving_a_new_attachment_fetches_from_its_own_account() {
         });
         let wiring = world
             .host()
-            .inner
-            .wiring
+            .wiring()
             .clone()
             .with_mail(postio_session::MailOverride {
                 backend: std::sync::Arc::new(second.clone()),
@@ -945,7 +944,7 @@ fn saving_a_new_attachment_fetches_from_its_own_account() {
                 )),
             });
         let engine = postio_session::engine::start(&account, &wiring).unwrap();
-        super::adopt(&wiring, &world.host().inner.engines, account.id, engine);
+        world.host().adopt_engine(&wiring, account.id, engine);
         let message = eventually(&world, || {
             world.rt.block_on(async {
                 let connection = world.database.read().await.ok()?;
@@ -973,7 +972,7 @@ fn saving_a_new_attachment_fetches_from_its_own_account() {
             assert!(
                 world
                     .rt
-                    .block_on(world.host().inner.engine_for_message(message))
+                    .block_on(world.host().engine_for_message(message))
                     .is_some()
             );
         });
@@ -1140,7 +1139,7 @@ fn a_draft(account: postio_model::AccountId, words: &str) -> postio_model::Draft
 fn drafts_in(world: &World, account: postio_model::AccountId) -> Vec<postio_model::Draft> {
     world
         .rt
-        .block_on(crate::compose::drafts_of(&world.database, account))
+        .block_on(postio_host::compose::drafts_of(&world.database, account))
         .expect("the drafts")
 }
 
@@ -1642,12 +1641,9 @@ fn syncing(world: &World, client: &Client, address: &str) -> bool {
         .expect("the account was saved");
     world
         .host()
-        .inner
-        .engines
-        .running
-        .lock()
-        .expect("never poisoned")
-        .contains_key(&account.id)
+        .running_engines()
+        .iter()
+        .any(|(id, _)| *id == account.id)
 }
 
 #[test]
@@ -1675,17 +1671,35 @@ fn a_desktop_add_saves_the_account_and_leaves_its_sync_to_the_app() {
     assert!(syncing(&world, &client, "lena@example.test"));
 }
 
-#[derive(Default)]
-struct Hanging(std::sync::Mutex<Option<postio_account::discovery::CancelToken>>);
+struct Hanging {
+    token: tokio::sync::watch::Sender<Option<postio_account::discovery::CancelToken>>,
+}
+
+impl Default for Hanging {
+    fn default() -> Self {
+        Self {
+            token: tokio::sync::watch::channel(None).0,
+        }
+    }
+}
 
 impl Hanging {
     async fn hold(
         &self,
         cancel: &postio_account::discovery::CancelToken,
     ) -> postio_account::discovery::TransportError {
-        *self.0.lock().expect("never poisoned") = Some(cancel.clone());
+        let _ = self.token.send(Some(cancel.clone()));
         cancel.cancelled().await;
         postio_account::discovery::TransportError::new("stopped")
+    }
+
+    async fn wait(&self) -> postio_account::discovery::CancelToken {
+        let mut rx = self.token.subscribe();
+        rx.wait_for(Option::is_some)
+            .await
+            .expect("hanging is alive")
+            .clone()
+            .expect("checked")
     }
 }
 
@@ -1740,14 +1754,7 @@ fn a_stopped_discovery_has_stopped_its_connections_when_the_stop_returns() {
     let token = world.rt.block_on(async {
         tokio::time::timeout(
             postio_test_support::scaled(Duration::from_secs(10)),
-            async {
-                loop {
-                    if let Some(token) = hanging.0.lock().expect("never poisoned").clone() {
-                        return token;
-                    }
-                    tokio::time::sleep(Duration::from_millis(5)).await;
-                }
-            },
+            hanging.wait(),
         )
         .await
         .expect("the probe reached the transport")
@@ -2555,12 +2562,12 @@ fn an_account_a_frontend_proved_is_saved_by_the_host() {
 fn a_window_is_told_to_repair_an_account_the_keyring_has_no_password_for() {
     let world = World::new();
     let wiring = world.host().wiring();
-    let route = world.rt.block_on(crate::startup::route(
+    let route = world.rt.block_on(postio_host::startup::route(
         &wiring.database,
         wiring.secrets.as_ref(),
     ));
     match route {
-        crate::startup::StartupRoute::Onboard(Some(account)) => {
+        postio_host::startup::StartupRoute::Onboard(Some(account)) => {
             assert_eq!(account.address.address, "test@example.com");
         }
         other => panic!("a row with no credential is not an account to open: {other:?}"),
@@ -2583,12 +2590,12 @@ fn a_window_opens_on_an_account_whose_password_the_keyring_has() {
         ))
         .expect("stored");
     let wiring = world.host().wiring();
-    let route = world.rt.block_on(crate::startup::route(
+    let route = world.rt.block_on(postio_host::startup::route(
         &wiring.database,
         wiring.secrets.as_ref(),
     ));
     assert!(
-        matches!(route, crate::startup::StartupRoute::Ready(_)),
+        matches!(route, postio_host::startup::StartupRoute::Ready(_)),
         "{route:?}"
     );
 }
@@ -2607,9 +2614,9 @@ fn an_empty_password_is_no_password() {
         .expect("the credential stores");
     match world
         .rt
-        .block_on(crate::startup::route(world.database(), &secrets))
+        .block_on(postio_host::startup::route(world.database(), &secrets))
     {
-        crate::startup::StartupRoute::Onboard(Some(account)) => {
+        postio_host::startup::StartupRoute::Onboard(Some(account)) => {
             assert_eq!(account.address.address, "test@example.com");
         }
         other => panic!("an empty password is not one to open with: {other:?}"),
@@ -2631,8 +2638,8 @@ fn a_locked_keyring_sends_a_window_back_to_onboarding_too() {
     assert!(matches!(
         world
             .rt
-            .block_on(crate::startup::route(world.database(), &locked)),
-        crate::startup::StartupRoute::Onboard(Some(_))
+            .block_on(postio_host::startup::route(world.database(), &locked)),
+        postio_host::startup::StartupRoute::Onboard(Some(_))
     ));
 }
 
@@ -2650,11 +2657,11 @@ fn an_account_marked_for_removal_is_reaped_before_startup_decides_anything() {
 
     assert!(
         matches!(
-            world.rt.block_on(crate::startup::route(
+            world.rt.block_on(postio_host::startup::route(
                 world.database(),
                 &MemorySecretStore::new()
             )),
-            crate::startup::StartupRoute::Onboard(None)
+            postio_host::startup::StartupRoute::Onboard(None)
         ),
         "a pending-deletion account is not there to open or to prefill from"
     );
@@ -2679,8 +2686,11 @@ fn a_fresh_installation_has_nothing_to_prefill_with() {
         .expect("a runtime");
     let database = rt.block_on(test_support::memory());
     assert!(matches!(
-        rt.block_on(crate::startup::route(&database, &MemorySecretStore::new())),
-        crate::startup::StartupRoute::Onboard(None)
+        rt.block_on(postio_host::startup::route(
+            &database,
+            &MemorySecretStore::new()
+        )),
+        postio_host::startup::StartupRoute::Onboard(None)
     ));
 }
 
@@ -2693,7 +2703,7 @@ pub(crate) fn eventually<T>(world: &World, mut read: impl FnMut() -> Option<T>) 
         }
         assert!(std::time::Instant::now() < deadline, "it never happened");
         world.rt.block_on(async {
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
         });
     }
 }
@@ -2978,17 +2988,12 @@ fn a_body_asked_of_an_engine_that_is_replaced_is_asked_of_the_new_one_at_once() 
             .expect("a reading")
             .body
     };
-    let (account, old) = {
-        let running = world
-            .host()
-            .inner
-            .engines
-            .running
-            .lock()
-            .expect("never poisoned");
-        let (account, engine) = running.iter().next().expect("the account's engine");
-        (*account, engine.clone())
-    };
+    let (account, old) = world
+        .host()
+        .running_engines()
+        .into_iter()
+        .next()
+        .expect("the account's engine");
     old.stop();
     assert_eq!(read(), postio_client::protocol::Body::Partial);
     assert!(mock.body_fetches().is_empty());
@@ -3003,10 +3008,10 @@ fn a_body_asked_of_an_engine_that_is_replaced_is_asked_of_the_new_one_at_once() 
             .find(|row| row.id == account)
             .expect("the account")
     });
-    let wiring = world.host().inner.wiring.clone();
+    let wiring = world.host().wiring().clone();
     while events.try_recv().is_ok() {}
     let new = postio_session::engine::start(&account_row, &wiring).expect("an engine");
-    super::adopt(&wiring, &world.host().inner.engines, account, new);
+    world.host().adopt_engine(&wiring, account, new);
 
     let mut told = false;
     let text = eventually(&world, || {
@@ -3036,14 +3041,10 @@ fn stopping_one_host_leaves_another_hosts_engines_running() {
     let engine_of = |world: &World| {
         world
             .host()
-            .inner
-            .engines
-            .running
-            .lock()
-            .expect("never poisoned")
-            .values()
+            .running_engines()
+            .into_iter()
             .next()
-            .cloned()
+            .map(|(_, engine)| engine)
             .expect("the account's engine")
     };
     let (mine, theirs) = (engine_of(&first), engine_of(&second));
@@ -3064,17 +3065,12 @@ fn an_engine_that_is_replaced_stops_so_an_account_never_syncs_twice() {
     let (client, _events) = world.frontend(ClientKind::Tui);
     world.host().start_syncing();
     eventually(&world, || row_titled(&world, &client, "Tide gate"));
-    let (account, old) = {
-        let running = world
-            .host()
-            .inner
-            .engines
-            .running
-            .lock()
-            .expect("never poisoned");
-        let (account, engine) = running.iter().next().expect("the account's engine");
-        (*account, engine.clone())
-    };
+    let (account, old) = world
+        .host()
+        .running_engines()
+        .into_iter()
+        .next()
+        .expect("the account's engine");
     let account_row = world.rt.block_on(async {
         let connection = world.database.read().await.expect("a connection");
         postio_storage::repository::AccountRepository::new(&connection)
@@ -3085,9 +3081,9 @@ fn an_engine_that_is_replaced_stops_so_an_account_never_syncs_twice() {
             .find(|row| row.id == account)
             .expect("the account")
     });
-    let wiring = world.host().inner.wiring.clone();
+    let wiring = world.host().wiring().clone();
     let new = postio_session::engine::start(&account_row, &wiring).expect("an engine");
-    super::adopt(&wiring, &world.host().inner.engines, account, new.clone());
+    world.host().adopt_engine(&wiring, account, new.clone());
 
     assert!(old.is_stopped(), "the replaced engine is still running");
     assert!(!new.is_stopped(), "the new one runs");
@@ -3131,14 +3127,10 @@ fn reading_a_message_whose_body_is_not_here_asks_for_it_once() {
     // repaints queued has run.
     let engine = world
         .host()
-        .inner
-        .engines
-        .running
-        .lock()
-        .expect("never poisoned")
-        .values()
+        .running_engines()
+        .into_iter()
         .next()
-        .cloned()
+        .map(|(_, engine)| engine)
         .expect("the account's engine");
     let idle = || {
         let progress = world
@@ -3147,10 +3139,7 @@ fn reading_a_message_whose_body_is_not_here_asks_for_it_once() {
             .expect("the engine answers");
         (progress.pending == 0 && progress.in_flight == 0 && progress.stored >= 1).then_some(())
     };
-    eventually(&world, idle);
-    world.rt.block_on(async {
-        tokio::time::sleep(Duration::from_millis(300)).await;
-    });
+    world.rt.block_on(world.host().wait_body_requests());
     eventually(&world, idle);
     assert_eq!(
         mock.body_fetches(),
@@ -3184,10 +3173,11 @@ fn a_storage_ceiling_evicts_the_oldest_blobs_over_it_and_keeps_what_fits() {
     let written = messages_with_blobs(&world, 3, 40_000);
     let blobs = world.host().wiring().blobs.clone();
 
+    let before = world.host().ceiling_passes();
     client.storage_ceiling(None);
     world
         .rt
-        .block_on(async { tokio::time::sleep(Duration::from_millis(300)).await });
+        .block_on(world.host().wait_ceiling_pass_after(before));
     assert!(
         written.iter().all(|blob| blobs.contains(blob)),
         "none taken"
@@ -3213,18 +3203,12 @@ fn start_syncing_asked_twice_gives_the_account_one_engine() {
     let running = || {
         world
             .host()
-            .inner
-            .engines
-            .running
-            .lock()
-            .expect("never poisoned")
-            .keys()
-            .copied()
+            .running_engines()
+            .into_iter()
+            .map(|(account, _)| account)
             .collect::<Vec<_>>()
     };
-    world
-        .rt
-        .block_on(async { tokio::time::sleep(Duration::from_millis(300)).await });
+    let _ = world.rt.block_on(client.accounts()).expect("host is up");
     assert!(running().is_empty(), "nothing syncs until it is asked to");
     assert!(mock.header_fetches().is_empty());
 
@@ -3232,9 +3216,7 @@ fn start_syncing_asked_twice_gives_the_account_one_engine() {
     world.host().start_syncing();
     eventually(&world, || row_titled(&world, &client, "Tide gate"));
     world.host().start_syncing();
-    world
-        .rt
-        .block_on(async { tokio::time::sleep(Duration::from_millis(500)).await });
+    world.rt.block_on(world.host().wait_sync_starts());
 
     assert_eq!(running(), vec![world.account], "one engine, the account's");
     let inbox_syncs = mock
@@ -3294,13 +3276,9 @@ fn deliver_and_refresh(
 fn engines_file(world: &World) -> Vec<bool> {
     world
         .host()
-        .inner
-        .engines
-        .running
-        .lock()
-        .expect("never poisoned")
-        .values()
-        .map(postio_runtime::Engine::files_arrivals)
+        .running_engines()
+        .into_iter()
+        .map(|(_, engine)| engine.files_arrivals())
         .collect()
 }
 
@@ -3311,7 +3289,7 @@ fn focus_mode_files_what_an_incremental_pass_brings_and_nothing_a_first_sync_doe
     let probe = std::sync::Arc::new(FilingProbe::default());
     let focus = world
         .host()
-        .enable_focus(crate::FocusSetup::default().filing(probe.clone()));
+        .enable_focus(postio_host::FocusSetup::default().filing(probe.clone()));
     let (client, _) = world.frontend(ClientKind::Focus);
     world.host().start_syncing();
 
@@ -3360,7 +3338,7 @@ fn a_host_that_never_enables_focus_mode_files_nothing() {
     let mock = server_with_one_message();
     let world = syncing_world(mock.clone());
     let probe = std::sync::Arc::new(FilingProbe::default());
-    let _setup = crate::FocusSetup::default().filing(probe.clone());
+    let _setup = postio_host::FocusSetup::default().filing(probe.clone());
     let (client, _) = world.frontend(ClientKind::Focus);
     assert!(!world.host().focus_enabled());
     world.host().start_syncing();
@@ -3466,7 +3444,9 @@ pub(crate) fn marked_for(
 fn focus_mode_files_a_notification_away_as_it_arrives() {
     let mock = server_with_one_message();
     let world = syncing_world(mock.clone());
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
     let (client, _) = world.frontend(ClientKind::Focus);
     world.host().start_syncing();
     eventually(&world, || row_titled(&world, &client, "Tide gate"));
@@ -3493,7 +3473,7 @@ fn focus_mode_files_nothing_away_when_filtering_is_off() {
         postio_config::Config::from_toml_str("[focus]\nfiltering = false\n").expect("a config");
     world
         .host()
-        .enable_focus(crate::FocusSetup::default().with_config(config.focus));
+        .enable_focus(postio_host::FocusSetup::default().with_config(config.focus));
     let (client, _) = world.frontend(ClientKind::Focus);
     world.host().start_syncing();
     eventually(&world, || row_titled(&world, &client, "Tide gate"));
@@ -3595,7 +3575,9 @@ fn the_body_stage_catches_up_on_recent_inbox_mail_it_has_not_classified() {
             .expect("an older classifier's record");
     });
 
-    let focus = world.host().enable_focus(crate::FocusSetup::default());
+    let focus = world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
     eventually(&world, || focus.caught_up().then_some(()));
 
     assert_eq!(body_classified_at(&world, fresh), Some(i64::from(version)));
@@ -3617,7 +3599,9 @@ fn the_body_stage_catches_up_on_recent_inbox_mail_it_has_not_classified() {
 fn a_body_that_lands_while_focus_runs_is_classified() {
     let world = World::new();
     let inbox = folder(&world, postio_model::MailboxRole::Inbox);
-    let focus = world.host().enable_focus(crate::FocusSetup::default());
+    let focus = world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
     eventually(&world, || focus.caught_up().then_some(()));
 
     let landed = received(
@@ -3626,7 +3610,7 @@ fn a_body_that_lands_while_focus_runs_is_classified() {
         jiff::SignedDuration::from_mins(5),
         Some("Hello."),
     );
-    world.host().inner.hub.emit(Event::BodyLoaded {
+    world.host().wiring().events.emit(Event::BodyLoaded {
         account: world.account,
         message: landed,
         sections: postio_core::event::Sections::Text,
@@ -3639,7 +3623,9 @@ fn a_body_that_lands_while_focus_runs_is_classified() {
 #[test]
 fn an_order_said_only_in_the_first_lines_is_recorded_when_the_body_lands() {
     let world = World::new();
-    let focus = world.host().enable_focus(crate::FocusSetup::default());
+    let focus = world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
     eventually(&world, || focus.caught_up().then_some(()));
     let landed = letter_from_tove(
         &world,
@@ -3654,7 +3640,7 @@ fn an_order_said_only_in_the_first_lines_is_recorded_when_the_body_lands() {
         },
     );
 
-    world.host().inner.hub.emit(Event::BodyLoaded {
+    world.host().wiring().events.emit(Event::BodyLoaded {
         account: world.account,
         message: landed,
         sections: postio_core::event::Sections::Text,
@@ -3736,8 +3722,10 @@ pub(crate) fn marker_on(
     })
 }
 
-pub(crate) fn focus_caught_up(world: &World) -> crate::FocusHandle {
-    let focus = world.host().enable_focus(crate::FocusSetup::default());
+pub(crate) fn focus_caught_up(world: &World) -> postio_host::FocusHandle {
+    let focus = world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
     eventually(world, || focus.caught_up().then_some(()));
     focus
 }
@@ -4248,7 +4236,7 @@ fn a_later_cancellation_cancels_the_invitation_and_its_answers() {
             &when(start, 45),
         ),
     );
-    world.host().inner.hub.emit(Event::BodyLoaded {
+    world.host().wiring().events.emit(Event::BodyLoaded {
         account: world.account,
         message: cancel,
         sections: postio_core::event::Sections::Text,
@@ -4441,7 +4429,11 @@ fn deliver_due_at(
 ) -> usize {
     world
         .rt
-        .block_on(crate::focus::deliver_due(&world.database, config, &now))
+        .block_on(postio_host::test_support::deliver_due(
+            &world.database,
+            config,
+            &now,
+        ))
         .expect("the timer's pass")
 }
 
@@ -4504,7 +4496,7 @@ fn focus_mode_delivers_what_came_due_when_it_starts() {
 
     world
         .host()
-        .enable_focus(crate::FocusSetup::default().with_config(config));
+        .enable_focus(postio_host::FocusSetup::default().with_config(config));
 
     let delivered = eventually(&world, || {
         let found = deliveries(&world);
@@ -4544,7 +4536,9 @@ fn focus_mode_files_a_delivery_notice_whose_day_is_over_and_the_inbox_hears() {
     });
     let (_client, events) = world.frontend(ClientKind::Focus);
 
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
 
     world.hear(&events, |event| {
         matches!(event, Event::MessagesRemoved { mailbox, messages, .. }
@@ -4573,7 +4567,7 @@ fn focus_mode_announces_no_arrival_it_filtered_or_held() {
     .expect("a config");
     world
         .host()
-        .enable_focus(crate::FocusSetup::default().with_config(config.focus));
+        .enable_focus(postio_host::FocusSetup::default().with_config(config.focus));
     let (client, events) = world.frontend(ClientKind::Focus);
     world.host().start_syncing();
     eventually(&world, || row_titled(&world, &client, "Tide gate"));
@@ -4648,7 +4642,10 @@ pub(crate) fn focus_ran_before(world: &World) {
             .expect("a read")
             .expect("a message");
         postio_storage::repository::SettingsRepository::new(&connection)
-            .set(crate::focus::FILED_THROUGH, &newest.get().to_string())
+            .set(
+                postio_host::test_support::FILED_THROUGH,
+                &newest.get().to_string(),
+            )
             .await
             .expect("the mark");
     });
@@ -4661,7 +4658,9 @@ fn mail_another_app_filed_while_focus_was_closed_is_sorted_when_it_opens() {
     let notification = filed_elsewhere(&world, "notifications@forge.example", "Build passed");
     let letter = filed_elsewhere(&world, "tove@example.org", "Lunch?");
 
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
 
     let (role, reason) = eventually(&world, || {
         filed_where(&world, "Build passed")
@@ -4684,19 +4683,18 @@ fn focus_s_first_open_sorts_nothing_already_in_the_inbox() {
     let world = World::new();
     filed_elsewhere(&world, "notifications@forge.example", "Build passed");
 
-    world.host().enable_focus(crate::FocusSetup::default());
-
-    let marked = eventually(&world, || {
-        world.rt.block_on(async {
-            let connection = world.database.connect().await.expect("a connection");
-            postio_storage::repository::SettingsRepository::new(&connection)
-                .get(crate::focus::FILED_THROUGH)
-                .await
-                .expect("a read")
-        })
+    let focus = world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
+    world.rt.block_on(focus.wait_catch_up());
+    let marked = world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::SettingsRepository::new(&connection)
+            .get(postio_host::test_support::FILED_THROUGH)
+            .await
+            .expect("a read")
     });
-    assert!(!marked.is_empty());
-    std::thread::sleep(Duration::from_millis(300));
+    assert!(marked.is_some_and(|mark| !mark.is_empty()));
     assert_eq!(
         filed_where(&world, "Build passed"),
         Some((postio_model::MailboxRole::Inbox, None))
@@ -4719,18 +4717,12 @@ fn the_catch_up_leaves_the_row_under_the_cursor_where_it_is() {
     let client = world.host().connect(ClientKind::Focus).with_state(state);
     world.send(&client, Command::Refresh);
     eventually(&world, || {
-        world
-            .host()
-            .inner
-            .clients
-            .lock()
-            .expect("never poisoned")
-            .values()
-            .any(|entry| entry.state.snapshot().focus() == Some(watched))
-            .then_some(())
+        world.host().any_client_focused(watched).then_some(())
     });
 
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
 
     eventually(&world, || {
         filed_where(&world, "Deploy finished")
@@ -5200,12 +5192,7 @@ fn a_search_whose_caller_has_gone_stops_on_the_host() {
             .date(),
     );
     seed.conversations("atlas budget");
-    assert_eq!(
-        host.inner
-            .searches_in_flight
-            .load(std::sync::atomic::Ordering::SeqCst),
-        0
-    );
+    assert_eq!(host.searches_in_flight(), 0);
 
     let held: Vec<postio_storage::Reader> = seed.rt.block_on(async {
         let mut held = Vec::new();
@@ -5233,18 +5220,12 @@ fn a_search_whose_caller_has_gone_stops_on_the_host() {
     });
     assert!(waited, "the search waits for a reader turn");
     postio_test_support::wait_until("the host to be working on the search", || {
-        host.inner
-            .searches_in_flight
-            .load(std::sync::atomic::Ordering::SeqCst)
-            == 1
+        host.searches_in_flight() == 1
     });
 
     drop(call);
     postio_test_support::wait_until("the host to stop the abandoned search", || {
-        host.inner
-            .searches_in_flight
-            .load(std::sync::atomic::Ordering::SeqCst)
-            == 0
+        host.searches_in_flight() == 0
     });
 
     drop(held);
@@ -5560,7 +5541,7 @@ fn a_badge_that_stopped_at_its_cap_says_it_is_a_floor() {
         .block_on(client.mark_seen("budget".to_owned()))
         .expect("marked");
     postio_model::clock::thaw();
-    let arrivals = i64::from(crate::search::NEW_CAP) + 1;
+    let arrivals = i64::from(postio_host::search::NEW_CAP) + 1;
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         // The count is a conversation search, which needs the index; a search that cannot run
@@ -5592,7 +5573,7 @@ fn a_badge_that_stopped_at_its_cap_says_it_is_a_floor() {
     assert_eq!(
         counted[0].new,
         Counted {
-            conversations: u64::from(crate::search::NEW_CAP),
+            conversations: u64::from(postio_host::search::NEW_CAP),
             capped: true,
         }
     );
@@ -5944,7 +5925,7 @@ fn reply_with(world: &World, message: MessageId, typed: &str) -> postio_model::D
             text: Some(format!("{} says words\n", writer_of(&source))),
             html: None,
         };
-        let account = crate::compose::account(&world.database, world.account)
+        let account = postio_host::compose::account(&world.database, world.account)
             .await
             .expect("the account");
         let mut draft = postio_model::reply::reply(
@@ -6003,7 +5984,7 @@ fn a_reply_to_message_four_moves_to_message_six_and_keeps_what_was_typed() {
                 .await
                 .expect("read")
                 .expect("there"),
-            crate::compose::account(&world.database, world.account)
+            postio_host::compose::account(&world.database, world.account)
                 .await
                 .expect("the account"),
         )
@@ -6289,7 +6270,7 @@ fn turning_filing_off_and_on_again_lets_a_stopped_model_file_again() {
     };
     world
         .host()
-        .enable_focus(crate::FocusSetup::default().with_config(with_filing(true)));
+        .enable_focus(postio_host::FocusSetup::default().with_config(with_filing(true)));
     let (client, _) = world.frontend(ClientKind::Focus);
     let stopped = || {
         world
@@ -6302,7 +6283,7 @@ fn turning_filing_off_and_on_again_lets_a_stopped_model_file_again() {
 
     world
         .host()
-        .enable_focus(crate::FocusSetup::default().with_config(with_filing(false)));
+        .enable_focus(postio_host::FocusSetup::default().with_config(with_filing(false)));
     let recorded = || {
         world.rt.block_on(async {
             let connection = world.database.connect().await.expect("a connection");
@@ -6317,6 +6298,59 @@ fn turning_filing_off_and_on_again_lets_a_stopped_model_file_again() {
 
     world
         .host()
-        .enable_focus(crate::FocusSetup::default().with_config(with_filing(true)));
+        .enable_focus(postio_host::FocusSetup::default().with_config(with_filing(true)));
     eventually(&world, || (!stopped()).then_some(()));
+}
+
+fn told(
+    world: &World,
+    attention: postio_ui::notify::Attention,
+) -> Option<postio_ui::notify::Notification> {
+    world.rt.block_on(
+        world
+            .host()
+            .notification(world.inbox(), vec![world.message()], attention),
+    )
+}
+
+#[test]
+fn an_arrival_the_person_is_not_looking_at_is_told_once_decided() {
+    let world = World::new();
+    let notification =
+        told(&world, postio_ui::notify::Attention::default()).expect("a notification");
+    assert_eq!(notification.mailbox, world.inbox());
+    assert_eq!(notification.message, Some(world.message()));
+}
+
+#[test]
+fn mail_landing_where_the_person_is_looking_is_not_told() {
+    let world = World::new();
+    let looking = postio_ui::notify::Attention {
+        showing: Some(world.inbox()),
+        active: true,
+    };
+    assert_eq!(told(&world, looking), None);
+    let behind = postio_ui::notify::Attention {
+        active: false,
+        ..looking
+    };
+    assert!(told(&world, behind).is_some());
+}
+
+#[test]
+fn a_folder_sync_does_not_watch_is_not_told() {
+    let world = World::new();
+    world.host().notify_with(postio_config::SyncConfig {
+        notify: false,
+        ..Default::default()
+    });
+    assert_eq!(told(&world, postio_ui::notify::Attention::default()), None);
+
+    world
+        .host()
+        .notify_with(postio_config::SyncConfig::default());
+    assert!(
+        told(&world, postio_ui::notify::Attention::default()).is_some(),
+        "the inbox is watched by default"
+    );
 }

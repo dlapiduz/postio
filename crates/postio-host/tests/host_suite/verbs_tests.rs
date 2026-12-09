@@ -162,7 +162,7 @@ fn sorted_through(world: &World, message: MessageId) {
         world.rt.block_on(async {
             let reader = world.database().read().await.expect("a reader");
             postio_storage::repository::SettingsRepository::new(&reader)
-                .get(crate::focus::FILED_THROUGH)
+                .get(postio_host::test_support::FILED_THROUGH)
                 .await
                 .expect("a read")
                 .filter(|mark| *mark == message.get().to_string())
@@ -224,7 +224,10 @@ fn remind(message: MessageId, at: Option<jiff::Timestamp>) -> Command {
 fn fire_at(world: &World, now: jiff::Timestamp) -> usize {
     world
         .rt
-        .block_on(crate::focus::fire_reminders(world.database(), now))
+        .block_on(postio_host::test_support::fire_reminders(
+            world.database(),
+            now,
+        ))
         .expect("the timer's pass")
 }
 
@@ -356,7 +359,9 @@ fn a_reminder_that_came_due_while_focus_was_closed_fires_when_it_opens() {
         "nothing fires it while Focus mode is off"
     );
 
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
 
     let fired = crate::tests::eventually(&world, || {
         reminder_on(&world, thread).filter(|reminder| reminder.fired_at.is_some())
@@ -397,7 +402,9 @@ fn a_reply_from_somebody_else_cancels_the_reminder() {
     );
     assert_eq!(replied_in, thread, "the reply joined the conversation");
 
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
 
     let (_, fired) = crate::tests::eventually(&world, || {
         reminders_on(&world, thread)
@@ -436,7 +443,9 @@ fn the_person_s_own_message_does_not_cancel_their_reminder() {
         jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1),
     );
 
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
     sorted_through(&world, nudge);
 
     assert!(
@@ -502,7 +511,7 @@ fn the_person_s_own_reply_settles_a_surfaced_reminder() {
 
     let settled = world
         .rt
-        .block_on(crate::focus::settle_replied(
+        .block_on(postio_host::test_support::settle_replied(
             world.database(),
             jiff::Timestamp::now(),
         ))
@@ -777,7 +786,10 @@ fn when_the_window_closes_the_answer_stands() {
     let settle = |now: jiff::Timestamp| {
         world
             .rt
-            .block_on(crate::focus::settle_answers(world.database(), now))
+            .block_on(postio_host::test_support::settle_answers(
+                world.database(),
+                now,
+            ))
             .expect("the timer's pass")
     };
     assert!(
@@ -866,8 +878,7 @@ fn focus_in(path: &std::path::Path) -> postio_config::FocusConfig {
 fn engine(world: &World) -> postio_config::FocusConfig {
     world
         .host()
-        .inner
-        .wiring
+        .wiring()
         .focus
         .config()
         .expect("Focus mode is on")
@@ -896,7 +907,7 @@ fn a_dismissed_marker_stays_gone_and_three_from_one_sender_stop_that_kind() {
         .collect();
     let focus = world
         .host()
-        .enable_focus(crate::FocusSetup::default().with_config_path(path.clone()));
+        .enable_focus(postio_host::FocusSetup::default().with_config_path(path.clone()));
     crate::tests::eventually(&world, || focus.caught_up().then_some(()));
     for question in &questions {
         assert!(
@@ -956,7 +967,7 @@ fn a_dismissed_marker_stays_gone_and_three_from_one_sender_stop_that_kind() {
         .await
         .expect("its record gone");
     });
-    world.host().inner.hub.emit(Event::BodyLoaded {
+    world.host().wiring().events.emit(Event::BodyLoaded {
         account: world.account,
         message: questions[0],
         sections: postio_core::event::Sections::Text,
@@ -976,7 +987,7 @@ fn a_dismissed_marker_stays_gone_and_three_from_one_sender_stop_that_kind() {
         &format!("Hi,\n\n{}\n\nThanks,\nTove", crate::tests::APPROVE),
         |_| {},
     );
-    world.host().inner.hub.emit(Event::BodyLoaded {
+    world.host().wiring().events.emit(Event::BodyLoaded {
         account: world.account,
         message: next,
         sections: postio_core::event::Sections::Text,
@@ -1043,7 +1054,7 @@ fn a_restore_brings_the_message_back_pins_its_sender_and_one_undo_reverses_both(
         crate::tests::filed_elsewhere(&world, "notifications@forge.example", "Build passed");
     world
         .host()
-        .enable_focus(crate::FocusSetup::default().with_config_path(path.clone()));
+        .enable_focus(postio_host::FocusSetup::default().with_config_path(path.clone()));
     let (role, reason) = crate::tests::eventually(&world, || {
         crate::tests::filed_where(&world, "Build passed")
             .filter(|(role, _)| *role == postio_model::MailboxRole::Archive)
@@ -1140,7 +1151,9 @@ fn a_sweep_says_what_it_would_move_then_moves_exactly_that_as_one_undo() {
         None,
         jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1),
     );
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
     sorted_through(&world, letter);
     let inbox = postio_model::MailboxRole::Inbox;
     for subject in ["Build passed", "Deploy finished", "Lunch?"] {
@@ -1267,7 +1280,7 @@ fn a_delivered_digest_is_announced_and_listed_with_its_count_senders_and_place()
 
     world
         .host()
-        .enable_focus(crate::FocusSetup::default().with_config(config));
+        .enable_focus(postio_host::FocusSetup::default().with_config(config));
     world.hear(&events, |event| matches!(event, Event::SurfacedChanged));
 
     let rows = surfaced(&world, &client);
@@ -1326,7 +1339,9 @@ fn a_fired_reminder_is_announced_and_listed_with_its_conversation() {
     });
     let set_at = reminder_on(&world, thread).expect("set").set_at;
 
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
     world.hear(&events, |event| matches!(event, Event::SurfacedChanged));
 
     let rows = surfaced(&world, &client);
@@ -1371,7 +1386,9 @@ fn an_archived_reminder_row_leaves_and_undo_brings_it_back() {
     world.hear(&events, |event| {
         matches!(event, Event::ActionCompleted { .. })
     });
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
     world.hear(&events, |event| matches!(event, Event::SurfacedChanged));
     assert_eq!(surfaced(&world, &client).len(), 1, "the reminder surfaced");
 
@@ -1456,11 +1473,13 @@ fn archiving_a_digest_archives_every_message_in_it_as_one_undo() {
         jiff::SignedDuration::from_hours(24),
     );
     let (client, events) = world.frontend(ClientKind::Focus);
-    world.host().enable_focus(
-        crate::FocusSetup::default().with_config(crate::tests::digesting(
-            "cadence = \"daily\"\nat = \"00:00\"",
-        )),
-    );
+    world
+        .host()
+        .enable_focus(
+            postio_host::FocusSetup::default().with_config(crate::tests::digesting(
+                "cadence = \"daily\"\nat = \"00:00\"",
+            )),
+        );
     world.hear(&events, |event| matches!(event, Event::SurfacedChanged));
     let delivery = the_digest(&world, &client);
 
@@ -1560,7 +1579,7 @@ fn stopping_a_sender_releases_what_the_rule_held_for_them_and_undo_puts_it_back(
         jiff::SignedDuration::from_hours(24),
     );
     world.host().enable_focus(
-        crate::FocusSetup::default()
+        postio_host::FocusSetup::default()
             .with_config(focus_in(&path))
             .with_config_path(path.clone()),
     );
@@ -1631,7 +1650,7 @@ fn stopping_a_rule_s_only_sender_removes_the_rule_and_undo_puts_it_back_whole() 
         jiff::SignedDuration::from_hours(24),
     );
     world.host().enable_focus(
-        crate::FocusSetup::default()
+        postio_host::FocusSetup::default()
             .with_config(focus_in(&path))
             .with_config_path(path.clone()),
     );
@@ -1790,7 +1809,7 @@ fn a_rule_is_written_to_config_edited_in_its_place_and_removing_it_releases_its_
     let (_directory, path) = config_file("# Mine.\n");
     world
         .host()
-        .enable_focus(crate::FocusSetup::default().with_config_path(path.clone()));
+        .enable_focus(postio_host::FocusSetup::default().with_config_path(path.clone()));
     let (client, _) = world.frontend(ClientKind::Focus);
     let weekly = |name: &str| postio_client::protocol::DigestRuleDraft {
         name: name.to_owned(),
@@ -1932,14 +1951,18 @@ fn a_first_sync_that_lands_between_ticks_is_not_sorted_at_the_next_open() {
     // A first sync's backlog is never filtered; stopping keeps the mark current, or the next open
     // sorts those rows as if another app had filed them.
     let mut world = World::new();
-    world.host().enable_focus(crate::FocusSetup::default());
+    let focus = world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
+    world.rt.block_on(focus.wait_catch_up());
     sorted_through(&world, world.message());
-    std::thread::sleep(std::time::Duration::from_millis(200));
 
     let first_sync =
         crate::tests::filed_elsewhere(&world, "notifications@forge.example", "Build passed");
     world.relaunch();
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
     sorted_through(&world, first_sync);
 
     assert_eq!(
@@ -2018,7 +2041,7 @@ fn a_rule_the_filing_pass_could_never_answer_is_refused_with_a_sentence() {
     let (_directory, path) = config_file("");
     world
         .host()
-        .enable_focus(crate::FocusSetup::default().with_config_path(path.clone()));
+        .enable_focus(postio_host::FocusSetup::default().with_config_path(path.clone()));
     let (client, _) = world.frontend(ClientKind::Focus);
     let rule = |query: &str| postio_client::protocol::DigestRuleDraft {
         name: "Invoices".to_owned(),
@@ -2081,15 +2104,11 @@ fn where_the_corpus_lands(
     let world = World::new();
     let (directory, path) = config_file(text);
     if !migrating {
-        world
-            .host()
-            .inner
-            .contacts_moved
-            .store(true, std::sync::atomic::Ordering::Release);
+        world.host().mark_contacts_moved();
     }
     crate::tests::focus_ran_before(&world);
     world.host().enable_focus(
-        crate::FocusSetup::default()
+        postio_host::FocusSetup::default()
             .with_config(focus_in(&path))
             .with_config_path(path.clone()),
     );
@@ -2179,8 +2198,7 @@ fn moving_senders_settings_onto_the_senders_lands_every_message_where_it_landed(
     assert!(!file_after.contains("Ledger digest"), "{file_after}");
     assert!(file_after.contains("@pinned.example") && file_after.contains("Promotions"));
     assert_eq!(
-        std::fs::read_to_string(crate::focus::contacts_move::pre_contacts_path(&path_after))
-            .unwrap(),
+        std::fs::read_to_string(postio_host::test_support::pre_contacts_path(&path_after)).unwrap(),
         before_the_move()
     );
 }
@@ -2190,14 +2208,14 @@ fn a_filter_entry_is_taken_back_through_the_host_from_whichever_home_holds_it() 
     let world = World::new();
     let (_directory, path) = config_file("[focus.filter]\nnever = [\"@example.net\"]\n");
     world.host().enable_focus(
-        crate::FocusSetup::default()
+        postio_host::FocusSetup::default()
             .with_config(focus_in(&path))
             .with_config_path(path.clone()),
     );
     let (client, _events) = world.frontend(ClientKind::Focus);
     let at = |address: &str| postio_model::EmailAddress::new(None::<String>, address);
     world.rt.block_on(async {
-        let focus = &world.host().inner.wiring.focus;
+        let focus = &world.host().wiring().focus;
         focus
             .pin(world.database(), "ada@example.org", true)
             .await
@@ -2233,7 +2251,9 @@ fn a_filter_entry_is_taken_back_through_the_host_from_whichever_home_holds_it() 
 fn a_merge_puts_the_absorbed_address_under_the_kept_pin_and_undo_takes_it_away() {
     use postio_core::ContactJoinAction;
     let world = World::new();
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
     let (client, events) = world.frontend(ClientKind::Focus);
     let at = |address: &str| postio_model::EmailAddress::new(None::<String>, address);
     let (kept, absorbed) = world.rt.block_on(async {
@@ -2249,8 +2269,7 @@ fn a_merge_puts_the_absorbed_address_under_the_kept_pin_and_undo_takes_it_away()
             .unwrap();
         world
             .host()
-            .inner
-            .wiring
+            .wiring()
             .focus
             .pin(world.database(), "ada@work.example", true)
             .await
@@ -2293,7 +2312,9 @@ fn a_merge_puts_the_absorbed_address_under_the_kept_pin_and_undo_takes_it_away()
 #[test]
 fn filtered_out_from_the_popover_reaches_the_filing_pass_and_undo_takes_it_back() {
     let world = World::new();
-    world.host().enable_focus(crate::FocusSetup::default());
+    world
+        .host()
+        .enable_focus(postio_host::FocusSetup::default());
     let (client, events) = world.frontend(ClientKind::Focus);
     world.rt.block_on(async {
         let connection = world.database().connect().await.unwrap();
