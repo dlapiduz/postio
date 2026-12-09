@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEDULED = ROOT / "scripts" / "woodpecker" / "scheduled.sh"
 FAILURES: list[str] = []
 
+sys.path.insert(0, str(ROOT / "scripts" / "lib"))
+import patience  # noqa: E402  -- enabled by the sys.path line above
+
 
 def git(cwd: Path, *args: str) -> str:
     return subprocess.run(
@@ -38,7 +41,7 @@ def superseded(tree: Path, cache: Path, env: dict[str, str]) -> subprocess.Compl
         key: value for key, value in os.environ.items() if not key.startswith("CI_")
     }
     environment.update({"HOMELAB_CI_CACHE": str(cache), **env})
-    return subprocess.run(
+    return patience.run(
         ["bash", "-c", f". '{SCHEDULED}'; wp_superseded nightly"],
         cwd=tree, env=environment, capture_output=True, text=True, timeout=60,
     )
