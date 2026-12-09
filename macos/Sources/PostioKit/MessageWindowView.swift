@@ -22,7 +22,8 @@ public struct MessageChromeWords: Equatable {
     public let folded: [Verb]
 
     public init(
-        view: FocusMessageViewFfi, folds: Bool, place: String? = nil, binding: (String) -> String?
+        view: FocusMessageViewFfi, folds: Bool, place: String? = nil,
+        translation: TranslatedWordsFfi? = nil, binding: (String) -> String?
     ) {
         func verb(_ command: String, _ label: String) -> Verb {
             Verb(command: command, label: label, cap: KeyCapSpelling.cap(binding(command)))
@@ -31,7 +32,10 @@ public struct MessageChromeWords: Equatable {
         position = place ?? view.position
         let caps = [previous, next].compactMap { KeyCapSpelling.cap(binding($0)) }
         stepCap = caps.isEmpty ? nil : caps.joined(separator: " ")
-        let all = view.actions.map { (verb($0.command, $0.label), $0.folds) }
+        let all = view.actions.map { action in
+            let shown = action.command == translation?.replaces ? translation?.verb : nil
+            return (verb(shown?.command ?? action.command, shown?.label ?? action.label), action.folds)
+        }
         let folding = folds && view.more != nil && all.contains { $0.1 }
         row = all.filter { !(folding && $0.1) }.map(\.0)
         folded = folding ? all.filter(\.1).map(\.0) : []
@@ -257,6 +261,8 @@ public struct MessageWindowView<BodyView: View>: View {
         }
     }
 
+    private static var translate: String { "translate_message" }
+
     private func folds(_ width: CGFloat) -> Bool {
         model.document.map { MessageColumn.at(window: width, document: $0).foldsIntoMore } ?? false
     }
@@ -265,7 +271,9 @@ public struct MessageWindowView<BodyView: View>: View {
         VStack(spacing: 0) {
             if let view = model.view {
                 MessageActionRow(
-                    words: MessageChromeWords(view: view, folds: folds(width), place: model.walkPlace, binding: binding),
+                    words: MessageChromeWords(
+                        view: view, folds: folds(width), place: model.walkPlace,
+                        translation: model.document?.translation, binding: binding),
                     moreOpen: model.moreOpen,
                     run: run,
                     setMore: { model.apply($0 ? .showMore : .closeMore) })
@@ -308,6 +316,10 @@ public struct MessageWindowView<BodyView: View>: View {
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
+        .modifier(
+            TranslationDownloadSheet(download: model.download) { installed in
+                if model.downloadAnswered(installed: installed) { run(Self.translate) }
+            })
         .coordinateSpace(name: MessageVerbFrames.space)
         .onPreferenceChange(MessageVerbFrames.self) { frames in verbFrames(frames) }
         .sheet(

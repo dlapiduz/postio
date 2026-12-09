@@ -255,6 +255,10 @@ public struct MessageContentView<BodyView: View>: View {
         case let .renderMode(mode):
             MessageRenderModeLine(
                 line: RenderModeLine(mode, binding: binding), run: run, always: alwaysForSender)
+        case let .translated(note):
+            Text(note)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.secondary)
         case .body:
             if let document { bodyView(document, words.card) }
         case let .caveat(caveat):
@@ -282,6 +286,7 @@ public enum MessageBlock: Equatable, Identifiable {
     /// Gone once the list is left: its absence is the confirmation.
     case unsubscribe(UnsubscribeOfferFfi, Unsubscribing.State)
     case renderMode(RenderModeWordsFfi)
+    case translated(String)
     case body
     case caveat(String)
     case attachments
@@ -299,6 +304,7 @@ public enum MessageBlock: Equatable, Identifiable {
         case .card: "card"
         case .unsubscribe: "unsubscribe"
         case .renderMode: "renderMode"
+        case .translated: "translated"
         case .body: "body"
         case .caveat: "caveat"
         case .attachments: "attachments"
@@ -328,6 +334,7 @@ public enum MessageBlock: Equatable, Identifiable {
                 blocks.append(.unsubscribe(offer, unsubscribe))
             }
             if let mode = document.renderMode { blocks.append(.renderMode(mode)) }
+            if let words = document.translation { blocks.append(.translated(words.note)) }
             blocks.append(.body)
             if let caveat = document.caveat { blocks.append(.caveat(caveat)) }
         }
@@ -353,8 +360,12 @@ public enum MessageBlock: Equatable, Identifiable {
         case .card: MessageRhythm.senderToCard
         case .unsubscribe: MessageRhythm.cardToNotice
         case .renderMode: MessageRhythm.cardToBody
+        case .translated: MessageRhythm.cardToBody
         case .body:
-            if case .renderMode = previous { MessageRhythm.modeLineToBody } else { MessageRhythm.cardToBody }
+            switch previous {
+            case .renderMode, .translated: MessageRhythm.modeLineToBody
+            default: MessageRhythm.cardToBody
+            }
         case .caveat: MessageRhythm.modeLineToBody
         case .attachments: MessageRhythm.bodyToAttachments
         }

@@ -111,10 +111,40 @@ struct MessageWindowModelTests {
         }
 
         func describableImages(_ message: Int64) -> [Int64] { pictures[message] ?? [] }
+
+        private var _translated: [(Int64, String)] = []
+        var translated: [(Int64, String)] { lock.withLock { _translated } }
+
+        func focusTranslatedDocument(message: Int64, text: String, mainWidth: Int32)
+            -> FocusReaderDocumentFfi
+        {
+            lock.withLock { _translated.append((message, text)) }
+            var document = MessageWindowModelTests.document(shown: .appColours, of: message)
+            document.html = "<pre>\(text)</pre>"
+            document.translation = MessageWindowModelTests.translatedWords
+            return document
+        }
+
+        func translationRefusal(_ shown: TranslationFfi) -> String? {
+            switch shown {
+            case .translated, .notInstalled: nil
+            case .sameLanguage: "Already in your language"
+            default: "Could not be translated"
+            }
+        }
     }
 
     static func harbor(_ words: String = "A harbor at dawn.") -> AttachmentSaidFfi {
         .said(title: "About photo.png", statements: [AttachmentStatementFfi(text: words, place: "")])
+    }
+
+    nonisolated static let translatedWords = TranslatedWordsFfi(
+        note: "Translated on this Mac",
+        verb: FocusVerbFfi(command: "back", label: "Original", folds: false),
+        replaces: "translate_message")
+
+    static func english(_ text: String = "Hello, the invoice is attached.") -> TranslationFfi {
+        .translated(text: text, from: "de", to: "en")
     }
 
     nonisolated static func view(_ message: Int64) -> FocusMessageViewFfi {
@@ -132,7 +162,7 @@ struct MessageWindowModelTests {
             treatmentShown: shown,
             treatmentClassified: .paper, renderMode: nil, sender: "news@example.com",
             senderChoice: nil, windowWidth: 720, columnWidth: shown == .paper ? 640 : 560,
-            foldsIntoMore: false, paperFloor: 0.85)
+            foldsIntoMore: false, paperFloor: 0.85, translation: nil)
     }
 
     final class Reports { var said: [(Bool, Bool)] = [] }
@@ -161,6 +191,105 @@ struct MessageWindowModelTests {
         model.open(message: 8, index: 3, total: 9, mainWidth: 1440)
         await model.settled()
         #expect(model.warns(8) && model.warns(7))
+    }
+
+    @Test func aTranslationTakesTheBodysPlaceMarkedAndEscPutsTheOriginalBack() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+
+        model.translation(message: 7, shown: Self.english())
+        await model.settled()
+        #expect(source.translated.map(\.0) == [7] && source.translated.first?.1 == "Hello, the invoice is attached.")
+        #expect(model.document?.html == "<pre>Hello, the invoice is attached.</pre>")
+        #expect(model.document?.translation == Self.translatedWords)
+        #expect(!model.keepsScroll, "a translation is read from its top")
+        #expect(model.view?.message == 7, "the header is the message's own")
+
+        model.timesChanged()
+        await model.settled()
+        #expect(model.document?.translation != nil, "a redraw keeps the translation")
+
+        model.translation(message: 7, shown: nil)
+        await model.settled()
+        #expect(model.document?.html == "<p>7</p>" && model.document?.translation == nil)
+        model.timesChanged()
+        await model.settled()
+        #expect(model.document?.translation == nil, "and it stays the original")
+    }
+
+    @Test func aTranslationBelongsToItsMessageOnly() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+        model.translation(message: 8, shown: Self.english())
+        await model.settled()
+        #expect(source.translated.isEmpty && model.document?.translation == nil, "a late answer for another message")
+
+        model.translation(message: 7, shown: Self.english())
+        await model.settled()
+        model.open(message: 8, index: 3, total: 9, mainWidth: 1440)
+        await model.settled()
+        #expect(model.displayed == 8 && model.document?.translation == nil)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+        #expect(model.document?.translation == nil, "coming back shows the original")
+    }
+
+    @Test func macOSsSheetIsAskedForOnlyByAPairThatIsNotInstalled() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+        #expect(model.download == nil, "opening a message asks macOS for nothing")
+        model.translation(message: 7, shown: Self.english())
+        model.translation(message: 7, shown: nil)
+        await model.settled()
+        #expect(model.download == nil)
+
+        model.translation(message: 7, shown: .notInstalled(from: "de", to: "en"))
+        #expect(model.download == .init(message: 7, from: "de", to: "en"))
+        #expect(model.notice == nil, "the sheet is the answer; nothing else is said")
+        #expect(model.document?.translation == nil)
+
+        #expect(model.downloadAnswered(installed: true), "the pair is here: ask again")
+        #expect(model.download == nil)
+        #expect(!model.downloadAnswered(installed: true), "once")
+    }
+
+    @Test func aSheetTurnedDownOrOutlivedAsksNothingAgain() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+        model.translation(message: 7, shown: .notInstalled(from: "de", to: "en"))
+        #expect(!model.downloadAnswered(installed: false))
+        #expect(model.download == nil)
+
+        model.translation(message: 7, shown: .notInstalled(from: "de", to: "en"))
+        model.open(message: 8, index: 3, total: 9, mainWidth: 1440)
+        await model.settled()
+        #expect(model.download == nil, "the sheet does not follow to another message")
+        #expect(!model.downloadAnswered(installed: true))
+
+        model.translation(message: 8, shown: .notInstalled(from: "de", to: "en"))
+        model.closed()
+        #expect(model.download == nil)
+    }
+
+    @Test func aTranslationThatDidNotHappenSaysWhyInTheEnginesWords() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+        model.translation(message: 7, shown: .sameLanguage)
+        #expect(model.notice == "Already in your language")
+        #expect(model.document?.translation == nil && source.translated.isEmpty)
+        model.translation(message: 7, shown: .failed)
+        #expect(model.notice == "Could not be translated")
+        #expect(model.download == nil, "a failure is not a reason to offer a download")
     }
 
     @Test func returnOpensTheRowsMessageAndSaysTheWindowIsNew() async {

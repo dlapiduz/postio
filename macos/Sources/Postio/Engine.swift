@@ -72,6 +72,7 @@ final class Engine {
         switch opened {
         case let .success(session):
             self.session = session
+            session.setTranslationLanguage(SystemTranslation.personLanguage())
             appearance = session.appearance()
             accounts = session.accounts()
             if accounts.isEmpty { firstRun = FirstRunModel(session: session) }
@@ -1473,6 +1474,8 @@ final class Engine {
             }
         case let .focusWarningDismissed(message):
             messageWindow?.warningDismissed(message)
+        case let .focusTranslation(message, shown):
+            messageWindow?.translation(message: message, shown: shown)
         case .focusTimesChanged:
             focusTable?.timesChanged()
             messageWindow?.timesChanged()

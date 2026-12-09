@@ -553,6 +553,20 @@ public final class PostioSession {
         inner.describableImages(message: message)
     }
 
+    public nonisolated func focusTranslatedDocument(message: Int64, text: String, mainWidth: Int32)
+        -> FocusReaderDocumentFfi
+    {
+        inner.focusTranslatedDocument(message: message, text: text, mainWidth: mainWidth)
+    }
+
+    public nonisolated func translationRefusal(_ shown: TranslationFfi) -> String? {
+        PostioFFI.translationRefusal(shown: shown)
+    }
+
+    public func setTranslationLanguage(_ tag: String) {
+        inner.setTranslationLanguage(tag: tag)
+    }
+
     /// Never on the main actor, as `openAttachment`.
     public nonisolated func saveAttachment(_ message: Int64, _ attachment: Int64, to: String) throws -> String {
         try inner.saveAttachment(message: message, attachment: attachment, to: to)

@@ -260,7 +260,7 @@ pub use system_model::{
     evaluate_filing, evaluate_follow_ups, evaluate_needs_action, evaluate_scam_warnings,
 };
 pub use system_reader::{RecognisedUnit, SystemReaderFfi};
-pub use translator::{TranslationFfi, TranslatorFfi};
+pub use translator::{TranslatedWordsFfi, TranslationFfi, TranslatorFfi, translation_refusal};
 pub use trust::set_trust_anchors;
 pub use unsubscribe::{ListMailOfferFfi, UnsubscribeActivationFfi, UnsubscribeOfferFfi};
 
