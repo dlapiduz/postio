@@ -79,7 +79,7 @@ pub struct Extraction {
 
 impl Extractor {
     /// The helper this application ships: `$POSTIO_EXTRACT_HELPER`, else beside the running
-    /// executable, else the `target/<profile>` a test binary was built under. When none exists the
+    /// executable, else the `target/<profile>` a test binary was built for. When none exists the
     /// first candidate is kept.
     pub fn locate() -> Self {
         if let Some(path) = std::env::var_os(HELPER_ENV).filter(|path| !path.is_empty()) {
@@ -94,6 +94,13 @@ impl Extractor {
             candidates.push(directory.join(&name));
             if let Some(profile) = test_profile_dir(&directory) {
                 candidates.push(profile.join(&name));
+                if let Some(target) = target_profile_dir(
+                    &profile,
+                    std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from),
+                    std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from),
+                ) {
+                    candidates.push(target.join(&name));
+                }
             }
         }
         let helper = candidates
@@ -445,9 +452,47 @@ fn test_profile_dir(directory: &Path) -> Option<PathBuf> {
         .flatten()
 }
 
+fn target_profile_dir(
+    profile: &Path,
+    target_dir: Option<PathBuf>,
+    manifest_dir: Option<PathBuf>,
+) -> Option<PathBuf> {
+    let target = match target_dir {
+        Some(target) => target,
+        None => manifest_dir?
+            .ancestors()
+            .find(|directory| directory.join("Cargo.lock").is_file())?
+            .join("target"),
+    };
+    Some(target.join(profile.file_name()?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_test_built_in_a_separate_build_dir_looks_in_its_workspaces_target() {
+        let workspace = tempfile::tempdir().expect("a directory");
+        let manifest = workspace.path().join("crates/postio-session");
+        std::fs::create_dir_all(&manifest).expect("made");
+        std::fs::write(workspace.path().join("Cargo.lock"), "").expect("written");
+        let profile = Path::new("/cache/build/5afe026b/debug");
+        assert_eq!(
+            target_profile_dir(profile, None, Some(manifest.clone())),
+            Some(workspace.path().join("target/debug"))
+        );
+        assert_eq!(
+            target_profile_dir(profile, Some(PathBuf::from("/elsewhere")), Some(manifest)),
+            Some(PathBuf::from("/elsewhere/debug")),
+            "CARGO_TARGET_DIR wins"
+        );
+        assert_eq!(
+            target_profile_dir(profile, None, None),
+            None,
+            "not run by cargo"
+        );
+    }
 
     #[test]
     fn a_test_binary_under_deps_finds_its_profile() {
