@@ -1353,6 +1353,10 @@ const CASES: &[(&str, fn())] = &[
             as fn(),
     ),
     (
+        "image_description::a_picture_is_described_not_summarised_and_a_document_the_other_way_round",
+        image_description::a_picture_is_described_not_summarised_and_a_document_the_other_way_round as fn(),
+    ),
+    (
         "image_description::pressing_describe_with_nothing_to_say_tells_the_person_so",
         image_description::pressing_describe_with_nothing_to_say_tells_the_person_so as fn(),
     ),

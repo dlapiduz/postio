@@ -93,6 +93,7 @@ public final class MessageWindowModel {
     @ObservationIgnored private let matchEdge: (Bool) -> Void
     /// The next message shows its first match going forward, its last going back.
     @ObservationIgnored private var arriving: Bool?
+    @ObservationIgnored private var passage: (message: Int64, quote: String)?
     /// The one place a chosen attachment leaves Postio.
     @ObservationIgnored private let handOff: (URL) -> Void
     public private(set) var notice: String?
@@ -101,6 +102,7 @@ public final class MessageWindowModel {
     /// Filled only while VoiceOver is on, apart from the work `settled` waits for: a fresh window
     /// shows after that, and must not wait on a model.
     public private(set) var descriptions: [Int64: String] = [:]
+    public private(set) var summary: ThreadSummaryFfi?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private let voiceOver: @MainActor () -> Bool
     @ObservationIgnored private var describedFor: Int64?
@@ -216,6 +218,7 @@ public final class MessageWindowModel {
         descriptions = [:]
         describedFor = nil
         describing?.cancel()
+        summary = nil
         if wasOpen != (false, false) { tell() }
     }
 
@@ -534,9 +537,32 @@ public final class MessageWindowModel {
         arrive(at: screen.message)
     }
 
+    public func showSummary(_ view: ThreadSummaryFfi?) {
+        summary = view
+        if let reference = view?.reference {
+            showPassage(reference.quote, in: reference.message)
+        }
+    }
+
+    /// Today opened `message` for the sentence its why line quotes: select it once it is drawn.
+    public func showPassage(_ quote: String, in message: Int64) {
+        passage = (message, quote)
+        if displayed == message { arrive(at: message) }
+    }
+
     private func arrive(at message: Int64) {
         let backwards = arriving.map { !$0 } ?? false
         arriving = nil
+        if let passage, passage.message == message {
+            self.passage = nil
+            pending.append(
+                Task { [weak self] in
+                    try? await Task.sleep(for: Self.drawPatience)
+                    guard let self, self.displayed == message else { return }
+                    self.find.select(passage.quote)
+                })
+            return
+        }
         guard !searchWords.isEmpty else { return }
         pending.append(
             Task { [weak self] in

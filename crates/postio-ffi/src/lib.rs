@@ -38,6 +38,7 @@ mod focus_rules;
 mod focus_search;
 mod focus_source;
 mod focus_states;
+mod focus_summary;
 mod focus_surfaces;
 mod focus_thread_bar;
 mod focus_threads;
@@ -176,6 +177,9 @@ pub use focus_source::{
 };
 pub use focus_states::{
     BannerButtonFfi, BannerFfi, BannerProgressFfi, EmptyPageFfi, EmptyShortcutFfi, SyncMarkFfi,
+};
+pub use focus_summary::{
+    SummaryLineFfi, SummaryReferenceFfi, SummarySectionFfi, ThreadSummaryBodyFfi, ThreadSummaryFfi,
 };
 pub use focus_surfaces::{
     CaptureModeFfi, CapturePickFfi, CaptureProjectFfi, CaptureViewFfi, CapturedFfi, ConfirmFfi,

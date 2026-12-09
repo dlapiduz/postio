@@ -113,8 +113,6 @@ model = "a-small-model"
 needs_action = true
 digest_summary = true
 like_this = true
-image_description = true
-vision = false
 attachment_summary = true
 text_recognition = false
 follow_ups = false
@@ -132,10 +130,10 @@ projects = "Projects"
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `never` | array of strings | `[]` | Senders Focus never files away: pinned, or restored from Filtered. An entry is an address (`ada@example.com`) or a whole domain (`@example.com`), which covers that domain only. |
-| `stop_markers` | array of tables | `[]` | Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` `question` or `todo`. Focus writes one after three dismissals; undo takes it back. |
+| `never` | array of strings | `[]` | Senders never filed away. An entry is an address (`ada@example.com`) or a whole domain (`@example.com`). |
+| `stop_markers` | array of tables | `[]` | Marker kinds stopped per sender, each `{ sender, kind }` with `kind` `question` or `todo`. Written after three dismissals; undo removes it. |
 
-Validation reports an entry that is not an address or a whole domain, or a stopped marker with no sender or an unknown kind. It names the entry by its position, never by its content, and that entry is ignored.
+Validation reports an entry that is not an address or a whole domain, or a stopped marker with no sender or an unknown kind. It names the entry by position, never content, and ignores it.
 
 ## `[[focus.digests]]`
 
@@ -168,9 +166,9 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `catch_up` | boolean | `true` | Catch me up. |
 | `accounts` | table | `none` | Per-address, off only. |
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
-| `image_description` | boolean | `true` | Offer a description of an image attachment. |
-| `vision` | boolean | `false` | The runtime's model takes images. |
-| `attachment_summary` | boolean | `true` | Offer "What's in this attachment", a summary with page references. |
+| `image_description` | boolean | `true` | Describe image attachments. |
+| `vision` | boolean | `false` | The model takes images. |
+| `attachment_summary` | boolean | `true` | Summarise an attachment with page references. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
 | `transcription` | boolean | `false` | Hear voice messages and audio attachments, for search. |

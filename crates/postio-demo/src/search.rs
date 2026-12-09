@@ -65,6 +65,15 @@ const fn remote(name: &'static str, size: u64) -> Part {
     }
 }
 
+const fn picture(name: &'static str, size: u64) -> Part {
+    Part {
+        name,
+        mime: "image/png",
+        size,
+        stored: false,
+    }
+}
+
 struct Thread {
     subject: String,
     folder: &'static str,
@@ -233,16 +242,19 @@ fn curated() -> Vec<Thread> {
                 )]),
             )
         },
-        thread(
-            "Design headcount for Atlas",
-            "Archive",
-            None,
-            days(17),
-            turns(&[(
-                Some(GRACE),
-                "The two design roles come out of the Harbor budget, not Atlas.",
-            )]),
-        ),
+        Thread {
+            parts: vec![picture("atlas-org-chart.png", 48_000)],
+            ..thread(
+                "Design headcount for Atlas",
+                "Archive",
+                None,
+                days(17),
+                turns(&[(
+                    Some(GRACE),
+                    "The two design roles come out of the Harbor budget, not Atlas.",
+                )]),
+            )
+        },
         Thread {
             parts: vec![stored("Atlas-budget-memo.docx")],
             ..thread(

@@ -226,17 +226,16 @@ const ENTRIES: &[Entry] = &[
         path: "focus.filter.never",
         kind: "array of strings",
         default: "[]",
-        description: "Senders Focus never files away: pinned, or restored from Filtered. \
+        description: "Senders never filed away. \
                        An entry is an address (`ada@example.com`) or a whole domain \
-                       (`@example.com`), which covers that domain only.",
+                       (`@example.com`).",
     },
     Entry {
         path: "focus.filter.stop_markers",
         kind: "array of tables",
         default: "[]",
-        description: "Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` \
-                       `question` or `todo`. Focus writes one after three dismissals; undo \
-                       takes it back.",
+        description: "Marker kinds stopped per sender, each `{ sender, kind }` with `kind` \
+                       `question` or `todo`. Written after three dismissals; undo removes it.",
     },
     Entry {
         path: "focus.digests.name",
@@ -342,19 +341,19 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.image_description",
         kind: "boolean",
         default: "true",
-        description: "Offer a description of an image attachment.",
+        description: "Describe image attachments.",
     },
     Entry {
         path: "focus.model.vision",
         kind: "boolean",
         default: "false",
-        description: "The runtime's model takes images.",
+        description: "The model takes images.",
     },
     Entry {
         path: "focus.model.attachment_summary",
         kind: "boolean",
         default: "true",
-        description: "Offer \"What's in this attachment\", a summary with page references.",
+        description: "Summarise an attachment with page references.",
     },
     Entry {
         path: "focus.model.embedding_model",
@@ -473,8 +472,6 @@ model = \"a-small-model\"
 needs_action = true
 digest_summary = true
 like_this = true
-image_description = true
-vision = false
 attachment_summary = true
 text_recognition = false
 follow_ups = false
@@ -516,7 +513,7 @@ const PROSE: &[(&str, &str)] = &[
         "focus.filter",
         "Validation reports an entry that is not an address or a whole domain, \
          or a stopped marker with no sender or an unknown kind. It names the \
-         entry by its position, never by its content, and that entry is ignored.\n",
+         entry by position, never content, and ignores it.\n",
     ),
     (
         "focus.digests",

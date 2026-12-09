@@ -21,6 +21,13 @@ pub struct Line {
     pub message: MessageId,
 }
 
+impl Line {
+    /// The statement with its reference, as the card shows it: `Ada will send the deck [2]`.
+    pub fn said(&self) -> String {
+        format!("{} [{}]", self.text, self.number)
+    }
+}
+
 const ORDER: [ThreadKind; 4] = [
     ThreadKind::Decided,
     ThreadKind::Open,
