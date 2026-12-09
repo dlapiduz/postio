@@ -7,11 +7,6 @@ name: Nightly
 on:
   schedule:
     - cron: "0 7 * * *"
-  # Also every push to `main`: nothing waits on it, and it lets the merge-path tier stay at minutes.
-  # `ci.yml`'s `Nightly is green` reads the latest completed run and locks merges while it is red;
-  # `unlock.yml` reopens them.
-  push:
-    branches: [main]
   workflow_dispatch:
   # Called by `full-suite.yml` (a PR the maintainer labels `full-suite`); reused so there is one
   # definition of what the nightly runs.
@@ -42,7 +37,7 @@ permissions:
 # verdict. GitHub keeps only the newest pending push behind it, so main is judged at most an hour
 # late. Other triggers have a group of their own.
 concurrency:
-  group: nightly-${{ github.event_name == 'push' && 'main' || github.run_id }}
+  group: nightly-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -393,7 +388,7 @@ jobs:
         uses: ./.github/actions/build-cache-save
 
   storyboards:
-    name: Storyboard passes (${{ matrix.shard }}/4)
+    name: Storyboard passes (${{ matrix.shard }}/2)
     needs: [changed, storyboards-build]
     if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-26.04
@@ -402,7 +397,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/python
@@ -435,7 +430,7 @@ jobs:
       - name: cargo nextest run --profile ci-storyboards
         env:
           POSTIO_TEST_PATIENCE: "3"
-          POSTIO_STORYBOARD_SHARD: ${{ matrix.shard }}/4
+          POSTIO_STORYBOARD_SHARD: ${{ matrix.shard }}/2
         run: >-
           dbus-run-session -- scripts/test-with-flake-retry.sh ci-storyboards ""
           --archive-file "$RUNNER_TEMP/storyboard-tests.tar.zst"
