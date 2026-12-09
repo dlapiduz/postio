@@ -95,7 +95,10 @@ async fn take_in_meaning(
     semantic: &Semantic<'_>,
     fold: &mut Fold,
 ) -> Result<()> {
-    let search = request.as_search();
+    let search = SearchRequest {
+        order: postio_search::ResultOrder::Relevance,
+        ..request.as_search()
+    };
     let Some(nearest) = super::hybrid::neighbours(connection, &search, semantic).await? else {
         return Ok(());
     };

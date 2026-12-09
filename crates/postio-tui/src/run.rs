@@ -1178,6 +1178,17 @@ fn perform(
                     let _ = inputs.send(Input::Answer(answer)).await;
                 });
             }
+            Effect::ReadEmbedding => {
+                let client = client.clone();
+                let inputs = inputs.clone();
+                tokio::spawn(async move {
+                    if let Ok(progress) = client.embedding_progress().await {
+                        let _ = inputs
+                            .send(Input::Embedding(Some((progress.embedded, progress.total))))
+                            .await;
+                    }
+                });
+            }
             Effect::ReadPrivacy => {
                 let client = client.clone();
                 let inputs = inputs.clone();

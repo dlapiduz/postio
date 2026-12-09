@@ -959,6 +959,44 @@ mod tests {
     }
 
     #[test]
+    fn the_model_section_says_how_far_the_meaning_index_has_read() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut app = with_places((200, 30));
+        let config = postio_config::Config::from_toml_str(
+            "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"llama\"\nsemantic_search = true\n",
+        )
+        .expect("a config");
+        let accounts = app.accounts().to_vec();
+        update(
+            &mut app,
+            Input::Places(crate::places::Places {
+                accounts,
+                features: crate::config_file::Read::of(&config).features,
+                ..Default::default()
+            }),
+        );
+        update(
+            &mut app,
+            Input::Key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::ALT)),
+        );
+        let mut asked = false;
+        while app.settings().expect("open").current() != postio_ui::settings::Section::Model {
+            let effects = update(
+                &mut app,
+                Input::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+            );
+            asked |= effects.contains(&crate::app::Effect::ReadEmbedding);
+        }
+        assert!(
+            asked,
+            "arriving at the Model section asks the host how far it has read"
+        );
+        update(&mut app, Input::Embedding(Some((12_400, 81_700))));
+        let screen = screen(200, 30, &app);
+        assert!(screen.contains("12,400 of 81,700 messages"), "{screen}");
+    }
+
+    #[test]
     fn the_privacy_section_shows_what_left_this_machine() {
         use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
         let mut app = with_places((160, 30));

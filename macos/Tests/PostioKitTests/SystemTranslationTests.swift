@@ -28,6 +28,15 @@ private func germanToEnglishIsInstalled() async -> Bool {
         #expect(await SystemTranslation.translate("Hallo", from: madeUp, to: english) == nil)
     }
 
+    @Test func theEngineIsAnsweredOnItsOwnThread() async {
+        let translator = AppleTranslator()
+        #expect(translator.languageOf(text: bestellung) == "de")
+        guard await germanToEnglishIsInstalled() else { return }
+        #expect(translator.installed(from: "de", to: "en"))
+        let english = translator.translate(text: bestellung, from: "de", to: "en")
+        #expect(english?.lowercased().contains("order") == true, "\(english ?? "nil")")
+    }
+
     @Test func anInstalledPairIsTranslatedOnTheMac() async throws {
         guard await germanToEnglishIsInstalled() else { return }
         let english = try #require(

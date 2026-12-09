@@ -36,6 +36,7 @@ mod footer;
 mod history;
 mod keys;
 mod last_place;
+mod offer;
 mod perform;
 mod pickers;
 mod proposals;
@@ -482,6 +483,7 @@ pub enum Intent {
     ThreadBar(postio_ui::thread_bar::ThreadBarView),
     Kicker(String),
     OlderBanner(Option<postio_ui::thread_bar::BannerView>),
+    Offer(Option<postio_ui::thread_bar::BannerView>),
     /// A reply arrived while the window was on another message, which stays on screen.
     NewReply(Option<postio_ui::thread_bar::BannerView>),
     ReplyTo(Option<String>),
@@ -811,6 +813,14 @@ pub enum Request {
         message: MessageId,
         stamp: u64,
     },
+    EventFromProse {
+        message: MessageId,
+        stamp: u64,
+    },
+    ContactFromSignature {
+        message: MessageId,
+        stamp: u64,
+    },
     DigestWaiting {
         names: Vec<String>,
         stamp: u64,
@@ -1134,6 +1144,14 @@ pub enum Reply {
         stamp: u64,
         answer: Result<Option<Vec<String>>, String>,
     },
+    EventOffer {
+        stamp: u64,
+        answer: Result<Option<postio_client::protocol::EventProposal>, String>,
+    },
+    ContactOffer {
+        stamp: u64,
+        answer: Result<Option<postio_client::protocol::ContactProposal>, String>,
+    },
     DigestWaiting {
         stamp: u64,
         answer: Result<Vec<u32>, String>,
@@ -1276,6 +1294,7 @@ pub struct FocusController {
     thread_summary: Option<thread_summary::Window>,
     brief: Option<catch_up::Brief>,
     rule: Option<digest::RuleDialog>,
+    offers: offer::Offers,
     rules_list: Option<rules::RulesList>,
     proposals: proposals::Proposals,
     capture: Option<capture::Capture>,
@@ -1334,6 +1353,7 @@ impl FocusController {
             thread_summary: None,
             brief: None,
             rule: None,
+            offers: offer::Offers::default(),
             rules_list: None,
             proposals: proposals::Proposals::default(),
             capture: None,
@@ -1605,6 +1625,8 @@ impl FocusController {
                 | Reply::Unsubscribed(_)
                 | Reply::DigestPreview { .. }
                 | Reply::LikeThis { .. }
+                | Reply::EventOffer { .. }
+                | Reply::ContactOffer { .. }
                 | Reply::RuleSaved { .. }
                 | Reply::DigestWaiting { .. }
                 | Reply::DigestRuleDeleted { .. }
@@ -2519,6 +2541,9 @@ impl FocusController {
                 (self.surfaces.takes_keyboard() && keys::key_map_takes(id)).then(Vec::new)
             });
         }
+        if let Some(steps) = self.offer_command(id) {
+            return Some(steps);
+        }
         if let Some(steps) = self.walk_command(id) {
             return Some(steps);
         }
@@ -2981,6 +3006,9 @@ impl FocusController {
             reply @ (Reply::DigestPreview { .. }
             | Reply::LikeThis { .. }
             | Reply::RuleSaved { .. }) => self.rule_reply(reply),
+            reply @ (Reply::EventOffer { .. } | Reply::ContactOffer { .. }) => {
+                self.offer_reply(reply)
+            }
             reply @ (Reply::DigestWaiting { .. } | Reply::DigestRuleDeleted { .. }) => {
                 self.rules_reply(reply)
             }
