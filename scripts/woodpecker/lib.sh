@@ -311,6 +311,31 @@ wp_timed() {
     return "$rc"
 }
 
+# The same, alone: every timed slot held, so no other timed run is beside it. A budget's second look
+# (wp_budget) asks this; under one slot of two, a case 34 s in the suite took 21 s "alone".
+wp_timed_alone() {
+    local dir=${HOMELAB_CI_CACHE:-/tmp}/postio slots=${WP_TIMED_SLOTS:-2} started
+    if ! command -v flock >/dev/null 2>&1; then
+        "$@"
+        return
+    fi
+    started=$(date +%s)
+    (
+        # In slot order, as wp_timed tries them: two callers can never each hold what the other
+        # waits for.
+        slot=1
+        while [ "$slot" -le "$slots" ]; do
+            lock=$dir/timed.lock
+            [ "$slot" -gt 1 ] && lock=$dir/timed-$slot.lock
+            eval "exec $((10 + slot))>\"\$lock\""
+            flock $((10 + slot))
+            slot=$((slot + 1))
+        done
+        echo "(waited $(( $(date +%s) - started ))s for every timed slot)"
+        "$@"
+    )
+}
+
 # cargo deny, one at a time on the agent: its advisory database in the shared cargo home is a git
 # checkout, and a run killed mid-fetch (a cancelled pipeline) left index.lock, failing every run
 # after it. Under the lock no other run can be fetching, so a lock file found there is stale.
@@ -328,7 +353,7 @@ wp_deny() {
 }
 
 # The merge path's wall-clock budget (scripts/ci-test-budget.py on <junit>, <seconds>), with a
-# case over it timed again alone, on the timed lock, before it fails the run: on a shared agent the
+# case over it timed again alone (wp_timed_alone), before it fails the run: on a shared agent the
 # suite's own parallel cases and other workflows' work slow cases that take seconds alone
 # (open_message's hundredth open: 6 s alone, 35 s in the suite). One still over budget alone fails,
 # as a failure still failing alone does in scripts/test-with-flake-retry.sh (#886).
@@ -343,7 +368,7 @@ wp_budget() {
         [ -n "$name" ] || continue
         echo "timing again alone: $binary $name (${secs} s in the suite)"
         # shellcheck disable=SC2086
-        wp_timed dbus-run-session -- cargo nextest run --profile ci ${POSTIO_NEXTEST_RUN_ARGS:-} \
+        wp_timed_alone dbus-run-session -- cargo nextest run --profile ci ${POSTIO_NEXTEST_RUN_ARGS:-} \
             $([ -n "${POSTIO_NEXTEST_RUN_ARGS:-}" ] || echo "-p ${binary%%::*}") \
             -E "binary_id($binary) & test(=$name)" >/dev/null 2>&1 || { rc=1; continue; }
         scripts/ci-test-budget.py "$(wp_store)/ci/junit.xml" "$limit" || rc=1
