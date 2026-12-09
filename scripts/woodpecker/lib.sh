@@ -24,6 +24,26 @@ wp_try_lock() {
     trap 'for l in $WP_LOCKS; do rm -rf "$l"; done' EXIT
 }
 
+# Woodpecker kills a cancelled step's shell but not what it started: nextest, test binaries and the
+# setsid'd mutters the headless runner brings up live on in the tree. Stops this user's processes
+# working in <tree> or using <runtime-dir>, before a new job takes the tree over. Linux only (/proc).
+wp_reap() {
+    local tree=$1 runtime=$2 proc pid cwd
+    [ -d /proc/self ] || return 0
+    for proc in /proc/[0-9]*; do
+        pid=${proc#/proc/}
+        [ "$pid" = "$$" ] && continue
+        [ -O "$proc" ] || continue
+        cwd=$(readlink "$proc/cwd" 2>/dev/null || true)
+        case "$cwd" in
+            "$tree" | "$tree"/*) ;;
+            *) { tr '\0' '\n' < "$proc/environ"; } 2>/dev/null | grep -qx "XDG_RUNTIME_DIR=$runtime" || continue ;;
+        esac
+        kill -9 "$pid" 2>/dev/null && echo "stopped $pid, left over from a cancelled run"
+    done
+    return 0
+}
+
 # A persistent checkout under $HOMELAB_CI_CACHE/postio, so cargo's build stays warm: Woodpecker's
 # own checkout is a fresh random directory per workflow, and cargo keys a build on its path. Every
 # job shares one pool of trees, one per workflow the agent runs at once (HOMELAB_CI_TREES), so each
@@ -44,6 +64,15 @@ wp_checkout() {
     done
     WP_TREE="$cache/build-$slot"
     echo "job $job in $WP_TREE"
+    # The headless test runner keeps compositor sockets and start locks in XDG_RUNTIME_DIR; one per
+    # tree keeps two workflows apart, and a cancelled run's lock no longer makes every later test
+    # binary wait out its timeout.
+    if [ "$(uname -s)" = Linux ]; then
+        export XDG_RUNTIME_DIR="$WP_TREE.run"
+        wp_reap "$WP_TREE" "$XDG_RUNTIME_DIR"
+        rm -rf "$XDG_RUNTIME_DIR"
+        mkdir -m 700 "$XDG_RUNTIME_DIR"
+    fi
 
     [ -d "$WP_TREE/.git" ] || git clone --quiet --no-checkout "$CI_REPO_CLONE_URL" "$WP_TREE"
     cd "$WP_TREE"
