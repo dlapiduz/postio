@@ -113,6 +113,7 @@ pub fn runner_info() -> RunnerInfo {
         ("meaning", &["off", "on"][..]),
         ("summaries", &["off", "on"][..]),
         ("bills", &["off", "on"][..]),
+        ("follow_ups", &["off", "on"][..]),
     ]
     .into_iter()
     .map(|(axis, values)| {
@@ -505,8 +506,37 @@ fn config_path(name: &str) -> PathBuf {
         .join("config.toml")
 }
 
-/// `hold_body` takes one seeded body away before the window opens, for a `body_arrived` step to
-/// bring back.
+async fn await_a_reply(
+    database: &postio_storage::Store,
+    account: postio_model::AccountId,
+) -> Result<(), String> {
+    let connection = database
+        .connect()
+        .await
+        .map_err(|error| error.to_string())?;
+    let (message, thread) = (
+        "SELECT id FROM messages WHERE account_id = ?1 ORDER BY id LIMIT 1",
+        "SELECT coalesce(thread_id, id) FROM messages WHERE account_id = ?1 ORDER BY id LIMIT 1",
+    );
+    let message = postio_storage::sql::scalar(&connection, message, [account.get()])
+        .await
+        .map_err(|error| error.to_string())?;
+    let thread = postio_storage::sql::scalar(&connection, thread, [account.get()])
+        .await
+        .map_err(|error| error.to_string())?;
+    let now = jiff::Timestamp::now();
+    postio_storage::repository::ReminderRepository::new(&connection)
+        .set(
+            postio_model::ThreadId::new(thread),
+            postio_model::MessageId::new(message),
+            now + jiff::SignedDuration::from_hours(72),
+            now,
+        )
+        .await
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 async fn record_a_bill(
     database: &postio_storage::Store,
     account: postio_model::AccountId,
@@ -539,6 +569,8 @@ async fn record_a_bill(
         .map_err(|error| error.to_string())
 }
 
+/// `hold_body` takes one seeded body away before the window opens, for a `body_arrived` step to
+/// bring back.
 #[derive(Debug, Clone, Copy, Default)]
 struct Flags {
     hold_body: bool,
@@ -548,6 +580,7 @@ struct Flags {
     meaning: bool,
     summaries: bool,
     bills: bool,
+    follow_ups: bool,
 }
 
 async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Result<Started, String> {
@@ -559,6 +592,7 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
         meaning,
         summaries,
         bills,
+        follow_ups,
     } = flags;
     crate::startup::CANNED_MODEL.set(model);
     let (database, account) = if reuse_seed {
@@ -593,6 +627,9 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
     };
     if bills {
         record_a_bill(&database, account).await?;
+    }
+    if follow_ups {
+        await_a_reply(&database, account).await?;
     }
     let config = if seed == Seed::Watched {
         format!(
@@ -1323,6 +1360,10 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .get("summaries")
         .is_some_and(|on| on == "on");
     let bills = options.variant.get("bills").is_some_and(|on| on == "on");
+    let follow_ups = options
+        .variant
+        .get("follow_ups")
+        .is_some_and(|on| on == "on");
     let started = match acting(
         base,
         size,
@@ -1334,6 +1375,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
             meaning,
             summaries,
             bills,
+            follow_ups,
             ..Flags::default()
         },
     )

@@ -19,6 +19,8 @@ pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
         ModelFeature::ScamWarnings => Some("scam_warnings"),
         ModelFeature::DigestSummary
         | ModelFeature::LikeThis
+        | ModelFeature::TodayWhy
+        | ModelFeature::Orders
         | ModelFeature::AttachmentSummary
         | ModelFeature::RulesFromWords
         | ModelFeature::EventFromProse
@@ -27,8 +29,6 @@ pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
         | ModelFeature::QuerySuggestion
         | ModelFeature::AskMail
         | ModelFeature::CatchUp
-        | ModelFeature::TodayWhy
-        | ModelFeature::Orders
         | ModelFeature::Gist => None,
     }
 }

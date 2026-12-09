@@ -499,9 +499,12 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
-        Request::CatchUp { stamp } => Reply::CaughtUp {
+        Request::CatchUp { stamp, away } => Reply::CaughtUp {
             stamp,
-            answer: client.catch_up().await.map_err(|error| error.to_string()),
+            answer: client
+                .catch_up(away)
+                .await
+                .map_err(|error| error.to_string()),
         },
         Request::SuggestQuery {
             words,
@@ -778,6 +781,10 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                     .await
                     .map_err(|error| error.to_string()),
                 bills: client.bills_due().await.map_err(|error| error.to_string()),
+                follow_ups: client
+                    .follow_ups_waiting()
+                    .await
+                    .map_err(|error| error.to_string()),
             }
         }
         Request::AgendaPage {

@@ -10,12 +10,20 @@ use crate::{FocusController, Intent, Request, Section, SurfaceKind};
 
 pub(crate) const EVENTS_READ: u32 = 100;
 
+#[derive(Debug, Default)]
+pub(crate) struct Away {
+    asked: bool,
+    stamp: u64,
+    brief: Option<today::Brief>,
+}
+
 #[derive(Debug)]
 pub(crate) struct Today {
     needs: Vec<NeedsYou>,
     events: Vec<AgendaEntry>,
     orders: Vec<postio_model::Order>,
     bills: Vec<postio_model::Bill>,
+    follow_ups: Vec<postio_model::today::FollowUp>,
     position: Option<usize>,
     stamp: u64,
     loaded: bool,
@@ -82,6 +90,7 @@ impl FocusController {
             events: Vec::new(),
             orders: Vec::new(),
             bills: Vec::new(),
+            follow_ups: Vec::new(),
             position: None,
             stamp: 0,
             loaded: false,
@@ -97,7 +106,76 @@ impl FocusController {
         steps.push(Step::Show(Intent::Section(Section::Today)));
         steps.extend(self.draw_today());
         steps.extend(self.ask_today());
+        steps.extend(self.ask_away());
         steps
+    }
+
+    fn ask_away(&mut self) -> Vec<Step> {
+        if self.away.asked || !self.catching_up() {
+            return Vec::new();
+        }
+        self.away.asked = true;
+        self.away.stamp = self.stamp();
+        vec![Step::Ask(Request::CatchUp {
+            stamp: self.away.stamp,
+            away: true,
+        })]
+    }
+
+    pub(crate) fn away_read(
+        &mut self,
+        stamp: u64,
+        answer: Result<postio_client::protocol::CatchUpReply, String>,
+    ) -> Vec<Step> {
+        if stamp != self.away.stamp {
+            return Vec::new();
+        }
+        let Ok(postio_client::protocol::CatchUpReply::Written {
+            synopsis, since, ..
+        }) = answer
+        else {
+            return Vec::new();
+        };
+        let held = self
+            .today
+            .as_ref()
+            .and_then(|today| today.position)
+            .and_then(|at| self.row_key(at));
+        let now = self.now();
+        let title = postio_ui::thread_summary::brief_title(
+            &postio_ui::row::timestamp(since, now),
+            &synopsis,
+        );
+        let ordered = postio_ui::thread_summary::ordered(&synopsis);
+        let lines = postio_ui::thread_summary::brief_sections(&synopsis)
+            .into_iter()
+            .flat_map(|section| {
+                section
+                    .lines
+                    .into_iter()
+                    .map(move |line| (section.heading, line))
+            })
+            .map(|(group, line)| today::BriefLine {
+                message: line.message,
+                group,
+                text: line.text,
+                excerpt: ordered
+                    .get(line.index as usize)
+                    .map(|statement| statement.reference.excerpt.clone())
+                    .unwrap_or_default(),
+            })
+            .collect();
+        self.away.brief = Some(today::Brief { title, lines });
+        if self.today.is_none() {
+            return Vec::new();
+        }
+        let position = held
+            .and_then(|key| self.find_row(&key))
+            .or_else(|| (self.today_rows() > 0).then_some(0));
+        if let Some(today) = self.today.as_mut() {
+            today.position = position;
+        }
+        self.draw_today()
     }
 
     fn ask_today(&mut self) -> Vec<Step> {
@@ -119,6 +197,7 @@ impl FocusController {
         events: Result<Vec<AgendaEntry>, String>,
         orders: Result<Vec<postio_model::Order>, String>,
         bills: Result<Vec<postio_model::Bill>, String>,
+        follow_ups: Result<Vec<postio_model::today::FollowUp>, String>,
     ) -> Vec<Step> {
         let Some(today) = self.today.as_mut().filter(|today| today.stamp == stamp) else {
             return Vec::new();
@@ -138,6 +217,9 @@ impl FocusController {
         }
         if let Ok(found) = bills {
             today.bills = found;
+        }
+        if let Ok(found) = follow_ups {
+            today.follow_ups = found;
         }
         today.loaded = true;
         let position = held.and_then(|key| self.find_row(&key)).or_else(|| {
@@ -280,6 +362,8 @@ impl FocusController {
                 &today.events,
                 &today.orders,
                 &today.bills,
+                &today.follow_ups,
+                self.away.brief.as_ref(),
                 self.now().timestamp(),
                 &Self::zone(),
             )
@@ -300,7 +384,9 @@ impl FocusController {
             whys: &today.whys,
             orders: &today.orders,
             bills: &today.bills,
+            follow_ups: &today.follow_ups,
             readings: &today.readings,
+            brief: self.away.brief.as_ref(),
         })
         .parts
         .into_iter()
@@ -330,7 +416,9 @@ impl FocusController {
             whys: &today.whys,
             orders: &today.orders,
             bills: &today.bills,
+            follow_ups: &today.follow_ups,
             readings: &today.readings,
+            brief: self.away.brief.as_ref(),
         });
         screen.footer = today::footer(self.bar.keymap());
         vec![Step::Show(Intent::Today(Box::new(screen)))]
@@ -471,7 +559,24 @@ impl FocusController {
                 }
                 steps
             }
-            RowKey::Bill(message) => {
+            RowKey::Brief(message, quote) => {
+                let mut held = crate::cursor::Cursor::default();
+                std::mem::swap(&mut self.cursor, &mut held);
+                self.cursor.moved_to(Some(0));
+                let mut steps = self.list_steps(CommandId::OpenMessage, &OrderRows(message));
+                std::mem::swap(&mut self.cursor, &mut held);
+                steps.push(Step::Show(Intent::Passage { message, quote }));
+                steps
+            }
+            RowKey::BriefMore => {
+                let mut steps = self.close_today();
+                steps.extend(
+                    self.brief_command(CommandId::CatchMeUp, rows)
+                        .unwrap_or_default(),
+                );
+                steps
+            }
+            RowKey::Bill(message) | RowKey::FollowUp(message) => {
                 let mut held = crate::cursor::Cursor::default();
                 std::mem::swap(&mut self.cursor, &mut held);
                 self.cursor.moved_to(Some(0));

@@ -255,6 +255,7 @@ pub enum Req {
         now: jiff::Timestamp,
     },
     BillsDue,
+    FollowUpsWaiting,
     UndoTop,
     ReplySource(MessageId),
     DraftBehind(MessageId),
@@ -481,7 +482,10 @@ pub enum Req {
     DigestSummary(postio_model::DeliveryId),
     ThreadSummary(MessageId),
     ModelInput,
-    CatchUp,
+    /// `away`: answer only when the mark is a day old or more, and read nothing otherwise.
+    CatchUp {
+        away: bool,
+    },
     AskMail {
         question: String,
         query: postio_search::ParsedQuery,
@@ -798,6 +802,7 @@ pub enum Resp {
     OrderReading(Vec<(postio_model::OrderId, postio_model::OrderWords)>),
     OnTheWay(Vec<postio_model::Order>),
     BillsDue(Vec<postio_model::Bill>),
+    FollowUpsWaiting(Vec<postio_model::today::FollowUp>),
     UndoTop(Option<String>),
     ReplySource(Option<Box<(postio_model::Message, Account)>>),
     Draft(Option<Box<Draft>>),

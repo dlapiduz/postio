@@ -76,6 +76,7 @@ mod tests {
                 events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             }),
             Request::TodayWhy { stamp, messages } => Some(Reply::TodayWhy {
                 stamp: *stamp,
@@ -125,6 +126,7 @@ mod tests {
                     sent_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
                     due: jiff::civil::date(2099, 1, 5),
                 }]),
+                follow_ups: Ok(Vec::new()),
             }),
             _ => None,
         });
@@ -155,6 +157,7 @@ mod tests {
                     dismissed_at: None,
                 }]),
                 bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
             }),
             Request::OrderReading { stamp, .. } => Some(Reply::OrderReading {
                 stamp: *stamp,
@@ -174,5 +177,93 @@ mod tests {
             shown.contains("Shipped \u{b7} arrive on Friday 12 June \u{b7} a desk lamp"),
             "{shown}"
         );
+    }
+
+    #[test]
+    fn a_brief_for_someone_away_sits_at_the_top_with_its_heading_and_lines() {
+        let mut app = app((100, 30));
+        let config = postio_config::Config::from_toml_str(
+            "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n",
+        )
+        .expect("a config")
+        .focus;
+        let _ = app.tell(postio_focus::Input::Config(config));
+        update(&mut app, press('g'));
+        let effects = update(&mut app, press('y'));
+        serve_focus(&mut app, effects, |request| match request {
+            Request::Today { stamp, .. } => Some(Reply::Today {
+                stamp: *stamp,
+                needs: Ok(vec![waiting()]),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
+            }),
+            Request::CatchUp { stamp, away } => {
+                assert!(*away, "Today only asks when the person was away");
+                Some(Reply::CaughtUp {
+                    stamp: *stamp,
+                    answer: Ok(postio_client::protocol::CatchUpReply::Written {
+                        synopsis: postio_model::summary::ThreadSynopsis {
+                            statements: vec![postio_model::summary::ThreadStatement {
+                                kind: postio_model::summary::ThreadKind::Decided,
+                                text: "Launch \u{b7} Grace: It moves to May.".to_owned(),
+                                reference: postio_model::summary::SummaryReference {
+                                    number: 1,
+                                    message: MessageId::new(9),
+                                    excerpt: "May works".to_owned(),
+                                },
+                            }],
+                            newest: MessageId::new(9),
+                            used: 1,
+                            messages: 1,
+                        },
+                        model: "a-small-model".to_owned(),
+                        sources: Vec::new(),
+                        threads: Vec::new(),
+                        since: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
+                        covered: 1,
+                        total: 1,
+                    }),
+                })
+            }
+            _ => None,
+        });
+        let shown = screen(120, 30, &app);
+        let lines: Vec<&str> = shown.lines().collect();
+        let at = |needle: &str| lines.iter().position(|line| line.contains(needle));
+        assert!(at("Catch me up") < at("Needs you"), "{shown}");
+        assert!(shown.contains("1 decided"), "{shown}");
+        assert!(
+            shown.contains("Launch \u{b7} Grace: It moves to May."),
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn a_reply_still_awaited_is_listed_under_follow_ups() {
+        let mut app = app((100, 30));
+        update(&mut app, press('g'));
+        let effects = update(&mut app, press('y'));
+        serve_focus(&mut app, effects, |request| match request {
+            Request::Today { stamp, .. } => Some(Reply::Today {
+                stamp: *stamp,
+                needs: Ok(Vec::new()),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
+                follow_ups: Ok(vec![postio_model::today::FollowUp {
+                    message: MessageId::new(7),
+                    thread: postio_model::ids::ThreadId::new(7),
+                    subject: Some("Venue for the launch".to_owned()),
+                    to: "Grace".to_owned(),
+                    sent_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
+                }]),
+            }),
+            _ => None,
+        });
+        let shown = screen(100, 30, &app);
+        assert!(shown.contains("Follow-ups"), "{shown}");
+        assert!(shown.contains("Venue for the launch"), "{shown}");
     }
 }

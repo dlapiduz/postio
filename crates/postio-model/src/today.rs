@@ -16,6 +16,17 @@ pub struct NeedsYou {
     pub sender_sent_count: u32,
 }
 
+/// A message the person sent and still waits on an answer to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FollowUp {
+    pub message: crate::ids::MessageId,
+    pub thread: crate::ids::ThreadId,
+    pub subject: Option<String>,
+    /// Who it went to: the first recipient's name, else their address.
+    pub to: String,
+    pub sent_at: jiff::Timestamp,
+}
+
 /// What the model said about one message: one line, and the characters of its own text it quotes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WhyLine {

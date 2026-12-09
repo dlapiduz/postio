@@ -34,7 +34,7 @@ enum State {
 }
 
 impl FocusController {
-    fn catching_up(&self) -> bool {
+    pub(crate) fn catching_up(&self) -> bool {
         let config = &self.states.config;
         config
             .model_for(postio_config::ModelFeature::CatchUp)
@@ -87,7 +87,7 @@ impl FocusController {
             state: State::Waiting,
         });
         let mut steps = self.draw_brief();
-        steps.push(Step::Ask(Request::CatchUp { stamp }));
+        steps.push(Step::Ask(Request::CatchUp { stamp, away: false }));
         steps
     }
 
@@ -98,7 +98,7 @@ impl FocusController {
     ) -> Vec<Step> {
         let now = self.now();
         let Some(brief) = self.brief.as_mut().filter(|brief| brief.stamp == stamp) else {
-            return Vec::new();
+            return self.away_read(stamp, answer);
         };
         match answer {
             Ok(CatchUpReply::Written {
