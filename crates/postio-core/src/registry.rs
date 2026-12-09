@@ -2246,6 +2246,31 @@ static SPECS: &[CommandSpec] = &[
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
     },
+    CommandSpec {
+        id: CommandId::EventFromMessage,
+        title: "Event from this message",
+        default_binding: "E",
+        contexts: Context::Reader.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ContactFromSignature,
+        title: "Contact from this signature",
+        default_binding: "P",
+        contexts: Context::Reader.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::AcceptOffer,
+        title: "Add what the notice offers",
+        default_binding: "mod+alt+a",
+        contexts: Context::Reader.as_set(),
+        recovery: Recovery::Undo,
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
     // Focus's, drawn: the terminal has no Contacts surface.
     CommandSpec {
         id: CommandId::OpenContacts,

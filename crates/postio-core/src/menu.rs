@@ -333,7 +333,10 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::RewriteFormal
         | C::FixGrammar
         | C::UseSuggestion
-        | C::DismissSuggestion => None,
+        | C::DismissSuggestion
+        | C::EventFromMessage
+        | C::ContactFromSignature
+        | C::AcceptOffer => None,
     }
 }
 

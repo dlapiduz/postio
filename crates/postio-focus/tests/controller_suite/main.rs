@@ -31,6 +31,7 @@ mod keymap;
 mod keys;
 mod last_place;
 mod live_reply;
+mod offer;
 mod pickers;
 mod print;
 mod proposals;

@@ -4,7 +4,7 @@
 use postio_client::protocol::{DigestPreview, DigestRuleDraft, RuleDay};
 use postio_config::{DigestRule, Due};
 use postio_core::Event;
-use postio_model::listing::{Cadence, StoreError};
+use postio_model::listing::StoreError;
 use postio_model::{AccountScope, MessageId};
 use postio_search::ResultOrder;
 use postio_search::facets::Scope;
@@ -84,6 +84,20 @@ pub(crate) async fn save(
 ) -> Result<(), StoreError> {
     let due = due_of(&draft)?;
     let rule = DigestRule::from_due(draft.name.trim(), draft.queries, due);
+    check_digest(inner, &rule, replacing.as_deref())?;
+    inner
+        .wiring
+        .focus
+        .put_digest(&inner.wiring.database, replacing.as_deref(), &rule, None)
+        .await
+        .map_err(StoreError::new)
+}
+
+fn check_digest(
+    inner: &Inner,
+    rule: &DigestRule,
+    replacing: Option<&str>,
+) -> Result<(), StoreError> {
     if rule.name.is_empty() {
         return Err(StoreError::new("A digest rule needs a name"));
     }
@@ -93,7 +107,7 @@ pub(crate) async fn save(
         ));
     }
     let today = jiff::ZonedDateTime::now().date();
-    if !postio_ui::digest::unreadable_queries(&rule, today).is_empty() {
+    if !postio_ui::digest::unreadable_queries(rule, today).is_empty() {
         return Err(StoreError::new(
             "Postio cannot read one of that rule's queries",
         ));
@@ -110,8 +124,7 @@ pub(crate) async fn save(
     }
     let taken = inner.wiring.focus.config().is_some_and(|config| {
         config.digests.iter().any(|other| {
-            other.name.trim() == rule.name
-                && replacing.as_deref().map(str::trim) != Some(&rule.name)
+            other.name.trim() == rule.name && replacing.map(str::trim) != Some(&rule.name)
         })
     });
     if taken {
@@ -119,12 +132,7 @@ pub(crate) async fn save(
             "There is a digest rule with that name already",
         ));
     }
-    inner
-        .wiring
-        .focus
-        .put_digest(&inner.wiring.database, replacing.as_deref(), &rule, None)
-        .await
-        .map_err(StoreError::new)
+    Ok(())
 }
 
 /// What a delivery already holds stays in that digest.
@@ -151,29 +159,7 @@ pub(crate) async fn delete(inner: &Inner, name: String) -> Result<u32, StoreErro
 }
 
 fn due_of(draft: &DigestRuleDraft) -> Result<Due, StoreError> {
-    let at = draft
-        .at
-        .with()
-        .second(0)
-        .subsec_nanosecond(0)
-        .build()
-        .unwrap_or(draft.at);
-    Ok(match (draft.cadence, draft.day) {
-        (Cadence::Daily, None) => Due::Daily { at },
-        (Cadence::Weekly, Some(RuleDay::Weekday(day))) => Due::Weekly { day, at },
-        (Cadence::Monthly, Some(RuleDay::OfMonth(day))) if (1..=28).contains(&day) => {
-            Due::Monthly { day, at }
-        }
-        (Cadence::Daily, Some(_)) => {
-            return Err(StoreError::new(
-                "A daily digest comes every day, so it takes no day",
-            ));
-        }
-        (Cadence::Weekly, _) => return Err(StoreError::new("A weekly digest needs a weekday")),
-        (Cadence::Monthly, _) => {
-            return Err(StoreError::new("A monthly digest needs a day from 1 to 28"));
-        }
-    })
+    draft.due().map_err(StoreError::new)
 }
 
 const SAMPLE: u32 = 6;
@@ -421,5 +407,163 @@ pub(crate) async fn compose_check(
     .map(|check| match check {
         postio_ai::Check::MissingAttachment { sentence } => ComposeNote::Attachment(sentence),
         postio_ai::Check::Unanswered { question } => ComposeNote::Unanswered(question),
+    })
+}
+pub(crate) async fn from_words(
+    inner: &Inner,
+    sentence: String,
+) -> Result<Option<postio_client::protocol::RulesProposal>, StoreError> {
+    use postio_client::protocol::{ProposedRule, RulesProposal};
+
+    let no_model = || StoreError::new(postio_ui::filtering::WORDS_NEEDS_A_MODEL);
+    let Some(config) = inner.wiring.focus.config() else {
+        return Err(no_model());
+    };
+    let models = inner
+        .focus
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|focus| std::sync::Arc::clone(&focus.models));
+    let Some(client) = models
+        .and_then(|models| models.client(&config, postio_config::ModelFeature::RulesFromWords))
+    else {
+        return Err(no_model());
+    };
+    let asked = tokio::task::spawn_blocking(move || {
+        postio_ai::RulesFromWords::new(client).propose(&sentence)
+    })
+    .await
+    .unwrap_or(Err(postio_ai::AiError::Down));
+    let Ok(proposed) = asked else {
+        return Ok(None);
+    };
+    let mut rules = Vec::new();
+    let mut matches = Vec::new();
+    let mut named: Vec<String> = Vec::new();
+    let since = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 90);
+    for rule in proposed {
+        match rule {
+            postio_ai::Proposed::Keep(entry) => {
+                let known = config
+                    .filter
+                    .never
+                    .iter()
+                    .any(|have| have.trim().eq_ignore_ascii_case(&entry));
+                if !known {
+                    rules.push(ProposedRule::Keep(entry));
+                    matches.push(None);
+                }
+            }
+            postio_ai::Proposed::Digest(rule) => {
+                if named.contains(&rule.name) || check_digest(inner, &rule, None).is_err() {
+                    return Ok(None);
+                }
+                named.push(rule.name.clone());
+                let Some(draft) = draft_of(&rule) else {
+                    return Ok(None);
+                };
+                let held = preview(inner, &rule.queries, since).await?.count;
+                rules.push(ProposedRule::Digest(draft));
+                matches.push(Some(held));
+            }
+        }
+    }
+    Ok((!rules.is_empty()).then_some(RulesProposal { rules, matches }))
+}
+
+pub(crate) async fn save_filter_rules(
+    inner: &Inner,
+    rules: Vec<postio_client::protocol::ProposedRule>,
+) -> Result<(), StoreError> {
+    use postio_client::protocol::ProposedRule;
+
+    let mut digests = Vec::new();
+    for rule in &rules {
+        match rule {
+            ProposedRule::Keep(entry) => {
+                if postio_config::never_entry(entry).is_none() {
+                    return Err(StoreError::new("That sender is not an address"));
+                }
+            }
+            ProposedRule::Digest(draft) => {
+                let rule =
+                    DigestRule::from_due(draft.name.trim(), draft.queries.clone(), due_of(draft)?);
+                check_digest(inner, &rule, None)?;
+                if digests
+                    .iter()
+                    .any(|other: &DigestRule| other.name == rule.name)
+                {
+                    return Err(StoreError::new("Two of those rules have the same name"));
+                }
+                digests.push(rule);
+            }
+        }
+    }
+    let mut written: Vec<ProposedRule> = Vec::new();
+    for rule in rules {
+        let wrote = match &rule {
+            ProposedRule::Keep(entry) => inner
+                .wiring
+                .focus
+                .pin(&inner.wiring.database, entry, true)
+                .await
+                .map(|_| ()),
+            ProposedRule::Digest(draft) => {
+                let digest =
+                    DigestRule::from_due(draft.name.trim(), draft.queries.clone(), due_of(draft)?);
+                inner
+                    .wiring
+                    .focus
+                    .put_digest(&inner.wiring.database, None, &digest, None)
+                    .await
+            }
+        };
+        if let Err(error) = wrote {
+            let _ = unsave_filter_rules(inner, written).await;
+            return Err(StoreError::new(error));
+        }
+        written.push(rule);
+    }
+    Ok(())
+}
+
+pub(crate) async fn unsave_filter_rules(
+    inner: &Inner,
+    rules: Vec<postio_client::protocol::ProposedRule>,
+) -> Result<(), StoreError> {
+    use postio_client::protocol::ProposedRule;
+
+    for rule in rules {
+        match rule {
+            ProposedRule::Keep(entry) => {
+                inner
+                    .wiring
+                    .focus
+                    .pin(&inner.wiring.database, &entry, false)
+                    .await
+                    .map_err(StoreError::new)?;
+            }
+            ProposedRule::Digest(draft) => {
+                delete(inner, draft.name).await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn draft_of(rule: &DigestRule) -> Option<DigestRuleDraft> {
+    use postio_model::listing::Cadence;
+    let (cadence, day, at) = match rule.due().ok()? {
+        Due::Daily { at } => (Cadence::Daily, None, at),
+        Due::Weekly { day, at } => (Cadence::Weekly, Some(RuleDay::Weekday(day)), at),
+        Due::Monthly { day, at } => (Cadence::Monthly, Some(RuleDay::OfMonth(day)), at),
+    };
+    Some(DigestRuleDraft {
+        name: rule.name.trim().to_owned(),
+        queries: rule.queries.clone(),
+        cadence,
+        day,
+        at,
     })
 }

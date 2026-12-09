@@ -217,6 +217,9 @@ rewrite_formal	ctrl+alt+p
 fix_grammar	ctrl+alt+g
 use_suggestion	ctrl+alt+j
 dismiss_suggestion	ctrl+alt+d
+event_from_message	E
+contact_from_signature	P
+accept_offer	ctrl+alt+a
 open_contacts	g c
 contact_popover	i
 contact_open_card	ctrl+i
