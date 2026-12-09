@@ -3,7 +3,7 @@
 # check in scripts/checks/ runs standalone.
 # `check-no-personal-data.py` redacts by default (CI logs are public); run it with --reveal while
 # fixing.
-# A new invariant is a check-*.py in scripts/checks/ with a self-test in scripts/tests/.
+# Only add a check here for security, privacy, or architecture invariants that rustc/clippy cannot enforce.
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
