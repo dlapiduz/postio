@@ -138,6 +138,14 @@ public final class PostioSession {
         inner.focusComposerDraft(edit: edit, draft: draft)
     }
 
+    public func focusSuggestReply(draft: DraftFfi) { inner.focusSuggestReply(draft: draft) }
+
+    public func focusRewrite(style: RewriteStyleFfi, selected: String?, draft: DraftFfi?) {
+        inner.focusRewrite(style: style, selected: selected, draft: draft)
+    }
+
+    public func focusUseChoice(_ at: Int) { inner.focusUseChoice(at: UInt32(at)) }
+
     public func focusForwardFormClicked(_ form: ForwardFormFfi) {
         inner.focusForwardFormClicked(form: form)
     }

@@ -23,6 +23,14 @@ mod tests {
     fn plain_says_it_is_flowed_rather_than_just_plain() {
         assert_eq!(outgoing_shape(false), "text/plain, format=flowed");
     }
+
+    #[test]
+    fn a_screen_reader_hears_the_offered_subject_and_then_its_keys() {
+        assert_eq!(
+            subject_offer_spoken("Slides for Thursday", "a-small-model"),
+            "Slides for Thursday. Suggestion from a-small-model \u{b7} Tab use \u{b7} Esc dismiss"
+        );
+    }
 }
 
 pub const REWRITE_NEEDS_A_MODEL: &str =
@@ -97,6 +105,11 @@ pub const YOUR_MODEL: &str = "your model";
 /// What sits beside a suggestion that is not yet text: where it came from and the two keys.
 pub fn suggestion_keys(source: &str) -> String {
     format!("Suggestion from {source} \u{b7} Tab use \u{b7} Esc dismiss")
+}
+
+/// The subject offer as one sentence for a screen reader.
+pub fn subject_offer_spoken(subject: &str, source: &str) -> String {
+    format!("{subject}. {}", suggestion_keys(source))
 }
 
 pub const NOT_ATTACHED_YET: &str = "Not attached yet";

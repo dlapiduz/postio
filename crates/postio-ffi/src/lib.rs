@@ -119,7 +119,8 @@ pub use focus_calendar_settings::{
 };
 pub use focus_compose::{
     BarActionFfi, ChooserCardFfi, ChooserFfi, ComposerKindFfi, DraftEditFfi, ForwardFormFfi,
-    NewerMessageFfi, OlderReplyFfi,
+    NewerMessageFfi, OlderReplyFfi, ReplacingFfi, RewriteStyleFfi, SuggestionChoiceFfi,
+    SuggestionFfi, plain_with_suggestion,
 };
 pub use focus_contact_edit::{
     AddressLabelFfi, ContactEditViewFfi, EditAddressFfi, EditButtonFfi, EditChangeFfi, EditHintFfi,

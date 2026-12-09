@@ -290,6 +290,33 @@ impl EditorDoc {
         change(&mut inner)
     }
 
+    /// `None` for a caret or a selection of blanks.
+    pub fn selected_text(&self) -> Option<String> {
+        self.lock()
+            .session
+            .copy()
+            .map(|(_, text)| text)
+            .filter(|text| !text.trim().is_empty())
+    }
+
+    /// One undo step. `Draft` replaces what the person wrote and leaves the message they quote.
+    pub fn insert_suggestion(
+        &self,
+        paragraphs: Vec<String>,
+        replacing: crate::focus_compose::ReplacingFfi,
+    ) -> EditorChangeFfi {
+        use crate::focus_compose::ReplacingFfi;
+        let mut inner = self.lock();
+        let now = inner.now();
+        if replacing == ReplacingFfi::Draft {
+            inner.session.select_own_text();
+        }
+        inner
+            .session
+            .insert_suggestion(&paragraphs, replacing != ReplacingFfi::Nothing, now);
+        change(&mut inner)
+    }
+
     pub fn code_language_at_caret(&self) -> Option<CodeBlockFfi> {
         let language = self.lock().session.code_language_at_caret()?;
         Some(CodeBlockFfi {

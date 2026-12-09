@@ -446,6 +446,7 @@ pub(crate) struct FocusDriver {
     /// and the host stops the read when its reply channel closes.
     lanes: Mutex<std::collections::HashMap<postio_focus::Lane, tokio::task::AbortHandle>>,
     calendar_popped: tokio::sync::mpsc::UnboundedSender<bool>,
+    suggestion_shown: std::sync::atomic::AtomicBool,
     config_path: Mutex<Option<std::path::PathBuf>>,
     /// The thread open in place, read by the table through display positions. A leaf lock: nothing
     /// is taken while held.
@@ -483,6 +484,7 @@ impl FocusDriver {
             search_reads: std::sync::atomic::AtomicUsize::new(0),
             lanes: Mutex::new(std::collections::HashMap::new()),
             calendar_popped,
+            suggestion_shown: std::sync::atomic::AtomicBool::new(false),
             config_path: Mutex::new(None),
             expanded: Mutex::new(None),
             me: Mutex::new(Vec::new()),
@@ -681,6 +683,11 @@ impl FocusDriver {
             .lock()
             .expect("focus lock")
             .press(chord, context, in_text_entry, now)
+    }
+
+    pub(crate) fn suggestion_shown(&self) -> bool {
+        self.suggestion_shown
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub(crate) fn section(&self) -> postio_focus::Section {
@@ -1315,6 +1322,8 @@ impl FocusDriver {
                 section: section.into(),
             }),
             Intent::Composer { kind, message } => {
+                self.suggestion_shown
+                    .store(false, std::sync::atomic::Ordering::Relaxed);
                 // A thread's unsent reply has no message: its own id rides in `message`.
                 let message = match kind {
                     postio_focus::ComposerKind::ThreadDraft { draft } => Some(draft.get()),
@@ -1347,6 +1356,29 @@ impl FocusDriver {
             Intent::SaveDraft { composition } => {
                 self.say(UiEvent::FocusSaveDraft { composition });
             }
+            Intent::SuggestReplyWanted => self.say(UiEvent::FocusSuggestReplyWanted),
+            Intent::RewriteWanted(style) => self.say(UiEvent::FocusRewriteWanted {
+                style: style.into(),
+            }),
+            Intent::Suggestion(suggested) => {
+                self.suggestion_shown
+                    .store(suggested.is_some(), std::sync::atomic::Ordering::Relaxed);
+                self.say(UiEvent::FocusSuggestion {
+                    view: suggested.map(Into::into),
+                });
+            }
+            Intent::InsertSuggestion(paragraphs, replacing) => {
+                self.say(UiEvent::FocusInsertSuggestion {
+                    paragraphs,
+                    replacing: replacing.into(),
+                });
+            }
+            Intent::DraftNote(line) => self.say(UiEvent::FocusDraftNote { line }),
+            Intent::SubjectSuggested { text, source } => self.say(UiEvent::FocusSubjectSuggested {
+                spoken: postio_ui::compose::subject_offer_spoken(&text, &source),
+                keys: postio_ui::compose::suggestion_keys(&source),
+                text,
+            }),
             Intent::SaveSearch(save) => {
                 let saved = self.save_search(&save);
                 self.input(Input::SearchSaved(saved));

@@ -6,6 +6,8 @@ public protocol ComposerEngine: AnyObject {
     func focusComposerEdited()
     func focusDraftSaved(_ composition: UInt64, kept: Bool, error: String?)
     func focusComposerDraft(edit: DraftEditFfi, draft: DraftFfi)
+    func focusSuggestReply(draft: DraftFfi)
+    func focusRewrite(style: RewriteStyleFfi, selected: String?, draft: DraftFfi?)
     func focusNewerMessages(_ ids: [Int64]) -> [NewerMessageFfi]
     func focusSurfaceOpened(_ kind: SurfaceKindFfi)
     func focusSurfaceClosed(_ kind: SurfaceKindFfi)
@@ -72,6 +74,31 @@ public final class ComposerWindow {
         case let .focusComposerDraft(draft):
             guard let model else { return nil }
             model.adopt(draft)
+            return .threadChanged
+        case .focusSuggestReplyWanted:
+            guard let model else { return nil }
+            engine.focusSuggestReply(draft: model.edited)
+            return .threadChanged
+        case let .focusRewriteWanted(style):
+            guard let model else { return nil }
+            let source = model.rewriteSource
+            engine.focusRewrite(style: style, selected: source.selected, draft: source.draft)
+            return .threadChanged
+        case let .focusSuggestion(view):
+            guard let model else { return nil }
+            model.suggestion = view
+            return .threadChanged
+        case let .focusInsertSuggestion(paragraphs, replacing):
+            guard let model else { return nil }
+            model.takeSuggestion(paragraphs, replacing: replacing)
+            return .threadChanged
+        case let .focusDraftNote(line):
+            guard let model else { return nil }
+            model.draftNote = line
+            return .threadChanged
+        case let .focusSubjectSuggested(text, keys, spoken):
+            guard let model else { return nil }
+            model.subjectSuggestion = SubjectSuggestion(text: text, keys: keys, spoken: spoken)
             return .threadChanged
         default:
             return nil

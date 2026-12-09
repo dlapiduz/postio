@@ -9,8 +9,6 @@ postio-ffi Input::Follow
 postio-ffi Input::Shown
 postio-ffi Input::Verb
 postio-ffi Input::TodayPoint # the Mac's Today is specs/020 T010, built on a Mac
-postio-ffi Intent::DraftNote # the Mac draws the composer, built on a Mac (spec 018 T037)
-postio-ffi Intent::SubjectSuggested # the Mac draws the composer, built on a Mac (spec 018 T036)
 postio-ffi Intent::CalendarTrouble # PostioKit's toolbar line is specs/017 T050, built on a Mac
 postio-ffi Intent::ComposerWindow # the Mac composes in a window of its own, so `pop_out` is withheld in its composer and the controller never pops one out (#2410)
 postio-ffi Intent::Counts
@@ -159,17 +157,10 @@ postio-ffi Intent::Passage # the Mac reads Today in specs/020 T010, built on a M
 postio-tui Intent::WarningDismissed # the terminal draws the flagged sentence and has no dismissal of its own yet (spec 018 T048)
 postio-ffi Intent::Offer # the Mac half of the notice is left for the Mac session (specs/018 T045, T046)
 postio-tui Intent::Offer # the terminal has no notice on the open message (specs/018 T045, T046)
-postio-ffi Input::SuggestReply # Mac half left for the Mac session (specs/018-ai-assistance T033)
-postio-ffi Intent::InsertSuggestion # Mac half left for the Mac session (specs/018-ai-assistance T033)
-postio-ffi Intent::SuggestReplyWanted # Mac half left for the Mac session (specs/018-ai-assistance T033)
-postio-ffi Intent::Suggestion # Mac half left for the Mac session (specs/018-ai-assistance T033)
 postio-tui Input::SuggestReply # the terminal composer's suggestion is its own (specs/018-ai-assistance T033)
 postio-tui Intent::InsertSuggestion # the terminal composer's suggestion is its own (specs/018-ai-assistance T033)
 postio-tui Intent::SuggestReplyWanted # the terminal composer's suggestion is its own (specs/018-ai-assistance T033)
 postio-tui Intent::Suggestion # the terminal composer's suggestion is its own (specs/018-ai-assistance T033)
-postio-ffi Input::Rewrite # Mac half left for the Mac session (specs/018-ai-assistance T034)
-postio-ffi Input::UseChoice # Mac half left for the Mac session (specs/018-ai-assistance T034)
-postio-ffi Intent::RewriteWanted # Mac half left for the Mac session (specs/018-ai-assistance T034)
 postio-tui Input::Rewrite # the terminal composer's suggestion is its own (specs/018-ai-assistance T034)
 postio-tui Input::UseChoice # the terminal composer's suggestion is its own (specs/018-ai-assistance T034)
 postio-tui Intent::RewriteWanted # the terminal composer's suggestion is its own (specs/018-ai-assistance T034)

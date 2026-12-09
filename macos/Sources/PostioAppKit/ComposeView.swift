@@ -12,6 +12,7 @@ public struct ComposeView: View {
     private let close: () -> Void
 
     @FocusState private var focus: Field?
+    @Environment(\.undoManager) private var undoManager
     @FocusState private var chooserFocus: Bool
     /// A web view is not a SwiftUI field, so `focus = .body` reached only the plain editor.
     @State private var richKeyboard = 0
@@ -65,6 +66,8 @@ public struct ComposeView: View {
         static let suggestionWidth: CGFloat = 440
         static let suggestionsShown = 6
         static let bodySize: CGFloat = 15
+        static let suggestionBlock: CGFloat = 300
+        static let besideFrom: CGFloat = 860
         static let bodyLeading: CGFloat = 6
     }
 
@@ -122,9 +125,11 @@ public struct ComposeView: View {
                     .focused($focus, equals: .subject)
                     .accessibilityLabel("Subject")
                     .onKeyPress(keys: [.tab]) { press in
-                        press.modifiers.contains(.shift) ? stepBack(from: .subject) : .ignored
+                        if press.modifiers.contains(.shift) { return stepBack(from: .subject) }
+                        return model.takeSubjectSuggestion() ? .handled : .ignored
                     }
             }
+            if let offered = model.subjectSuggestion { subjectOffer(offered) }
             Divider()
             if !model.labels.isEmpty {
                 labelsRow
@@ -159,8 +164,24 @@ public struct ComposeView: View {
         .onChange(of: model.chooserHasKeyboard) { _, holds in
             if holds { chooserFocus = true }
         }
-        .onChange(of: focus) { _, field in
+        .onChange(of: focus) { before, field in
             if field != nil { model.releaseChooser() }
+            if before == .subject, field != .subject { model.dismissSubjectSuggestion() }
+        }
+        .onChange(of: model.subjectSuggestion) { _, offered in
+            if offered != nil { focus = .subject }
+        }
+        .onChange(of: model.suggestionUndo) { _, step in
+            guard step != nil else { return }
+            undoManager?.registerUndo(withTarget: model) { model in
+                MainActor.assumeIsolated { model.undoSuggestion() }
+            }
+        }
+        .onChange(of: model.subjectUndo) { _, step in
+            guard step != nil else { return }
+            undoManager?.registerUndo(withTarget: model) { model in
+                MainActor.assumeIsolated { model.undoSubject() }
+            }
         }
         .onAppear {
             // Read now: this window may have been open since before the setting was chosen (#1288).
@@ -388,11 +409,66 @@ public struct ComposeView: View {
 
     private var bodyEditor: some View {
         GeometryReader { window in
+            let column = ComposeColumn.width(window: window.size.width)
+            let beside = window.size.width >= Metrics.besideFrom
             VStack(alignment: .leading, spacing: 0) {
-                bodyEditor(column: ComposeColumn.width(window: window.size.width), window: window.size.width)
+                HStack(alignment: .top, spacing: 0) {
+                    bodyEditor(column: column, window: window.size.width)
+                    if beside, let suggestion = model.suggestion {
+                        suggestionBlock(suggestion)
+                            .frame(width: Metrics.suggestionBlock)
+                            .padding(.trailing, Metrics.inset)
+                            .padding(.top, 14)
+                    }
+                }
+                if !beside, let suggestion = model.suggestion {
+                    suggestionBlock(suggestion)
+                        .frame(maxWidth: column, alignment: .leading)
+                        .padding(.horizontal, Metrics.inset)
+                        .padding(.bottom, 10)
+                }
+                if let note = model.draftNote { draftNote(note) }
                 if let notice = model.editorNotice { editorNotice(notice) }
             }
         }
+    }
+
+    private func suggestionBlock(_ suggestion: SuggestionFfi) -> some View {
+        ComposeSuggestionView(
+            suggestion: suggestion,
+            use: { session.focusUseChoice($0) },
+            dismiss: { session.invoke("dismiss_suggestion") })
+    }
+
+    private func subjectOffer(_ offered: SubjectSuggestion) -> some View {
+        Button { model.takeSubjectSuggestion() } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(offered.text)
+                    .font(.system(size: Metrics.valueSize, weight: .semibold))
+                    .lineLimit(1)
+                Text(offered.keys)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, Metrics.inset + Metrics.labelWidth)
+        .padding(.trailing, Metrics.inset)
+        .padding(.bottom, 8)
+        .accessibilityLabel(offered.spoken)
+    }
+
+    private func draftNote(_ note: String) -> some View {
+        Text(note)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Metrics.inset)
+            .padding(.vertical, 6)
+            .accessibilityAddTraits(.updatesFrequently)
     }
 
     private func editorNotice(_ notice: String) -> some View {

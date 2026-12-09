@@ -5,6 +5,12 @@ public enum RecipientField: Equatable, Sendable {
     case to, cc, bcc
 }
 
+public struct SubjectSuggestion: Equatable, Sendable {
+    public let text: String
+    public let keys: String
+    public let spoken: String
+}
+
 /// Decides almost nothing: reply addressing, subject and quote are `postio_model::reply`'s, and
 /// what leaves the machine is `postio_ui::compose`'s sentence. What is local is the unsaved state,
 /// which must not be lost, so it is autosaved.
@@ -20,7 +26,13 @@ public final class ComposeModel: Identifiable {
     /// `edited` copied the draft wholesale, so a `bcc` that arrived on the draft (`mailto:?bcc=`)
     /// rode through to the send with nothing on screen showing it.
     public var bcc: String
-    public var subject: String
+    public var subject: String {
+        didSet {
+            guard subject != oldValue else { return }
+            subjectSuggestion = nil
+            if !takingSubject { subjectUndo = nil }
+        }
+    }
     public var body: String
 
     /// Held beside `body`: the switch does not throw the other away. The editing surface reports it
@@ -259,6 +271,75 @@ public final class ComposeModel: Identifiable {
 
     public private(set) var markRequest: MarkRequest?
     private var marksAsked = 0
+
+    /// Beside the draft: `edited` never reads it, so it is not saved, synced or sent until taken.
+    public internal(set) var suggestion: SuggestionFfi?
+
+    public internal(set) var draftNote: String?
+
+    public struct InsertRequest: Equatable, Sendable {
+        public let paragraphs: [String]
+        public let replacing: ReplacingFfi
+        public let serial: Int
+    }
+
+    public private(set) var insertRequest: InsertRequest?
+    private var insertsAsked = 0
+
+    public struct SuggestionUndo: Equatable, Sendable {
+        public let body: String
+        public let serial: Int
+    }
+
+    /// A plain draft has no document to undo in, so the step is held here for the window's undo.
+    public private(set) var suggestionUndo: SuggestionUndo?
+
+    @ObservationIgnored public var selectionReader: (() -> String?)?
+
+    func takeSuggestion(_ paragraphs: [String], replacing: ReplacingFfi) {
+        guard !sourceShown, !isHandedOff else { return }
+        insertsAsked += 1
+        if rich {
+            insertRequest = InsertRequest(paragraphs: paragraphs, replacing: replacing, serial: insertsAsked)
+            return
+        }
+        suggestionUndo = SuggestionUndo(body: body, serial: insertsAsked)
+        body = plainWithSuggestion(body: body, paragraphs: paragraphs, replacing: replacing)
+    }
+
+    public func undoSuggestion() {
+        guard let undo = suggestionUndo else { return }
+        suggestionUndo = nil
+        body = undo.body
+    }
+
+    var rewriteSource: (selected: String?, draft: DraftFfi?) {
+        guard !sourceShown else { return (nil, nil) }
+        return (rich ? selectionReader?() : nil, edited)
+    }
+
+    public internal(set) var subjectSuggestion: SubjectSuggestion?
+    public private(set) var subjectUndo: String?
+    @ObservationIgnored private var takingSubject = false
+
+    @discardableResult
+    public func takeSubjectSuggestion() -> Bool {
+        guard let offered = subjectSuggestion else { return false }
+        let before = subject
+        takingSubject = true
+        subject = offered.text
+        takingSubject = false
+        subjectSuggestion = nil
+        subjectUndo = before
+        return true
+    }
+
+    public func dismissSubjectSuggestion() { subjectSuggestion = nil }
+
+    public func undoSubject() {
+        guard let before = subjectUndo else { return }
+        subject = before
+    }
 
     public struct PasteMarkdownRequest: Equatable, Sendable {
         public let text: String
