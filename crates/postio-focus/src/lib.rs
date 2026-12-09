@@ -919,6 +919,10 @@ pub enum Request {
         stamp: u64,
         messages: Vec<postio_model::MessageId>,
     },
+    ComingUp {
+        now: jiff::Timestamp,
+        stamp: u64,
+    },
     TodayOrder {
         stamp: u64,
         messages: Vec<postio_model::MessageId>,
@@ -1282,6 +1286,10 @@ pub enum Reply {
         answer: Result<(), String>,
     },
     ContactsOverview(Result<postio_model::ContactsOverview, String>),
+    Coming {
+        stamp: u64,
+        answer: Result<Vec<postio_model::today::ComingUp>, String>,
+    },
     TodayWhy {
         stamp: u64,
         lines: Result<Vec<(postio_model::MessageId, postio_model::today::WhyLine)>, String>,
@@ -1782,6 +1790,7 @@ impl FocusController {
                 | Reply::ContactsOverview(_)
                 | Reply::Today { .. }
                 | Reply::TodayWhy { .. }
+                | Reply::Coming { .. }
                 | Reply::TodayOrder { .. }
                 | Reply::OrderReading { .. }
                 | Reply::AgendaPage { .. }
@@ -2866,6 +2875,12 @@ impl FocusController {
         if id == CommandId::TranslateMessage {
             return self.policy.caps.translate && self.surfaces.top() == Some(SurfaceKind::Message);
         }
+        if matches!(
+            id,
+            CommandId::EventFromMessage | CommandId::ContactFromSignature | CommandId::AcceptOffer
+        ) {
+            return self.surfaces.top() == Some(SurfaceKind::Message);
+        }
         if id == CommandId::TranslateReply {
             return self.policy.caps.translate
                 && self.surfaces.top() == Some(SurfaceKind::Composer);
@@ -3284,6 +3299,7 @@ impl FocusController {
                 follow_ups,
             } => self.today_read(stamp, needs, events, orders, bills, follow_ups),
             Reply::TodayWhy { stamp, lines } => self.today_why_read(stamp, lines),
+            Reply::Coming { stamp, answer } => self.today_coming_read(stamp, answer),
             Reply::TodayOrder { stamp, order } => self.today_order_read(stamp, order),
             Reply::OrderReading { stamp, lines } => self.order_reading_read(stamp, lines),
             Reply::ContactSuggestions(answer) => self.contacts_suggestions_read(answer),

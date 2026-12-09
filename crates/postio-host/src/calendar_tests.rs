@@ -22,7 +22,7 @@ fn agenda(world: &World) -> Vec<AgendaEntry> {
     })
 }
 
-fn local_event(world: &World, title: &str, start: jiff::Timestamp, minutes: i64) {
+pub(crate) fn local_event(world: &World, title: &str, start: jiff::Timestamp, minutes: i64) {
     let ics = calendar(
         "PUBLISH",
         &format!("{title}@example.com"),

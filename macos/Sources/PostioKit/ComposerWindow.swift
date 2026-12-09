@@ -7,6 +7,7 @@ public protocol ComposerEngine: AnyObject {
     func focusDraftSaved(_ composition: UInt64, kept: Bool, error: String?)
     func focusComposerDraft(edit: DraftEditFfi, draft: DraftFfi)
     func focusSuggestReply(draft: DraftFfi)
+    func focusTranslateReply(draft: DraftFfi)
     func focusRewrite(style: RewriteStyleFfi, selected: String?, draft: DraftFfi?)
     func focusNewerMessages(_ ids: [Int64]) -> [NewerMessageFfi]
     func focusSurfaceOpened(_ kind: SurfaceKindFfi)
@@ -78,6 +79,10 @@ public final class ComposerWindow {
         case .focusSuggestReplyWanted:
             guard let model else { return nil }
             engine.focusSuggestReply(draft: model.edited)
+            return .threadChanged
+        case .focusTranslateReplyWanted:
+            guard let model else { return nil }
+            engine.focusTranslateReply(draft: model.edited)
             return .threadChanged
         case let .focusRewriteWanted(style):
             guard let model else { return nil }

@@ -58,3 +58,11 @@ fn kind_rank(kind: MarkerKind) -> u8 {
         MarkerKind::Todo => 2,
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComingUp {
+    pub message: MessageId,
+    pub title: String,
+    pub start: jiff::Timestamp,
+    pub place: String,
+}

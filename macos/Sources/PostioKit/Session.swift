@@ -139,6 +139,7 @@ public final class PostioSession {
     }
 
     public func focusSuggestReply(draft: DraftFfi) { inner.focusSuggestReply(draft: draft) }
+    public func focusTranslateReply(draft: DraftFfi) { inner.focusTranslateReply(draft: draft) }
 
     public func focusRewrite(style: RewriteStyleFfi, selected: String?, draft: DraftFfi?) {
         inner.focusRewrite(style: style, selected: selected, draft: draft)

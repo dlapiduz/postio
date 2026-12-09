@@ -1494,7 +1494,9 @@ impl FocusWindow {
             return glib::Propagation::Proceed;
         };
         match id.parse::<CommandId>() {
-            Ok(id @ CommandId::OpenMessage) if !reading.thread_summary_said().is_empty() => {
+            Ok(id @ CommandId::OpenMessage)
+                if !reading.thread_summary_said().is_empty() || reading.offer_said().is_some() =>
+            {
                 self.run_in_controller(id);
             }
             // Back, find, More, the treatment, the source and the thread's steps are the

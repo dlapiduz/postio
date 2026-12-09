@@ -9,6 +9,7 @@ pub const VERSION: u32 = 1;
 
 mod bills;
 pub mod bounce;
+mod coming;
 mod digests;
 pub mod duplicates;
 mod facts;
@@ -26,6 +27,7 @@ pub mod signature;
 pub mod tally;
 
 pub use bills::{Bills, BillsError, Reading as BillReading};
+pub use coming::{Coming, ComingError};
 pub use digests::Digests;
 pub use facts::Facts;
 pub use input::{BodyMessage, EXCERPT_CHARS, FiledMessage, OwnText};

@@ -1,0 +1,58 @@
+# Coming up shows only while mail says something falls in the next seven days
+# (specs/020-today T022): with nothing read from the mail, Today has no such part.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/020-today T022" }
+seed   = "small"
+vary   = { coming = ["off"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+id      = "opened"
+key     = "mod+3"
+settle  = { watch_ms = 800 }
+check   = { view = "today" }
+expect  = "Today opens with Needs you at the top and no Coming up heading anywhere in view."
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+id      = "end"
+key     = "j"
+check   = { view = "today" }
+expect  = "The cursor is on the last row, scrolled to the end of Today: the parts end with Calendar or Follow-ups, with no Coming up part and no empty heading for one."

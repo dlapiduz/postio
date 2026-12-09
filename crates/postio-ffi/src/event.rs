@@ -249,6 +249,9 @@ pub enum UiEvent {
     FocusNewReply {
         banner: Option<crate::focus_thread_bar::ThreadBannerFfi>,
     },
+    FocusMessageOffer {
+        banner: Option<crate::focus_thread_bar::ThreadBannerFfi>,
+    },
     /// Open Thread ▾'s menu (a 340-point popover from the button). The controller has put it on
     /// the stack; say `focus_surface_closed(ThreadMenu)` if it closes itself.
     FocusThreadMenu {
@@ -442,6 +445,7 @@ pub enum UiEvent {
         draft: crate::DraftFfi,
     },
     FocusSuggestReplyWanted,
+    FocusTranslateReplyWanted,
     FocusRewriteWanted {
         style: crate::focus_compose::RewriteStyleFfi,
     },

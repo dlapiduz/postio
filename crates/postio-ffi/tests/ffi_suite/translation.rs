@@ -280,3 +280,105 @@ fn a_translation_that_did_not_happen_says_why_except_where_macos_asks() {
         None
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reply_is_translated_into_the_letter_s_language_and_waits_in_the_suggestion_until_tab() {
+    let mac = Arc::new(Mac {
+        installed: true,
+        asked: Mutex::default(),
+    });
+    let (session, message, _) = a_store_with(
+        Some("Hallo, die Rechnung ist angehängt."),
+        None,
+        Some(mac.clone()),
+    )
+    .await;
+    crate::focus::cursor_on_the_first_row(&session).await;
+    session.invoke("reply");
+    assert!(
+        heard(&session, 5, |event| matches!(
+            event,
+            UiEvent::FocusComposer { .. }
+        ))
+        .await
+    );
+
+    let pressed = session.key(
+        Some("l"),
+        None,
+        postio_ffi::ModifiersFfi {
+            control: false,
+            option: false,
+            shift: true,
+            command: true,
+        },
+        postio_ffi::UiContext::Composer,
+        true,
+    );
+    assert_eq!(
+        pressed,
+        postio_ffi::KeyOutcomeFfi::Command {
+            id: "translate_reply".to_owned()
+        },
+        "Cmd+Shift+L is its key while writing"
+    );
+    session.invoke("translate_reply");
+    assert!(
+        heard(&session, 5, |event| matches!(
+            event,
+            UiEvent::FocusTranslateReplyWanted
+        ))
+        .await,
+        "what is written is asked for first"
+    );
+    let mut draft = session
+        .reply_draft_ffi(message, false)
+        .expect("a reply draft");
+    draft.body = "Hello, I will pay on Friday.".to_owned();
+    draft.body_html = None;
+    draft.rich = false;
+    session.focus_translate_reply(draft);
+
+    let mut shown = None;
+    assert!(
+        heard(&session, 5, |event| match event {
+            UiEvent::FocusSuggestion { view: Some(view) } => {
+                shown = Some(view.clone());
+                true
+            }
+            _ => false,
+        })
+        .await,
+        "the translation waits beside the draft"
+    );
+    let view = shown.expect("a suggestion");
+    assert_eq!(
+        view.title,
+        "Your reply in German \u{b7} translated on this computer"
+    );
+    assert_eq!(view.choices.len(), 1);
+    assert_eq!(
+        view.choices[0].paragraphs,
+        ["Hello, the invoice is attached."],
+        "the translator's words, as the fake gives them"
+    );
+    assert_eq!(
+        mac.asked.lock().unwrap().as_slice(),
+        ["Hello, I will pay on Friday."],
+        "only what the person wrote went to the translator"
+    );
+
+    session.invoke("use_suggestion");
+    assert!(
+        heard(&session, 5, |event| matches!(
+            event,
+            UiEvent::FocusInsertSuggestion {
+                replacing: postio_ffi::ReplacingFfi::Draft,
+                ..
+            }
+        ))
+        .await,
+        "Tab replaces the draft with it"
+    );
+    session.shutdown();
+}

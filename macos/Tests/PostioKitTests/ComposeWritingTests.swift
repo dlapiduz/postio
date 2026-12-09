@@ -8,6 +8,7 @@ import Testing
 @Suite struct ComposeWritingTests {
     final class Engine: ComposerEngine {
         var replies: [DraftFfi] = []
+        var translations: [DraftFfi] = []
         var rewrites: [(RewriteStyleFfi, String?, DraftFfi?)] = []
 
         func focusComposerEdited() {}
@@ -17,6 +18,7 @@ import Testing
         func focusSurfaceOpened(_ kind: SurfaceKindFfi) {}
         func focusSurfaceClosed(_ kind: SurfaceKindFfi) {}
         func focusSuggestReply(draft: DraftFfi) { replies.append(draft) }
+        func focusTranslateReply(draft: DraftFfi) { translations.append(draft) }
         func focusRewrite(style: RewriteStyleFfi, selected: String?, draft: DraftFfi?) {
             rewrites.append((style, selected, draft))
         }
@@ -49,6 +51,27 @@ import Testing
         model.body = "Sounds good."
         _ = window.apply(.focusSuggestReplyWanted)
         #expect(engine.replies.map(\.body) == ["Sounds good."])
+    }
+
+    @Test func aTranslatedReplyIsAskedWithWhatIsWrittenAndWaitsInTheSameBlock() {
+        let (window, engine, model) = composing(Self.draft())
+        model.body = "I will pay on Friday."
+        _ = window.apply(.focusTranslateReplyWanted)
+        #expect(engine.translations.map(\.body) == ["I will pay on Friday."])
+        #expect(engine.replies.isEmpty, "no model is asked for a reply")
+
+        let translated = SuggestionFfi(
+            title: "Your reply in German \u{b7} translated on this computer",
+            choices: [SuggestionChoiceFfi(paragraphs: ["Ich zahle am Freitag."], line: "Ich zahle am Freitag.")],
+            used: FocusHintFfi(key: "Tab", label: "Use it"),
+            dismissed: FocusHintFfi(key: "Esc", label: "Dismiss"))
+        _ = window.apply(.focusSuggestion(view: translated))
+        #expect(model.suggestion == translated)
+        #expect(model.body == "I will pay on Friday.", "it stays outside the draft until Tab")
+        _ = window.apply(.focusInsertSuggestion(paragraphs: ["Ich zahle am Freitag."], replacing: .draft))
+        #expect(model.body == "Ich zahle am Freitag.")
+        model.undoSuggestion()
+        #expect(model.body == "I will pay on Friday.", "one step back")
     }
 
     @Test func theSuggestionIsHeldBesideTheDraftAndNeverInIt() {

@@ -5,10 +5,15 @@
 mod files;
 mod search;
 mod threads;
+mod today;
 
 pub use files::{SearchFile, search_files};
 pub use search::{search_demo, store_search_blobs};
 pub use threads::{Arrival, deliver_harbor_reply, store_threads_blobs, threads_demo};
+pub use today::{
+    AWAY_SINCE, await_a_reply, away_since_the_new_year, nothing_awaited, record_a_bill,
+    scripted_statements,
+};
 
 /// The bases decide what mail the store holds; the rest add one thing to the small inbox.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1062,12 +1067,12 @@ async fn calendar_demo(connection: &postio_storage::Connection, today: jiff::Tim
 }
 
 pub fn today() -> jiff::Timestamp {
-    postio_model::clock::now()
-        .date()
+    let now = postio_model::clock::now();
+    now.date()
         .at(16, 9, 0, 0)
-        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .to_zoned_datetime(now.time_zone().clone())
         .map(|at| at.timestamp())
-        .unwrap_or_else(|_| postio_model::clock::now().timestamp())
+        .unwrap_or_else(|_| now.timestamp())
 }
 
 pub async fn synced(
@@ -1173,6 +1178,39 @@ pub async fn give_first_body(
     text: &str,
 ) -> Result<(), String> {
     give_body(store, account, row, |_| 0, text).await
+}
+
+/// A booking in the row's first message: its subject and its words.
+pub async fn give_first_booking(
+    store: &Store,
+    account: AccountId,
+    row: &str,
+    subject: &str,
+    text: &str,
+) -> Result<(), String> {
+    give_first_body(store, account, row, text).await?;
+    let at = TODAY
+        .iter()
+        .position(|today| today.name == row)
+        .ok_or_else(|| format!("the seed has no row from {row}"))?;
+    let connection = store.connect().await.map_err(text_of)?;
+    let messages = MessageRepository::new(&connection);
+    let rfc = RfcMessageId::new(format!("<demo.{at}.0@example.test>"));
+    let id = messages
+        .ids_by_rfc_message_id(account, &rfc)
+        .await
+        .map_err(text_of)?
+        .into_iter()
+        .next()
+        .ok_or("the row has no first message")?;
+    let mut message = messages
+        .get(id)
+        .await
+        .map_err(text_of)?
+        .ok_or("the message is gone")?;
+    message.subject = Some(subject.to_owned());
+    messages.update(&mut message).await.map_err(text_of)?;
+    Ok(())
 }
 
 /// As [`give_first_body`], for the row's newest message.

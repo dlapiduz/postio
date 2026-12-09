@@ -32,6 +32,7 @@ import Testing
         var asked: [(DraftEditFfi, DraftFfi)] = []
         var newerAsked: [[Int64]] = []
         func focusSuggestReply(draft: DraftFfi) {}
+        func focusTranslateReply(draft: DraftFfi) {}
         func focusRewrite(style: RewriteStyleFfi, selected: String?, draft: DraftFfi?) {}
         func focusComposerEdited() {}
         func focusDraftSaved(_ composition: UInt64, kept: Bool, error: String?) {}

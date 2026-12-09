@@ -12,7 +12,7 @@ publish = false
 testing = ["dep:tempfile", "dep:serde", "dep:toml", "postio-storage/test-support"]
 # Demo stores for screenshots and the design comparison; never in a shipped build, since it brings
 # the in-memory store.
-demo = ["testing", "dep:postio-demo"]
+demo = ["testing", "dep:postio-demo", "postio-ai/test-support"]
 
 [dependencies]
 async-channel = { workspace = true }
