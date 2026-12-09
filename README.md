@@ -113,15 +113,14 @@ flatpak run dev.postio.PostioTui
 ```
 
 A mail client holds your credentials and your mail, so it is worth checking
-that a download was built by this project's release workflow from the
-tagged commit, and has not changed since. Every release carries a
-`SHA256SUMS` file, and every download its own signed build-provenance
-attestation and software bill of materials:
+that a download is exactly the file this project's release pipeline built
+from the tagged commit. Every release carries a `SHA256SUMS` file, written
+by that pipeline from the files it built, and every download has its own
+software bill of materials (SPDX) beside it:
 
 ```bash
 curl -LO https://github.com/dlapiduz/postio/releases/download/v0.5.0/SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
-gh attestation verify postio-0.5.0-linux-x86_64.flatpak --repo dlapiduz/postio
 ```
 
 Postio is not on Flathub yet; when it is, this section collapses to one
@@ -212,7 +211,6 @@ The same checks work on the zip:
 
 ```bash
 shasum -a 256 --check --ignore-missing SHA256SUMS
-gh attestation verify postio-0.5.0-macos-arm64.zip --repo dlapiduz/postio
 ```
 
 To build it from the checkout instead, you need Xcode (Swift 6) and the
