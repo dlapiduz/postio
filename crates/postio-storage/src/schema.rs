@@ -889,42 +889,6 @@ CREATE INDEX idx_filing_model_queue_at ON filing_model_queue (queued_at);
         from: stamp(0x396e_70f0),
         to: stamp(0xd1f6_2709),
         statements: "
-CREATE TABLE today_why (
-    message_id   INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-    model        TEXT    NOT NULL,
-    why          TEXT    NOT NULL,
-    quote        TEXT    NOT NULL,
-    PRIMARY KEY (message_id, model)
-);
-CREATE TABLE today_order (
-    model     TEXT NOT NULL,
-    signature TEXT NOT NULL,
-    ranking   TEXT NOT NULL,
-    PRIMARY KEY (model, signature)
-);
-CREATE TABLE order_reading (
-    order_id   INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-    message_id INTEGER NOT NULL,
-    model      TEXT    NOT NULL,
-    arrival    TEXT    NOT NULL,
-    items      TEXT    NOT NULL,
-    PRIMARY KEY (order_id, message_id, model)
-);
-CREATE TABLE bill_events (
-    message_id   INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
-    account_id   INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-    domain       TEXT    NOT NULL,
-    kind         TEXT    NOT NULL CHECK (kind IN ('due', 'paid')),
-    sent_at      INTEGER NOT NULL,
-    due_on       TEXT,
-    at_part      TEXT    NOT NULL CHECK (at_part IN ('subject', 'text')),
-    at_start     INTEGER NOT NULL,
-    at_end       INTEGER NOT NULL,
-    dismissed_at INTEGER
-);
-CREATE INDEX idx_bill_events_sender ON bill_events (account_id, domain, kind, sent_at DESC);
-CREATE INDEX idx_bill_events_open ON bill_events (due_on, message_id)
-    WHERE kind = 'due' AND dismissed_at IS NULL;
 CREATE TABLE thread_summaries (
     thread_id         INTEGER PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
     newest_message_id INTEGER NOT NULL,
@@ -938,6 +902,42 @@ CREATE TABLE thread_summaries (
         from: stamp(0xd1f6_2709),
         to: FINGERPRINT,
         statements: "
+CREATE TABLE IF NOT EXISTS today_why (
+    message_id   INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    model        TEXT    NOT NULL,
+    why          TEXT    NOT NULL,
+    quote        TEXT    NOT NULL,
+    PRIMARY KEY (message_id, model)
+);
+CREATE TABLE IF NOT EXISTS today_order (
+    model     TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    ranking   TEXT NOT NULL,
+    PRIMARY KEY (model, signature)
+);
+CREATE TABLE IF NOT EXISTS order_reading (
+    order_id   INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    message_id INTEGER NOT NULL,
+    model      TEXT    NOT NULL,
+    arrival    TEXT    NOT NULL,
+    items      TEXT    NOT NULL,
+    PRIMARY KEY (order_id, message_id, model)
+);
+CREATE TABLE IF NOT EXISTS bill_events (
+    message_id   INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    account_id   INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    domain       TEXT    NOT NULL,
+    kind         TEXT    NOT NULL CHECK (kind IN ('due', 'paid')),
+    sent_at      INTEGER NOT NULL,
+    due_on       TEXT,
+    at_part      TEXT    NOT NULL CHECK (at_part IN ('subject', 'text')),
+    at_start     INTEGER NOT NULL,
+    at_end       INTEGER NOT NULL,
+    dismissed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_bill_events_sender ON bill_events (account_id, domain, kind, sent_at DESC);
+CREATE INDEX IF NOT EXISTS idx_bill_events_open ON bill_events (due_on, message_id)
+    WHERE kind = 'due' AND dismissed_at IS NULL;
 CREATE TABLE watch_checked (
     message_id  INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
     watch       TEXT    NOT NULL CHECK (watch IN ('follow_up', 'scam', 'gist')),
