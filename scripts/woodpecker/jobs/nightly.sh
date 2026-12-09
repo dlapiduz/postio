@@ -4,6 +4,12 @@
 # and pick the suite's profile with PROFILE.
 . scripts/woodpecker/scheduled.sh
 
+# One nightly at a time: a schedule firing during the post-merge run waits for it, then finds
+# nothing new. Everything here but the timed GTK run is niced: batches' feedback comes first.
+if command -v flock >/dev/null 2>&1; then
+    exec 8>"${HOMELAB_CI_CACHE:?}/postio/nightly.lock"
+    flock 8
+fi
 if ! wp_anything_new nightly --rerun-failed; then
     return 0
 fi
@@ -19,32 +25,34 @@ nightly_coverage() {
         cargo install cargo-llvm-cov --locked --version 0.9.0 --force
     fi
     # Coverage roughly doubles test wall-clock, so only the crates in coverage-floors.json are gated.
-    scripts/coverage.sh
+    nice -n 19 scripts/coverage.sh
 }
 
 nightly_doc() {
     # Denying warnings makes rustdoc's link checking mean something (#96).
     RUSTDOCFLAGS="-D warnings -A rustdoc::private_intra_doc_links" \
-        cargo doc --workspace --no-deps --document-private-items
+        nice -n 19 cargo doc --workspace --no-deps --document-private-items
 }
 
 # profile.ci-full holds out cache_pressure; the flake-retry script retries a failure alone (#886).
 nightly_tests() {
     local failed="$results/failed-tests.txt"
-    POSTIO_FAILED_TESTS_FILE=$failed dbus-run-session -- \
+    POSTIO_FAILED_TESTS_FILE=$failed nice -n 19 dbus-run-session -- \
         scripts/test-with-flake-retry.sh "$profile" ""
-    # The frontends' merge-path cases get the 20 s a GTK window may take. Uncoloured: escapes in the
-    # names matched no case.
-    dbus-run-session -- cargo nextest list --profile ci --color never \
-        -E 'package(postio-gtk) | package(postio-widgets)' \
-        --message-format oneline > target/frontend-merge-path
-    scripts/ci-test-budget.py --only target/frontend-merge-path \
-        "target/nextest/$profile/junit-run.xml" 20
+    # The frontends' merge-path cases get the 20 s a GTK window may take, timed the way the gtk
+    # workflow times them (their own run, on the agent's timed lock), not inside the niced suite.
+    local package
+    for package in postio-gtk postio-widgets; do
+        # Built outside the timed lock: the suite above built the workspace's feature set, not this.
+        nice -n 19 cargo nextest run --profile ci --no-run -p "$package"
+        wp_timed dbus-run-session -- scripts/test-with-flake-retry.sh ci "$package"
+        wp_budget target/nextest/ci/junit-run.xml 20
+    done
 }
 
 # nextest does not run doctests and does not say so (#1440).
 nightly_doctests() {
-    dbus-run-session -- cargo test --workspace --doc
+    nice -n 19 dbus-run-session -- cargo test --workspace --doc
 }
 
 nightly_storyboards() {

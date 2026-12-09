@@ -12,6 +12,16 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/lib.sh"
 [ -f "$here/jobs/$job.sh" ] || die "unknown job: $job"
 
+# A pull request's storyboards: Woodpecker lists its files (CI_PIPELINE_FILES; unset past its cap,
+# `[]` when unknown). None under storyboards/ means nothing to play, settled without holding a
+# build tree a compiling job is waiting for.
+if [ "$job" = storyboards ] && case "${CI_PIPELINE_EVENT:-}" in pull_request*) true ;; *) false ;; esac &&
+    [ -n "${CI_PIPELINE_FILES:-}" ] && [ "$CI_PIPELINE_FILES" != "[]" ] &&
+    ! printf '%s' "$CI_PIPELINE_FILES" | grep -qE '"storyboards/[^"]*\.toml"'; then
+    echo "this pull request changes no storyboard; the whole catalogue runs in the nightly"
+    exit 0
+fi
+
 if [ "${2:-}" = --light ]; then
     WP_TREE=$(cd "$here/../.." && pwd)
     cd "$WP_TREE"
@@ -24,6 +34,9 @@ else
         checks | docs | supply-chain | flatpak) wp_checkout "$job" aux ;;
         *) wp_checkout "$job" ;;
     esac
+    # The library this tree's job scripts were written against: the checkout can be newer than the
+    # pull request branch this script was loaded from (a merge ref carries main's job scripts).
+    . scripts/woodpecker/lib.sh
     wp_toolchain
     wp_affected
 fi

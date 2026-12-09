@@ -5,7 +5,7 @@ scripts/install-cargo-deny.sh
 section "cargo deny check advisories"
 out="$WP_TREE/target/audit-output.txt"
 set +e
-cargo deny --all-features check advisories 2>&1 | tee "$out"
+wp_deny --all-features check advisories 2>&1 | tee "$out"
 rc=${PIPESTATUS[0]}
 set -e
 if [ "$rc" != 0 ]; then
