@@ -326,7 +326,10 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::CaptureChangeProject
         | C::CaptureUseSubject
         | C::CaptureWrite
-        | C::DigestLikeThis => None,
+        | C::DigestLikeThis
+        | C::EventFromMessage
+        | C::ContactFromSignature
+        | C::AcceptOffer => None,
     }
 }
 

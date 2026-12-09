@@ -150,3 +150,5 @@ postio-tui Input::ReminderOpened # a terminal's desktop notification carries no 
 postio-tui Input::ReminderSnoozed # a terminal's desktop notification carries no buttons, so it says the reminder only
 postio-tui Input::EventEditorNextOffer # the terminal has Agenda's editor, not the grids' move prompt (spec 017 Q9)
 postio-tui Intent::WarningDismissed # the terminal draws the flagged sentence and has no dismissal of its own yet (spec 018 T048)
+postio-ffi Intent::Offer # the Mac half of the notice is left for the Mac session (specs/018 T045, T046)
+postio-tui Intent::Offer # the terminal has no notice on the open message (specs/018 T045, T046)

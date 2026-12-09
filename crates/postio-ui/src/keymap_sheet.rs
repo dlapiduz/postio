@@ -152,7 +152,10 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::PickerConfirm
         | C::RenameFolder
         | C::CreateFolder
-        | C::DeleteFolder => Some(G::Act),
+        | C::DeleteFolder
+        | C::EventFromMessage
+        | C::ContactFromSignature
+        | C::AcceptOffer => Some(G::Act),
 
         C::AcceptInvite | C::DeclineInvite | C::TentativeInvite => Some(G::Invites),
 

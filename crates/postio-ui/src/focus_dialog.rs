@@ -223,6 +223,16 @@ pub fn received_offers(command: CommandId, foreign_draft: bool) -> bool {
         ))
 }
 
+/// Event and Contact ask a model, so they are drawn only while a model is set and their switch is on.
+pub fn model_offers(command: CommandId, focus: &postio_config::FocusConfig) -> bool {
+    let feature = match command {
+        CommandId::EventFromMessage => postio_config::ModelFeature::EventFromProse,
+        CommandId::ContactFromSignature => postio_config::ModelFeature::ContactFromSignature,
+        _ => return true,
+    };
+    focus.model_for(feature).is_some()
+}
+
 /// The vertical rhythm in pixels (8px grid around a 24px body line). An absent block takes the gap
 /// above it with it.
 pub mod rhythm {
@@ -268,6 +278,11 @@ pub const OPEN_TOOLBAR: &[Verb] = &[
     verb(CommandId::Move, "Move", "move"),
     verb(CommandId::Delete, "Delete", "delete"),
     verb(CommandId::MoreActions, "More", "more"),
+];
+
+pub const MODEL_VERBS: &[Verb] = &[
+    verb(CommandId::EventFromMessage, "Event", "event"),
+    verb(CommandId::ContactFromSignature, "Contact", "contact"),
 ];
 
 pub const SEND_TOOLBAR: &[Verb] = &[
@@ -621,6 +636,27 @@ mod tests {
         }
         assert!(received_offers(CommandId::Delete, true));
         assert!(received_offers(CommandId::Archive, true));
+    }
+
+    #[test]
+    fn event_and_contact_are_drawn_only_while_a_model_answers_for_them() {
+        let none = postio_config::FocusConfig::default();
+        let on = postio_config::Config::from_toml_str(
+            "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a\"\n\
+             contact_from_signature = false\n",
+        )
+        .expect("a config")
+        .focus;
+        let drawn = |focus: &postio_config::FocusConfig| -> Vec<CommandId> {
+            MODEL_VERBS
+                .iter()
+                .map(|verb| verb.command)
+                .filter(|command| model_offers(*command, focus))
+                .collect()
+        };
+
+        assert!(drawn(&none).is_empty());
+        assert_eq!(drawn(&on), [CommandId::EventFromMessage]);
     }
 
     #[test]
