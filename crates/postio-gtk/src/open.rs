@@ -103,6 +103,7 @@ pub struct OpenMessage {
     changed: RefCell<Option<Rc<dyn Fn()>>>,
     chip: RefCell<Option<ChipHandler>>,
     row: Cell<Option<MessageId>>,
+    from_today: Cell<bool>,
     window: Cell<(i32, i32)>,
     following: Cell<bool>,
     row_width: Cell<Option<i32>>,
@@ -454,6 +455,7 @@ impl OpenMessage {
             parent: RefCell::default(),
             changed: RefCell::default(),
             row: Cell::new(None),
+            from_today: Cell::new(false),
             window: Cell::new(WINDOW),
             following: Cell::new(false),
             row_width: Cell::new(None),
@@ -1100,6 +1102,7 @@ impl OpenMessage {
     }
 
     pub fn show(&self, parent: &impl IsA<gtk::Widget>, row: &FocusRow, position: Position) {
+        self.from_today.set(false);
         let Some(conversation) = row.as_conversation() else {
             return;
         };
@@ -1134,6 +1137,7 @@ impl OpenMessage {
         subject: &str,
         hit: Option<Position>,
     ) {
+        self.from_today.set(false);
         self.hit.set(hit);
         self.begin_hit(message, subject);
         self.present(parent.upcast_ref());
@@ -1141,7 +1145,18 @@ impl OpenMessage {
         self.read_hit_thread(message);
     }
 
+    /// Titled by the message itself, as no row of the list stands for it.
+    pub fn show_from_today(&self, parent: &impl IsA<gtk::Widget>, message: MessageId) {
+        self.from_today.set(true);
+        self.hit.set(None);
+        self.begin_hit(message, "");
+        self.present(parent.upcast_ref());
+        self.show_message(message);
+        self.read_hit_thread(message);
+    }
+
     pub fn open_other(&self, message: MessageId, subject: &str) {
+        self.from_today.set(false);
         self.hit.set(None);
         self.begin_hit(message, subject);
         self.show_message(message);
@@ -1640,6 +1655,8 @@ impl OpenMessage {
                 self.at.get(),
                 latest,
             )
+        } else if self.from_today.get() {
+            "From Today".to_owned()
         } else if position.total == 0 {
             "Found by search".to_owned()
         } else {

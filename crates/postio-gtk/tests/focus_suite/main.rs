@@ -347,6 +347,18 @@ const CASES: &[(&str, fn())] = &[
         today::a_message_opened_from_today_has_the_readers_footer_not_todays as fn(),
     ),
     (
+        "today::a_message_opened_from_today_is_titled_for_itself_not_for_the_mail_cursor",
+        today::a_message_opened_from_today_is_titled_for_itself_not_for_the_mail_cursor as fn(),
+    ),
+    (
+        "today::todays_footer_draws_keys_as_mail_does_not_as_names",
+        today::todays_footer_draws_keys_as_mail_does_not_as_names as fn(),
+    ),
+    (
+        "today::the_row_under_the_cursor_keeps_the_next_row_in_view",
+        today::the_row_under_the_cursor_keeps_the_next_row_in_view as fn(),
+    ),
+    (
         "today::escape_from_a_message_opened_on_today_returns_the_keyboard_to_todays_rows",
         today::escape_from_a_message_opened_on_today_returns_the_keyboard_to_todays_rows as fn(),
     ),
