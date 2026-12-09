@@ -1,0 +1,55 @@
+# A message opened from a Today row shows the reader's footer, not Today's:
+# Return on a Coming up row adds the event, so Today's "open" key must not
+# stay on screen over the message.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/020-today T022" }
+proof  = "base"
+seed   = "small"
+vary   = { follow_ups = ["on"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "mod+3"
+check   = { view = "today" }
+expect  = "Today is up with the first row under the cursor."
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+id      = "opened"
+key     = "Return"
+check   = { view = "reader", app.focus.footer.labels = "reply | forward | archive" }
+expect  = "The thread of the first Follow-ups row is open over Today and the footer under it offers the reader's keys: reply, forward and archive. It does not offer open or move, which belong to Today's rows."

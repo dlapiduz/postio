@@ -80,6 +80,16 @@ impl Rows for NeedsRows<'_> {
     }
 }
 
+impl Today {
+    pub(crate) fn subject_of(&self, message: postio_model::MessageId) -> Option<&str> {
+        let needs = self.needs.iter().find(|need| need.message == message);
+        let follow = self.follow_ups.iter().find(|up| up.message == message);
+        needs
+            .and_then(|need| need.subject.as_deref())
+            .or_else(|| follow.and_then(|up| up.subject.as_deref()))
+    }
+}
+
 impl FocusController {
     pub(crate) fn open_today(&mut self) -> Vec<Step> {
         if !self.policy.caps.today || self.today.is_some() {
