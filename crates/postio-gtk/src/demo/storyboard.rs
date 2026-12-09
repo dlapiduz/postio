@@ -517,27 +517,50 @@ async fn await_a_reply(
     database: &postio_storage::Store,
     account: postio_model::AccountId,
 ) -> Result<(), String> {
+    use postio_storage::repository::{MessageRepository, ReminderRepository, ThreadingRepository};
+
     let connection = database
         .connect()
         .await
         .map_err(|error| error.to_string())?;
-    let (message, thread) = (
-        "SELECT m.id FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id\n         WHERE m.account_id = ?1 AND b.name = 'Sent' ORDER BY m.id LIMIT 1",
-        "SELECT m.thread_id FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id\n         WHERE m.account_id = ?1 AND b.name = 'Sent' ORDER BY m.id LIMIT 1",
-    );
-    let message = postio_storage::sql::scalar(&connection, message, [account.get()])
-        .await
-        .map_err(|error| error.to_string())?;
-    let thread = postio_storage::sql::scalar(&connection, thread, [account.get()])
-        .await
-        .map_err(|error| error.to_string())?;
+    let mailbox = postio_storage::sql::scalar(
+        &connection,
+        "SELECT id FROM mailboxes WHERE account_id = ?1 ORDER BY (name = 'Sent') DESC, id LIMIT 1",
+        [account.get()],
+    )
+    .await
+    .map_err(|error| error.to_string())?;
     let now = jiff::Timestamp::now();
-    postio_storage::repository::ReminderRepository::new(&connection)
+    let sent_at = now - jiff::SignedDuration::from_hours(96);
+    let mut message =
+        postio_model::Message::new(account, postio_model::MailboxId::new(mailbox), sent_at);
+    message.rfc_message_id = Some(postio_model::RfcMessageId::new(
+        "venue-question@example.com",
+    ));
+    message.subject = Some("Can you confirm the venue by Friday?".to_owned());
+    message.from = vec![postio_model::EmailAddress::new(
+        Some("Ada Norwood"),
+        "ada@example.com",
+    )];
+    message.to = vec![postio_model::EmailAddress::new(
+        Some("Grace Hopper"),
+        "grace@example.org",
+    )];
+    let id = MessageRepository::new(&connection)
+        .create(&mut message)
+        .await
+        .map_err(|error| error.to_string())?;
+    let thread = ThreadingRepository::new(&connection, account)
+        .thread(&message)
+        .await
+        .map_err(|error| error.to_string())?
+        .thread_id;
+    ReminderRepository::new(&connection)
         .set(
-            postio_model::ThreadId::new(thread),
-            postio_model::MessageId::new(message),
-            now + jiff::SignedDuration::from_hours(72),
-            now,
+            thread,
+            id,
+            sent_at + jiff::SignedDuration::from_hours(72),
+            sent_at,
         )
         .await
         .map(|_| ())
@@ -1866,6 +1889,29 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
 #[cfg(test)]
 mod tests {
     use super::{chrome_faces, second_window};
+
+    #[test]
+    fn the_seeded_follow_up_is_a_sent_message_whose_recipient_is_someone_else() {
+        let waiting = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (database, account) = crate::demo::seeded(crate::demo::Seed::Small).await;
+                super::await_a_reply(&database, account).await.unwrap();
+                let connection = database.connect().await.unwrap();
+                postio_storage::repository::ReminderRepository::new(&connection)
+                    .waiting(10)
+                    .await
+                    .unwrap()
+            });
+        let first = waiting.first().expect("a reply is awaited");
+        assert!(
+            first.to == "Grace Hopper",
+            "the row names a recipient, not the account's owner: {:?}",
+            first.to
+        );
+    }
 
     #[test]
     fn the_popped_out_calendar_is_filmed_while_it_has_the_keyboard() {
