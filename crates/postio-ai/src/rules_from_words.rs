@@ -35,6 +35,7 @@ impl RulesFromWords {
             instructions: ASKED,
             data: &format!("The person's words:\n{words}"),
             account: None,
+            image: None,
         })?;
         read(&answer)
     }
