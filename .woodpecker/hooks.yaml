@@ -1,0 +1,19 @@
+# The agent hooks' own tests, only when the hooks change (scripts/woodpecker/jobs/hooks.sh).
+when:
+  - event: [pull_request, push]
+    branch: [main, "gh-readonly-queue/**"]
+    path:
+      - ".claude/hooks/**"
+      - ".woodpecker/hooks.yaml"
+      - "scripts/woodpecker/jobs/hooks.sh"
+  - event: manual
+    evaluate: 'WORKFLOW == "ci"'
+
+labels:
+  platform: linux/amd64
+
+steps:
+  - name: hooks
+    image: bash
+    commands:
+      - scripts/woodpecker/run.sh hooks

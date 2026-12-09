@@ -1,0 +1,16 @@
+# Runs on the homelab's Woodpecker agent (local backend: steps run on the host, `image` is the shell).
+# The job is scripts/woodpecker/jobs/mutants.sh. A manual run selects it with the variable WORKFLOW=mutants.
+when:
+  - event: cron
+    cron: mutants
+  - event: manual
+    evaluate: 'WORKFLOW == "mutants"'
+
+labels:
+  platform: linux/amd64
+
+steps:
+  - name: mutants
+    image: bash
+    commands:
+      - scripts/woodpecker/run.sh mutants

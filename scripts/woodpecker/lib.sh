@@ -61,13 +61,16 @@ wp_checkout() {
     esac
     git cat-file -e "$head^{commit}" 2>/dev/null || git fetch --quiet --no-tags origin "$CI_COMMIT_SHA"
     git checkout --quiet --force --detach "$head"
-    git clean -ffdxq -e /target/
+    # The warm builds this checkout exists for: cargo's and SwiftPM's.
+    git clean -ffdxq -e /target/ -e /macos/.build/
     mkdir -p target
     wp_changed_files > target/ci-changed-files
     WP_CHANGED="$WP_TREE/target/ci-changed-files"
     echo "event $WP_EVENT, $(wc -l < "$WP_CHANGED" | tr -d ' ') changed files"
 }
 
+# A light job's checkout is Woodpecker's shallow one, without origin/main: no base is found and the
+# list is empty, which every reader takes as "everything".
 # The event as postio's scripts name it (`pull_request`, `merge_group`, `push`, `schedule`,
 # `workflow_dispatch`), and the diff it obliges CI to check. An empty list checks everything.
 wp_changed_files() {
@@ -75,13 +78,13 @@ wp_changed_files() {
     case "${CI_PIPELINE_EVENT:-}" in
         pull_request|pull_request_metadata)
             WP_EVENT=pull_request
-            base=$(git merge-base "origin/${CI_COMMIT_TARGET_BRANCH:-main}" HEAD)
+            base=$(git merge-base "origin/${CI_COMMIT_TARGET_BRANCH:-main}" HEAD 2>/dev/null || true)
             ;;
         push)
             case "${CI_COMMIT_BRANCH:-}" in
                 gh-readonly-queue/*)
                     WP_EVENT=merge_group
-                    base=$(git merge-base origin/main HEAD)
+                    base=$(git merge-base origin/main HEAD 2>/dev/null || true)
                     ;;
                 *)
                     WP_EVENT=push

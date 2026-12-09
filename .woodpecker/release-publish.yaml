@@ -1,0 +1,35 @@
+# Every asset on the draft, checked against .github/release-variants.json, plus SHA256SUMS; then
+# publish, which creates the tag. Anything short of that leaves the draft, and a restart finishes it.
+# The package sizes run after publishing: a size withholds the next release, not this one.
+when:
+  - event: push
+    branch: main
+    path:
+      include:
+        - "Cargo.toml"
+        - "docs/releases/**"
+  - event: manual
+
+depends_on:
+  - release
+  - name: release-macos
+    optional: true
+
+labels:
+  platform: linux/amd64
+
+steps:
+  - name: publish
+    image: bash
+    environment:
+      RELEASE_STAGE: publish
+      GITHUB_TOKEN:
+        from_secret: github_token
+    commands:
+      - scripts/woodpecker/run.sh release
+  - name: sizes
+    image: bash
+    environment:
+      RELEASE_STAGE: sizes
+    commands:
+      - scripts/woodpecker/run.sh release

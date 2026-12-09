@@ -1,0 +1,41 @@
+# The Linux half of the release: the full suite, the Flatpaks and the tarballs, built into the
+# pipeline's release directory on the agent. It waits for this pipeline's nightly when there is one:
+# red there stops the release, green there stands in for the suite.
+when:
+  - event: push
+    branch: main
+    path:
+      include:
+        - "Cargo.toml"
+        - "docs/releases/**"
+  - event: manual
+
+depends_on:
+  - release-plan
+  - name: nightly
+    optional: true
+
+labels:
+  platform: linux/amd64
+
+steps:
+  - name: suite
+    image: bash
+    environment:
+      RELEASE_STAGE: suite
+      GITHUB_TOKEN:
+        from_secret: github_token
+    commands:
+      - scripts/woodpecker/run.sh release
+  - name: flatpak
+    image: bash
+    environment:
+      RELEASE_STAGE: flatpak
+    commands:
+      - scripts/woodpecker/run.sh release
+  - name: tarball
+    image: bash
+    environment:
+      RELEASE_STAGE: tarball
+    commands:
+      - scripts/woodpecker/run.sh release

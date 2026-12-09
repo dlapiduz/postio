@@ -1,0 +1,16 @@
+# cargo-deny over the dependency graph (scripts/woodpecker/jobs/supply-chain.sh).
+when:
+  - event: pull_request
+  - event: push
+    branch: [main, "gh-readonly-queue/**"]
+  - event: manual
+    evaluate: 'WORKFLOW == "ci"'
+
+labels:
+  platform: linux/amd64
+
+steps:
+  - name: supply-chain
+    image: bash
+    commands:
+      - scripts/woodpecker/run.sh supply-chain

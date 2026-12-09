@@ -1,0 +1,18 @@
+# Nothing merges while main's latest nightly is red, unless labelled fixes-nightly
+# (scripts/woodpecker/jobs/nightly-gate.sh). A label change arrives as pull_request_metadata.
+when:
+  - event: [pull_request, pull_request_metadata]
+  - event: push
+    branch: "gh-readonly-queue/**"
+
+labels:
+  platform: linux/amd64
+
+steps:
+  - name: nightly-gate
+    image: bash
+    commands:
+      - scripts/woodpecker/run.sh nightly-gate
+    environment:
+      GITHUB_TOKEN:
+        from_secret: github_token

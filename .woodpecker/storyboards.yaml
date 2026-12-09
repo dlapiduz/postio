@@ -5,7 +5,9 @@ when:
   - event: pull_request
   - event: push
     branch: [main, "gh-readonly-queue/**"]
+  # A manual run names what it runs: WORKFLOW=ci for these three.
   - event: manual
+    evaluate: 'WORKFLOW == "ci"'
 
 labels:
   platform: linux/amd64

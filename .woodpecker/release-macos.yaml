@@ -1,0 +1,25 @@
+# The macOS app, built on the Mac agent and uploaded to the draft by itself. A release push always
+# carries docs/releases/<version>.md (scripts/release-prepare.sh), so an ordinary push to main never
+# waits on the laptop; release-publish waits for this whenever it runs.
+when:
+  - event: push
+    branch: main
+    path:
+      include:
+        - "docs/releases/**"
+  - event: manual
+
+depends_on: [release-plan]
+
+labels:
+  platform: darwin/arm64
+
+steps:
+  - name: macos
+    image: bash
+    environment:
+      RELEASE_STAGE: macos
+      GITHUB_TOKEN:
+        from_secret: github_token
+    commands:
+      - scripts/woodpecker/run.sh release

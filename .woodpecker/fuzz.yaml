@@ -1,0 +1,16 @@
+# Runs on the homelab's Woodpecker agent (local backend: steps run on the host, `image` is the shell).
+# The job is scripts/woodpecker/jobs/fuzz.sh. A manual run selects it with the variable WORKFLOW=fuzz.
+when:
+  - event: cron
+    cron: fuzz
+  - event: manual
+    evaluate: 'WORKFLOW == "fuzz"'
+
+labels:
+  platform: linux/amd64
+
+steps:
+  - name: fuzz
+    image: bash
+    commands:
+      - scripts/woodpecker/run.sh fuzz

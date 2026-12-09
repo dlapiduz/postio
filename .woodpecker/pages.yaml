@@ -1,0 +1,27 @@
+# The docs site to GitHub Pages (the gh-pages branch), off the pull request path.
+# The job is scripts/woodpecker/jobs/pages.sh (via run.sh).
+when:
+  - event: push
+    branch: main
+    path:
+      include:
+        - "site/**"
+        - "docs/book/**"
+        - "docs/keybindings.md"
+        - "docs/config.md"
+        - "docs/releases/**"
+        - ".woodpecker/pages.yaml"
+        - "scripts/woodpecker/jobs/pages.sh"
+  - event: manual
+
+labels:
+  platform: linux/amd64
+
+steps:
+  - name: pages
+    image: bash
+    environment:
+      GITHUB_TOKEN:
+        from_secret: github_token
+    commands:
+      - scripts/woodpecker/run.sh pages

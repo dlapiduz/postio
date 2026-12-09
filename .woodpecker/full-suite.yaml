@@ -1,0 +1,19 @@
+# Runs on the homelab's Woodpecker agent (local backend: steps run on the host, `image` is the shell).
+# The job is scripts/woodpecker/jobs/full-suite.sh. A manual run selects it with the variable WORKFLOW=full-suite.
+when:
+  - event: pull_request
+  - event: pull_request_metadata
+    evaluate: 'CI_PIPELINE_EVENT_REASON contains "label"'
+  - event: push
+    branch: "gh-readonly-queue/**"
+  - event: manual
+    evaluate: 'WORKFLOW == "full-suite"'
+
+labels:
+  platform: linux/amd64
+
+steps:
+  - name: full-suite
+    image: bash
+    commands:
+      - scripts/woodpecker/run.sh full-suite --light

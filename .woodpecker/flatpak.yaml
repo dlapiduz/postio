@@ -1,0 +1,16 @@
+# The Flatpak manifests' refs exist on Flathub (scripts/woodpecker/jobs/flatpak.sh).
+when:
+  - event: pull_request
+  - event: push
+    branch: [main, "gh-readonly-queue/**"]
+  - event: manual
+    evaluate: 'WORKFLOW == "ci"'
+
+labels:
+  platform: linux/amd64
+
+steps:
+  - name: flatpak
+    image: bash
+    commands:
+      - scripts/woodpecker/run.sh flatpak
