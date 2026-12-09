@@ -15,6 +15,14 @@ depends_on: [release-plan]
 labels:
   platform: darwin/arm64
 
+# Jobs build in a persistent checkout (scripts/woodpecker/lib.sh); this one only needs the scripts.
+clone:
+  - name: clone
+    image: woodpeckerci/plugin-git
+    settings:
+      depth: 1
+      lfs: false
+
 steps:
   - name: macos
     image: bash

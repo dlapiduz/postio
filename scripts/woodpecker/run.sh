@@ -18,6 +18,7 @@ if [ "${2:-}" = --light ]; then
     mkdir -p target
     wp_changed_files > target/ci-changed-files
     WP_CHANGED="$WP_TREE/target/ci-changed-files"
+    wp_tools
 else
     wp_checkout "$job"
     wp_toolchain

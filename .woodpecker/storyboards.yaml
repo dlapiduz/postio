@@ -12,6 +12,14 @@ when:
 labels:
   platform: linux/amd64
 
+# Jobs build in a persistent checkout (scripts/woodpecker/lib.sh); this one only needs the scripts.
+clone:
+  - name: clone
+    image: woodpeckerci/plugin-git
+    settings:
+      depth: 1
+      lfs: false
+
 steps:
   - name: storyboards
     image: bash

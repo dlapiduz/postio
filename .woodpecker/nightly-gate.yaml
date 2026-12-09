@@ -8,11 +8,19 @@ when:
 labels:
   platform: linux/amd64
 
+# Jobs build in a persistent checkout (scripts/woodpecker/lib.sh); this one only needs the scripts.
+clone:
+  - name: clone
+    image: woodpeckerci/plugin-git
+    settings:
+      depth: 1
+      lfs: false
+
 steps:
   - name: nightly-gate
     image: bash
     commands:
-      - scripts/woodpecker/run.sh nightly-gate
+      - scripts/woodpecker/run.sh nightly-gate --light
     environment:
       GITHUB_TOKEN:
         from_secret: github_token

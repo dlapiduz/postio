@@ -11,40 +11,44 @@ die() {
 wp_cpus() { getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4; }
 
 # A directory lock that a killed run cannot leave behind: the holder's pid is checked.
-wp_lock() {
+wp_try_lock() {
     local dir=$1 holder
-    while ! mkdir "$dir" 2>/dev/null; do
+    if ! mkdir "$dir" 2>/dev/null; then
         holder=$(cat "$dir/pid" 2>/dev/null || true)
-        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
-            rm -rf "$dir"
-            continue
-        fi
-        sleep 5
-    done
+        [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null && return 1
+        rm -rf "$dir"
+        mkdir "$dir" 2>/dev/null || return 1
+    fi
     echo $$ > "$dir/pid"
     WP_LOCKS="${WP_LOCKS:-} $dir"
     trap 'for l in $WP_LOCKS; do rm -rf "$l"; done' EXIT
 }
 
-# A persistent checkout for <job> under $HOMELAB_CI_CACHE/postio, so cargo's build stays warm:
-# Woodpecker's own checkout is a fresh random directory per workflow. Two slots per job, one per
-# workflow the Linux agent runs at once. Leaves the shell in the checkout and sets WP_TREE.
+# A persistent checkout under $HOMELAB_CI_CACHE/postio, so cargo's build stays warm: Woodpecker's
+# own checkout is a fresh random directory per workflow, and cargo keys a build on its path. Every
+# job shares one pool of trees, one per workflow the agent runs at once (HOMELAB_CI_TREES), so each
+# tree is a full workspace build and a job rebuilds only what differs from the last commit built
+# there. Leaves the shell in the checkout and sets WP_TREE.
 wp_checkout() {
-    local job=$1 cache slot ref head
+    local job=$1 cache slot ref head trees
     cache=${HOMELAB_CI_CACHE:?the agent exports HOMELAB_CI_CACHE}/postio
+    trees=${HOMELAB_CI_TREES:-2}
     mkdir -p "$cache"
-    slot=1
-    if ! mkdir "$cache/$job-1.lock" 2>/dev/null; then
-        slot=2
-    else
-        rmdir "$cache/$job-1.lock"
-    fi
-    wp_lock "$cache/$job-$slot.lock"
-    WP_TREE="$cache/$job-$slot"
+    while :; do
+        slot=1
+        while [ "$slot" -le "$trees" ]; do
+            wp_try_lock "$cache/build-$slot.lock" && break 2
+            slot=$((slot + 1))
+        done
+        sleep 5
+    done
+    WP_TREE="$cache/build-$slot"
     echo "job $job in $WP_TREE"
 
     [ -d "$WP_TREE/.git" ] || git clone --quiet --no-checkout "$CI_REPO_CLONE_URL" "$WP_TREE"
     cd "$WP_TREE"
+    # The weekly prune goes by the directory's age; a tree in use must never look abandoned.
+    touch "$WP_TREE"
     git remote set-url origin "$CI_REPO_CLONE_URL"
     ref=${CI_COMMIT_REF:-refs/heads/main}
     git fetch --quiet --no-tags origin "+$ref:refs/ci/head" \
@@ -115,17 +119,29 @@ wp_pr_number() {
 
 # The repository's pinned tools (mise.toml), the linker shims, and cargo's settings for a machine
 # that is all CI's.
+# mise.toml's pinned tools (python, gh, jq, sccache), installed once per version on the agent.
+wp_tools() {
+    mise trust --quiet --yes mise.toml
+    mise install --quiet --yes
+    eval "$(mise env --shell bash)"
+    export CI=true GITHUB_REPOSITORY=${CI_REPO:-dlapiduz/postio}
+}
+
 wp_toolchain() {
     # Self-tests build throwaway crates outside this tree, where rust-toolchain.toml doesn't reach;
     # a hosted runner has a default toolchain, the agent's rustup otherwise has none.
     rustup default "$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >/dev/null
-    mise trust --quiet --yes mise.toml
-    mise install --quiet --yes
-    eval "$(mise env --shell bash)"
+    wp_tools
     scripts/install-shims.sh >/dev/null
     CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$(wp_cpus)}
     export CARGO_BUILD_JOBS CARGO_TERM_COLOR=always CARGO_INCREMENTAL=0 RUST_BACKTRACE=1
-    export POSTIO_TEST_PATIENCE=3 CI=true GITHUB_REPOSITORY=${CI_REPO:-dlapiduz/postio}
+    export POSTIO_TEST_PATIENCE=3
+    # One token pool for every cargo on the agent (#1104): two workflows share its cores instead of
+    # each claiming all of them, which is what runs the box out of memory.
+    if [ "$(uname -s)" = Linux ]; then
+        export POSTIO_JOBSERVER_TOKENS=${POSTIO_JOBSERVER_TOKENS:-$(wp_cpus)}
+        eval "$(scripts/jobserver.sh env)"
+    fi
 }
 
 # `key=value` lines from scripts/ci-changes.sh and scripts/ci-affected.py, read with wp_out.
