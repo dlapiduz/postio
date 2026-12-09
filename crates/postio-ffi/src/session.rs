@@ -1120,6 +1120,7 @@ impl Session {
         let found = self.store_and_blobs().and_then(|(database, _)| {
             blocking(postio_host::parts::read_message(&database, message.into())).ok()
         });
+        let pictures = found.as_ref().map(|found| self.pictures(found));
         let parts = found
             .map(|found| {
                 crate::focus_message::chips(
@@ -1147,6 +1148,61 @@ impl Session {
                 .focus_config()
                 .model_for(postio_config::model::ModelFeature::AttachmentSummary)
                 .map(|_| postio_ui::reader::parts::WHATS_IN_IT.to_owned()),
+            describe: pictures
+                .filter(|pictures| !pictures.is_empty())
+                .map(|attachments| crate::DescribeOfferFfi {
+                    heading: postio_ui::reader::parts::DESCRIBE.to_owned(),
+                    attachments,
+                }),
+        }
+    }
+
+    /// The attachments of `message` a model may be asked to describe: its pictures, and none
+    /// where no model takes images. Reads the stored message; nothing is fetched.
+    #[uniffi::method(name = "describableImages")]
+    pub fn describable_images(&self, message: i64) -> Vec<i64> {
+        self.store_and_blobs()
+            .and_then(|(database, _)| {
+                blocking(postio_host::parts::read_message(&database, message.into())).ok()
+            })
+            .map(|found| self.pictures(&found))
+            .unwrap_or_default()
+    }
+
+    #[uniffi::method(name = "describingAttachment")]
+    pub fn describing_attachment(&self, name: String) -> String {
+        postio_ui::reader::parts::describing(&name)
+    }
+
+    /// What a model sees in the picture `attachment`, from the bytes already on this machine,
+    /// as one statement with no place. Waits on the model, so never from the main actor.
+    #[uniffi::method(name = "imageDescription")]
+    pub async fn image_description(
+        &self,
+        attachment: i64,
+        name: String,
+    ) -> crate::AttachmentSaidFfi {
+        let nothing = || crate::AttachmentSaidFfi::Notice {
+            words: postio_ui::reader::parts::nothing_to_describe(&name),
+        };
+        let Some(client) = self.client() else {
+            return nothing();
+        };
+        match client
+            .describe_image(postio_model::ids::AttachmentId::new(attachment))
+            .await
+        {
+            Ok(Some(text)) if !text.is_empty() => crate::AttachmentSaidFfi::Said {
+                title: postio_ui::reader::parts::about(&name),
+                statements: vec![crate::AttachmentStatementFfi {
+                    text,
+                    place: String::new(),
+                }],
+            },
+            Ok(_) => nothing(),
+            Err(error) => crate::AttachmentSaidFfi::Notice {
+                words: error.to_string(),
+            },
         }
     }
 

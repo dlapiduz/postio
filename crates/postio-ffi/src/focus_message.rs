@@ -310,6 +310,15 @@ pub struct OpenChoicesFfi {
     pub save_all: String,
     /// The heading over asking a model what each part says; `None` where no model can answer.
     pub whats_in_it: Option<String>,
+    /// `None` where no model takes images, and for a message with no picture attached.
+    pub describe: Option<DescribeOfferFfi>,
+}
+
+/// The heading over asking a model to describe a picture, and the parts that are pictures.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DescribeOfferFfi {
+    pub heading: String,
+    pub attachments: Vec<i64>,
 }
 
 /// A model's statements about an attachment, or the sentence that says why there are none.
@@ -371,4 +380,21 @@ fn field(name: &str, addresses: &[EmailAddress]) -> Option<FocusFieldFfi> {
             .then(|| others(addresses.len() - RECIPIENTS_SHOWN)),
         all: address_list(addresses),
     })
+}
+
+impl crate::Session {
+    pub(crate) fn pictures(&self, message: &postio_model::Message) -> Vec<i64> {
+        if !self.focus_config().describes_images() {
+            return Vec::new();
+        }
+        chip_nodes(
+            message.content_type.as_deref(),
+            &message.body,
+            &message.attachments,
+        )
+        .into_iter()
+        .filter(|node| node.mime.to_ascii_lowercase().starts_with("image/"))
+        .filter_map(|node| Some(node.attachment?.get()))
+        .collect()
+    }
 }

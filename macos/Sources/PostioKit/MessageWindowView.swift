@@ -348,6 +348,7 @@ public struct MessageWindowView<BodyView: View>: View {
                         openAttachment: { model.openAttachment($0) },
                         body: { document, card in bodyView(layer.message, document, card) })
                         .environment(\.messageBodyDrawn) { model.bodyDrawn(layer.message) }
+                        .environment(\.imageDescriptions, front ? model.descriptions : [:])
                         .opacity(front ? 1 : 0)
                         .zIndex(front ? 1 : 0)
                         .allowsHitTesting(front)
@@ -385,6 +386,17 @@ extension EnvironmentValues {
     public var messageBodyDrawn: @MainActor @Sendable () -> Void {
         get { self[MessageBodyDrawnKey.self] }
         set { self[MessageBodyDrawnKey.self] = newValue }
+    }
+}
+
+private struct ImageDescriptionsKey: EnvironmentKey {
+    static let defaultValue: [Int64: String] = [:]
+}
+
+extension EnvironmentValues {
+    var imageDescriptions: [Int64: String] {
+        get { self[ImageDescriptionsKey.self] }
+        set { self[ImageDescriptionsKey.self] = newValue }
     }
 }
 
@@ -454,7 +466,9 @@ struct AttachmentSaidSheet: View {
             List(said.statements, id: \.self) { statement in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(statement.text).textSelection(.enabled)
-                    Text(statement.place).font(.caption).foregroundStyle(.secondary)
+                    if !statement.place.isEmpty {
+                        Text(statement.place).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 .accessibilityElement(children: .combine)
             }

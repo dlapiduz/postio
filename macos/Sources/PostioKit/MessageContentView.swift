@@ -599,6 +599,7 @@ struct MessageRenderModeLine: View {
 struct MessageAttachments: View {
     let attachments: [FocusAttachmentFfi]
     var open: (Int64) -> Void = { _ in }
+    @Environment(\.imageDescriptions) private var descriptions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -626,6 +627,7 @@ struct MessageAttachments: View {
                                 .strokeBorder(.separator, lineWidth: 1))
                         .accessibilityElement(children: .combine)
                     }
+                    .accessibilityValue(descriptions[part.id] ?? "")
                     .buttonStyle(.plain)
                     .contentShape(Rectangle())
                 }

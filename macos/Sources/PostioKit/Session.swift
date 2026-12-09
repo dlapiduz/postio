@@ -537,6 +537,22 @@ public final class PostioSession {
         await inner.attachmentSummary(attachment: attachment, name: name)
     }
 
+    public nonisolated func describingAttachment(_ name: String) -> String {
+        inner.describingAttachment(name: name)
+    }
+
+    /// Never on the main actor: it waits on the model.
+    public nonisolated func imageDescription(_ attachment: Int64, name: String) async
+        -> AttachmentSaidFfi
+    {
+        await inner.imageDescription(attachment: attachment, name: name)
+    }
+
+    /// Never on the main actor: it reads the store.
+    public nonisolated func describableImages(_ message: Int64) -> [Int64] {
+        inner.describableImages(message: message)
+    }
+
     /// Never on the main actor, as `openAttachment`.
     public nonisolated func saveAttachment(_ message: Int64, _ attachment: Int64, to: String) throws -> String {
         try inner.saveAttachment(message: message, attachment: attachment, to: to)

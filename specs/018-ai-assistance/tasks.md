@@ -191,12 +191,13 @@ maintainer's decision (FR-071).
   `Transcript` units behind `[focus.model] transcription`; the Mac's reader
   hearing audio by `SpeechTranscriber`, only in a language whose model is
   installed, never a download.
-- [ ] T042 Image descriptions through the Mac's model, attachments only
+- [x] T042 Image descriptions through the Mac's model, attachments only
   (FR-070). Done: the shared part (`Question` carries an image, `Client` sends it
   to a runtime that takes images, `SystemModelFfi.ask_with_image`, `describe_image`,
   its switch, plain text in GTK and the terminal; the Mac's model takes the
-  image on macOS 27). Left: the Mac's Describe entry, once #2622's attachment
-  summary lands beside it, and the background description with VoiceOver on.
+  image on macOS 27; the Mac's Describe section in its attachment menu, and
+  with VoiceOver on a shown message's pictures described unasked and read as
+  their chips' values).
 
 ## Slice J: from your words (US11; C23 to C26)
 
