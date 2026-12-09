@@ -16,6 +16,17 @@ const DEBOUNCE: Duration = Duration::from_millis(250);
 
 const MOST_RUN_AT_ONCE: u32 = 200;
 
+#[cfg(test)]
+pub(crate) static RUN_AT_ONCE: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(MOST_RUN_AT_ONCE);
+
+fn most_run_at_once() -> u32 {
+    #[cfg(test)]
+    return RUN_AT_ONCE.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(test))]
+    MOST_RUN_AT_ONCE
+}
+
 pub(crate) async fn suggest_query(
     inner: &Inner,
     words: String,
@@ -75,7 +86,7 @@ async fn run_on(inner: &Inner, query: &str, verb: Verb) -> Option<SuggestedComma
             account: AccountScope::Unified,
             query: &parsed,
             scope: Scope::default(),
-            limit: MOST_RUN_AT_ONCE + 1,
+            limit: most_run_at_once() + 1,
             order: ResultOrder::Newest,
         },
         jiff::Timestamp::now(),
@@ -83,7 +94,7 @@ async fn run_on(inner: &Inner, query: &str, verb: Verb) -> Option<SuggestedComma
     .await
     .ok()?;
     let messages: Vec<MessageId> = found.hits.iter().map(|hit| hit.message_id).collect();
-    if messages.is_empty() || messages.len() > MOST_RUN_AT_ONCE as usize {
+    if messages.is_empty() || messages.len() > most_run_at_once() as usize {
         return None;
     }
     let verb = match verb {

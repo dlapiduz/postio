@@ -1925,9 +1925,10 @@ fn a_query_that_finds_nothing_offers_the_query_and_no_command() {
 
 #[test]
 fn a_query_that_finds_more_than_a_run_holds_offers_the_query_and_no_command() {
+    crate::focus::query_suggestion::RUN_AT_ONCE.store(3, std::sync::atomic::Ordering::Relaxed);
     let world = World::new();
     let _first = the_dentist_letter(&world);
-    for number in 0..200 {
+    for number in 0..3 {
         letter_from_tove(
             &world,
             saturday_noon(),
@@ -1948,7 +1949,7 @@ fn a_query_that_finds_more_than_a_run_holds_offers_the_query_and_no_command() {
     let suggested = asked_for_a_command(&world, "archive the dentist's mail").expect("the query");
     assert_eq!(
         suggested.command, None,
-        "201 messages are too many to run at once"
+        "four messages are more than this run holds"
     );
 }
 

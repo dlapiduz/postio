@@ -15,7 +15,7 @@ pub(crate) mod event;
 pub(crate) mod filtered;
 pub(crate) mod model;
 mod mute;
-mod query_suggestion;
+pub(crate) mod query_suggestion;
 mod reply_wakes;
 pub(crate) mod rules;
 pub(crate) mod suggest;
