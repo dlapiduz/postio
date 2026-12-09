@@ -424,7 +424,8 @@ on:
             return [line for line in proc.stdout.splitlines() if line.strip()]
 
         rust = real(["crates/postio-core/src/command.rs", "crates/postio-gtk/src/reader.rs"])
-        for context in ("ci/woodpecker/checks", "ci/woodpecker/rust", "ci/woodpecker/storyboards"):
+        for context in ("ci/woodpecker/checks", "ci/woodpecker/clippy", "ci/woodpecker/tests",
+                        "ci/woodpecker/gtk", "ci/woodpecker/storyboards"):
             if context not in rust:
                 FAILURES.append(f"a Rust change against the real .woodpecker must expect {context}, got {rust}")
         for never in ("ci/woodpecker/nightly", "ci/woodpecker/release-plan", "ci/woodpecker/hooks"):
@@ -444,10 +445,10 @@ on:
             "crates/postio-gtk/src/reader.rs",
             "crates/postio-storage/src/lib.rs",
         ])
-        if "ci/woodpecker/rust" not in five:
-            FAILURES.append(f"a three-crate change against the real .woodpecker must expect ci/woodpecker/rust, got {five}")
+        if "ci/woodpecker/tests" not in five:
+            FAILURES.append(f"a three-crate change against the real .woodpecker must expect ci/woodpecker/tests, got {five}")
         prose = real(["README.md", "docs/archive/engineering-notes.md"])
-        for context in ("ci/woodpecker/checks", "ci/woodpecker/rust", "ci/woodpecker/pr-title"):
+        for context in ("ci/woodpecker/checks", "ci/woodpecker/tests", "ci/woodpecker/pr-title"):
             if context not in prose:
                 FAILURES.append(f"a prose-only change against the real .woodpecker must expect {context}, got {prose}")
 

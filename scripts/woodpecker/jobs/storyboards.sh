@@ -1,9 +1,10 @@
-# Focus's storyboard passes for a diff that reaches them (ADR 0051): one warm build, then the
-# catalogue's shards played at once (wp_storyboards).
-if [ "$(wp_out storyboards)" != yes ]; then
-    echo "nothing in this diff reaches the storyboard passes"
+# The storyboards this diff adds or changes, played on the merge path. The whole catalogue and
+# every_command take tens of minutes even sharded (their POSTIO-MEASUREMENT notes), so the nightly
+# plays them after every merge, and the nightly lock holds main.
+if ! grep -qE '^storyboards/.*\.toml$' "$WP_CHANGED"; then
+    echo "this diff changes no storyboard; the whole catalogue runs in the nightly"
     return 0
 fi
-scripts/install-nextest.sh
-section "storyboard passes"
-wp_storyboards cargo nextest run -p postio-gtk --test focus_suite --profile ci-storyboards
+section "changed storyboards"
+grep -E '^storyboards/.*\.toml$' "$WP_CHANGED"
+dbus-run-session -- scripts/storyboards.sh run --changed

@@ -75,8 +75,8 @@ def case(tmp: Path, name: str, files: list[str], **want: str) -> None:
 
 
 def empty_selection_is_not_a_failure() -> None:
-    """A GTK-only change selects no test for the Rust job (`test_args=""`), and nextest fails on none."""
-    job = (Path(__file__).resolve().parents[2] / "scripts/woodpecker/jobs/rust.sh").read_text()
+    """A GTK-only change selects no test for the tests job (`test_args=""`), and nextest fails on none."""
+    job = (Path(__file__).resolve().parents[2] / "scripts/woodpecker/jobs/tests.sh").read_text()
     lines = job.splitlines()
     # A command continues onto the next line after a trailing backslash.
     commands = [
@@ -84,7 +84,7 @@ def empty_selection_is_not_a_failure() -> None:
         for n, line in enumerate(lines)
     ]
     runs = [line for line in commands if "cargo nextest run" in line and "$test_args" in line]
-    name = "the Rust job's nextest lines pass on an empty selection"
+    name = "the tests job's nextest lines pass on an empty selection"
     bad = [line.strip() for line in runs if "--no-tests=pass" not in line]
     print(f"{'ok   ' if runs and not bad else 'FAIL '} {name}")
     if not runs or bad:
@@ -128,7 +128,7 @@ def main() -> int:
              gtk_args="-p postio-gtk -p postio-widgets", doc_args="--workspace")
         for whole in ("Cargo.toml", "rust-toolchain.toml", ".cargo/config.toml",
                       ".config/nextest.toml", "crates/postio-workspace-hack/Cargo.toml",
-                      ".woodpecker/rust.yaml", "scripts/woodpecker/lib.sh", "scripts/test-home.sh"):
+                      ".woodpecker/tests.yaml", "scripts/woodpecker/lib.sh", "scripts/test-home.sh"):
             case(tmp, f"{whole} changes the whole workspace", [whole], tests="all")
         case(tmp, "a leaf crate nothing GTK uses leaves the GTK suites alone",
              ["crates/postio-vcard/src/lib.rs"],

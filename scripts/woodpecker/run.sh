@@ -20,7 +20,10 @@ if [ "${2:-}" = --light ]; then
     wp_changed_files > "$WP_CHANGED"
     wp_tools
 else
-    wp_checkout "$job"
+    case "$job" in
+        checks | docs | supply-chain | flatpak) wp_checkout "$job" aux ;;
+        *) wp_checkout "$job" ;;
+    esac
     wp_toolchain
     wp_affected
 fi

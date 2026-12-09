@@ -55,24 +55,25 @@ wp_reap() {
 }
 
 # A persistent checkout under $HOMELAB_CI_CACHE/postio, so cargo's build stays warm: Woodpecker's
-# own checkout is a fresh random directory per workflow, and cargo keys a build on its path. Every
-# job shares one pool of trees, one per workflow the agent runs at once (HOMELAB_CI_TREES), so each
-# tree is a full workspace build and a job rebuilds only what differs from the last commit built
-# there. Leaves the shell in the checkout and sets WP_TREE.
+# own checkout is a fresh random directory per workflow, and cargo keys a build on its path. Jobs
+# that compile share the `build` pool, so each of its trees is a full workspace build and a job
+# rebuilds only what differs from the last commit built there; jobs that don't (checks, docs, ...)
+# use `aux`, so they never leave a compiling job a cold tree. HOMELAB_CI_TREES trees per pool.
+# Leaves the shell in the checkout and sets WP_TREE.
 wp_checkout() {
-    local job=$1 cache slot ref head trees
+    local job=$1 pool=${2:-build} cache slot ref head trees
     cache=${HOMELAB_CI_CACHE:?the agent exports HOMELAB_CI_CACHE}/postio
     trees=${HOMELAB_CI_TREES:-2}
     mkdir -p "$cache"
     while :; do
         slot=1
         while [ "$slot" -le "$trees" ]; do
-            wp_try_lock "$cache/build-$slot.lock" && break 2
+            wp_try_lock "$cache/$pool-$slot.lock" && break 2
             slot=$((slot + 1))
         done
         sleep 5
     done
-    WP_TREE="$cache/build-$slot"
+    WP_TREE="$cache/$pool-$slot"
     echo "job $job in $WP_TREE"
     # The headless test runner keeps compositor sockets and start locks in XDG_RUNTIME_DIR; one per
     # tree keeps two workflows apart, and a cancelled run's lock no longer makes every later test

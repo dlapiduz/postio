@@ -13,8 +13,6 @@ when:
 
 depends_on:
   - release
-  - name: release-macos
-    optional: true
 
 labels:
   platform: linux/amd64

@@ -1,8 +1,10 @@
 # The Flatpak manifests' refs exist on Flathub (scripts/woodpecker/jobs/flatpak.sh).
 when:
+  # Pull requests: only a batch (label `batch`) runs the full checks; lane PRs get checks + pr-title.
   - event: pull_request
+    evaluate: '"batch" in split(CI_COMMIT_PULL_REQUEST_LABELS, ",")'
   - event: push
-    branch: [main, "gh-readonly-queue/**"]
+    branch: "gh-readonly-queue/**"
   - event: manual
     evaluate: 'WORKFLOW == "ci"'
 
