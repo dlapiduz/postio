@@ -209,11 +209,33 @@ impl TodayView {
                     self.cursor.set(Some(place as usize));
                 }
                 self.content.append(&widget);
+                if row.cursor {
+                    self.keep_in_view(&widget);
+                }
                 self.rows.borrow_mut().push(widget.upcast());
                 place += 1;
             }
         }
         self.keep_cursor_in_view();
+    }
+
+    fn keep_in_view(&self, row: &gtk::Box) {
+        let (scroller, content, row) = (self.scroller.clone(), self.content.clone(), row.clone());
+        glib::idle_add_local_once(move || {
+            let Some(bounds) = row.compute_bounds(&content) else {
+                return;
+            };
+            let adjustment = scroller.vadjustment();
+            let (top, bottom) = (
+                f64::from(bounds.y()),
+                f64::from(bounds.y() + bounds.height()),
+            );
+            if top < adjustment.value() {
+                adjustment.set_value(top);
+            } else if bottom > adjustment.value() + adjustment.page_size() {
+                adjustment.set_value(bottom - adjustment.page_size() + 24.0);
+            }
+        });
     }
 
     fn row(self: &Rc<Self>, row: &TodayRow, place: u32) -> gtk::Box {

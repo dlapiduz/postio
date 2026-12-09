@@ -114,6 +114,7 @@ pub fn runner_info() -> RunnerInfo {
         ("summaries", &["off", "on"][..]),
         ("bills", &["off", "on"][..]),
         ("follow_ups", &["off", "on", "none"][..]),
+        ("coming", &["off", "on"][..]),
     ]
     .into_iter()
     .map(|(axis, values)| {
@@ -639,6 +640,7 @@ struct Flags {
     bills: bool,
     follow_ups: bool,
     nothing_waits: bool,
+    coming: bool,
 }
 
 async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Result<Started, String> {
@@ -651,10 +653,11 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
         bills,
         follow_ups,
         nothing_waits,
+        coming,
     } = flags;
     let model = preset == Some(Preset::Model);
     let translate = preset == Some(Preset::Translate);
-    crate::startup::CANNED_MODEL.set(model);
+    crate::startup::CANNED_MODEL.set(model || coming);
     crate::startup::CANNED_TRANSLATOR.set(translate);
     let (database, account) = if reuse_seed {
         seeded_once_then_copied(seed).await
@@ -685,7 +688,7 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
         None if meaning => postio_demo::earlier_config(),
         None => super::config(),
     };
-    let config = if model || summaries {
+    let config = if model || summaries || coming {
         format!("{config}{}", super::DEMO_MODEL)
     } else {
         config
@@ -698,6 +701,16 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
     }
     if nothing_waits {
         nothing_awaited(&database).await?;
+    }
+    if coming {
+        postio_demo::give_first_booking(
+            &database,
+            account,
+            "Pim Aldana",
+            "Your flight to Lisbon",
+            "Check-in for your flight opens Thursday at 9 am.",
+        )
+        .await?;
     }
     let config = if seed == Seed::Watched {
         format!(
@@ -1501,6 +1514,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .variant
         .get("follow_ups")
         .is_some_and(|none| none == "none");
+    let coming = options.variant.get("coming").is_some_and(|on| on == "on");
     let started = match acting(
         base,
         size,
@@ -1513,6 +1527,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
             bills,
             follow_ups,
             nothing_waits,
+            coming,
             ..Flags::default()
         },
     )

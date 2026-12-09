@@ -541,6 +541,9 @@ async fn standing_reminders(
 }
 
 #[cfg(feature = "storyboard-model")]
+const BOOKING: &str = "Check-in for your flight opens Thursday at 9 am.";
+
+#[cfg(feature = "storyboard-model")]
 const CREW: &str = "Crew arrives Monday 8 am for the demo of the old uppers.";
 
 #[cfg(feature = "storyboard-model")]
@@ -579,6 +582,15 @@ fn canned_answer(request: &postio_ai::fake::Request) -> postio_ai::fake::Reply {
                 "end": "",
                 "location": "",
                 "quote": CREW,
+            }),
+            Some("event_from_prose") if text.contains(BOOKING) => serde_json::json!({
+                "kind": "event",
+                "title": "Flight to Lisbon",
+                "day": "2026-06-04",
+                "start": "09:00",
+                "end": "",
+                "location": "Gate 4",
+                "quote": BOOKING,
             }),
             Some("event_from_prose") => serde_json::json!({"kind": "none"}),
             Some("contact_from_signature") => serde_json::json!({
