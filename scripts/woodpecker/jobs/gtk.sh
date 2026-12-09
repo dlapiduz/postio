@@ -10,7 +10,7 @@ scripts/install-nextest.sh
 # rebuilt for three minutes holding the agent's timed lock.
 section "build the GTK suites"
 for package in $(wp_out gtk_packages); do
-    nice -n 10 cargo nextest run --profile ci --no-run -p "$package"
+    nice -n 19 cargo nextest run --profile ci --no-run -p "$package"
 done
 
 # Through the flake retry (#886): GTK cases race on a loaded agent, and a failure counts only if

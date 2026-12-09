@@ -240,7 +240,7 @@ wp_storyboards() {
         # reclaims by count across one root, and took another shard's template mid-copy.
         POSTIO_STORYBOARD_SHARD="$k/$shards" POSTIO_TEST_DISPLAY="postio-storyboards-$k" \
             POSTIO_TEST_SCRATCH="${TMPDIR:-/tmp}/scratch-shard-$k" \
-            nice -n 10 dbus-run-session -- "$@" > "$WP_TREE/target/storyboards-$k.log" 2>&1 &
+            nice -n 19 dbus-run-session -- "$@" > "$WP_TREE/target/storyboards-$k.log" 2>&1 &
         pids="$pids $!"
     done
     k=0

@@ -14,7 +14,7 @@ if [ -n "$test_args" ]; then
     # in another workflow.
     section "build the affected crates' tests"
     # shellcheck disable=SC2086
-    nice -n 10 cargo nextest run --profile ci --no-run --no-tests=pass --lib $test_args
+    nice -n 19 cargo nextest run --profile ci --no-run --no-tests=pass --lib $test_args
 
     section "unit tests of the affected crates"
     # shellcheck disable=SC2086
@@ -28,7 +28,7 @@ if [ -n "$doc_args" ]; then
     # nextest does not run doctests, and does not say so.
     section "doctests"
     # shellcheck disable=SC2086
-    nice -n 10 dbus-run-session -- cargo test --doc $doc_args
+    nice -n 19 dbus-run-session -- cargo test --doc $doc_args
 fi
 
 section "review bundle self-test"

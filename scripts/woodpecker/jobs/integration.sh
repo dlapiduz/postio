@@ -16,5 +16,5 @@ filter=$(wp_out filter)
 section "integration suites of the affected crates"
 # The -p list is split on purpose.
 # shellcheck disable=SC2086
-nice -n 10 dbus-run-session -- cargo nextest run --profile ci --no-tests=pass $test_args \
+nice -n 19 dbus-run-session -- cargo nextest run --profile ci --no-tests=pass $test_args \
     -E "($filter) & not kind(lib)"
