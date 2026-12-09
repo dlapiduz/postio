@@ -204,8 +204,11 @@ wp_toolchain() {
     # each claiming all of them, which is what runs the box out of memory.
     if [ "$(uname -s)" = Linux ]; then
         export POSTIO_JOBSERVER_TOKENS=${POSTIO_JOBSERVER_TOKENS:-$(wp_cpus)}
-        # On the cache mount, not /tmp, which each workflow's container has to itself.
-        export POSTIO_JOBSERVER_DIR=${POSTIO_JOBSERVER_DIR:-${HOMELAB_CI_CACHE:-/tmp}/jobserver}
+        # In the container's own /tmp. A pool on the shared cache mount can't be shared: its holder's
+        # pid is in the container that started it, so every other container saw it dead, deleted the
+        # fifo under the builds using it and made its own, and two starting at once collided
+        # (`mkfifo: ... File exists`).
+        export POSTIO_JOBSERVER_DIR=${POSTIO_JOBSERVER_DIR:-/tmp/postio-jobserver}
         eval "$(scripts/jobserver.sh env)"
     fi
 }
