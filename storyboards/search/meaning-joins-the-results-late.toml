@@ -1,0 +1,32 @@
+# The results answer with the words at once; the scan's answer re-orders only the Top hits, and the
+# ring stays on the row it was on (specs/018-ai-assistance T051).
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-ai-assistance T051" }
+proof  = "base"
+seed   = "small"
+vary   = { meaning = ["on"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+command = "search"
+check   = { overlay.kind = "finder", keyboard.region = "search" }
+
+[[step]]
+type    = "staffing"
+settle  = { until = { app.focus.bar.messages = { changed = true } } }
+check   = { keyboard.region = "search", keyboard.typing = true }
+
+[[step]]
+id      = "words"
+key     = "Return"
+check   = { keyboard.region = "results", overlay.kind = "none" }
+expect  = "The results list the conversation with the word first, ringed, under Top hits."
+
+[[step]]
+id      = "meaning"
+event   = "meaning_ready"
+settle  = { watch_ms = 600 }
+check   = { keyboard.region = "results" }
+expect  = "The conversation with the word is still first and ringed; the list under it has not blanked or jumped while meaning joined."

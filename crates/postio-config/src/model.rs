@@ -49,6 +49,12 @@ pub struct FocusModel {
     pub embedding_model: String,
     #[serde(default)]
     pub text_recognition: bool,
+    #[serde(default = "crate::yes")]
+    pub rules_from_words: bool,
+    #[serde(default = "crate::yes")]
+    pub event_from_prose: bool,
+    #[serde(default = "crate::yes")]
+    pub contact_from_signature: bool,
     #[serde(default)]
     pub follow_ups: bool,
     #[serde(default)]
@@ -89,6 +95,9 @@ impl AccountSwitches {
             | ModelFeature::CatchUp
             | ModelFeature::AttachmentSummary
             | ModelFeature::ImageDescription
+            | ModelFeature::RulesFromWords
+            | ModelFeature::EventFromProse
+            | ModelFeature::ContactFromSignature
             | ModelFeature::FollowUps
             | ModelFeature::ScamWarnings
             | ModelFeature::Gist => None,
@@ -103,6 +112,9 @@ pub enum ModelFeature {
     DigestSummary,
     LikeThis,
     ImageDescription,
+    RulesFromWords,
+    EventFromProse,
+    ContactFromSignature,
     AttachmentSummary,
     Filing,
     ThreadSummary,
@@ -115,10 +127,13 @@ pub enum ModelFeature {
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 10] = [
+    pub const ALL: [ModelFeature; 13] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
+        ModelFeature::RulesFromWords,
+        ModelFeature::EventFromProse,
+        ModelFeature::ContactFromSignature,
         ModelFeature::ImageDescription,
         ModelFeature::AttachmentSummary,
         ModelFeature::Filing,
@@ -150,6 +165,9 @@ impl FocusModel {
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
             ModelFeature::ImageDescription => self.image_description,
+            ModelFeature::RulesFromWords => self.rules_from_words,
+            ModelFeature::EventFromProse => self.event_from_prose,
+            ModelFeature::ContactFromSignature => self.contact_from_signature,
             ModelFeature::FollowUps => self.follow_ups,
             ModelFeature::ScamWarnings => self.scam_warnings,
             ModelFeature::Gist => self.gist,

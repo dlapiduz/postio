@@ -142,9 +142,33 @@ fn opening_of(text: &str) -> String {
         .to_owned()
 }
 
+static MEANING_HELD: (std::sync::Mutex<bool>, std::sync::Condvar) =
+    (std::sync::Mutex::new(false), std::sync::Condvar::new());
+
+/// The demo's query embedder answers only once released, so a storyboard films the words first.
+pub fn hold_meaning() {
+    *MEANING_HELD.0.lock().expect("never poisoned") = true;
+}
+
+pub fn release_meaning() {
+    *MEANING_HELD.0.lock().expect("never poisoned") = false;
+    MEANING_HELD.1.notify_all();
+}
+
 fn scripted_model() -> postio_ai::fake::FakeRuntime {
     use postio_ai::fake::{FakeRuntime, Reply};
     FakeRuntime::new(|request| {
+        if request.path.ends_with("/embeddings") {
+            let held = MEANING_HELD.0.lock().expect("never poisoned");
+            drop(
+                MEANING_HELD
+                    .1
+                    .wait_while(held, |held| *held)
+                    .expect("never poisoned"),
+            );
+            let words = request.body["input"].as_str().unwrap_or_default();
+            return Reply::Embedding(postio_demo::meaning_of_words(words));
+        }
         let data = request.data();
         let data = data.strip_prefix("<<<").map_or(data, |fenced| {
             let inside = fenced.split_once('\n').map_or("", |(_, rest)| rest);

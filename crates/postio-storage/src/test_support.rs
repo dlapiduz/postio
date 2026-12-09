@@ -51,6 +51,9 @@ pub async fn copy_of(template: &Store) -> Store {
         .await
         .expect("the template's log folds into its file");
     let source = template.path().expect("a template that is a file");
+    if let Some(directory) = source.parent() {
+        keep_young_while_copied_from(directory);
+    }
     let root = scratch_root();
     let directory = new_scratch_dir(&root).expect("a scratch directory must always open");
     let path = directory.path().join("postio.db");
@@ -127,6 +130,12 @@ const SWEEP_MIN_AGE: Duration = Duration::from_secs(30 * 60);
 /// Cap on scratch directories between the grace period and `SWEEP_MIN_AGE`, so one busy day of
 /// leaks cannot build up (#442).
 const SWEEP_MAX_COUNT: usize = 200;
+
+fn keep_young_while_copied_from(directory: &Path) {
+    if let Ok(handle) = std::fs::File::open(directory) {
+        let _ = handle.set_modified(std::time::SystemTime::now());
+    }
+}
 
 /// Once per process: `memory()` runs in every test and a directory listing is not free.
 fn sweep_orphaned_scratch_dirs(dir: &Path) {
@@ -406,6 +415,23 @@ mod sweep_tests {
             other.is_dir(),
             "the sweep must only ever touch directories that are this \
              crate's: its own prefix, or a scratch database inside"
+        );
+    }
+
+    #[test]
+    fn a_template_still_being_copied_is_not_the_oldest_to_reclaim() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let template = scratch_dir(root.path(), "template", SWEEP_GRACE * 5);
+        for i in 0..SWEEP_MAX_COUNT {
+            scratch_dir(root.path(), &format!("n-{i:04}"), SWEEP_GRACE * 2);
+        }
+
+        keep_young_while_copied_from(&template);
+        sweep_now(root.path());
+
+        assert!(
+            template.is_dir(),
+            "a long run's template was swept while it still copies from it"
         );
     }
 
