@@ -152,14 +152,14 @@ maintainer's decision (FR-071).
 ## Slice B: reply suggestion (US2; FR-021; waits on spec 015)
 
 - [x] T032 `postio-ai`: `ReplySuggester` (R4).
-- [ ] T033 The composer's suggestion block, `mod+j`, `Tab`, `Esc`, one undo
+- [x] T033 The composer's suggestion block, `mod+j`, `Tab`, `Esc`, one undo
   step, never saved or synced before `Tab`.
 
 ## Slice H: writing help (US10; C18 to C21)
 
-- [ ] T034 Rewrite a draft or a selection (shorter, friendlier, more formal,
+- [x] T034 Rewrite a draft or a selection (shorter, friendlier, more formal,
   spelling and grammar), beside the draft until `Tab`.
-- [ ] T035 Short replies for a message that asks one simple thing.
+- [x] T035 Short replies for a message that asks one simple thing.
 - [x] T036 A subject from the body.
 - [x] T037 Checks before sending (a missing attachment, an unanswered
   question), debounced, never delaying Send (FR-067).

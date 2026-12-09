@@ -22,6 +22,7 @@ pub enum Part {
     CaptureCancel,
     ThreadChip,
     ForwardCard,
+    SuggestionChoice,
     CalendarRow,
     TodayRow,
     ProposalButton,
