@@ -179,7 +179,7 @@ maintainer's decision (FR-071).
   Done: `AttachmentSummariser` (D4), the request, its switch, `W` in the
   terminal's attachment menu, a button in GTK's chooser, and a section in the
   Mac's attachment menu with the statements in a sheet.
-- [ ] T040 Translation. Done: the Mac's half, `PostioKit.SystemTranslation`
+- [x] T040 Translation. Done: the Mac's half, `PostioKit.SystemTranslation`
   (a text's language by NaturalLanguage; translation over installed pairs
   only, never a download), conforming to `TranslatorFfi` as
   `AppleTranslator`; `Translator`, `Session.can_translate` and
@@ -191,7 +191,8 @@ maintainer's decision (FR-071).
   (`focus_translated_document`, marked "Translated on this Mac", Translate
   relabelled Original), `set_translation_language` with the person's first
   language, and macOS's download sheet only on the answer to the person's
-  Translate (FR-058). Left: the Mac's drawing of the reply's suggestion.
+  Translate (FR-058), and the reply's translation in the Mac composer's
+  suggestion block (`focus_translate_reply`, Cmd+Shift+L).
 - [x] T041 `Transcriber` over Speech: voice messages and audio attachments.
   Done: the Rust half, audio read through the `SystemReader` seam as
   `Transcript` units behind `[focus.model] transcription`; the Mac's reader

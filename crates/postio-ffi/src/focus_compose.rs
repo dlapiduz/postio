@@ -359,6 +359,13 @@ impl Session {
             });
     }
 
+    pub fn focus_translate_reply(&self, draft: crate::DraftFfi) {
+        self.focus_driver()
+            .input(postio_focus::Input::TranslateReply {
+                draft: own_words(&draft),
+            });
+    }
+
     /// Answers `FocusRewriteWanted { style }`. `selected` is the document's selection, and wins
     /// when it holds words; `draft` is `None` when there is no document to put a rewrite into.
     pub fn focus_rewrite(
