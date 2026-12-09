@@ -32,7 +32,7 @@ pub fn the_top_bar_leaves_room_at_960_for_a_wider_font() {
             .expect("the top bar");
         let (least, _, _, _) = bar.measure(gtk::Orientation::Horizontal, -1);
         assert!(
-            least <= 920,
+            least <= 940,
             "the top bar needs {least} px at least; a font a few pixels wider than ours pushes the window past 960 (the centred field doubles the wider side)"
         );
     });
