@@ -360,10 +360,10 @@ mod tests {
 
     #[test]
     fn the_meaning_screen_switches_semantic_search_on() {
-        let (text, _) = demo_config(Some(MEANING)).expect("a config");
+        let (text, _) = demo_config(postio_demo::Seed::Small, Some(MEANING)).expect("a config");
         let config = postio_config::Config::from_toml_str(&text).expect("it parses");
         assert!(config.focus.embedding_source().is_some(), "{text}");
-        let (plain, _) = demo_config(None).expect("a config");
+        let (plain, _) = demo_config(postio_demo::Seed::Small, None).expect("a config");
         let config = postio_config::Config::from_toml_str(&plain).expect("it parses");
         assert!(config.focus.embedding_source().is_none());
     }
