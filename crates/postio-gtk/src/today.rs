@@ -13,6 +13,7 @@ pub struct TodayView {
     content: gtk::Box,
     point: Point,
     rows: RefCell<Vec<gtk::Widget>>,
+    cursor: std::cell::Cell<Option<usize>>,
 }
 
 impl TodayView {
@@ -39,6 +40,7 @@ impl TodayView {
             content,
             point,
             rows: RefCell::new(Vec::new()),
+            cursor: std::cell::Cell::new(None),
         })
     }
 
@@ -66,6 +68,55 @@ impl TodayView {
         self.footer.set(footer);
     }
 
+    fn keep_cursor_in_view(self: &Rc<Self>) {
+        let view = Rc::clone(self);
+        glib::idle_add_local_once(move || {
+            let rows = view.rows.borrow();
+            let Some(at) = view.cursor.get() else {
+                return;
+            };
+            let (Some(row), Some(next)) = (
+                rows.get(at),
+                rows.get((at + 1).min(rows.len().saturating_sub(1))),
+            ) else {
+                return;
+            };
+            let (Some(row), Some(next)) = (
+                row.compute_bounds(&view.content),
+                next.compute_bounds(&view.content),
+            ) else {
+                return;
+            };
+            let adjustment = view.scroller.vadjustment();
+            let (top, bottom) = (
+                f64::from(row.y()),
+                f64::from(next.y() + next.height()) + f64::from(postio_widgets::widgets::space::S6),
+            );
+            if bottom > adjustment.value() + adjustment.page_size() {
+                adjustment.set_value(bottom - adjustment.page_size());
+            } else if top < adjustment.value() {
+                adjustment.set_value(top);
+            }
+        });
+    }
+
+    /// Whether the row after the one under the cursor is wholly in view, or the cursor row is the
+    /// last.
+    pub fn room_below_the_cursor(&self) -> bool {
+        let rows = self.rows.borrow();
+        let Some(at) = self.cursor.get() else {
+            return true;
+        };
+        let Some(row) = rows.get((at + 1).min(rows.len().saturating_sub(1))) else {
+            return true;
+        };
+        let Some(bounds) = row.compute_bounds(&self.content) else {
+            return false;
+        };
+        let adjustment = self.scroller.vadjustment();
+        f64::from(bounds.y() + bounds.height()) <= adjustment.value() + adjustment.page_size()
+    }
+
     pub fn has_keyboard(&self) -> bool {
         self.scroller.is_focus()
     }
@@ -80,7 +131,7 @@ impl TodayView {
             keys: screen
                 .footer
                 .iter()
-                .map(|hint| (hint.key.clone(), hint.label.clone()))
+                .map(|hint| (postio_ui::hints::short(&hint.key), hint.label.clone()))
                 .collect(),
             note: None,
         });
@@ -88,6 +139,7 @@ impl TodayView {
             self.content.remove(&child);
         }
         self.rows.borrow_mut().clear();
+        self.cursor.set(None);
         let mut place = 0u32;
         for part in &screen.parts {
             self.content.append(&heading(part));
@@ -108,11 +160,15 @@ impl TodayView {
             }
             for row in &part.rows {
                 let widget = self.row(row, place);
+                if row.cursor {
+                    self.cursor.set(Some(place as usize));
+                }
                 self.content.append(&widget);
                 self.rows.borrow_mut().push(widget.upcast());
                 place += 1;
             }
         }
+        self.keep_cursor_in_view();
     }
 
     fn row(self: &Rc<Self>, row: &TodayRow, place: u32) -> gtk::Box {
