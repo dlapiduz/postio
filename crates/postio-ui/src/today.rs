@@ -2,7 +2,7 @@ use jiff::tz::TimeZone;
 use postio_model::calendar::AgendaEntry;
 use postio_model::ids::{EventId, MessageId};
 use postio_model::listing::MarkerKind;
-use postio_model::today::{FollowUp, NeedsYou};
+use postio_model::today::{ComingUp, FollowUp, NeedsYou};
 use postio_model::{Bill, Order, OrderId, OrderStatus};
 
 use crate::times;
@@ -23,6 +23,7 @@ pub enum PartKind {
     OnTheWay,
     BillsDue,
     FollowUps,
+    ComingUp,
 }
 
 impl PartKind {
@@ -34,6 +35,7 @@ impl PartKind {
             PartKind::OnTheWay => "On the way",
             PartKind::BillsDue => "Bills due",
             PartKind::FollowUps => "Follow-ups",
+            PartKind::ComingUp => "Coming up",
         }
     }
 }
@@ -48,6 +50,7 @@ pub enum RowKey {
     BriefMore,
     Bill(MessageId),
     FollowUp(MessageId),
+    Coming(MessageId),
     More,
 }
 
@@ -150,6 +153,7 @@ pub struct Inputs<'a> {
     pub orders: &'a [Order],
     pub bills: &'a [Bill],
     pub follow_ups: &'a [FollowUp],
+    pub coming: &'a [ComingUp],
     /// What the model read in an order's mail about its arrival.
     pub readings: &'a std::collections::HashMap<OrderId, String>,
     pub brief: Option<&'a Brief>,
@@ -162,6 +166,7 @@ pub fn row_count(
     orders: &[Order],
     bills: &[Bill],
     follow_ups: &[FollowUp],
+    coming: &[ComingUp],
     brief: Option<&Brief>,
     now: jiff::Timestamp,
     zone: &TimeZone,
@@ -172,6 +177,7 @@ pub fn row_count(
         + orders.len()
         + bills.len()
         + follow_ups.len()
+        + coming_up(coming, now).len()
 }
 
 pub fn screen(inputs: &Inputs) -> TodayScreen {
@@ -181,6 +187,7 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
     let mut brief = inputs.brief.map(brief_rows).unwrap_or_default();
     let mut owed = bill_rows(inputs.bills, inputs.now, inputs.zone);
     let mut waiting = follow_up_rows(inputs.follow_ups, inputs.now, inputs.zone);
+    let mut ahead = coming_rows(inputs.coming, inputs.now, inputs.zone);
     if let Some(at) = inputs.cursor {
         for (place, row) in brief
             .iter_mut()
@@ -189,6 +196,7 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
             .chain(on_the_way.iter_mut())
             .chain(owed.iter_mut())
             .chain(waiting.iter_mut())
+            .chain(ahead.iter_mut())
             .enumerate()
         {
             row.cursor = place == at;
@@ -238,6 +246,14 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
             kind: PartKind::FollowUps,
             note: String::new(),
             rows: waiting,
+            empty: "",
+        });
+    }
+    if !ahead.is_empty() {
+        parts.push(TodayPart {
+            kind: PartKind::ComingUp,
+            note: String::new(),
+            rows: ahead,
             empty: "",
         });
     }
@@ -294,6 +310,40 @@ fn order_rows(
             mark: String::new(),
             why: None,
             cursor: false,
+        })
+        .collect()
+}
+
+pub const COMING_UP_DAYS: i64 = 7;
+
+fn coming_up(coming: &[ComingUp], now: jiff::Timestamp) -> Vec<&ComingUp> {
+    let end = now + jiff::SignedDuration::from_hours(24 * COMING_UP_DAYS);
+    let mut shown: Vec<&ComingUp> = coming
+        .iter()
+        .filter(|item| item.start >= now && item.start < end)
+        .collect();
+    shown.sort_by_key(|item| (item.start, item.message));
+    shown
+}
+
+fn coming_rows(coming: &[ComingUp], now: jiff::Timestamp, zone: &TimeZone) -> Vec<TodayRow> {
+    coming_up(coming, now)
+        .into_iter()
+        .map(|item| {
+            let at = item.start.to_zoned_datetime(zone.clone());
+            let when = format!("{} {}", at.strftime("%a %-d %b"), times::time(at.time()));
+            TodayRow {
+                key: RowKey::Coming(item.message),
+                title: item.title.clone(),
+                detail: if item.place.is_empty() {
+                    when
+                } else {
+                    format!("{when} \u{b7} {}", item.place)
+                },
+                mark: "Add to calendar".to_owned(),
+                why: None,
+                cursor: false,
+            }
         })
         .collect()
 }

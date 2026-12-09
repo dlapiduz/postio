@@ -648,15 +648,6 @@ pub struct EventProposal {
     pub quote: String,
 }
 
-/// Something dated that mail says is coming, read from the message and not yet in the calendar.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ComingProposal {
-    pub message: MessageId,
-    pub title: String,
-    pub start: jiff::Timestamp,
-    pub place: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProposedRule {
     Keep(String),
@@ -898,7 +889,7 @@ pub enum Resp {
     ComposeCheck(Option<ComposeNote>),
     RulesFromWords(Option<RulesProposal>),
     EventFromProse(Option<EventProposal>),
-    ComingUp(Vec<ComingProposal>),
+    ComingUp(Vec<postio_model::today::ComingUp>),
     ContactFromSignature(Option<ContactProposal>),
     SuggestReply(Option<Vec<Vec<String>>>),
     Rewrite(Option<String>),

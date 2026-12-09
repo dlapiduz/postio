@@ -2319,7 +2319,7 @@ impl Client {
     pub async fn coming_up(
         &self,
         now: jiff::Timestamp,
-    ) -> Result<Vec<crate::protocol::ComingProposal>, StoreError> {
+    ) -> Result<Vec<postio_model::today::ComingUp>, StoreError> {
         self.read(
             Req::ComingUp(now),
             "what is coming up",

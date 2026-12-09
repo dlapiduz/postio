@@ -1252,12 +1252,28 @@ fn on_an_event_the_footer_offers_only_what_acts_on_an_event() {
         conflict: false,
     };
     let _ = focus.handle_on(
+fn a_booking(message: i64) -> postio_model::today::ComingUp {
+    postio_model::today::ComingUp {
+        message: MessageId::new(message),
+        title: "Flight to Lisbon".to_owned(),
+        start: jiff::Timestamp::now() + jiff::SignedDuration::from_hours(48),
+        place: String::new(),
+    }
+}
+
+fn opened_with_a_booking() -> (FocusController, Vec<Effect>) {
+    let mut focus = linux();
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&asked).expect("Today reads the store");
+    let answered = focus.handle_on(
         Input::Reply(
             ticket,
             Reply::Today {
                 stamp,
                 needs: Ok(vec![mail(1, MarkerKind::Question, 0)]),
                 events: Ok(vec![event]),
+                needs: Ok(Vec::new()),
+                events: Ok(Vec::new()),
                 orders: Ok(Vec::new()),
                 bills: Ok(Vec::new()),
                 follow_ups: Ok(Vec::new()),
@@ -1311,4 +1327,40 @@ fn on_an_order_the_footer_says_what_done_does() {
     let labels = footer_labels(&screen);
     assert!(labels.contains(&"dismiss order".to_owned()), "{labels:?}");
     assert!(!labels.contains(&"archive".to_owned()), "{labels:?}");
+    let (ticket, request) = asks(&answered)
+        .into_iter()
+        .find(|(_, request)| matches!(request, Request::ComingUp { .. }))
+        .expect("Today asks what is coming up, apart from its own read");
+    let Request::ComingUp { stamp, .. } = request else {
+        unreachable!()
+    };
+    let shown = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Coming {
+                stamp,
+                answer: Ok(vec![a_booking(9)]),
+            },
+        ),
+        &NoRows,
+    );
+    (focus, shown)
+}
+
+#[test]
+fn what_is_coming_up_fills_in_after_the_screen_is_drawn() {
+    let (_, shown) = opened_with_a_booking();
+    let screen = drawn(&shown).expect("drawn");
+    assert_eq!(titles(&screen, PartKind::ComingUp), ["Flight to Lisbon"]);
+}
+
+#[test]
+fn return_on_a_booking_opens_its_message_and_asks_for_the_event() {
+    let (mut focus, _) = opened_with_a_booking();
+    let opened = press(&mut focus, CommandId::OpenMessage);
+    assert!(
+        format!("{opened:?}").contains("EventFromProse"),
+        "the event offer is asked for on the message: {opened:?}"
+    );
+    assert!(format!("{opened:?}").contains("MessageId(9)"), "{opened:?}");
 }

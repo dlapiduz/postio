@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use postio_ai::Model;
-use postio_client::protocol::{ComingProposal, ContactProposal, EventProposal};
+use postio_client::protocol::{ContactProposal, EventProposal};
 use postio_config::ModelFeature;
 use postio_model::MessageId;
 use postio_model::listing::StoreError;
+use postio_model::today::ComingUp;
 
 use crate::Inner;
 
@@ -140,7 +141,7 @@ const INBOX_WINDOW: u32 = 50;
 pub(crate) async fn coming_up(
     inner: &Inner,
     now: jiff::Timestamp,
-) -> Result<Vec<ComingProposal>, StoreError> {
+) -> Result<Vec<ComingUp>, StoreError> {
     let end = now + jiff::SignedDuration::from_hours(24 * COMING_DAYS);
     let zone = jiff::tz::TimeZone::system();
     let (candidates, held) = {
@@ -190,7 +191,7 @@ pub(crate) async fn coming_up(
             .iter()
             .any(|entry| entry.start == start && entry.title.eq_ignore_ascii_case(&event.title));
         if start >= now && start < end && !already {
-            found.push(ComingProposal {
+            found.push(ComingUp {
                 message,
                 title: event.title,
                 start,
