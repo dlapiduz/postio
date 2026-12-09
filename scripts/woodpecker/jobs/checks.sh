@@ -10,8 +10,11 @@ scripts/check.sh
 
 if [ "$(scripts/ci-tooling-needed.sh "$WP_EVENT" < "$WP_CHANGED")" = yes ]; then
     section "tooling self-tests"
-    # test-ffi-bindgen.py builds postio-ffi (the macos workflow runs it); the review bundle's
-    # self-test runs in the rust job, which has built postio-storyboard.
+    # test-ffi-bindgen.py builds postio-ffi, minutes of a job that compiles nothing else; the review
+    # bundle's self-test runs in the tests workflow, which has built postio-storyboard.
+    # Emptied first: the runner counts the logs to prove every test ran, and a persistent tree
+    # kept one from a self-test since deleted (154 of 153).
+    rm -rf "$WP_TREE/target/self-test-logs"
     nice -n 10 scripts/run-self-tests.sh --logs "$WP_TREE/target/self-test-logs" \
         --skip test-ffi-bindgen.py --skip test-review-bundle-paths.py
 fi
