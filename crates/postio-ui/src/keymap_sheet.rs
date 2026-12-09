@@ -135,6 +135,9 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::RetrySend
         | C::CancelSend
         | C::DismissMarker
+        | C::DismissOrder
+        | C::DismissBill
+        | C::DismissWarning
         | C::MoreActions
         | C::PickerChoose0
         | C::PickerChoose1
@@ -186,6 +189,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CloseWindow
         | C::GoToCalendar
         | C::GoToMail
+        | C::GoToToday
         | C::GoToProposals => Some(G::GoAndFind),
 
         C::SaveSearch
@@ -322,6 +326,14 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::ScheduleSend
         | C::SaveDraft
         | C::DiscardDraft
+        | C::SuggestReply
+        | C::RewriteShorter
+        | C::RewriteFriendlier
+        | C::RewriteFormal
+        | C::FixGrammar
+        | C::TranslateReply
+        | C::UseSuggestion
+        | C::DismissSuggestion
         | C::AttachFile
         | C::CopyFields
         | C::InsertImage
@@ -353,6 +365,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::BulletList
         | C::NumberedList
         | C::InsertLink
+        | C::SuggestSubject
         | C::QuoteBlock
         | C::ShowNewer
         | C::ExpandQuoted
@@ -387,6 +400,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::RebuildAccountIndex
         | C::SetDefaultAccount
         | C::MapMailboxRole => None,
+        C::TranslateMessage => None,
     }
 }
 

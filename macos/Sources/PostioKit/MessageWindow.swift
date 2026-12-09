@@ -17,6 +17,14 @@ public protocol MessageWindowSource: AnyObject, Sendable {
     func clearListMail(_ message: Int64, _ delete: Bool) -> String?
     func readingAttachment(_ name: String) -> String
     func attachmentSummary(_ attachment: Int64, name: String) async -> AttachmentSaidFfi
+    func describingAttachment(_ name: String) -> String
+    func imageDescription(_ attachment: Int64, name: String) async -> AttachmentSaidFfi
+    func describableImages(_ message: Int64) -> [Int64]
+    func focusTranslatedDocument(message: Int64, text: String, mainWidth: Int32)
+        -> FocusReaderDocumentFfi
+    func translationRefusal(_ shown: TranslationFfi) -> String?
+    func earlierAbout(_ message: Int64) async -> EarlierFfi?
+    func openConversation(_ link: String)
 }
 
 extension PostioSession: MessageWindowSource {}
@@ -30,6 +38,12 @@ public final class MessageWindowModel {
         public let message: Int64
         public let index: UInt32
         public let total: UInt32
+    }
+
+    public struct Download: Equatable, Sendable {
+        public let message: Int64
+        public let from: String
+        public let to: String
     }
 
     public struct Said: Equatable, Sendable {
@@ -95,8 +109,25 @@ public final class MessageWindowModel {
     @ObservationIgnored private let handOff: (URL) -> Void
     public private(set) var notice: String?
     public private(set) var said: Said?
+    private var dismissedWarning: Int64?
+    /// What the model sees in the shown message's pictures, by attachment, for VoiceOver to read.
+    /// Filled only while VoiceOver is on, apart from the work `settled` waits for: a fresh window
+    /// shows after that, and must not wait on a model.
+    public private(set) var descriptions: [Int64: String] = [:]
     public private(set) var summary: ThreadSummaryFfi?
+    /// Other conversations about the displayed message. Asked once its words are drawn and apart
+    /// from the work `settled` waits for, so neither the body nor a fresh window waits on the scan.
+    public private(set) var earlier: EarlierFfi?
+    @ObservationIgnored private var earlierFor: Int64?
+    @ObservationIgnored private var earlierTask: Task<Void, Never>?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    @ObservationIgnored private let voiceOver: @MainActor () -> Bool
+    @ObservationIgnored private var describedFor: Int64?
+    @ObservationIgnored private var describing: Task<Void, Never>?
+    /// A pair macOS has not installed, for its own sheet to offer. Set only by the answer to the
+    /// person's Translate, so a message merely opened downloads nothing.
+    public private(set) var download: Download?
+    @ObservationIgnored private var translated: (message: Int64, text: String)?
     @ObservationIgnored private var away = false
     /// Not started again for this message until another is shown.
     @ObservationIgnored private var settledRead: Int64?
@@ -107,6 +138,7 @@ public final class MessageWindowModel {
         markRead: @escaping (Int64) -> Void = { _ in },
         matchEdge: @escaping (Bool) -> Void = { _ in },
         handOff: @escaping (URL) -> Void = { _ in },
+        voiceOver: @escaping @MainActor () -> Bool = { false },
         schedule: @escaping @MainActor (TimeInterval, @escaping () -> Void) -> DwellClock.Cancellable =
             DwellClock.afterOnMain
     ) {
@@ -115,6 +147,7 @@ public final class MessageWindowModel {
         self.markRead = markRead
         self.matchEdge = matchEdge
         self.handOff = handOff
+        self.voiceOver = voiceOver
         dwell = DwellClock(schedule: schedule) { [weak self] message in
             self?.dwellRanOut(message)
         }
@@ -203,7 +236,16 @@ public final class MessageWindowModel {
         notice = nil
         noticeTask?.cancel()
         said = nil
+        dismissedWarning = nil
+        descriptions = [:]
+        describedFor = nil
+        describing?.cancel()
+        translated = nil
+        download = nil
         summary = nil
+        earlier = nil
+        earlierFor = nil
+        earlierTask?.cancel()
         if wasOpen != (false, false) { tell() }
     }
 
@@ -296,11 +338,20 @@ public final class MessageWindowModel {
         guard displayed != nil else { return }
         let source = engine
         say(source.readingAttachment(name))
+        ask { await source.attachmentSummary(attachment, name: name) }
+    }
+
+    public func askDescribe(_ attachment: Int64, name: String) {
+        guard displayed != nil else { return }
+        let source = engine
+        say(source.describingAttachment(name))
+        ask { await source.imageDescription(attachment, name: name) }
+    }
+
+    private func ask(_ answer: @escaping @Sendable () async -> AttachmentSaidFfi) {
         pending.append(
             Task { [weak self] in
-                let answer = await Task.detached {
-                    await source.attachmentSummary(attachment, name: name)
-                }.value
+                let answer = await Task.detached { await answer() }.value
                 guard let self, self.place != nil else { return }
                 switch answer {
                 case let .said(title, statements):
@@ -309,6 +360,75 @@ public final class MessageWindowModel {
                     self.say(words)
                 }
             })
+    }
+
+    /// Whether `message` may show the warning its view carries.
+    public func warns(_ message: Int64) -> Bool {
+        dismissedWarning != message
+    }
+
+    public func warningDismissed(_ message: Int64) {
+        guard shown == message else { return }
+        dismissedWarning = message
+    }
+
+    private func describeForVoiceOver(_ message: Int64, parts: [FocusAttachmentFfi]) {
+        guard describedFor != message else { return }
+        describedFor = message
+        descriptions = [:]
+        describing?.cancel()
+        guard !parts.isEmpty, voiceOver() else { return }
+        let source = engine
+        describing = Task { [weak self] in
+            let pictures = await Task.detached { source.describableImages(message) }.value
+            for part in parts where pictures.contains(part.id) {
+                let answer = await Task.detached {
+                    await source.imageDescription(part.id, name: part.name)
+                }.value
+                guard let self, !Task.isCancelled, self.displayed == message else { return }
+                if case let .said(_, statements) = answer, let seen = statements.first?.text {
+                    self.descriptions[part.id] = seen
+                }
+            }
+        }
+    }
+
+    public func translation(message: Int64, shown: TranslationFfi?) {
+        guard place != nil, self.shown == message else { return }
+        switch shown {
+        case let .translated(text, _, _):
+            translated = (message, text)
+            loadDocument(keepingScroll: false)
+        case nil:
+            guard translated != nil else { return }
+            translated = nil
+            loadDocument(keepingScroll: false)
+        case let .notInstalled(from, to):
+            download = Download(message: message, from: from, to: to)
+        case let refused?:
+            if let words = engine.translationRefusal(refused) { say(words) }
+        }
+    }
+
+    /// `true` when Translate is to be asked again: the pair is here now and the message still is.
+    public func downloadAnswered(installed: Bool) -> Bool {
+        guard let asked = download else { return false }
+        download = nil
+        return installed && shown == asked.message
+    }
+
+    private func documentReader(_ message: Int64) -> @Sendable () -> FocusReaderDocumentFfi {
+        let source = engine
+        let chosen = chosen
+        let width = mainWidth
+        if let translated, translated.message == message {
+            let text = translated.text
+            return { source.focusTranslatedDocument(message: message, text: text, mainWidth: width) }
+        }
+        return {
+            source.focusReaderDocument(
+                message: message, remote: .blocked, chosen: chosen, mainWidth: width)
+        }
     }
 
     public func dismissSaid() {
@@ -445,6 +565,9 @@ public final class MessageWindowModel {
     private func show(_ message: Int64) {
         shown = message
         chosen = nil
+        dismissedWarning = nil
+        translated = nil
+        download = nil
         settledRead = nil
         armDwell()
         read(message, keepingScroll: false)
@@ -455,15 +578,13 @@ public final class MessageWindowModel {
         let token = gate.begin()
         let documentToken = documentGate.begin()
         let source = engine
-        let chosen = chosen
-        let width = mainWidth
+        let readDocument = documentReader(message)
         pending.append(
             Task { [weak self] in
                 let (view, document) = await Task.detached {
                     async let view = source.focusMessageView(
                         message: message, index: place.index, total: place.total)
-                    async let document = source.focusReaderDocument(
-                        message: message, remote: .blocked, chosen: chosen, mainWidth: width)
+                    async let document = readDocument()
                     return await (view, document)
                 }.value
                 guard let self, self.gate.isCurrent(token), self.documentGate.isCurrent(documentToken)
@@ -488,7 +609,26 @@ public final class MessageWindowModel {
         displayed = screen.message
         view = screen.view
         document = screen.document
+        describeForVoiceOver(screen.message, parts: screen.view.attachments)
         arrive(at: screen.message)
+        if earlierFor != screen.message { askEarlier(about: screen.message) }
+    }
+
+    private func askEarlier(about message: Int64) {
+        earlierFor = message
+        earlier = nil
+        earlierTask?.cancel()
+        let source = engine
+        earlierTask = Task { [weak self] in
+            let found = await Task.detached { await source.earlierAbout(message) }.value
+            guard let self, self.displayed == message, self.earlierFor == message else { return }
+            self.earlier = found
+        }
+    }
+
+    public func openEarlier(_ row: EarlierRowFfi) {
+        guard place != nil else { return }
+        engine.openConversation(row.link)
     }
 
     public func showSummary(_ view: ThreadSummaryFfi?) {
@@ -534,15 +674,10 @@ public final class MessageWindowModel {
             return
         }
         let token = documentGate.begin()
-        let source = engine
-        let chosen = chosen
-        let width = mainWidth
+        let readDocument = documentReader(message)
         pending.append(
             Task { [weak self] in
-                let document = await Task.detached {
-                    source.focusReaderDocument(
-                        message: message, remote: .blocked, chosen: chosen, mainWidth: width)
-                }.value
+                let document = await Task.detached { readDocument() }.value
                 guard let self, self.documentGate.isCurrent(token), self.displayed == message else { return }
                 self.keepsScroll = keepingScroll
                 self.document = document

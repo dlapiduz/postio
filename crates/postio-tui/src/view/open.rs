@@ -584,6 +584,22 @@ pub fn document(app: &App, theme: &Theme, width: u16, now: jiff::ZonedDateTime) 
             rows.plain(Line::from(spans));
         }
     }
+    if let Some(asked) = &member.asked {
+        let style = theme.style(Role::Warning);
+        let said = Line::styled(postio_ui::reader::watched::said(asked.as_str()), style);
+        for (at, wrapped) in wrap(&said, usize::from(width).saturating_sub(6))
+            .into_iter()
+            .enumerate()
+        {
+            let mut spans = vec![if at == 0 {
+                label("Asks")
+            } else {
+                Span::raw("      ")
+            }];
+            spans.extend(wrapped.spans);
+            rows.plain(Line::from(spans));
+        }
+    }
     rows.hairline();
 
     let carded = row.is_some_and(|row| app.marker_shown(row, member));
@@ -741,7 +757,7 @@ fn action_verbs(app: &App, folded: bool) -> Vec<focus_dialog::Verb> {
             .filter(|item| allowed.contains(&item.command))
             .copied()
             .collect(),
-        None => focus_dialog::OPEN_TOOLBAR
+        None => focus_dialog::open_toolbar(false)
             .iter()
             .filter(|item| {
                 if folded {
@@ -766,7 +782,7 @@ pub fn folded(app: &App, width: u16, inside: u16) -> bool {
         return true;
     }
     let theme = crate::theme::Theme::plain();
-    let all: Vec<focus_dialog::Verb> = focus_dialog::OPEN_TOOLBAR
+    let all: Vec<focus_dialog::Verb> = focus_dialog::open_toolbar(false)
         .iter()
         .filter(|item| item.command != CommandId::MoreActions)
         .copied()
@@ -1426,6 +1442,32 @@ mod tests {
         assert!(narrow.contains("example.org."), "the end of it:\n{narrow}");
     }
 
+    #[test]
+    fn a_sentence_the_model_flagged_is_a_line_under_the_header_and_ordinary_mail_has_none() {
+        let asked = "Send me the code from your phone today.";
+        let mut app = opened((120, 36));
+        assert!(!screen(120, 36, &app).contains("Asks"));
+        update(
+            &mut app,
+            Input::Watched {
+                message: MessageId::new(6),
+                warning: Some(asked.to_owned()),
+            },
+        );
+        let drawn = screen(120, 36, &app);
+        let lines = lines_of(&drawn);
+        let at = lines
+            .iter()
+            .position(|line| line.contains(asked))
+            .unwrap_or_else(|| panic!("the sentence is drawn:\n{drawn}"));
+        assert!(lines[at].contains("Asks"), "{drawn}");
+        let cc = lines
+            .iter()
+            .position(|line| line.contains("Cc"))
+            .expect("Cc");
+        assert!(at > cc, "under the recipients:\n{drawn}");
+    }
+
     fn lines_of(drawn: &str) -> Vec<&str> {
         drawn.lines().collect()
     }
@@ -1938,7 +1980,7 @@ mod tests {
         let mut lease = postio_model::Attachment::new(MessageId::new(6), "application/pdf", 4_000);
         lease.id = postio_model::ids::AttachmentId::new(9);
         lease.filename = Some("lease.pdf".to_owned());
-        app.hold_attachment_for_tests(lease, summaries);
+        app.hold_attachment_for_tests(lease, false, summaries);
         app
     }
 
@@ -2004,6 +2046,73 @@ mod tests {
             },
         );
         assert_eq!(on.notice(), Some("Nothing to say about lease.pdf"));
+    }
+
+    fn with_a_picture(describes: bool) -> App {
+        let mut app = inbox((120, 36));
+        enter_thread(&mut app, &[6]);
+        let mut picture = postio_model::Attachment::new(MessageId::new(6), "image/png", 4_000);
+        picture.id = postio_model::ids::AttachmentId::new(9);
+        picture.filename = Some("harbor.png".to_owned());
+        app.hold_attachment_for_tests(picture, describes, false);
+        app
+    }
+
+    #[test]
+    fn d_on_a_picture_describes_it_in_plain_words_and_enter_leaves_it_alone() {
+        let mut app = with_a_picture(true);
+        update(&mut app, press('A'));
+        assert!(screen(120, 36, &app).contains("d: describe"));
+
+        let asked = update(&mut app, press('d'));
+        assert!(
+            asked.contains(&Effect::Describe {
+                attachment: postio_model::ids::AttachmentId::new(9),
+                name: "harbor.png".to_owned()
+            }),
+            "{asked:?}"
+        );
+        assert_eq!(app.notice(), Some("Looking at harbor.png\u{2026}"));
+
+        update(
+            &mut app,
+            Input::Described {
+                name: "harbor.png".to_owned(),
+                found: Ok(Some("A harbor at dawn, with <b>two</b> boats.".to_owned())),
+            },
+        );
+        let drawn = screen(120, 36, &app);
+        assert!(drawn.contains("About harbor.png"), "{drawn}");
+        assert!(
+            drawn.contains("A harbor at dawn, with <b>two</b> boats."),
+            "{drawn}"
+        );
+        let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(
+            !effects.iter().any(|e| matches!(e, Effect::SavePart { .. })),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn without_the_switch_d_asks_nothing_and_with_no_answer_it_says_so() {
+        let mut off = with_a_picture(false);
+        update(&mut off, press('A'));
+        assert!(!screen(120, 36, &off).contains("d: describe"));
+        let asked = update(&mut off, press('d'));
+        assert!(!asked.iter().any(|e| matches!(e, Effect::Describe { .. })));
+
+        let mut on = with_a_picture(true);
+        update(&mut on, press('A'));
+        update(&mut on, press('d'));
+        update(
+            &mut on,
+            Input::Described {
+                name: "harbor.png".to_owned(),
+                found: Ok(None),
+            },
+        );
+        assert_eq!(on.notice(), Some("Nothing to say about harbor.png"));
     }
 
     #[test]

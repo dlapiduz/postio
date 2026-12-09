@@ -44,4 +44,5 @@ mod source_view;
 mod thread_bar;
 mod thread_list;
 mod thread_summary;
+mod today;
 mod tokens;

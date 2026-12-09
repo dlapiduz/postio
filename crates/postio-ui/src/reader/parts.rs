@@ -336,6 +336,20 @@ pub const SAVE: &str = "Save";
 
 pub const SAVE_ALL: &str = "Save all";
 
+pub const DESCRIBE: &str = "Describe";
+
+pub fn describing(name: &str) -> String {
+    format!("Looking at {name}\u{2026}")
+}
+
+pub fn about(name: &str) -> String {
+    format!("About {name}")
+}
+
+pub fn nothing_to_describe(name: &str) -> String {
+    format!("Nothing to say about {name}")
+}
+
 pub const WHATS_IN_IT: &str = "What's in it?";
 
 pub fn whats_in(name: &str) -> String {

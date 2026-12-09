@@ -266,7 +266,7 @@ def run_case(
     git("commit", "-q", "-m", "init", cwd=root)
     git("remote", "add", "origin", str(origin), cwd=root)
     git("push", "-q", "origin", "main", cwd=root)
-    git("checkout", "-q", "-b", "issue-1-x", cwd=root)
+    git("checkout", "-q", "-b", "batch/1-x", cwd=root)
 
     advance_main(origin, base / name / "bump", incoming, "chore: main moves")
 

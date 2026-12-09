@@ -625,6 +625,74 @@ pub async fn focus_counts(
     })
 }
 
+pub async fn follow_ups_waiting(
+    database: &Store,
+) -> Result<Vec<postio_model::today::FollowUp>, postio_model::listing::StoreError> {
+    let read = async {
+        let connection = database.read().await?;
+        postio_storage::repository::ReminderRepository::new(&connection)
+            .waiting(FOLLOW_UPS_SHOWN)
+            .await
+    };
+    read.await.map_err(|error| {
+        tracing::warn!(%error, "could not read the replies awaited");
+        postio_model::listing::StoreError::new(error.to_string())
+    })
+}
+
+const FOLLOW_UPS_SHOWN: u32 = 20;
+
+pub async fn bills_due(
+    database: &Store,
+) -> Result<Vec<postio_model::Bill>, postio_model::listing::StoreError> {
+    let read = async {
+        let connection = database.read().await?;
+        postio_storage::repository::BillRepository::new(&connection)
+            .unpaid(BILLS_SHOWN)
+            .await
+    };
+    read.await.map_err(|error| {
+        tracing::warn!(%error, "could not read the bills due");
+        postio_model::listing::StoreError::new(error.to_string())
+    })
+}
+
+pub async fn on_the_way(
+    database: &Store,
+    now: jiff::Timestamp,
+) -> Result<Vec<postio_model::Order>, postio_model::listing::StoreError> {
+    let read = async {
+        let connection = database.read().await?;
+        postio_storage::repository::OrderRepository::new(&connection)
+            .on_the_way(now, ORDERS_SHOWN)
+            .await
+    };
+    read.await.map_err(|error| {
+        tracing::warn!(%error, "could not read what is on the way");
+        postio_model::listing::StoreError::new(error.to_string())
+    })
+}
+
+const BILLS_SHOWN: u32 = 20;
+
+const ORDERS_SHOWN: u32 = 20;
+
+pub async fn needs_you(
+    database: &Store,
+    now: jiff::Timestamp,
+) -> Result<Vec<postio_model::today::NeedsYou>, postio_model::listing::StoreError> {
+    let read = async {
+        let connection = database.read().await?;
+        let threads = postio_storage::repository::ThreadRepository::new(&connection);
+        let inboxes = threads.unified_inboxes().await?;
+        threads.needs_you(&inboxes, now).await
+    };
+    read.await.map_err(|error| {
+        tracing::warn!(%error, "could not read what needs the person");
+        postio_model::listing::StoreError::new(error.to_string())
+    })
+}
+
 /// Ranked by `postio_ui::recipients::suggest`, the rule the desktop applies to its directory in
 /// memory.
 pub async fn recipients(

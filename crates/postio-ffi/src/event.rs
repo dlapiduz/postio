@@ -441,6 +441,25 @@ pub enum UiEvent {
     FocusComposerDraft {
         draft: crate::DraftFfi,
     },
+    FocusSuggestReplyWanted,
+    FocusRewriteWanted {
+        style: crate::focus_compose::RewriteStyleFfi,
+    },
+    FocusSuggestion {
+        view: Option<crate::focus_compose::SuggestionFfi>,
+    },
+    FocusInsertSuggestion {
+        paragraphs: Vec<String>,
+        replacing: crate::focus_compose::ReplacingFfi,
+    },
+    FocusDraftNote {
+        line: Option<String>,
+    },
+    FocusSubjectSuggested {
+        text: String,
+        keys: String,
+        spoken: String,
+    },
     /// Save what the composer holds -- open, or just closed -- now, and say
     /// how it went with `focus_draft_saved(composition, …)`.
     FocusSaveDraft {
@@ -547,6 +566,13 @@ pub enum UiEvent {
     FocusCatchUp {
         view: Option<crate::focus_summary::ThreadSummaryFfi>,
     },
+    FocusToday {
+        screen: crate::focus_today::TodayScreenFfi,
+    },
+    FocusPassage {
+        message: i64,
+        quote: String,
+    },
     FocusOpenInBrowser {
         url: String,
     },
@@ -576,6 +602,13 @@ pub enum UiEvent {
     },
     FocusSource {
         verb: crate::focus_source::SourceVerbFfi,
+    },
+    FocusTranslation {
+        message: i64,
+        shown: Option<crate::TranslationFfi>,
+    },
+    FocusWarningDismissed {
+        message: i64,
     },
 }
 

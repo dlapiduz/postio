@@ -1,0 +1,52 @@
+# A message that asks for a code or a payment from somebody the person never wrote to gets one
+# line under its header: the sentence that asks, as the message wrote it, and Dismiss. It warns
+# and says nothing more; a message without the line is not called safe (spec 018 FR-064, T048).
+#
+# The `watched` seed keeps the line a model would have kept for the opened row, so the storyboard
+# needs no model. The same row's gist stands in the list where its snippet did (T049).
+apps   = ["focus"]
+proof  = "pinned"
+seed   = "watched"
+source = { kind = "flow", ref = "specs/018-ai-assistance T048" }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 1 }
+
+[[step]]
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 2 }
+
+[[step]]
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 3 }
+
+[[step]]
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 4 }
+
+[[step]]
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 5 }
+
+[[step]]
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 6 }
+
+[[step]]
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 7 }
+
+[[step]]
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 8 }
+expect  = "The cold introduction from somebody never written to shows a one-line gist where its snippet was."
+
+[[step]]
+command = "open_message"
+settle  = { until = { app.focus.reading.warned = "Please confirm your account password so we can start the trial today." } }
+check   = { view = "reader", keyboard.region = "reader", app.focus.reading.warned = "Please confirm your account password so we can start the trial today." }
+expect  = "The message opens with one line under the subject: the sentence that asks, in quotation marks, then Be careful, and a Dismiss warning button, under the subject and labels and above the sender. It reads as a warning, not as a quiet note. Nothing else about the message changes."

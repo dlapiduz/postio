@@ -36,6 +36,7 @@ impl Read {
                     .focus
                     .model_for(postio_config::model::ModelFeature::LikeThis)
                     .is_some(),
+                describe_images: config.focus.describes_images(),
                 attachment_summary: config
                     .focus
                     .model_for(postio_config::model::ModelFeature::AttachmentSummary)
@@ -79,6 +80,16 @@ pub fn set_reading(path: &Path, reading: postio_config::Reading) -> Result<(), S
             .map_err(|error| error.to_string()),
         None => Ok(()),
     }
+}
+
+pub fn set_model_switch(
+    path: &Path,
+    feature: postio_config::ModelFeature,
+    on: bool,
+) -> Result<(), String> {
+    let edited = postio_config::patch_model_switch(&text(path), feature, on)
+        .map_err(|error| error.to_string())?;
+    postio_config::Config::write_text_to_path(&edited, path).map_err(|error| error.to_string())
 }
 
 pub fn pinned(config: &postio_config::Config) -> Vec<Saved> {
@@ -148,6 +159,28 @@ mod tests {
             Read::of(&config).with_contacts(None).features.digest_rules,
             1
         );
+    }
+
+    #[test]
+    fn the_filing_switch_is_written_into_the_model_and_the_rest_of_the_file_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            "# my own notes\n[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"llama\"\n",
+        )
+        .unwrap();
+        set_model_switch(&path, postio_config::ModelFeature::Filing, true).expect("written");
+        let after = text(&path);
+        assert!(after.starts_with("# my own notes\n"), "{after}");
+        let model = postio_config::Config::from_toml_str(&after)
+            .unwrap()
+            .focus
+            .model
+            .unwrap();
+        assert!(model.switched_on(postio_config::ModelFeature::Filing));
+        std::fs::write(&path, "").unwrap();
+        assert!(set_model_switch(&path, postio_config::ModelFeature::Filing, true).is_err());
     }
 
     #[test]

@@ -788,6 +788,24 @@ fn rules_from_words_is_on_with_a_model_and_can_be_switched_off() {
 }
 
 #[test]
+fn the_subject_and_the_checks_are_on_with_a_model_and_each_has_its_own_switch() {
+    use postio_config::ModelFeature::{ComposeChecks, ComposeSubject};
+    let on = check(MODEL).config.expect("a config");
+    assert!(on.focus.model_for(ComposeSubject).is_some());
+    assert!(on.focus.model_for(ComposeChecks).is_some());
+    let off = check(&format!("{MODEL}compose_subject = false\n"))
+        .config
+        .expect("a config");
+    assert!(off.focus.model_for(ComposeSubject).is_none());
+    assert!(off.focus.model_for(ComposeChecks).is_some());
+    let none = check("").config.expect("a config");
+    assert!(
+        none.focus.model_for(ComposeSubject).is_none(),
+        "no section, no model"
+    );
+}
+
+#[test]
 fn filing_by_the_model_is_off_until_switched_on() {
     use postio_config::ModelFeature::Filing;
     let off = check(MODEL).config.expect("a config");
@@ -999,6 +1017,24 @@ fn a_vault_path_that_is_not_a_folder_on_this_computer_or_a_note_outside_it_is_re
 }
 
 #[test]
+fn reading_orders_and_ordering_today_are_off_until_switched_on() {
+    use postio_config::ModelFeature::{Orders, TodayOrder, TodayWhy};
+    let default = check(MODEL).config.expect("a config");
+    assert!(
+        default.focus.model_for(TodayWhy).is_some(),
+        "on demand, on by default"
+    );
+    assert!(default.focus.model_for(Orders).is_none());
+    assert!(default.focus.model_for(TodayOrder).is_none());
+
+    let on = check(&format!("{MODEL}orders = true\ntoday_order = true\n"))
+        .config
+        .expect("a config");
+    assert!(on.focus.model_for(Orders).is_some());
+    assert!(on.focus.model_for(TodayOrder).is_some());
+}
+
+#[test]
 fn thread_summary_is_on_with_the_section_and_an_account_can_turn_it_off() {
     use postio_config::ModelFeature::{DigestSummary, ThreadSummary};
     let config = check(MODEL).config.expect("a config");
@@ -1054,4 +1090,37 @@ fn an_account_cannot_turn_on_what_the_section_turns_off() {
             .model_for_account(ThreadSummary, "ada@example.com")
             .is_none()
     );
+}
+
+#[test]
+fn rewrite_is_on_by_default_and_has_its_own_switch() {
+    use postio_config::ModelFeature::Rewrite;
+    let on = check(MODEL).config.expect("a config");
+    assert!(on.focus.model_for(Rewrite).is_some());
+    let off = check(&format!("{MODEL}rewrite = false\n"))
+        .config
+        .expect("a config");
+    assert!(off.focus.model_for(Rewrite).is_none());
+}
+
+#[test]
+fn short_replies_are_on_by_default_and_have_their_own_switch() {
+    use postio_config::ModelFeature::ShortReplies;
+    let on = check(MODEL).config.expect("a config");
+    assert!(on.focus.model_for(ShortReplies).is_some());
+    let off = check(&format!("{MODEL}short_replies = false\n"))
+        .config
+        .expect("a config");
+    assert!(off.focus.model_for(ShortReplies).is_none());
+}
+
+#[test]
+fn commands_from_words_is_on_by_default_and_has_its_own_switch() {
+    use postio_config::ModelFeature::CommandsFromWords;
+    let on = check(MODEL).config.expect("a config");
+    assert!(on.focus.model_for(CommandsFromWords).is_some());
+    let off = check(&format!("{MODEL}commands_from_words = false\n"))
+        .config
+        .expect("a config");
+    assert!(off.focus.model_for(CommandsFromWords).is_none());
 }

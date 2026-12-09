@@ -11,7 +11,7 @@ use postio_core::{CommandId, Keymap};
 use postio_focus::{FilteredLine, FilteredSplice, FilteredView as Frame, Input};
 use postio_model::MessageId;
 use postio_ui::filtered;
-use postio_widgets::widgets::keyhint::{self, KeyLine};
+use postio_widgets::widgets::keyhint;
 use postio_widgets::widgets::space::{S1, S3};
 use postio_widgets::widgets::{Kind, Size};
 
@@ -37,7 +37,6 @@ pub struct FilteredView {
     root: gtk::Box,
     tabs: gtk::Box,
     list: gtk::ListBox,
-    footer: KeyLine,
     scope_footer: Rc<crate::scope_footer::ScopeFooter>,
     empty: gtk::Label,
     bar: Bulk,
@@ -107,7 +106,6 @@ impl FilteredView {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
             .build();
-        let footer = KeyLine::new("focus-filtered-footer");
         let empty = gtk::Label::new(Some(filtered::EMPTY));
         empty.add_css_class("dim-label");
         empty.set_vexpand(true);
@@ -125,13 +123,11 @@ impl FilteredView {
         root.append(bar.widget());
         let scope_footer = Rc::new(crate::scope_footer::ScopeFooter::new());
         root.append(scope_footer.widget());
-        root.append(footer.widget());
 
         let view = Rc::new(FilteredView {
             root,
             tabs,
             list,
-            footer,
             scope_footer,
             empty,
             bar,
@@ -282,7 +278,6 @@ impl FilteredView {
 
     pub fn show(&self, frame: &Frame) {
         self.frame.replace(Some(frame.clone()));
-        self.footer.set(&frame.footer);
         while let Some(child) = self.sweep_words.first_child() {
             self.sweep_words.remove(&child);
         }

@@ -43,6 +43,11 @@ public enum ComposeCommands {
         through session: PostioSession?,
         pasteboardText: () -> String? = { nil }
     ) -> Bool {
+        if id == "back" {
+            guard composer.subjectSuggestion != nil else { return false }
+            composer.dismissSubjectSuggestion()
+            return true
+        }
         if id == "attach_remote_image" {
             let key = KeyCapSpelling.cap(session?.binding(for: id)) ?? ""
             composer.attachRemote(nil, key: key, through: session)

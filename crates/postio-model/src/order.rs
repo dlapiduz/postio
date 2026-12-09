@@ -114,3 +114,10 @@ mod tests {
         assert_eq!(OrderStatus::from_name("lost"), None);
     }
 }
+
+/// What the model read in an order's latest mail; empty when the mail does not say.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrderWords {
+    pub arrival: String,
+    pub items: String,
+}

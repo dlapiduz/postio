@@ -21,6 +21,7 @@ pub(crate) enum Owner {
     #[default]
     List,
     Window,
+    Filtered,
     Source,
     Nobody,
 }
@@ -49,10 +50,27 @@ impl FocusController {
         if OWN_KEYS.iter().any(|kind| self.surfaces.has(*kind)) || self.bar.places_shown() {
             return (Owner::Nobody, Some(FooterView::default()));
         }
-        match self.window_footer() {
-            Some(footer) => (Owner::Window, Some(footer)),
+        if let Some(footer) = self.window_footer() {
+            return (Owner::Window, Some(footer));
+        }
+        match self.filtered_footer() {
+            Some(footer) => (Owner::Filtered, Some(footer)),
             None => (Owner::List, None),
         }
+    }
+
+    fn filtered_footer(&self) -> Option<FooterView> {
+        let filtered = self.filtered.as_ref()?;
+        let title = filtered
+            .focused()
+            .and_then(|at| filtered.footer_at(at as u32, self.keymap()))
+            .map(|footer| footer.title)
+            .unwrap_or_default();
+        Some(postio_ui::filtered::row_footer(
+            self.keymap(),
+            title,
+            filtered.len() > 0,
+        ))
     }
 
     fn window_footer(&self) -> Option<FooterView> {
@@ -75,9 +93,6 @@ impl FocusController {
 
     fn list_footer(&self, raw: &dyn Rows) -> Option<FooterView> {
         let keymap = self.keymap();
-        if let Some(filtered) = &self.filtered {
-            return filtered.footer_at(filtered.focused()? as u32, keymap);
-        }
         let position = self.cursor.position()?;
         thread_expand::footer_at(self.expansion.as_ref(), position, raw, keymap)
     }
@@ -90,7 +105,13 @@ impl FocusController {
             let said = effects
                 .iter()
                 .any(|effect| matches!(effect, Effect::Show(Intent::Footer(_))));
-            if was != Owner::List && !said {
+            if was != Owner::List && !said && self.today.is_some() {
+                for step in self.draw_today() {
+                    if let crate::feed::Step::Show(intent) = step {
+                        effects.push(Effect::Show(intent));
+                    }
+                }
+            } else if was != Owner::List && !said {
                 let footer = self
                     .list_footer(raw)
                     .or_else(|| (was == Owner::Source).then(FooterView::default));
@@ -100,10 +121,13 @@ impl FocusController {
             }
             return;
         };
+        let redrawn = effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Show(Intent::Today(_))));
         let before = effects.len();
         effects.retain(|effect| !matches!(effect, Effect::Show(Intent::Footer(_))));
         let dropped = effects.len() != before;
-        if dropped || was != owner || self.footer.said.as_ref() != Some(&own) {
+        if dropped || redrawn || was != owner || self.footer.said.as_ref() != Some(&own) {
             self.footer.said = Some(own.clone());
             effects.push(Effect::Show(Intent::Footer(own)));
         }

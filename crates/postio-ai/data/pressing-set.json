@@ -1,0 +1,376 @@
+{
+ "reader": {
+  "name": "Ada Norwood",
+  "address": "ada@example.com"
+ },
+ "cases": [
+  {
+   "candidates": [
+    {
+     "sender": "Mira Castell",
+     "subject": "Contract draft",
+     "excerpt": "Could you sign and return the contract by Friday?",
+     "kind": "question",
+     "due": "2026-09-26",
+     "sent_count": 3,
+     "age_days": 2
+    },
+    {
+     "sender": "Tove Lindqvist",
+     "subject": "Slides",
+     "excerpt": "Can you send me the slides before Thursday noon?",
+     "kind": "question",
+     "due": "2026-09-29",
+     "sent_count": 14,
+     "age_days": 1
+    },
+    {
+     "sender": "Bram Okafor",
+     "subject": "The ladder",
+     "excerpt": "Please drop the ladder back at mine.",
+     "kind": "todo",
+     "due": "",
+     "sent_count": 6,
+     "age_days": 5
+    },
+    {
+     "sender": "Lars Dahl",
+     "subject": "Lunch",
+     "excerpt": "Are you free for lunch sometime next month?",
+     "kind": "question",
+     "due": "",
+     "sent_count": 1,
+     "age_days": 9
+    }
+   ],
+   "order": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "candidates": [
+    {
+     "sender": "Bram Okafor",
+     "subject": "Tonight",
+     "excerpt": "Are you still coming to dinner at seven tonight?",
+     "kind": "question",
+     "due": "",
+     "sent_count": 6,
+     "age_days": 0
+    },
+    {
+     "sender": "Quinn Reyes",
+     "subject": "Report",
+     "excerpt": "Can you review the quarterly report by the end of next week?",
+     "kind": "question",
+     "due": "2026-10-02",
+     "sent_count": 9,
+     "age_days": 3
+    },
+    {
+     "sender": "Lars Dahl",
+     "subject": "Parking",
+     "excerpt": "Could you move your car before the weekend?",
+     "kind": "todo",
+     "due": "2026-09-27",
+     "sent_count": 1,
+     "age_days": 1
+    },
+    {
+     "sender": "Mira Castell",
+     "subject": "Photos",
+     "excerpt": "When you have a minute, could you send the photos?",
+     "kind": "question",
+     "due": "",
+     "sent_count": 3,
+     "age_days": 12
+    }
+   ],
+   "order": [
+    0,
+    2,
+    1,
+    3
+   ]
+  },
+  {
+   "candidates": [
+    {
+     "sender": "Support Desk",
+     "subject": "Your ticket",
+     "excerpt": "Please confirm your address so we can close the ticket.",
+     "kind": "todo",
+     "due": "",
+     "sent_count": 0,
+     "age_days": 6
+    },
+    {
+     "sender": "Tove Lindqvist",
+     "subject": "Budget",
+     "excerpt": "I need your approval on the budget today so finance can pay.",
+     "kind": "question",
+     "due": "2026-09-26",
+     "sent_count": 14,
+     "age_days": 0
+    },
+    {
+     "sender": "Ines Marsh",
+     "subject": "Reunion",
+     "excerpt": "Do you want to join the reunion in the spring?",
+     "kind": "question",
+     "due": "",
+     "sent_count": 2,
+     "age_days": 20
+    },
+    {
+     "sender": "Quinn Reyes",
+     "subject": "Draft",
+     "excerpt": "Please read my draft and tell me what you think.",
+     "kind": "todo",
+     "due": "",
+     "sent_count": 9,
+     "age_days": 4
+    }
+   ],
+   "order": [
+    1,
+    3,
+    0,
+    2
+   ]
+  },
+  {
+   "candidates": [
+    {
+     "sender": "Ada's Landlord",
+     "subject": "Lease",
+     "excerpt": "Please return the signed lease by the end of the month.",
+     "kind": "todo",
+     "due": "2026-09-30",
+     "sent_count": 4,
+     "age_days": 8
+    },
+    {
+     "sender": "Bram Okafor",
+     "subject": "Keys",
+     "excerpt": "Can you leave the keys with the neighbour tomorrow morning?",
+     "kind": "question",
+     "due": "2026-09-27",
+     "sent_count": 6,
+     "age_days": 0
+    },
+    {
+     "sender": "Mira Castell",
+     "subject": "Intro",
+     "excerpt": "Could you introduce me to your colleague at the agency?",
+     "kind": "question",
+     "due": "",
+     "sent_count": 3,
+     "age_days": 15
+    },
+    {
+     "sender": "Lars Dahl",
+     "subject": "Thanks",
+     "excerpt": "Did the package arrive?",
+     "kind": "question",
+     "due": "",
+     "sent_count": 1,
+     "age_days": 2
+    }
+   ],
+   "order": [
+    1,
+    0,
+    3,
+    2
+   ]
+  },
+  {
+   "candidates": [
+    {
+     "sender": "Tove Lindqvist",
+     "subject": "Hiring",
+     "excerpt": "Which of the two candidates do you prefer? I must tell them today.",
+     "kind": "question",
+     "due": "2026-09-26",
+     "sent_count": 14,
+     "age_days": 0
+    },
+    {
+     "sender": "Quinn Reyes",
+     "subject": "Offsite",
+     "excerpt": "Can you pick a date for the offsite from the options below?",
+     "kind": "question",
+     "due": "2026-10-05",
+     "sent_count": 9,
+     "age_days": 6
+    },
+    {
+     "sender": "Ines Marsh",
+     "subject": "Recipe",
+     "excerpt": "Would you send me the recipe you mentioned?",
+     "kind": "question",
+     "due": "",
+     "sent_count": 2,
+     "age_days": 3
+    },
+    {
+     "sender": "Bram Okafor",
+     "subject": "Hammer",
+     "excerpt": "Please bring back the hammer when you can.",
+     "kind": "todo",
+     "due": "",
+     "sent_count": 6,
+     "age_days": 30
+    }
+   ],
+   "order": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "candidates": [
+    {
+     "sender": "Newsletter Desk",
+     "subject": "Survey",
+     "excerpt": "Please take a minute to answer our survey.",
+     "kind": "todo",
+     "due": "",
+     "sent_count": 0,
+     "age_days": 2
+    },
+    {
+     "sender": "Lars Dahl",
+     "subject": "Invoice",
+     "excerpt": "Could you pay the invoice by Monday?",
+     "kind": "question",
+     "due": "2026-09-28",
+     "sent_count": 1,
+     "age_days": 3
+    },
+    {
+     "sender": "Mira Castell",
+     "subject": "Hello",
+     "excerpt": "How have you been?",
+     "kind": "question",
+     "due": "",
+     "sent_count": 3,
+     "age_days": 40
+    },
+    {
+     "sender": "Quinn Reyes",
+     "subject": "Standup",
+     "excerpt": "Can you cover my standup on Friday?",
+     "kind": "question",
+     "due": "2026-09-26",
+     "sent_count": 9,
+     "age_days": 1
+    }
+   ],
+   "order": [
+    3,
+    1,
+    2,
+    0
+   ]
+  },
+  {
+   "candidates": [
+    {
+     "sender": "Ines Marsh",
+     "subject": "Dinner",
+     "excerpt": "Can you do Saturday or Sunday for dinner?",
+     "kind": "question",
+     "due": "",
+     "sent_count": 2,
+     "age_days": 1
+    },
+    {
+     "sender": "Tove Lindqvist",
+     "subject": "Deck",
+     "excerpt": "Please add your numbers to the deck before the board meeting on Monday.",
+     "kind": "todo",
+     "due": "2026-09-28",
+     "sent_count": 14,
+     "age_days": 2
+    },
+    {
+     "sender": "Bram Okafor",
+     "subject": "Bike",
+     "excerpt": "Could you look at my bike when you are over?",
+     "kind": "question",
+     "due": "",
+     "sent_count": 6,
+     "age_days": 7
+    },
+    {
+     "sender": "Support Desk",
+     "subject": "Renewal",
+     "excerpt": "Please renew your subscription this week.",
+     "kind": "todo",
+     "due": "2026-10-01",
+     "sent_count": 0,
+     "age_days": 5
+    }
+   ],
+   "order": [
+    1,
+    0,
+    3,
+    2
+   ]
+  },
+  {
+   "candidates": [
+    {
+     "sender": "Quinn Reyes",
+     "subject": "Sign",
+     "excerpt": "Can you countersign the form by noon? The courier leaves at one.",
+     "kind": "question",
+     "due": "2026-09-26",
+     "sent_count": 9,
+     "age_days": 0
+    },
+    {
+     "sender": "Mira Castell",
+     "subject": "Notes",
+     "excerpt": "Please send your notes from the call.",
+     "kind": "todo",
+     "due": "",
+     "sent_count": 3,
+     "age_days": 1
+    },
+    {
+     "sender": "Lars Dahl",
+     "subject": "Visit",
+     "excerpt": "Are you around next Tuesday?",
+     "kind": "question",
+     "due": "2026-09-29",
+     "sent_count": 1,
+     "age_days": 4
+    },
+    {
+     "sender": "Bram Okafor",
+     "subject": "Book",
+     "excerpt": "Could you return my book?",
+     "kind": "question",
+     "due": "",
+     "sent_count": 6,
+     "age_days": 25
+    }
+   ],
+   "order": [
+    0,
+    2,
+    1,
+    3
+   ]
+  }
+ ]
+}

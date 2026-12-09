@@ -1,0 +1,59 @@
+# Today lists statements and invoices with a due date read from the mail, until
+# paid or dismissed (specs/020-today Q1 B, T023). Done (`e`) dismisses the row
+# with Undo, and the part goes while none is unpaid.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/020-today T023" }
+proof  = "base"
+seed   = "small"
+vary   = { bills = ["on"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+id      = "opened"
+key     = "mod+3"
+check   = { view = "today" }
+expect  = "Today has a Bills due part under the others, with one row: the biller's domain and when it is due in words, Due Wed 24 Jun."
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+id      = "walked"
+key     = "j"
+check   = { view = "today" }
+expect  = "The cursor is on the bill's row, drawn as the cursor is on any Today row."
+
+[[step]]
+id      = "dismissed"
+command = "archive"
+check   = { view = "today" }
+expect  = "The bill leaves Today, the Bills due part goes with it, and a toast says it was dismissed with an Undo."

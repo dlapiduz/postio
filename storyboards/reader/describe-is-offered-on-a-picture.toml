@@ -1,0 +1,32 @@
+# With a model that takes images behind it, the attachment chooser offers
+# "Describe" on each picture and only on a picture (specs/018-ai-assistance
+# T042). The model's answer is the host's and the controller's tests; the
+# runner cannot press a button in the chooser, so this films that the offer
+# is there, beside Save, and not "What's in it?".
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-ai-assistance T042" }
+proof  = "base"
+seed   = "search"
+vary   = { summaries = ["on"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+command = "search"
+
+[[step]]
+type    = "design headcount"
+
+[[step]]
+command = "show_all_results"
+
+[[step]]
+command = "open_message"
+check   = { view = "reader" }
+
+[[step]]
+id      = "choose"
+command = "open_attachment_or_link"
+check   = { app.focus.chooser.describe = "offered" }
+expect  = "The chooser lists the organisation chart picture with Save and a flat “Describe” button, so a person can ask what a picture shows before opening it. A picture has no “What's in it?”. With no model that takes images the button is not there."

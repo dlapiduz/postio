@@ -8,7 +8,7 @@ description: Take a GitHub issue and work it end to end in a private worktree: c
 ```bash
 scripts/issue-claim.sh                    # next ready issue -> its own worktree
 cd ~/src/postio-worktrees/issue-<n>       # work there from now on
-scripts/issue-land.sh --detach            # gates, commit, push, PR, auto-merge
+scripts/issue-land.sh --detach            # gates, commit, push, PR, batch queue
 scripts/issue-land.sh --status            # what the landing did
 scripts/issue-claim.sh                    # from inside the worktree: the next one
 ```
@@ -58,15 +58,16 @@ scripts/issue-land.sh --detach                # the ordinary landing
 scripts/issue-land.sh --detach --closes 12,34 # a batch: the PR closes these too
 scripts/issue-land.sh --detach --refs-only    # this PR does not finish the issue
 scripts/issue-land.sh --detach --wip          # push a branch, no PR yet
-scripts/issue-land.sh --detach --no-merge     # PR for a human first; say why
+scripts/issue-land.sh --detach --no-merge     # PR for a human first, out of the batch queue; say why
 ```
 
-**A landing costs you at most five minutes.** It formats, runs clippy, your crates' units and `scripts/check.sh` (a 300 s budget), commits, rebases, pushes, opens a PR closing the issue and arms auto-merge. PRs land **squashed**.
-- Then report the PR number; never wait on CI. PR checks run unattended; the full suite and the frontends run on `main` after each merge.
+**A landing costs you at most five minutes.** It formats, runs clippy, your crates' units and `scripts/check.sh` (a 300 s budget), commits, rebases, pushes, opens a PR closing the issue and labels it `ready-for-batch`. PRs land **squashed**, inside a batch.
+- Then report the PR number; never wait on CI. A lane PR runs only the cheap `checks` and `pr-title`; the heavy pipelines run once, on the batch.
+- **Batches**: `scripts/batch-land.sh` merges the queued PRs into `batch/<date>-<n>`, opens that PR and arms auto-merge; `--dry-run` shows the plan, `--finish` closes what a merged batch carried (label `batched`), `--abandon <n>` drops a red one. A PR that conflicts or is red is left out with a comment. A batch touching `macos/` or `crates/postio-ffi` is made on the Mac, where it runs the Mac build and full suite first.
 - Red `main`: only the fix merges, landed with `--fixes-nightly`.
 - A watchdog stops a landing stuck past 20 minutes and names the phase (`--status`).
 
-**Opening a PR by hand** (from a host that cannot build a crate the branch touches) skips the gates, so run what the host can: `scripts/check.sh`, the suites you touched, `scripts/doc-check.sh` (rustdoc under CI's flags). Then `gh pr merge <n> --auto --squash`.
+**Opening a PR by hand** (from a host that cannot build a crate the branch touches) skips the gates, so run what the host can: `scripts/check.sh`, the suites you touched, `scripts/doc-check.sh` (rustdoc under CI's flags). Then `gh pr edit <n> --add-label ready-for-batch`.
 
 **A red PR is yours**: the next claim and `/steward` both report it; `scripts/issue-claim.sh --resume <n>` brings you back. A failure in code you did not touch is probably someone else's: reproduce it alone and search the issues before re-running. For a suspected flake, `scripts/flake-check.sh -p <crate> --test <suite> <test>` runs it idle and under load.
 

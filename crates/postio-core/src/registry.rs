@@ -42,17 +42,19 @@ pub enum Requirement {
     /// Focus is the desktop app or the terminal. The one keymap reserves these keys in every app;
     /// only Focus offers them.
     Focus,
+    Translator,
     ThreadSummary,
     CatchUp,
 }
 
 impl Requirement {
-    pub const ALL: [Requirement; 7] = [
+    pub const ALL: [Requirement; 8] = [
         Requirement::SingleAccount,
         Requirement::StoreOpen,
         Requirement::Terminal,
         Requirement::Graphical,
         Requirement::Focus,
+        Requirement::Translator,
         Requirement::ThreadSummary,
         Requirement::CatchUp,
     ];
@@ -135,6 +137,7 @@ pub struct Availability {
     /// `false` only between the first frame and the store landing (#1114).
     pub store_open: bool,
     pub frontend: Frontend,
+    pub translator: bool,
     pub thread_summary: bool,
     pub catch_up: bool,
 }
@@ -145,6 +148,7 @@ impl Availability {
             scope,
             store_open: true,
             frontend: Frontend::Focus,
+            translator: false,
             thread_summary: false,
             catch_up: false,
         }
@@ -159,6 +163,7 @@ impl Requirement {
             Requirement::Terminal => state.frontend == Frontend::Terminal,
             Requirement::Graphical => state.frontend != Frontend::Terminal,
             Requirement::Focus => matches!(state.frontend, Frontend::Focus | Frontend::Terminal),
+            Requirement::Translator => state.translator,
             Requirement::ThreadSummary => state.thread_summary,
             Requirement::CatchUp => state.catch_up,
         }
@@ -216,6 +221,19 @@ const FOCUS_GRAPHICAL_MAIL: RequirementSet = needs(&[
     Requirement::StoreOpen,
     Requirement::Focus,
     Requirement::Graphical,
+]);
+
+const TRANSLATOR_MAIL: RequirementSet = needs(&[
+    Requirement::StoreOpen,
+    Requirement::Focus,
+    Requirement::Translator,
+]);
+
+const TRANSLATOR_COMPOSER: RequirementSet = needs(&[
+    Requirement::StoreOpen,
+    Requirement::Focus,
+    Requirement::Graphical,
+    Requirement::Translator,
 ]);
 
 const CHROME: RequirementSet = RequirementSet::NONE;
@@ -744,6 +762,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::TranslateMessage,
+        title: "Translate",
+        default_binding: "t",
+        contexts: Context::Reader.as_set(),
+        requires: TRANSLATOR_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::SummariseThread,
         title: "Summarise thread",
         default_binding: "S",
@@ -793,6 +819,32 @@ static SPECS: &[CommandSpec] = &[
         default_binding: "-",
         contexts: ctx(MESSAGE_SURFACES),
         recovery: Recovery::Undo,
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::DismissOrder,
+        title: "Dismiss order",
+        default_binding: "=",
+        contexts: ctx(MESSAGE_SURFACES),
+        recovery: Recovery::Undo,
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::DismissBill,
+        title: "Dismiss bill",
+        default_binding: "plus",
+        contexts: ctx(MESSAGE_SURFACES),
+        recovery: Recovery::Undo,
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::DismissWarning,
+        title: "Dismiss warning",
+        default_binding: "_",
+        contexts: Context::Reader.as_set(),
         requires: FOCUS_MAIL,
         ..BASE
     },
@@ -1274,6 +1326,14 @@ static SPECS: &[CommandSpec] = &[
         // which is universal or it is not a palette. Shift is the tax.
         default_binding: "mod+shift+k",
         alternate_bindings: &["alt+k"],
+        contexts: Context::Composer.as_set(),
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::SuggestSubject,
+        title: "Suggest a subject",
+        default_binding: "mod+shift+j",
+        alternate_bindings: &["alt+j"],
         contexts: Context::Composer.as_set(),
         ..BASE
     },
@@ -2207,6 +2267,70 @@ static SPECS: &[CommandSpec] = &[
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
     },
+    CommandSpec {
+        id: CommandId::SuggestReply,
+        title: "Suggest a reply",
+        default_binding: "mod+j",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::RewriteShorter,
+        title: "Rewrite shorter",
+        default_binding: "mod+alt+w",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::RewriteFriendlier,
+        title: "Rewrite friendlier",
+        default_binding: "mod+alt+k",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::RewriteFormal,
+        title: "Rewrite more formal",
+        default_binding: "mod+alt+p",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::FixGrammar,
+        title: "Fix spelling and grammar",
+        default_binding: "mod+alt+g",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TranslateReply,
+        title: "Translate my reply",
+        default_binding: "mod+shift+l",
+        contexts: Context::Composer.as_set(),
+        requires: TRANSLATOR_COMPOSER,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::UseSuggestion,
+        title: "Use the suggestion",
+        default_binding: "mod+alt+j",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::DismissSuggestion,
+        title: "Dismiss the suggestion",
+        default_binding: "mod+alt+d",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
     // Focus's, drawn: the terminal has no Contacts surface.
     CommandSpec {
         id: CommandId::OpenContacts,
@@ -2699,6 +2823,15 @@ static SPECS: &[CommandSpec] = &[
         default_binding: "mod+1",
         contexts: ctx(SECTIONED),
         requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::GoToToday,
+        title: "Today",
+        default_binding: "g y",
+        alternate_bindings: &["mod+3"],
+        contexts: ctx(SECTIONED),
+        requires: FOCUS_MAIL,
         ..BASE
     },
     CommandSpec {

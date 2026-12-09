@@ -27,6 +27,16 @@ pub struct FocusModel {
     #[serde(default = "crate::yes")]
     pub like_this: bool,
     #[serde(default = "crate::yes")]
+    pub today_why: bool,
+    #[serde(default)]
+    pub today_order: bool,
+    #[serde(default)]
+    pub orders: bool,
+    #[serde(default = "crate::yes")]
+    pub image_description: bool,
+    #[serde(default)]
+    pub vision: bool,
+    #[serde(default = "crate::yes")]
     pub thread_summary: bool,
     #[serde(default = "crate::yes")]
     pub query_suggestion: bool,
@@ -34,11 +44,19 @@ pub struct FocusModel {
     pub ask_mail: bool,
     #[serde(default = "crate::yes")]
     pub catch_up: bool,
+    #[serde(default = "crate::yes")]
+    pub commands_from_words: bool,
     /// Keyed by the account's address, as `[mcp.accounts]` is.
     #[serde(default)]
     pub accounts: std::collections::BTreeMap<String, AccountSwitches>,
     #[serde(default = "crate::yes")]
     pub attachment_summary: bool,
+    #[serde(default = "crate::yes")]
+    pub reply_suggestion: bool,
+    #[serde(default = "crate::yes")]
+    pub rewrite: bool,
+    #[serde(default = "crate::yes")]
+    pub short_replies: bool,
     #[serde(default)]
     pub semantic_search: bool,
     #[serde(default)]
@@ -61,6 +79,10 @@ pub struct FocusModel {
     pub transcription: bool,
     #[serde(default)]
     pub filing: bool,
+    #[serde(default = "crate::yes")]
+    pub compose_subject: bool,
+    #[serde(default = "crate::yes")]
+    pub compose_checks: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -89,13 +111,23 @@ impl AccountSwitches {
             ModelFeature::QuerySuggestion
             | ModelFeature::AskMail
             | ModelFeature::CatchUp
+            | ModelFeature::TodayWhy
+            | ModelFeature::TodayOrder
+            | ModelFeature::Orders
+            | ModelFeature::ReplySuggestion
+            | ModelFeature::Rewrite
+            | ModelFeature::ShortReplies
+            | ModelFeature::CommandsFromWords
             | ModelFeature::AttachmentSummary
+            | ModelFeature::ImageDescription
             | ModelFeature::RulesFromWords
             | ModelFeature::EventFromProse
             | ModelFeature::ContactFromSignature
             | ModelFeature::FollowUps
             | ModelFeature::ScamWarnings
-            | ModelFeature::Gist => None,
+            | ModelFeature::Gist
+            | ModelFeature::ComposeSubject
+            | ModelFeature::ComposeChecks => None,
         }
         .unwrap_or(true)
     }
@@ -106,6 +138,10 @@ pub enum ModelFeature {
     NeedsAction,
     DigestSummary,
     LikeThis,
+    TodayWhy,
+    TodayOrder,
+    Orders,
+    ImageDescription,
     RulesFromWords,
     EventFromProse,
     ContactFromSignature,
@@ -115,25 +151,70 @@ pub enum ModelFeature {
     QuerySuggestion,
     AskMail,
     CatchUp,
+    CommandsFromWords,
     FollowUps,
     ScamWarnings,
     Gist,
+    ReplySuggestion,
+    Rewrite,
+    ShortReplies,
+    ComposeSubject,
+    ComposeChecks,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 12] = [
+    /// Its name in `[focus.model]`.
+    pub fn key(self) -> &'static str {
+        match self {
+            ModelFeature::NeedsAction => "needs_action",
+            ModelFeature::DigestSummary => "digest_summary",
+            ModelFeature::LikeThis => "like_this",
+            ModelFeature::RulesFromWords => "rules_from_words",
+            ModelFeature::EventFromProse => "event_from_prose",
+            ModelFeature::ContactFromSignature => "contact_from_signature",
+            ModelFeature::AttachmentSummary => "attachment_summary",
+            ModelFeature::Filing => "filing",
+            ModelFeature::ThreadSummary => "thread_summary",
+            ModelFeature::QuerySuggestion => "query_suggestion",
+            ModelFeature::AskMail => "ask_mail",
+            ModelFeature::CatchUp => "catch_up",
+            ModelFeature::FollowUps => "follow_ups",
+            ModelFeature::ScamWarnings => "scam_warnings",
+            ModelFeature::Gist => "gist",
+            ModelFeature::TodayWhy => "today_why",
+            ModelFeature::TodayOrder => "today_order",
+            ModelFeature::Orders => "orders",
+            ModelFeature::ImageDescription => "image_description",
+            ModelFeature::CommandsFromWords => "commands_from_words",
+            ModelFeature::ReplySuggestion => "reply_suggestion",
+            ModelFeature::Rewrite => "rewrite",
+            ModelFeature::ShortReplies => "short_replies",
+            ModelFeature::ComposeSubject => "compose_subject",
+            ModelFeature::ComposeChecks => "compose_checks",
+        }
+    }
+
+    pub const ALL: [ModelFeature; 20] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
+        ModelFeature::ImageDescription,
         ModelFeature::RulesFromWords,
         ModelFeature::EventFromProse,
         ModelFeature::ContactFromSignature,
+        ModelFeature::TodayWhy,
         ModelFeature::AttachmentSummary,
         ModelFeature::Filing,
+        ModelFeature::ComposeSubject,
+        ModelFeature::ComposeChecks,
         ModelFeature::ThreadSummary,
         ModelFeature::QuerySuggestion,
         ModelFeature::AskMail,
         ModelFeature::CatchUp,
+        ModelFeature::ReplySuggestion,
+        ModelFeature::Rewrite,
+        ModelFeature::ShortReplies,
+        ModelFeature::CommandsFromWords,
     ];
 
     /// Background features over mail nobody pointed at: off until the person switches them on.
@@ -157,6 +238,10 @@ impl FocusModel {
             ModelFeature::NeedsAction => self.needs_action,
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
+            ModelFeature::TodayWhy => self.today_why,
+            ModelFeature::TodayOrder => self.today_order,
+            ModelFeature::Orders => self.orders,
+            ModelFeature::ImageDescription => self.image_description,
             ModelFeature::RulesFromWords => self.rules_from_words,
             ModelFeature::EventFromProse => self.event_from_prose,
             ModelFeature::ContactFromSignature => self.contact_from_signature,
@@ -165,10 +250,16 @@ impl FocusModel {
             ModelFeature::Gist => self.gist,
             ModelFeature::AttachmentSummary => self.attachment_summary,
             ModelFeature::Filing => self.filing,
+            ModelFeature::ComposeSubject => self.compose_subject,
+            ModelFeature::ComposeChecks => self.compose_checks,
             ModelFeature::ThreadSummary => self.thread_summary,
             ModelFeature::QuerySuggestion => self.query_suggestion,
             ModelFeature::AskMail => self.ask_mail,
             ModelFeature::CatchUp => self.catch_up,
+            ModelFeature::ReplySuggestion => self.reply_suggestion,
+            ModelFeature::Rewrite => self.rewrite,
+            ModelFeature::ShortReplies => self.short_replies,
+            ModelFeature::CommandsFromWords => self.commands_from_words,
         }
     }
 
@@ -480,12 +571,110 @@ pub fn patch_model(text: &str, choice: &ModelChoice) -> crate::Result<String> {
     Ok(doc.to_string())
 }
 
+/// Rewrites one switch of `[focus.model]` and nothing else. With no model chosen there is no
+/// section to switch, and it is an error that writes nothing.
+pub fn patch_model_switch(text: &str, feature: ModelFeature, on: bool) -> crate::Result<String> {
+    use toml_edit::{DocumentMut, Item};
+    let mut doc = text
+        .parse::<DocumentMut>()
+        .map_err(|err| crate::ConfigError::parse(None, &err))?;
+    let table = doc
+        .get_mut("focus")
+        .and_then(Item::as_table_mut)
+        .and_then(|focus| focus.get_mut("model"))
+        .and_then(Item::as_table_mut)
+        .ok_or_else(|| crate::ConfigError::Refused("choose a model first".to_owned()))?;
+    table.insert(feature.key(), toml_edit::value(on));
+    Ok(doc.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_switch_is_written_into_the_model_section_and_leaves_the_rest() {
+        let text = "# mine\n[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\" # local\nmodel = \"demo\"\n";
+        let on = patch_model_switch(text, ModelFeature::Filing, true).expect("written");
+        assert!(
+            on.starts_with(
+                "# mine\n[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\" # local\n"
+            ),
+            "{on}"
+        );
+        let model = crate::Config::from_toml_str(&on)
+            .unwrap()
+            .focus
+            .model
+            .unwrap();
+        assert!(model.switched_on(ModelFeature::Filing));
+        let off = patch_model_switch(&on, ModelFeature::Filing, false).expect("written");
+        let model = crate::Config::from_toml_str(&off)
+            .unwrap()
+            .focus
+            .model
+            .unwrap();
+        assert!(!model.switched_on(ModelFeature::Filing));
+        assert_eq!(model.model, "demo");
+    }
+
+    #[test]
+    fn every_switch_is_written_under_the_name_it_is_read_by() {
+        let text = "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"demo\"\n";
+        for feature in ModelFeature::ALL.into_iter().chain(ModelFeature::WATCHING) {
+            for on in [true, false] {
+                let patched = patch_model_switch(text, feature, on).expect("written");
+                let model = crate::Config::from_toml_str(&patched)
+                    .unwrap()
+                    .focus
+                    .model
+                    .unwrap();
+                assert_eq!(
+                    model.switched_on(feature),
+                    on,
+                    "{feature:?} {on}: {patched}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn without_a_model_there_is_no_switch_to_write() {
+        assert!(patch_model_switch("", ModelFeature::Filing, true).is_err());
+        assert!(patch_model_switch("[focus]\n", ModelFeature::Filing, true).is_err());
+    }
+
     fn section(text: &str) -> FocusModel {
         toml::from_str(text).expect("a model section")
+    }
+
+    #[test]
+    fn describing_an_image_is_offered_where_the_model_can_see() {
+        let focus = |text: &str| -> crate::FocusConfig {
+            toml::from_str(&format!("[model]\n{text}")).expect("a section")
+        };
+        let runtime = "endpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"m\"\n";
+        assert!(
+            !focus(runtime).describes_images(),
+            "a runtime says so itself"
+        );
+        assert!(focus(&format!("{runtime}vision = true")).describes_images());
+        assert!(
+            !focus(&format!(
+                "{runtime}vision = true\nimage_description = false"
+            ))
+            .describes_images()
+        );
+        assert!(focus("endpoint = \"system\"").describes_images());
+        assert!(!crate::FocusConfig::default().describes_images());
+    }
+
+    #[test]
+    fn describing_images_is_on_but_the_runtime_takes_none_until_it_says_so() {
+        assert!(section("endpoint = \"system\"").image_description);
+        assert!(!section("image_description = false").image_description);
+        assert!(!section("endpoint = \"system\"").vision);
+        assert!(section("vision = true").vision);
     }
 
     #[test]

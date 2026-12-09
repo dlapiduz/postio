@@ -338,6 +338,7 @@ fn engage_focus(
     source: &ConfigSource,
     remote_images: &std::path::Path,
     system_model: Option<Arc<dyn postio_ai::SystemModel>>,
+    translator: Option<Arc<dyn postio_ai::Translator>>,
     system_embedding: Option<Arc<dyn postio_ai::SystemEmbedding>>,
 ) -> postio_host::FocusHandle {
     let path = source.path();
@@ -371,6 +372,10 @@ fn engage_focus(
         .with_remote_images_path(remote_images.to_path_buf());
     let setup = match system_model {
         Some(model) => setup.with_system_model(model),
+        None => setup,
+    };
+    let setup = match translator {
+        Some(translator) => setup.with_translator(translator),
         None => setup,
     };
     host.enable_focus(match system_embedding {
@@ -608,7 +613,7 @@ pub struct Session {
     link: Mutex<Option<Link>>,
     /// The verbs the host answers. A command outside them is not sent.
     wired: Vec<postio_core::CommandId>,
-    translator: Option<Arc<dyn postio_ai::Translator>>,
+    can_translate: bool,
     /// The store's owner, in this process (ADR 0041), kept alive as long as the session: dropping
     /// it stops the runtime,
     /// unless the caller supplied its own.
@@ -1115,6 +1120,7 @@ impl Session {
         let found = self.store_and_blobs().and_then(|(database, _)| {
             blocking(postio_host::parts::read_message(&database, message.into())).ok()
         });
+        let pictures = found.as_ref().map(|found| self.pictures(found));
         let parts = found
             .map(|found| {
                 crate::focus_message::chips(
@@ -1142,6 +1148,61 @@ impl Session {
                 .focus_config()
                 .model_for(postio_config::model::ModelFeature::AttachmentSummary)
                 .map(|_| postio_ui::reader::parts::WHATS_IN_IT.to_owned()),
+            describe: pictures
+                .filter(|pictures| !pictures.is_empty())
+                .map(|attachments| crate::DescribeOfferFfi {
+                    heading: postio_ui::reader::parts::DESCRIBE.to_owned(),
+                    attachments,
+                }),
+        }
+    }
+
+    /// The attachments of `message` a model may be asked to describe: its pictures, and none
+    /// where no model takes images. Reads the stored message; nothing is fetched.
+    #[uniffi::method(name = "describableImages")]
+    pub fn describable_images(&self, message: i64) -> Vec<i64> {
+        self.store_and_blobs()
+            .and_then(|(database, _)| {
+                blocking(postio_host::parts::read_message(&database, message.into())).ok()
+            })
+            .map(|found| self.pictures(&found))
+            .unwrap_or_default()
+    }
+
+    #[uniffi::method(name = "describingAttachment")]
+    pub fn describing_attachment(&self, name: String) -> String {
+        postio_ui::reader::parts::describing(&name)
+    }
+
+    /// What a model sees in the picture `attachment`, from the bytes already on this machine,
+    /// as one statement with no place. Waits on the model, so never from the main actor.
+    #[uniffi::method(name = "imageDescription")]
+    pub async fn image_description(
+        &self,
+        attachment: i64,
+        name: String,
+    ) -> crate::AttachmentSaidFfi {
+        let nothing = || crate::AttachmentSaidFfi::Notice {
+            words: postio_ui::reader::parts::nothing_to_describe(&name),
+        };
+        let Some(client) = self.client() else {
+            return nothing();
+        };
+        match client
+            .describe_image(postio_model::ids::AttachmentId::new(attachment))
+            .await
+        {
+            Ok(Some(text)) if !text.is_empty() => crate::AttachmentSaidFfi::Said {
+                title: postio_ui::reader::parts::about(&name),
+                statements: vec![crate::AttachmentStatementFfi {
+                    text,
+                    place: String::new(),
+                }],
+            },
+            Ok(_) => nothing(),
+            Err(error) => crate::AttachmentSaidFfi::Notice {
+                words: error.to_string(),
+            },
         }
     }
 
@@ -1442,6 +1503,15 @@ pub struct BrowserReconnect {
     pub client_secret: Option<postio_account::secret::Password>,
 }
 
+#[uniffi::export]
+impl Session {
+    /// The language "Translate" translates into, a BCP 47 tag. Until set it is the process locale,
+    /// which under a Mac app bundle is not the person's.
+    pub fn set_translation_language(&self, tag: String) {
+        self.focus_list.set_translation_language(tag);
+    }
+}
+
 impl Session {
     /// Every configured account, in the order the pane lists them; disabled ones included. An empty
     /// answer means no store.
@@ -1589,6 +1659,7 @@ impl Session {
         let system_reader = options.system_reader;
         let system_embedding = options.system_embedding;
         let translator = options.translator;
+        let can_translate = translator.is_some();
 
         #[cfg(feature = "testing")]
         if options.in_memory {
@@ -1716,13 +1787,14 @@ impl Session {
                 events,
                 link: Mutex::new(Some(link)),
                 wired: host.wired(),
-                translator: translator.clone(),
+                can_translate,
                 _focus: engage_focus(
                     &host,
                     &config.focus,
                     &source,
                     &allow_list_at,
                     system_model.clone(),
+                    translator.clone(),
                     system_embedding.clone(),
                 ),
                 focus_config: Mutex::new(config.focus.clone()),
@@ -1733,6 +1805,7 @@ impl Session {
                     focus_client.clone(),
                     focus_runtime.clone(),
                     local.0.clone(),
+                    can_translate,
                 ),
                 _scratch: Some(scratch),
             });
@@ -1825,13 +1898,14 @@ impl Session {
             events,
             link: Mutex::new(Some(link)),
             wired: host.wired(),
-            translator,
+            can_translate,
             _focus: engage_focus(
                 &host,
                 &focus_config,
                 &source,
                 &allow_list_at,
                 system_model,
+                translator,
                 system_embedding,
             ),
             focus_config: Mutex::new(focus_config.clone()),
@@ -1844,6 +1918,7 @@ impl Session {
                 focus_client.clone(),
                 focus_runtime.clone(),
                 local.0.clone(),
+                can_translate,
             ),
         });
         session.follow_config(&source);
@@ -2052,42 +2127,22 @@ impl Session {
 
     /// Whether "Translate" is offered at all: the app provided a translator.
     pub fn can_translate(&self) -> bool {
-        self.translator.is_some()
+        self.can_translate
     }
 
     /// `message`'s words in `target` (a BCP 47 tag), never written back. The translator blocks, so
     /// it runs off the runtime's threads.
     pub async fn translate_message(&self, message: i64, target: String) -> crate::TranslationFfi {
-        let Some(translator) = self.translator.clone() else {
+        let Some(client) = self.client() else {
             return crate::TranslationFfi::Unavailable;
         };
-        let Some((database, _)) = self.store_and_blobs() else {
-            return crate::TranslationFfi::Unavailable;
-        };
-        let id = postio_model::ids::MessageId::new(message);
-        let words = async {
-            let connection = database.connect().await.ok()?;
-            let stored = postio_storage::repository::MessageRepository::new(&connection)
-                .body(id)
-                .await
-                .ok()??;
-            stored
-                .text
-                .filter(|text| !text.trim().is_empty())
-                .or_else(|| {
-                    let html = stored.html?;
-                    Some(postio_body::parse(&html).to_search_text())
-                })
-                .filter(|text| !text.trim().is_empty())
-        };
-        let Some(words) = words.await else {
-            return crate::TranslationFfi::Unavailable;
-        };
-        tokio::task::spawn_blocking(move || {
-            postio_ai::translate(translator.as_ref(), &words, &target)
-        })
-        .await
-        .map_or(crate::TranslationFfi::Failed, crate::TranslationFfi::from)
+        match client
+            .translate_message(postio_model::ids::MessageId::new(message), target)
+            .await
+        {
+            Ok(Some(shown)) => shown.into(),
+            Ok(None) | Err(_) => crate::TranslationFfi::Unavailable,
+        }
     }
 
     /// What the reader is holding back for `message`. Rendered with images blocked whatever the
@@ -3446,6 +3501,16 @@ impl Session {
         let key_context = self.focus_list.key_context().unwrap_or_else(|| {
             postio_ui::keymap::KeyContext::from(postio_core::Context::from(context))
         });
+        if key_context == postio_ui::keymap::KeyContext::Composer
+            && self.focus_list.suggestion_shown()
+            && "Tab"
+                .parse()
+                .is_ok_and(|tab: postio_ui::keymap::Chord| tab == chord)
+        {
+            return crate::KeyOutcomeFfi::Command {
+                id: postio_core::CommandId::UseSuggestion.as_str().to_owned(),
+            };
+        }
         // In a picker, a digit or a space typed into an empty filter is the
         // picker's (`1` chooses, Space toggles): there is nothing to type
         // into yet. Typed after a letter, it is typing, as everywhere.
@@ -3558,8 +3623,13 @@ impl Session {
     /// Tell Focus's controller what the configuration says it needs: pinned saved searches, the
     /// keys in force, `[focus]`
     /// and the saved-search file; `follow_config` keeps them current.
-    fn prime_focus(&self, saved: Vec<postio_ui::saved_search::SavedSearch>, source: &ConfigSource) {
+    fn prime_focus(
+        self: &Arc<Self>,
+        saved: Vec<postio_ui::saved_search::SavedSearch>,
+        source: &ConfigSource,
+    ) {
         let driver = &self.focus_list;
+        driver.route_translation(Arc::downgrade(self));
         driver.set_config_path(source.path());
         driver.input(postio_focus::Input::SavedSearches(saved));
         driver.input(postio_focus::Input::Keymap(self.keymap()));
@@ -3608,6 +3678,7 @@ impl Session {
     fn availability(&self) -> postio_core::Availability {
         postio_core::Availability {
             frontend: crate::FRONTEND,
+            translator: self.can_translate(),
             // Focus's lists span every account, so the view is always the
             // unified one: a command needing a single account is not offered.
             ..postio_core::Availability::open(postio_core::Scope::Unified)

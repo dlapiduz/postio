@@ -7,7 +7,7 @@ use postio_core::CommandId;
 use postio_model::thread_view::ThreadView;
 use postio_model::{DraftId, DraftState, ForwardForm, Forwarded, MessageId};
 use postio_ui::author::Author;
-use postio_ui::compose::{self as words, OlderReplyFacts};
+use postio_ui::compose::{self as words, OlderReplyFacts, Replacing, RewriteStyle, Suggested};
 use postio_ui::focus_target;
 
 use crate::cursor::Rows;
@@ -16,6 +16,8 @@ use crate::{DraftEdit, FocusController, Intent, Request, SurfaceKind, ToastKind,
 
 /// A burst of keystrokes is one save; a crash loses at most this much of a sentence.
 pub const AUTOSAVE: Duration = Duration::from_millis(1500);
+
+pub const CHECK_AFTER: Duration = Duration::from_millis(2500);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -39,6 +41,8 @@ struct Composition {
     number: u64,
     written: bool,
     pending: Option<u64>,
+    checking: Option<u64>,
+    asking: Option<u64>,
 }
 
 #[derive(Debug, Clone)]
@@ -74,11 +78,23 @@ pub(crate) struct Compose {
     begun: u64,
     timers: u64,
     ending: Vec<u64>,
+    replying: Option<MessageId>,
+    suggesting: Option<u64>,
+    translating: Option<u64>,
+    rewriting: Option<(u64, RewriteStyle, bool)>,
+    suggestion: Option<Suggested>,
     no_account: bool,
     pub(crate) popped: bool,
 }
 
 impl Compose {
+    pub(crate) fn drop_checks(&mut self) {
+        if let Some(open) = self.open.as_mut() {
+            open.checking = None;
+            open.asking = None;
+        }
+    }
+
     pub(crate) fn forward_as(&mut self, form: Option<ForwardForm>) {
         self.next_form = form;
     }
@@ -144,6 +160,9 @@ impl FocusController {
     }
 
     pub(crate) fn composer_command(&mut self, id: CommandId, rows: &dyn Rows) -> Vec<Step> {
+        if id == CommandId::Back && self.compose.suggestion.is_some() {
+            return self.suggestion_dismissed();
+        }
         if id == CommandId::Back {
             self.surfaces.dismiss(SurfaceKind::Composer);
             let mut steps = vec![Step::Show(Intent::CloseSurface(SurfaceKind::Composer))];
@@ -157,9 +176,18 @@ impl FocusController {
             CommandId::ForwardWhat1 => return self.forward_form_chosen(ForwardForm::This),
             CommandId::ForwardWhat2 => return self.forward_form_chosen(ForwardForm::Thread),
             CommandId::ForwardWhat3 => return self.forward_form_chosen(ForwardForm::Attachments),
+            CommandId::SuggestReply => return self.suggestion_wanted(),
+            CommandId::TranslateReply => return self.translation_wanted(),
+            CommandId::RewriteShorter => return self.rewrite_wanted(RewriteStyle::Shorter),
+            CommandId::RewriteFriendlier => return self.rewrite_wanted(RewriteStyle::Friendlier),
+            CommandId::RewriteFormal => return self.rewrite_wanted(RewriteStyle::MoreFormal),
+            CommandId::FixGrammar => return self.rewrite_wanted(RewriteStyle::Grammar),
+            CommandId::UseSuggestion => return self.suggestion_used(0),
+            CommandId::DismissSuggestion => return self.suggestion_dismissed(),
             CommandId::ReplyToLatest => return self.reply_to_latest_asked(),
             CommandId::ShowNewer => return self.show_newer_toggled(),
             CommandId::ExpandQuoted => return self.quoted_toggled(),
+            CommandId::SuggestSubject => return self.subject_wanted(),
             _ => {}
         }
         self.compose_verb(id, rows).unwrap_or_default()
@@ -175,6 +203,15 @@ impl FocusController {
                     | CommandId::ForwardWhat3
                     | CommandId::ShowNewer
                     | CommandId::ExpandQuoted
+                    | CommandId::SuggestReply
+                    | CommandId::TranslateReply
+                    | CommandId::RewriteShorter
+                    | CommandId::RewriteFriendlier
+                    | CommandId::RewriteFormal
+                    | CommandId::FixGrammar
+                    | CommandId::UseSuggestion
+                    | CommandId::DismissSuggestion
+                    | CommandId::SuggestSubject
             )
     }
 
@@ -252,6 +289,9 @@ impl FocusController {
                 .opened(SurfaceKind::Composer, self.policy.caps.stacking),
         );
         self.begin_composition();
+        if matches!(kind, ComposerKind::Reply | ComposerKind::ReplyAll) {
+            self.compose.replying = message;
+        }
         steps.push(Step::Show(Intent::Composer { kind, message }));
         if let Some(message) = message {
             match kind {
@@ -418,7 +458,126 @@ impl FocusController {
         vec![Step::Ask(match edit {
             DraftEdit::ForwardForm(form) => Request::SetForwardForm { draft, form },
             DraftEdit::ReplyToLatest => Request::ReplyToLatest { draft },
+            DraftEdit::SuggestSubject => return self.subject_asked(&draft),
+            DraftEdit::CheckDraft => return self.check_asked(&draft),
         })]
+    }
+
+    fn check_asked(&mut self, draft: &postio_model::Draft) -> Vec<Step> {
+        let text = draft
+            .body
+            .text
+            .as_deref()
+            .or(draft.body_markdown.as_deref())
+            .unwrap_or_default();
+        if text.trim().is_empty() {
+            return vec![Step::Show(Intent::DraftNote(None))];
+        }
+        self.compose.timers += 1;
+        let token = self.compose.timers;
+        let Some(open) = self.compose.open.as_mut() else {
+            return Vec::new();
+        };
+        open.asking = Some(token);
+        vec![Step::Ask(Request::ComposeCheck {
+            composition: open.number,
+            token,
+            account: draft.account_id,
+            text: text.to_owned(),
+            answering: draft.in_reply_to,
+            attached: !draft.attachments.is_empty(),
+        })]
+    }
+
+    pub(crate) fn check_read(
+        &mut self,
+        composition: u64,
+        token: u64,
+        note: Result<Option<postio_client::protocol::ComposeNote>, String>,
+    ) -> Vec<Step> {
+        let Some(open) = self.compose.open.as_mut() else {
+            return Vec::new();
+        };
+        if open.number != composition || open.asking != Some(token) {
+            return Vec::new();
+        }
+        open.asking = None;
+        let Ok(note) = note else {
+            return Vec::new();
+        };
+        let line = note.map(|note| match note {
+            postio_client::protocol::ComposeNote::Attachment(sentence) => {
+                postio_ui::compose::attachment_missing(&sentence)
+            }
+            postio_client::protocol::ComposeNote::Unanswered(question) => {
+                postio_ui::compose::question_unanswered(&question)
+            }
+        });
+        vec![Step::Show(Intent::DraftNote(line))]
+    }
+
+    fn subject_wanted(&mut self) -> Vec<Step> {
+        let on = self
+            .states
+            .config
+            .model_for(postio_config::ModelFeature::ComposeSubject)
+            .is_some();
+        if !on || self.compose.open.is_none() {
+            return Vec::new();
+        }
+        vec![Step::Show(Intent::ComposerDraftWanted(
+            DraftEdit::SuggestSubject,
+        ))]
+    }
+
+    fn subject_asked(&mut self, draft: &postio_model::Draft) -> Vec<Step> {
+        let Some(open) = self.compose.open.as_ref() else {
+            return Vec::new();
+        };
+        let text = draft
+            .body
+            .text
+            .as_deref()
+            .or(draft.body_markdown.as_deref())
+            .unwrap_or_default();
+        if text.trim().is_empty() {
+            return vec![Step::Show(Intent::Toast {
+                text: words::WRITE_FIRST.to_owned(),
+                kind: ToastKind::Notice,
+            })];
+        }
+        vec![Step::Ask(Request::ComposeSubject {
+            composition: open.number,
+            account: draft.account_id,
+            text: text.to_owned(),
+        })]
+    }
+
+    pub(crate) fn subject_read(
+        &mut self,
+        composition: u64,
+        subject: Result<Option<String>, String>,
+    ) -> Vec<Step> {
+        if self.compose.open.as_ref().map(|open| open.number) != Some(composition) {
+            return Vec::new();
+        }
+        match subject {
+            Ok(Some(text)) => {
+                let source = match self
+                    .states
+                    .config
+                    .model_for(postio_config::ModelFeature::ComposeSubject)
+                {
+                    Some(postio_config::ModelSource::Runtime { model, .. }) => model.to_owned(),
+                    _ => words::YOUR_MODEL.to_owned(),
+                };
+                vec![Step::Show(Intent::SubjectSuggested { text, source })]
+            }
+            Ok(None) | Err(_) => vec![Step::Show(Intent::Toast {
+                text: words::NO_SUBJECT.to_owned(),
+                kind: ToastKind::Notice,
+            })],
+        }
     }
 
     pub(crate) fn forwarded(
@@ -518,15 +677,26 @@ impl FocusController {
 
     fn begin_composition(&mut self) {
         self.compose.thread = ThreadCompose::default();
+        self.compose.replying = None;
+        self.compose.suggesting = None;
+        self.compose.translating = None;
+        self.compose.rewriting = None;
+        self.compose.suggestion = None;
         self.compose.begun += 1;
         self.compose.open = Some(Composition {
             number: self.compose.begun,
             written: false,
             pending: None,
+            checking: None,
+            asking: None,
         });
     }
 
     fn end_composition(&mut self) -> Vec<Step> {
+        self.compose.suggesting = None;
+        self.compose.translating = None;
+        self.compose.rewriting = None;
+        self.compose.suggestion = None;
         let Some(ending) = self.compose.open.take() else {
             return Vec::new();
         };
@@ -559,16 +729,38 @@ impl FocusController {
         self.compose.timers += 1;
         let token = self.compose.timers;
         open.pending = Some(token);
-        vec![Step::Timer {
+        open.asking = None;
+        let mut steps = vec![Step::Timer {
             token,
             after: AUTOSAVE,
-        }]
+        }];
+        if self
+            .states
+            .config
+            .model_for(postio_config::ModelFeature::ComposeChecks)
+            .is_some()
+            && let Some(open) = self.compose.open.as_mut()
+        {
+            self.compose.timers += 1;
+            open.checking = Some(self.compose.timers);
+            steps.push(Step::Timer {
+                token: self.compose.timers,
+                after: CHECK_AFTER,
+            });
+        }
+        steps
     }
 
     pub(crate) fn timer(&mut self, token: u64) -> Vec<Step> {
         let Some(open) = self.compose.open.as_mut() else {
             return Vec::new();
         };
+        if open.checking == Some(token) {
+            open.checking = None;
+            return vec![Step::Show(Intent::ComposerDraftWanted(
+                DraftEdit::CheckDraft,
+            ))];
+        }
         if open.pending != Some(token) {
             return Vec::new();
         }
@@ -642,5 +834,232 @@ impl FocusController {
                 kind: ToastKind::Notice,
             })],
         }
+    }
+}
+
+impl FocusController {
+    fn model_missing(
+        &self,
+        feature: postio_config::model::ModelFeature,
+        said: &str,
+    ) -> Option<Vec<Step>> {
+        self.states.config.model_for(feature).is_none().then(|| {
+            vec![Step::Show(Intent::Toast {
+                text: said.to_owned(),
+                kind: ToastKind::Notice,
+            })]
+        })
+    }
+
+    fn suggestion_wanted(&mut self) -> Vec<Step> {
+        if self.compose.replying.is_none() {
+            return Vec::new();
+        }
+        if let Some(said) = self.model_missing(
+            postio_config::model::ModelFeature::ReplySuggestion,
+            words::SUGGEST_NEEDS_A_MODEL,
+        ) {
+            return said;
+        }
+        vec![Step::Show(Intent::SuggestReplyWanted)]
+    }
+
+    fn rewrite_wanted(&mut self, style: RewriteStyle) -> Vec<Step> {
+        if self.compose.open.is_none() {
+            return Vec::new();
+        }
+        if let Some(said) = self.model_missing(
+            postio_config::model::ModelFeature::Rewrite,
+            words::REWRITE_NEEDS_A_MODEL,
+        ) {
+            return said;
+        }
+        vec![Step::Show(Intent::RewriteWanted(style))]
+    }
+
+    pub(crate) fn suggestion_asked(&mut self, draft: String) -> Vec<Step> {
+        let Some(message) = self.compose.replying else {
+            return Vec::new();
+        };
+        let stamp = self.stamp();
+        self.compose.suggesting = Some(stamp);
+        vec![Step::Ask(Request::SuggestReply {
+            message,
+            draft,
+            stamp,
+        })]
+    }
+
+    pub(crate) fn rewrite_asked(
+        &mut self,
+        style: RewriteStyle,
+        text: String,
+        selection: bool,
+    ) -> Vec<Step> {
+        if self.compose.open.is_none() {
+            return Vec::new();
+        }
+        if text.trim().is_empty() {
+            return vec![Step::Show(Intent::Toast {
+                text: words::NOTHING_TO_REWRITE.to_owned(),
+                kind: ToastKind::Notice,
+            })];
+        }
+        let stamp = self.stamp();
+        self.compose.rewriting = Some((stamp, style, selection));
+        vec![Step::Ask(Request::Rewrite {
+            style,
+            text,
+            selection,
+            stamp,
+        })]
+    }
+
+    fn notice(text: String) -> Vec<Step> {
+        vec![Step::Show(Intent::Toast {
+            text,
+            kind: ToastKind::Notice,
+        })]
+    }
+
+    pub(crate) fn suggestion_reply(
+        &mut self,
+        stamp: u64,
+        answer: Result<Option<Vec<Vec<String>>>, String>,
+    ) -> Vec<Step> {
+        if self.compose.suggesting != Some(stamp) {
+            return Vec::new();
+        }
+        self.compose.suggesting = None;
+        match answer {
+            Ok(Some(choices)) if !choices.is_empty() => self.suggested(Suggested {
+                title: words::SUGGESTION_TITLE.to_owned(),
+                choices,
+                replacing: Replacing::Nothing,
+            }),
+            Ok(_) => Self::notice(words::NO_SUGGESTION.to_owned()),
+            Err(error) => Self::notice(error),
+        }
+    }
+
+    pub(crate) fn rewrite_reply(
+        &mut self,
+        stamp: u64,
+        answer: Result<Option<String>, String>,
+    ) -> Vec<Step> {
+        let Some((asked, style, selection)) = self.compose.rewriting else {
+            return Vec::new();
+        };
+        if asked != stamp {
+            return Vec::new();
+        }
+        self.compose.rewriting = None;
+        match answer {
+            Ok(Some(text)) => self.suggested(Suggested {
+                title: style.title().to_owned(),
+                choices: vec![
+                    text.split("\n\n")
+                        .map(str::to_owned)
+                        .filter(|paragraph| !paragraph.trim().is_empty())
+                        .collect(),
+                ],
+                replacing: if selection {
+                    Replacing::Selection
+                } else {
+                    Replacing::Draft
+                },
+            }),
+            Ok(None) => Self::notice(words::NOTHING_TO_CHANGE.to_owned()),
+            Err(error) => Self::notice(error),
+        }
+    }
+
+    fn translation_wanted(&mut self) -> Vec<Step> {
+        if self.compose.replying.is_none() || !self.policy.caps.translate {
+            return Vec::new();
+        }
+        vec![Step::Show(Intent::TranslateReplyWanted)]
+    }
+
+    pub(crate) fn translation_asked(&mut self, draft: String) -> Vec<Step> {
+        let Some(answering) = self.compose.replying else {
+            return Vec::new();
+        };
+        if draft.trim().is_empty() {
+            return Self::notice(words::NOTHING_TO_TRANSLATE.to_owned());
+        }
+        let stamp = self.stamp();
+        self.compose.translating = Some(stamp);
+        vec![Step::Ask(Request::TranslateReply {
+            answering,
+            draft,
+            stamp,
+        })]
+    }
+
+    pub(crate) fn translated_reply(
+        &mut self,
+        stamp: u64,
+        answer: crate::TranslatedReply,
+    ) -> Vec<Step> {
+        use postio_client::protocol::Untranslated;
+        if self.compose.translating != Some(stamp) {
+            return Vec::new();
+        }
+        self.compose.translating = None;
+        match answer {
+            Ok(Some(Ok(translation))) => self.suggested(Suggested {
+                title: words::translated_reply_title(&translation.to),
+                choices: vec![
+                    translation
+                        .text
+                        .split("\n\n")
+                        .map(str::to_owned)
+                        .filter(|paragraph| !paragraph.trim().is_empty())
+                        .collect(),
+                ],
+                replacing: Replacing::Draft,
+            }),
+            Ok(Some(Err(Untranslated::SameLanguage))) => {
+                Self::notice(words::ALREADY_IN_THREADS_LANGUAGE.to_owned())
+            }
+            Ok(Some(Err(Untranslated::UnknownLanguage))) => {
+                Self::notice(words::THREADS_LANGUAGE_UNKNOWN.to_owned())
+            }
+            Ok(Some(Err(Untranslated::NotInstalled { from, to }))) => {
+                Self::notice(words::pair_not_installed(&from, &to))
+            }
+            Ok(Some(Err(Untranslated::Failed)) | None) => {
+                Self::notice(words::REPLY_NOT_TRANSLATED.to_owned())
+            }
+            Err(error) => Self::notice(error),
+        }
+    }
+
+    fn suggested(&mut self, suggested: Suggested) -> Vec<Step> {
+        self.compose.suggestion = Some(suggested.clone());
+        vec![Step::Show(Intent::Suggestion(Some(suggested)))]
+    }
+
+    pub(crate) fn suggestion_used(&mut self, choice: usize) -> Vec<Step> {
+        let Some(suggested) = self.compose.suggestion.as_ref() else {
+            return Vec::new();
+        };
+        let Some(paragraphs) = suggested.choices.get(choice).cloned() else {
+            return Vec::new();
+        };
+        let replacing = suggested.replacing;
+        self.compose.suggestion = None;
+        vec![
+            Step::Show(Intent::InsertSuggestion(paragraphs, replacing)),
+            Step::Show(Intent::Suggestion(None)),
+        ]
+    }
+
+    fn suggestion_dismissed(&mut self) -> Vec<Step> {
+        if self.compose.suggestion.take().is_none() {
+            return Vec::new();
+        }
+        vec![Step::Show(Intent::Suggestion(None))]
     }
 }

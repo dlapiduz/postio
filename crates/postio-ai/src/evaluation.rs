@@ -12,11 +12,13 @@ use crate::client::Model;
 use crate::filing::FilingModel;
 use crate::follow_up::FollowUps;
 use crate::needs_action::NeedsActionModel;
+use crate::pressing::{Pressing, Ranked};
 use crate::scam::ScamWarnings;
 
 const NEEDS_ACTION_SET: &str = include_str!("../data/needs-action-set.json");
 const FILING_SET: &str = include_str!("../data/filing-set.json");
 const FOLLOW_UP_SET: &str = include_str!("../data/follow-up-set.json");
+const PRESSING_SET: &str = include_str!("../data/pressing-set.json");
 const SCAM_SET: &str = include_str!("../data/scam-set.json");
 const RECORD: &str = include_str!("../data/evaluations.json");
 
@@ -188,6 +190,104 @@ pub fn scam_warnings(model: Arc<dyn Model>) -> Evaluation {
             .warns(&OwnText::new(text), None)
             .map(|found| found.is_some())
     })
+}
+
+/// The order of Needs you, through `model` and through `rule_order`, counted over every pair a
+/// person ordered. A list the model did not order keeps the rule order and counts as fallen back.
+pub fn pressing(model: Arc<dyn Model>) -> Evaluation {
+    let set: Value = serde_json::from_str(PRESSING_SET).expect("the set is JSON");
+    let pressing = Pressing::new(model);
+    let mut evaluation = Evaluation {
+        messages: 0,
+        model: Tally::default(),
+        without_model: Tally::default(),
+        fell_back: 0,
+    };
+    for case in set["cases"].as_array().into_iter().flatten() {
+        let candidates = case["candidates"].as_array().cloned().unwrap_or_default();
+        let wanted: Vec<usize> = case["order"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|index| index.as_u64().map(|index| index as usize))
+            .collect();
+        let mut rows: Vec<postio_model::today::NeedsYou> = candidates
+            .iter()
+            .enumerate()
+            .map(|(index, candidate)| needs_you(index, candidate))
+            .collect();
+        postio_model::today::rule_order(&mut rows);
+        let by_rules: Vec<usize> = rows.iter().map(|row| row.message.get() as usize).collect();
+        let shown: Vec<Ranked<'_>> = candidates
+            .iter()
+            .map(|candidate| Ranked {
+                sender: candidate["sender"].as_str(),
+                subject: candidate["subject"].as_str(),
+                excerpt: candidate["excerpt"].as_str(),
+                due: candidate["due"].as_str().filter(|due| !due.is_empty()),
+            })
+            .collect();
+        let by_model = match pressing.order(&shown, None) {
+            Ok(Some(order)) => order,
+            _ => {
+                evaluation.fell_back += 1;
+                by_rules.clone()
+            }
+        };
+        pairs(&mut evaluation.without_model, &wanted, &by_rules);
+        pairs(&mut evaluation.model, &wanted, &by_model);
+        evaluation.messages += 1;
+    }
+    evaluation
+}
+
+fn pairs(tally: &mut Tally, wanted: &[usize], shown: &[usize]) {
+    let place = |order: &[usize], index: usize| order.iter().position(|at| *at == index);
+    for (at, first) in wanted.iter().enumerate() {
+        for second in &wanted[at + 1..] {
+            if place(shown, *first) < place(shown, *second) {
+                tally.right += 1;
+            } else {
+                tally.wrong_marks += 1;
+            }
+        }
+    }
+}
+
+fn needs_you(index: usize, candidate: &Value) -> postio_model::today::NeedsYou {
+    let day = |text: &str| {
+        jiff::civil::Date::strptime("%Y-%m-%d", text)
+            .ok()
+            .and_then(|date| {
+                date.at(12, 0, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .ok()
+            })
+            .map(|zoned| zoned.timestamp())
+    };
+    let sent = jiff::civil::date(2026, 9, 26)
+        .at(12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .expect("a day every zone has")
+        .timestamp();
+    let age = candidate["age_days"].as_i64().unwrap_or(0);
+    postio_model::today::NeedsYou {
+        message: postio_model::MessageId::new(index as i64),
+        thread: None,
+        account: AccountId::new(1),
+        kind: if candidate["kind"].as_str() == Some("todo") {
+            postio_model::listing::MarkerKind::Todo
+        } else {
+            postio_model::listing::MarkerKind::Question
+        },
+        due_at: candidate["due"].as_str().and_then(day),
+        excerpt: None,
+        subject: None,
+        received_at: sent - jiff::SignedDuration::from_hours(24 * age),
+        sender: None,
+        sender_address: None,
+        sender_sent_count: candidate["sent_count"].as_u64().unwrap_or(0) as u32,
+    }
 }
 
 /// Whether the record shipped with the app says `feature` passed on the system model that
@@ -502,6 +602,74 @@ mod tests {
         assert!(evaluation.model.missed < evaluation.without_model.missed);
         assert!(evaluation.model.wrong_marks > 0);
         assert!(!evaluation.passes(), "{evaluation:?}");
+    }
+
+    fn labelled_order(case: usize) -> Vec<usize> {
+        let set: Value = serde_json::from_str(PRESSING_SET).expect("JSON");
+        set["cases"][case]["order"]
+            .as_array()
+            .expect("an order")
+            .iter()
+            .map(|index| index.as_u64().expect("an index") as usize)
+            .collect()
+    }
+
+    fn ranking(order: &[usize]) -> Result<String, SystemRefusal> {
+        let rows: Vec<String> = order
+            .iter()
+            .map(|index| format!(r#"{{"number":{}}}"#, index + 1))
+            .collect();
+        Ok(format!(r#"{{"ranked":[{}]}}"#, rows.join(",")))
+    }
+
+    fn ordered_by(answers: Vec<Result<String, SystemRefusal>>) -> Evaluation {
+        let model = FakeSystemModel::replying(answers);
+        pressing(Arc::new(System::new(Arc::new(model))))
+    }
+
+    #[test]
+    fn a_model_that_orders_as_a_person_does_agrees_on_every_pair() {
+        let evaluation = ordered_by((0..8).map(|case| ranking(&labelled_order(case))).collect());
+        assert_eq!(evaluation.messages, 8);
+        assert_eq!(evaluation.model.right, 48);
+        assert_eq!(evaluation.model.wrong_marks, 0);
+        assert_eq!(evaluation.fell_back, 0);
+        assert!(evaluation.passes(), "{evaluation:?}");
+    }
+
+    #[test]
+    fn a_model_that_orders_backwards_does_not_pass() {
+        let evaluation = ordered_by(
+            (0..8)
+                .map(|case| {
+                    let mut order = labelled_order(case);
+                    order.reverse();
+                    ranking(&order)
+                })
+                .collect(),
+        );
+        assert_eq!(evaluation.model.right, 0);
+        assert!(!evaluation.passes(), "{evaluation:?}");
+    }
+
+    #[test]
+    fn a_model_that_is_not_there_leaves_the_rule_order_and_is_not_measured_as_good() {
+        let evaluation = ordered_by(vec![Err(SystemRefusal::Unavailable); 8]);
+        assert_eq!(evaluation.fell_back, 8);
+        assert_eq!(evaluation.model, evaluation.without_model);
+        assert!(!evaluation.passes(), "{evaluation:?}");
+    }
+
+    #[test]
+    fn the_rule_order_is_measured_over_the_same_pairs() {
+        let evaluation = ordered_by(vec![Err(SystemRefusal::Unavailable); 8]);
+        let rules = evaluation.without_model;
+        assert_eq!(rules.right + rules.wrong_marks + rules.missed, 48);
+        assert!(rules.wrong_marks > 0, "the labels are not just the rules");
+        assert!(
+            rules.right > rules.wrong_marks,
+            "the rules are mostly right"
+        );
     }
 
     #[test]

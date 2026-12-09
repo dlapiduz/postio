@@ -93,11 +93,15 @@ command from inside a text field.
 | `D` | Stop digesting this sender | Reader, digest | Undoable | `stop_digesting_sender` |
 | `V` | Source and verification | List, thread, reader |  | `view_source` |
 | `ctrl+p` | Print… | List, thread, reader |  | `print` |
+| `t` | Translate | Reader |  | `translate_message` |
 | `S` | Summarise thread | List, thread, reader |  | `summarise_thread` |
 | `g h` | Catch me up | List, thread, reader, search |  | `catch_me_up` |
 | `g m` | Show what was sent | List, thread, reader |  | `show_model_input` |
 | `A` | Open attachment or link… | List, thread, reader |  | `open_attachment_or_link` |
 | `-` | Dismiss marker | List, thread, reader | Undoable | `dismiss_marker` |
+| `=` | Dismiss order | List, thread, reader | Undoable | `dismiss_order` |
+| `plus` | Dismiss bill | List, thread, reader | Undoable | `dismiss_bill` |
+| `_` | Dismiss warning | Reader |  | `dismiss_warning` |
 | `.` | More actions | Reader |  | `more_actions` |
 | `F8` | Read beside the list or over it | List |  | `toggle_reading_pane` |
 | `/` or `alt+ctrl+f` | Search | List, thread, reader, search, folder list, search results, thread outline, calendar, calendar window |  | `search` |
@@ -152,6 +156,7 @@ command from inside a text field.
 | `ctrl+shift+8` or `alt+8` | Bulleted list | Composer |  | `bullet_list` |
 | `ctrl+shift+7` or `alt+7` | Numbered list | Composer |  | `numbered_list` |
 | `ctrl+shift+k` or `alt+k` | Insert link… | Composer |  | `insert_link` |
+| `ctrl+shift+j` or `alt+j` | Suggest a subject | Composer |  | `suggest_subject` |
 | `ctrl+shift+9` or `alt+9` | Quote block | Composer |  | `quote_block` |
 | `ctrl+shift+s` or `alt+asciitilde` | Strikethrough | Composer |  | `strikethrough` |
 | `ctrl+e` or `alt+grave` | Inline code | Composer |  | `inline_code` |
@@ -263,6 +268,14 @@ command from inside a text field.
 | `E` | Event from this message | Reader (not the terminal) |  | `event_from_message` |
 | `P` | Contact from this signature | Reader (not the terminal) |  | `contact_from_signature` |
 | `ctrl+alt+a` | Add what the notice offers | Reader (not the terminal) | Undoable | `accept_offer` |
+| `ctrl+j` | Suggest a reply | Composer (not the terminal) |  | `suggest_reply` |
+| `ctrl+alt+w` | Rewrite shorter | Composer (not the terminal) |  | `rewrite_shorter` |
+| `ctrl+alt+k` | Rewrite friendlier | Composer (not the terminal) |  | `rewrite_friendlier` |
+| `ctrl+alt+p` | Rewrite more formal | Composer (not the terminal) |  | `rewrite_formal` |
+| `ctrl+alt+g` | Fix spelling and grammar | Composer (not the terminal) |  | `fix_grammar` |
+| `ctrl+shift+l` | Translate my reply | Composer (not the terminal) |  | `translate_reply` |
+| `ctrl+alt+j` | Use the suggestion | Composer (not the terminal) |  | `use_suggestion` |
+| `ctrl+alt+d` | Dismiss the suggestion | Composer (not the terminal) |  | `dismiss_suggestion` |
 | `g c` | Contacts | List, thread, reader, search, folder list, calendar, calendar window (not the terminal) |  | `open_contacts` |
 | `i` | Contact popover | List, thread, reader, search results (not the terminal) |  | `contact_popover` |
 | `ctrl+i` | Open card |  (not the terminal) |  | `contact_open_card` |
@@ -318,6 +331,7 @@ command from inside a text field.
 | `]` | Later | Calendar, calendar window |  | `calendar_next` |
 | `.` | Today | Calendar, calendar window |  | `calendar_today` |
 | `ctrl+1` | Mail | List, thread, reader, search, folder list, search results, calendar, calendar window (not the terminal) |  | `go_to_mail` |
+| `g y` or `ctrl+3` | Today | List, thread, reader, search, folder list, search results, calendar, calendar window |  | `go_to_today` |
 | `1` | Day | Calendar, calendar window (not the terminal) |  | `calendar_day` |
 | `2` | Plan | Calendar, calendar window (not the terminal) |  | `calendar_plan` |
 | `3` | Week | Calendar, calendar window (not the terminal) |  | `calendar_week` |

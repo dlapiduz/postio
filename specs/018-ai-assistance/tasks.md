@@ -118,7 +118,9 @@ maintainer's decision (FR-071).
   cap rises to 250,000; full-text results are drawn at once within the
   budget, and the meaning results join the same list when the scan
   answers, off the UI path, with the cursor's row kept and a late answer
-  for an older query dropped. Counted reads on both steps.
+  for an older query dropped. Counted reads on both steps. On the Mac the
+  page drawn after the last answer carries the ring's new row, which its
+  table takes; a controller test holds that.
 
 ## Slice E: ask your mail (US5; FR-025)
 
@@ -143,7 +145,7 @@ maintainer's decision (FR-071).
 
 ## Slice G: meaning (US7; C2, C15)
 
-- [ ] T030 "Earlier about this": nearest threads under the open message.
+- [x] T030 "Earlier about this": nearest threads under the open message.
 - [x] T031 "Catch me up": the brief over threads changed since the mark,
   each line referenced, and the catch-up mark.
 
@@ -158,8 +160,8 @@ maintainer's decision (FR-071).
 - [ ] T034 Rewrite a draft or a selection (shorter, friendlier, more formal,
   spelling and grammar), beside the draft until `Tab`.
 - [ ] T035 Short replies for a message that asks one simple thing.
-- [ ] T036 A subject from the body.
-- [ ] T037 Checks before sending (a missing attachment, an unanswered
+- [x] T036 A subject from the body.
+- [x] T037 Checks before sending (a missing attachment, an unanswered
   question), debounced, never delaying Send (FR-067).
 
 ## Slice I: attachments and media (US9, US12; C4 to C6, C16, C17, C22)
@@ -176,23 +178,37 @@ maintainer's decision (FR-071).
   (a text's language by NaturalLanguage; translation over installed pairs
   only, never a download), conforming to `TranslatorFfi` as
   `AppleTranslator`; `Translator`, `Session.can_translate` and
-  `translate_message`. Left: the command and its drawing, a reply in the
-  thread's language, and macOS's download sheet only on the person's
-  gesture (FR-058).
+  `translate_message`. Done: the `translate_message` command (`t`, offered
+  where the session reports a translator), the controller asking for it with
+  Esc back, and `UiEvent::FocusTranslation`. Done: a reply in the thread's
+  language (`translate_reply`, Ctrl+Shift+L in GTK's composer, waiting in the
+  suggestion block until Tab). Done: the Mac's drawing
+  (`focus_translated_document`, marked "Translated on this Mac", Translate
+  relabelled Original), `set_translation_language` with the person's first
+  language, and macOS's download sheet only on the answer to the person's
+  Translate (FR-058). Left: the Mac's drawing of the reply's suggestion.
 - [x] T041 `Transcriber` over Speech: voice messages and audio attachments.
   Done: the Rust half, audio read through the `SystemReader` seam as
   `Transcript` units behind `[focus.model] transcription`; the Mac's reader
   hearing audio by `SpeechTranscriber`, only in a language whose model is
   installed, never a download.
-- [ ] T042 Image descriptions through the Mac's model, attachments only
-  (FR-070).
+- [x] T042 Image descriptions through the Mac's model, attachments only
+  (FR-070). Done: the shared part (`Question` carries an image, `Client` sends it
+  to a runtime that takes images, `SystemModelFfi.ask_with_image`, `describe_image`,
+  its switch, plain text in GTK and the terminal; the Mac's model takes the
+  image on macOS 27; the Mac's Describe section in its attachment menu, and
+  with VoiceOver on a shown message's pictures described unasked and read as
+  their chips' values).
 
 ## Slice J: from your words (US11; C23 to C26)
 
 - [x] T043 Filter rules from a sentence, read by the one rule loader, saved
   on Return (FR-068).
 - [ ] T044 Commands from a sentence: a query and a command, shown, run on
-  Return with their usual undo.
+  Return with their usual undo. On the Mac the row rides the dropdown the
+  bar already draws (the verb strong, the query beside it, "do it" in the
+  footer) and Return posts through the shared request path; an FFI test and
+  a PostioKit test hold that, with no Mac code of its own.
 - [x] T045 An event from prose on the message (spec 017), saved on Return.
 - [x] T046 Contact details from a signature, saved on Return (spec 011).
 
@@ -203,23 +219,31 @@ maintainer's decision (FR-071).
   Done: the `follow_ups` switch (off); `postio_ai::FollowUps` (the sent
   text's asking sentence, byte-exact) and the three days a question waits;
   the labelled set, its measurement beside needs-action, and the host using
-  the Mac's model for it only with a passing record. Left: the scan of sent
-  mail and the line that brings the thread back (FR-064); the Mac's
-  measurement run, `evaluate_follow_ups`, and its row in the record.
+  the Mac's model for it only with a passing record; the background scan of
+  sent mail (once each, off by default), which sets the "No reply since"
+  reminder three days after a question was sent unless someone has answered.
+  The Mac's measurement on macOS 27.2 fails (18 right and 2 wrong against the
+  rules' 12 and 0), so no row is recorded and the host keeps the Mac's model
+  off for it; a runtime the person runs is theirs.
 - [ ] T048 Scam warnings, warn only, never "safe"; behind E1, with a set
   labelled for scams and judged mostly on false alarms.
   Done: the `scam_warnings` switch (off); `postio_ai::ScamWarnings` (the
   sentence that asks, byte-exact; no way to say "safe"); the labelled set,
   its measurement, and the host using the Mac's model for it only with a
-  passing record. Left: asking it of mail from a sender never written to
-  and the dismissable line on the message (FR-064); the Mac's measurement
-  run, `evaluate_scam_warnings`, and its row in the record.
+  passing record; the background scan asking it only of inbox mail from
+  an address the person never wrote to, keeping the sentence that asks, and
+  `dismiss_warning`. The Mac's measurement on macOS 27.2 fails (9 of 24
+  scams left unanswered), so no row is recorded and the host keeps the Mac's
+  model off for it; a runtime the person runs is theirs; the line on the
+  message in each app, and on the Mac the controller answering
+  `dismiss_warning` (`Intent::WarningDismissed`).
 - [ ] T049 The gist line under a long message's subject (background, off).
   Done: the `gist` switch (off); `postio_ai::Gists` (a line of at most 140
   characters for a message over 600, kept only with its passage found
   byte for byte, D4); the host serves it on the Mac's model with no record,
-  since it writes rather than marks. Left: asking it in the background and
-  keeping the line; drawing it in place of the snippet.
+  since it writes rather than marks; the background scan keeping the line
+  for inbox mail over 600 characters; the row's snippet reads it in each
+  app, through the one row query.
 
 ## Slice L: reaching Postio from macOS (C27; FR-071)
 

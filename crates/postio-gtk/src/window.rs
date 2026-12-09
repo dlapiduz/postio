@@ -67,6 +67,7 @@ const CONTACTS_IO_DIALOG: &str = "focus-contacts-io";
 
 const CONTACTS: &str = "contacts";
 const CALENDAR: &str = "calendar";
+const TODAY: &str = "today";
 const RESULTS: &str = "results";
 const MAIL: &str = "mail";
 const LIST: &str = "list";
@@ -130,6 +131,7 @@ mod imp {
         pub empty: RefCell<Option<Rc<crate::empty::EmptyInbox>>>,
         pub reading: RefCell<Option<Rc<crate::open::OpenMessage>>>,
         pub last_heard_active: Cell<bool>,
+        pub can_translate: Cell<bool>,
         pub reading_pane: RefCell<Option<Rc<crate::reading_pane::ReadingPane>>>,
         pub split: RefCell<Option<gtk::Box>>,
         pub placement: Cell<postio_ui::focus_dialog::Placement>,
@@ -179,6 +181,7 @@ mod imp {
         pub told_shown: Cell<Option<MessageId>>,
         pub adding_account: RefCell<Option<adw::Dialog>>,
         pub in_calendar: Cell<bool>,
+        pub today: RefCell<Option<Rc<crate::today::TodayView>>>,
         pub start_syncing: RefCell<Option<Rc<dyn Fn()>>>,
         pub settings: RefCell<Option<Rc<crate::settings::Settings>>>,
         pub settings_seams: RefCell<Option<crate::settings::Seams>>,
@@ -237,6 +240,7 @@ mod imp {
                 empty: RefCell::default(),
                 reading: RefCell::default(),
                 last_heard_active: Cell::new(true),
+                can_translate: Cell::new(false),
                 reading_pane: RefCell::default(),
                 split: RefCell::default(),
                 placement: Cell::default(),
@@ -282,6 +286,7 @@ mod imp {
                 told_shown: Cell::default(),
                 adding_account: RefCell::default(),
                 in_calendar: Cell::default(),
+                today: RefCell::default(),
                 start_syncing: RefCell::default(),
                 settings: RefCell::default(),
                 settings_seams: RefCell::default(),
@@ -700,6 +705,20 @@ impl FocusWindow {
         {
             return compose.composer().handle_key(key, state);
         }
+        if matches!(key, gdk::Key::Tab | gdk::Key::Escape)
+            && state.is_empty()
+            && self.key_context() == KeyContext::Composer
+            && self
+                .compose()
+                .is_some_and(|compose| compose.thread.suggestion().is_some())
+        {
+            self.run_in_controller(if key == gdk::Key::Tab {
+                CommandId::UseSuggestion
+            } else {
+                CommandId::DismissSuggestion
+            });
+            return glib::Propagation::Stop;
+        }
         // A picker at the row has the keyboard: its keys are the picker context's. The row menu has
         // it while up: Escape closes it, a verb's key runs that verb, and the arrows and Enter walk
         // and press its items as GTK does.
@@ -778,7 +797,15 @@ impl FocusWindow {
                         | CommandId::ExpandQuoted
                         | CommandId::ForwardWhat1
                         | CommandId::ForwardWhat2
-                        | CommandId::ForwardWhat3),
+                        | CommandId::ForwardWhat3
+                        | CommandId::SuggestReply
+                        | CommandId::TranslateReply
+                        | CommandId::RewriteShorter
+                        | CommandId::RewriteFriendlier
+                        | CommandId::RewriteFormal
+                        | CommandId::FixGrammar
+                        | CommandId::UseSuggestion
+                        | CommandId::DismissSuggestion),
                     ) => {
                         self.run_in_controller(id);
                         glib::Propagation::Stop
@@ -1044,7 +1071,7 @@ impl FocusWindow {
             }
             SurfaceKind::Filtered => self.hide_filtered(),
             SurfaceKind::Contacts => self.show_mail(),
-            SurfaceKind::Calendar => self.show_mail(),
+            SurfaceKind::Calendar | SurfaceKind::Today => self.show_mail(),
             SurfaceKind::ContactPopover => self.close_contact_popover(),
             SurfaceKind::Composer => {
                 if let Some(compose) = self
@@ -1497,6 +1524,11 @@ impl FocusWindow {
                 | CommandId::Unsubscribe),
             ) => self.act(id),
             Ok(CommandId::DismissMarker) => self.dismiss_marker(),
+            Ok(CommandId::DismissWarning) => {
+                let _ = self
+                    .reading()
+                    .is_some_and(|reading| reading.dismiss_warning());
+            }
             Ok(CommandId::ToggleReadingPane) => self.toggle_reading_pane(),
             Ok(CommandId::OpenMessage) if self.offered_on_open_draft(CommandId::OpenMessage) => {
                 self.act(CommandId::OpenMessage);
@@ -1597,10 +1629,31 @@ impl FocusWindow {
                 CommandId::ReplyToLatest
             })
         ));
+        compose.thread.connect_suggestion(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |choice| match choice {
+                Some(at) => {
+                    if let Some(pane) = window.pane() {
+                        pane.feed().input(postio_focus::Input::UseChoice(at));
+                    }
+                }
+                None => window.run_in_controller(CommandId::DismissSuggestion),
+            }
+        ));
         compose.thread.connect_unfold(glib::clone!(
             #[weak(rename_to = window)]
             self,
             move || window.run_in_controller(CommandId::ExpandQuoted)
+        ));
+        compose.composer().connect_changed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| {
+                if let Some(pane) = window.pane() {
+                    pane.feed().input(postio_focus::Input::ComposerEdited);
+                }
+            }
         ));
         crate::settings::place_signatures(compose.composer(), &self.imp().compose_config.borrow());
         if let Some(pane) = self.imp().reading_pane.borrow().as_ref()
@@ -1937,6 +1990,8 @@ impl FocusWindow {
             | CommandId::ContactsSuggestions
             | CommandId::ContactPopover
             | CommandId::GoToCalendar
+            | CommandId::GoToToday
+            | CommandId::DismissOrder
             | CommandId::CalendarPrevious
             | CommandId::CalendarNext
             | CommandId::CalendarToday => {
@@ -1978,6 +2033,11 @@ impl FocusWindow {
                 }
             }
             CommandId::DismissMarker => self.dismiss_marker(),
+            CommandId::DismissWarning => {
+                let _ = self
+                    .reading()
+                    .is_some_and(|reading| reading.dismiss_warning());
+            }
             CommandId::MoreActions => {
                 if let Some(reading) = self.reading() {
                     reading.show_more();
@@ -2063,6 +2123,7 @@ impl FocusWindow {
             | CommandId::ForwardWhat2
             | CommandId::ForwardWhat3
             | CommandId::ShowNewer
+            | CommandId::TranslateMessage
             | CommandId::ExpandQuoted => self.run_in_controller(id),
             CommandId::AddAccount if self.imp().in_calendar.get() => self.run_in_controller(id),
             CommandId::AddAccount => self.open_add_account(),
@@ -2104,6 +2165,10 @@ impl FocusWindow {
     /// GTK's focus on a row other than the cursor's would be a second ring, and on the top bar's
     /// Compose button Space or Return would press a control instead of acting on the row.
     pub fn focus_list(&self) {
+        if let Some(today) = self.today() {
+            today.focus();
+            return;
+        }
         if let Some(results) = self.results() {
             results.focus();
             return;
@@ -2144,7 +2209,9 @@ impl FocusWindow {
     }
 
     pub fn focus_cursor(&self) {
-        if let Some(results) = self.results() {
+        if let Some(today) = self.today() {
+            today.focus();
+        } else if let Some(results) = self.results() {
             results.focus();
         } else if !self.take_keyboard_to_the_empty_page()
             && let Some(pane) = self.pane()
@@ -2217,6 +2284,23 @@ impl FocusWindow {
         }
     }
 
+    fn translate(&self, message: MessageId) {
+        let (Some(pane), Some(reading)) = (self.pane(), self.reading()) else {
+            return;
+        };
+        let feed = pane.feed().clone();
+        let client = feed.client();
+        let target =
+            postio_ui::translation::language_from_environment(|name| std::env::var(name).ok());
+        glib::spawn_future_local(async move {
+            // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
+            match client.translate_message(message, target).await {
+                Ok(Some(Ok(shown))) => reading.show_translation(message, &shown.text),
+                _ => feed.stop_translating(message),
+            }
+        });
+    }
+
     fn show_intent(&self, intent: &postio_focus::Intent) {
         use postio_focus::Intent;
         match intent {
@@ -2244,6 +2328,11 @@ impl FocusWindow {
             Intent::Footer(footer) if self.results().is_some() => {
                 if let Some(results) = self.results() {
                     results.show_scope(footer);
+                }
+            }
+            Intent::Footer(footer) if self.today().is_some() => {
+                if let Some(today) = self.today() {
+                    today.show_scope(footer);
                 }
             }
             Intent::Footer(footer) => {
@@ -2317,6 +2406,11 @@ impl FocusWindow {
             } => self.show_message(*message, *index, *total),
             // `j` onto a digest's row with a message open leaves the message up; the digest's
             // window opens with Enter. The controller's own copy of the digest is dropped.
+            Intent::Passage { message, quote } => {
+                if let Some(reading) = self.reading_dialog() {
+                    reading.show_passage(*message, quote.clone());
+                }
+            }
             Intent::OpenDigest { .. } => {
                 if let Some(pane) = self.pane() {
                     pane.feed()
@@ -2348,6 +2442,40 @@ impl FocusWindow {
                     compose.thread.show_older(bar.as_deref());
                 }
             }
+            Intent::SuggestReplyWanted => {
+                if let (Some(compose), Some(pane)) = (self.compose(), self.pane()) {
+                    let draft = postio_body::own_text(&compose.composer().draft().body);
+                    pane.feed()
+                        .input(postio_focus::Input::SuggestReply { draft });
+                }
+            }
+            Intent::TranslateReplyWanted => {
+                if let (Some(compose), Some(pane)) = (self.compose(), self.pane()) {
+                    let draft = postio_body::own_text(&compose.composer().draft().body);
+                    pane.feed()
+                        .input(postio_focus::Input::TranslateReply { draft });
+                }
+            }
+            Intent::RewriteWanted(style) => {
+                if let (Some(compose), Some(pane)) = (self.compose(), self.pane()) {
+                    let (text, selection) = compose.composer().rewrite_source().unwrap_or_default();
+                    pane.feed().input(postio_focus::Input::Rewrite {
+                        style: *style,
+                        text,
+                        selection,
+                    });
+                }
+            }
+            Intent::Suggestion(suggested) => {
+                if let Some(compose) = self.compose() {
+                    compose.thread.show_suggestion(suggested.as_ref());
+                }
+            }
+            Intent::InsertSuggestion(paragraphs, replacing) => {
+                if let Some(compose) = self.compose() {
+                    compose.composer().insert_suggestion(paragraphs, *replacing);
+                }
+            }
             Intent::NewerMessages(ids) => self.show_newer(ids.as_deref()),
             Intent::QuotedExpanded(expanded) => {
                 if let Some(compose) = self.compose() {
@@ -2363,12 +2491,28 @@ impl FocusWindow {
                     ));
                 }
             }
+            Intent::DraftNote(line) => {
+                if let Some(compose) = self.compose() {
+                    compose.composer().note_draft(line.as_deref());
+                }
+            }
+            Intent::SubjectSuggested { text, source } => {
+                if let Some(compose) = self.compose() {
+                    compose.composer().suggest_subject(text, source);
+                }
+            }
             Intent::ComposerDraft(draft) => {
                 if let Some(compose) = self.compose() {
                     let in_reply_to = draft.in_reply_to;
                     compose.composer().resume(draft.as_ref().clone());
                     compose.sync_forwarded(self.expand_quoted_cap().as_deref());
                     self.note_replying_to(in_reply_to);
+                }
+            }
+            Intent::Translate { message } => self.translate(*message),
+            Intent::TranslationCleared { message } => {
+                if let Some(reading) = self.reading() {
+                    reading.show_original(*message);
                 }
             }
             Intent::CloseSurface(kind) => self.close_surface(*kind),
@@ -2388,12 +2532,13 @@ impl FocusWindow {
             }
             Intent::Calendar(view) => self.show_calendar(view),
             Intent::CalendarScreen(screen) => self.show_calendar_screen(screen),
+            Intent::Today(screen) => self.show_today(screen),
             Intent::Section(section) => {
                 self.imp()
                     .in_calendar
                     .set(*section == postio_focus::Section::Calendar);
                 if let Some(chrome) = self.imp().chrome.borrow().as_ref() {
-                    chrome.show_section(*section == postio_focus::Section::Calendar);
+                    chrome.show_section(*section);
                 }
             }
             Intent::CalendarWindow(open) => self.calendar_window(*open),
@@ -2561,6 +2706,11 @@ impl FocusWindow {
             Intent::Run(id) => self.act(*id),
             Intent::ContactPopover(view) => self.show_contact_popover(view),
             Intent::Print { message } => self.print(*message),
+            Intent::WarningDismissed { .. } => {
+                let _ = self
+                    .reading()
+                    .is_some_and(|reading| reading.dismiss_warning());
+            }
             Intent::Confirm(question) => self.ask_controller(question),
             Intent::ContactsSettings(view) => {
                 if let Some(settings) = self.settings() {
@@ -2925,6 +3075,24 @@ impl FocusWindow {
             #[weak(rename_to = window)]
             self,
             move |intent| window.show_intent(intent)
+        ));
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[strong]
+            feed,
+            #[strong]
+            client,
+            async move {
+                // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
+                if client.can_translate().await == Ok(true) {
+                    feed.offer_translation();
+                    window.imp().can_translate.set(true);
+                    if let Some(reading) = window.reading() {
+                        reading.set_can_translate(true);
+                    }
+                }
+            }
         ));
         feed.input(postio_focus::Input::Keymap(self.keymap()));
         feed.input(postio_focus::Input::Config(
@@ -4448,6 +4616,39 @@ impl FocusWindow {
         }
     }
 
+    pub fn today(&self) -> Option<Rc<crate::today::TodayView>> {
+        let imp = self.imp();
+        if imp.body.visible_child_name().as_deref() != Some(TODAY) {
+            return None;
+        }
+        imp.today.borrow().clone()
+    }
+
+    fn show_today(&self, screen: &postio_ui::today::TodayScreen) {
+        let imp = self.imp();
+        let view = imp.today.borrow().clone();
+        let view = view.unwrap_or_else(|| {
+            let view = crate::today::TodayView::new(Rc::new(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |place| {
+                    if let Some(pane) = window.pane() {
+                        pane.feed().input(postio_focus::Input::TodayPoint(place));
+                    }
+                    window.press_command(CommandId::OpenMessage);
+                }
+            )));
+            imp.body.add_named(view.widget(), Some(TODAY));
+            imp.today.replace(Some(Rc::clone(&view)));
+            view
+        });
+        view.show(screen);
+        if imp.body.visible_child_name().as_deref() != Some(TODAY) {
+            imp.body.set_visible_child_name(TODAY);
+            view.focus();
+        }
+    }
+
     fn show_calendar(&self, frame: &postio_focus::CalendarView) {
         let Some(view) = self.calendar_host() else {
             return;
@@ -5192,6 +5393,7 @@ impl FocusWindow {
                 reading.set_capture(self.imp().focus_config.borrow().vault.is_some());
                 reading.set_model_verbs(&self.imp().focus_config.borrow());
                 reading.set_window_active(self.imp().last_heard_active.get());
+                reading.set_can_translate(self.imp().can_translate.get());
                 reading.set_accounts(
                     self.imp()
                         .facts
@@ -5340,6 +5542,12 @@ impl FocusWindow {
             && let Some(pane) = self.pane()
             && let Some(reading) = self.reading_dialog()
         {
+            if self.today().is_some() {
+                reading.show_from_today(self, message);
+                crate::a11y::teach_shortcuts(&reading.view());
+                crate::motion::keep_to_budget(&reading.view());
+                return;
+            }
             let on_row = self.cursor_row().or_else(|| {
                 let open = pane.feed().shown().open_thread()?;
                 pane.feed()
@@ -5454,13 +5662,14 @@ impl FocusWindow {
         });
         self.imp().choices.replace(choices.clone());
         let window = self.downgrade();
+        let describe = self.imp().focus_config.borrow().describes_images();
         let summarise = self
             .imp()
             .focus_config
             .borrow()
             .model_for(postio_config::model::ModelFeature::AttachmentSummary)
             .is_some();
-        crate::chooser::dialog(&choices, at, summarise, move |pick| {
+        crate::chooser::dialog(&choices, at, describe, summarise, move |pick| {
             if let Some(window) = window.upgrade() {
                 window.pick_choice(pick);
             }
@@ -5583,8 +5792,13 @@ impl FocusWindow {
             Pick::Open(index) => self.open_choice(index),
             Pick::Save(index) => self.save_choice(index),
             Pick::SaveAll => self.save_all_parts(),
+            Pick::Describe(index) => self.describe_choice(index),
             Pick::Summarise(index) => self.summarise_choice(index),
         }
+    }
+
+    pub fn show_image_description(&self, name: &str, text: &str) {
+        crate::chooser::described(name, text).present(Some(self));
     }
 
     pub fn show_attachment_summary(
@@ -5593,6 +5807,42 @@ impl FocusWindow {
         summary: &postio_model::summary::AttachmentSummary,
     ) {
         crate::chooser::said(name, summary).present(Some(self));
+    }
+
+    fn describe_choice(&self, index: usize) {
+        let choice = self.imp().choices.borrow().get(index).cloned();
+        self.imp().choices.borrow_mut().clear();
+        let (Some(crate::chooser::Choice::Part { id, name, .. }), Some(client)) =
+            (choice, self.imp().client.borrow().clone())
+        else {
+            return;
+        };
+        self.imp()
+            .toast
+            .show_notice(&postio_ui::reader::parts::describing(&name));
+        self.follow_toast();
+        let window = self.downgrade();
+        glib::spawn_future_local(async move {
+            // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
+            let said = client.describe_image(id).await;
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            match said {
+                Ok(Some(text)) if !text.is_empty() => window.show_image_description(&name, &text),
+                Ok(_) => {
+                    window
+                        .imp()
+                        .toast
+                        .show_notice(&postio_ui::reader::parts::nothing_to_describe(&name));
+                    window.follow_toast();
+                }
+                Err(error) => {
+                    window.imp().toast.show_notice(&error.to_string());
+                    window.follow_toast();
+                }
+            }
+        });
     }
 
     fn summarise_choice(&self, index: usize) {
@@ -6960,6 +7210,8 @@ impl FocusWindow {
             View::Filtered
         } else if bar.is_some() {
             View::Search
+        } else if self.today().is_some() {
+            View::Today
         } else if self.calendar().is_some() {
             View::Calendar
         } else {
@@ -7110,6 +7362,17 @@ impl FocusWindow {
             {
                 app.insert(
                     "focus.chooser.summaries".to_owned(),
+                    serde_json::json!("offered"),
+                );
+            }
+            if self.imp().focus_config.borrow().describes_images()
+                && !self.choices_shown().is_empty()
+                && self.imp().choices.borrow().iter().any(|choice| {
+                    matches!(choice, crate::chooser::Choice::Part { picture: true, .. })
+                })
+            {
+                app.insert(
+                    "focus.chooser.describe".to_owned(),
                     serde_json::json!("offered"),
                 );
             }
@@ -7277,6 +7540,10 @@ impl FocusWindow {
                 serde_json::json!(composer.draft().body.text.is_some()),
             );
             app.insert(
+                "focus.composer.own_text".to_owned(),
+                serde_json::json!(postio_body::own_text(&composer.draft().body)),
+            );
+            app.insert(
                 "focus.composer.quote_notice".to_owned(),
                 serde_json::json!(composer.quote_fold_notice()),
             );
@@ -7406,6 +7673,12 @@ impl FocusWindow {
             "focus.brief.said".to_owned(),
             serde_json::json!(self.imp().brief.said().join(" | ")),
         );
+        if let Some(today) = self.today() {
+            app.insert(
+                "focus.today.top".to_owned(),
+                serde_json::json!(today.said().first().cloned().unwrap_or_default()),
+            );
+        }
         if let Some(reading) = reading.as_ref()
             && view == View::Reader
         {
@@ -7447,6 +7720,10 @@ impl FocusWindow {
                         .collect::<Vec<_>>()
                         .join(", ")
                 ),
+            );
+            app.insert(
+                "focus.reading.warned".to_owned(),
+                serde_json::json!(reading.warned_said()),
             );
             app.insert(
                 "focus.reading.new_reply".to_owned(),
@@ -7505,6 +7782,14 @@ impl FocusWindow {
             app.insert(
                 "focus.compose.older.actions".to_owned(),
                 serde_json::json!(parts.older_actions()),
+            );
+            app.insert(
+                "focus.compose.suggestion".to_owned(),
+                serde_json::json!(parts.suggestion()),
+            );
+            app.insert(
+                "focus.compose.suggestion_title".to_owned(),
+                serde_json::json!(parts.suggestion_title()),
             );
             app.insert(
                 "focus.compose.newer.count".to_owned(),
@@ -7630,7 +7915,16 @@ impl FocusWindow {
             (None, Some(results)) => results.window_footer(),
             (None, None) => self.imp().scope_footer.borrow().clone(),
         };
-        if let Some(footer) = footer.filter(|footer| footer.widget().is_visible()) {
+        if let Some(today) = self.today() {
+            app.insert(
+                "focus.footer.title".to_owned(),
+                serde_json::json!(today.footer_title()),
+            );
+            app.insert(
+                "focus.footer.labels".to_owned(),
+                serde_json::json!(today.footer_labels()),
+            );
+        } else if let Some(footer) = footer.filter(|footer| footer.widget().is_visible()) {
             app.insert(
                 "focus.footer.title".to_owned(),
                 serde_json::json!(footer.title()),
@@ -7642,6 +7936,16 @@ impl FocusWindow {
             app.insert(
                 "focus.footer.note".to_owned(),
                 serde_json::json!(footer.note()),
+            );
+        }
+        if let Some(reading) = self.reading().filter(|reading| reading.is_open()) {
+            app.insert(
+                "focus.reader.title".to_owned(),
+                serde_json::json!(reading.title()),
+            );
+            app.insert(
+                "focus.reader.place".to_owned(),
+                serde_json::json!(reading.subtitle()),
             );
         }
         let child = self.cursor_child();
@@ -7727,6 +8031,14 @@ impl FocusWindow {
                     serde_json::json!(says),
                 );
             }
+            app.insert(
+                "focus.settings.model.filing".to_owned(),
+                serde_json::json!(panel.model_filing()),
+            );
+            app.insert(
+                "focus.settings.model.notice".to_owned(),
+                serde_json::json!(panel.model_notice()),
+            );
             app.insert(
                 "focus.settings.listed".to_owned(),
                 serde_json::json!(

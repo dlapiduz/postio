@@ -256,6 +256,26 @@ def main() -> int:
              "keep    issue-1-landed: this is where you are" in inside.stdout,
              f"{inside.stdout}\n{inside.stderr}")
 
+        gh_stub = box / "gh-stub"
+        gh_stub.mkdir()
+        (gh_stub / "gh").write_text(
+            "#!/usr/bin/env bash\n"
+            'case "$*" in\n'
+            '    *"--state closed"*"--label batched"*) echo issue-7-merged ;;\n'
+            "esac\n",
+            encoding="utf-8",
+        )
+        (gh_stub / "gh").chmod(0o755)
+        asked = {k: v for k, v in env.items() if k != "POSTIO_MERGED_BRANCHES"}
+        asked["PATH"] = f"{gh_stub}:{asked.get('PATH', os.environ['PATH'])}"
+        batched = patience.run(
+            ["bash", "scripts/worktree-reap.sh"],
+            cwd=repo, env=asked, capture_output=True, text=True, timeout=60,
+        )
+        case("a pull request closed as batched counts as merged",
+             "target  issue-7-merged: its pull request merged" in batched.stdout,
+             f"{batched.stdout}\n{batched.stderr}")
+
         blind = patience.run(
             ["bash", "scripts/worktree-reap.sh"],
             cwd=repo, env=dict(env, CARGO_STUB_BROKEN="issue-4-fresh"),

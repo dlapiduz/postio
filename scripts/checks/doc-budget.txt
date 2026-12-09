@@ -7,7 +7,7 @@ CLAUDE.md 783
 docs/ARCHITECTURE.md 1195
 docs/PERFORMANCE.md 840
 docs/PRODUCT.md 4343
-docs/config.md 2647
+docs/config.md 2664
 docs/decisions/0001-imap-library.md 304
 docs/decisions/0002-extensible-command-vocabulary.md 331
 docs/decisions/0003-rich-text-compose.md 373

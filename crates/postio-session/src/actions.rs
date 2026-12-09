@@ -56,6 +56,8 @@ pub const WIRED: &[CommandId] = &[
     CommandId::DeclineInvite,
     CommandId::StopDigestingSender,
     CommandId::DismissMarker,
+    CommandId::DismissOrder,
+    CommandId::DismissBill,
     CommandId::MarkSent,
     CommandId::RetrySend,
     CommandId::CancelSend,
@@ -382,6 +384,12 @@ impl Actions {
             }
             Command::DismissMarker { target, dismissed } => {
                 vec![self.dismiss(target, *dismissed).await?]
+            }
+            Command::DismissBill { message, dismissed } => {
+                vec![self.dismiss_bill(*message, *dismissed).await?]
+            }
+            Command::DismissOrder { order, dismissed } => {
+                vec![self.dismiss_order(*order, *dismissed).await?]
             }
             Command::RestoreFiltered { target, restored } => {
                 self.restore(target, *restored).await?

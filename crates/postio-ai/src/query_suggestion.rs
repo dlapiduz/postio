@@ -40,6 +40,7 @@ impl QuerySuggester {
             instructions: ASKED,
             data: &data,
             account: None,
+            image: None,
         })?;
         let query = readable(&answer, today);
         tracing::debug!(kept = query.is_some(), "the model suggested a query");
@@ -63,18 +64,18 @@ const ASKED: &str = "You turn what a person typed into a search query for their 
     Use only these operators, and only folder and label names from the lists given. \
     Answer with the query alone.";
 
-fn names(all: &[String]) -> String {
+pub(crate) fn names(all: &[String]) -> String {
     all.iter()
         .map(|name| one_line(name))
         .collect::<Vec<_>>()
         .join(", ")
 }
 
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn readable(answer: &Map<String, Value>, today: jiff::civil::Date) -> Option<String> {
+pub(crate) fn readable(answer: &Map<String, Value>, today: jiff::civil::Date) -> Option<String> {
     use postio_search::query::TokenKind;
     let query = one_line(answer.get("query")?.as_str()?);
     let parsed = postio_search::parse(&query, today);

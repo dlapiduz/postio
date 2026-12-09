@@ -3,6 +3,7 @@
 //! channel, never encoded.
 //! Nothing here waits on the network: every `Req` is answered from local state; anything remote is
 //! a `Command` whose outcome arrives as events.
+pub use postio_ai::{Translation, Untranslated};
 use postio_core::{Command, InvocationId, StateSnapshot};
 use postio_model::ListScope;
 use postio_model::contact_group::RecipientCandidate;
@@ -245,6 +246,17 @@ pub enum Req {
     },
     ThreadLabels(Vec<postio_model::ThreadId>),
     FocusCounts,
+    NeedsYou {
+        now: jiff::Timestamp,
+    },
+    TodayWhy(Vec<MessageId>),
+    TodayOrder(Vec<MessageId>),
+    OrderReading(Vec<(postio_model::OrderId, MessageId)>),
+    OnTheWay {
+        now: jiff::Timestamp,
+    },
+    BillsDue,
+    FollowUpsWaiting,
     UndoTop,
     ReplySource(MessageId),
     DraftBehind(MessageId),
@@ -469,9 +481,13 @@ pub enum Req {
         entry: postio_vault::NoteEntry,
     },
     DigestSummary(postio_model::DeliveryId),
+    DescribeImage(postio_model::ids::AttachmentId),
     ThreadSummary(MessageId),
     ModelInput,
-    CatchUp,
+    /// `away`: answer only when the mark is a day old or more, and read nothing otherwise.
+    CatchUp {
+        away: bool,
+    },
     AskMail {
         question: String,
         query: postio_search::ParsedQuery,
@@ -484,13 +500,42 @@ pub enum Req {
     AttachmentSummary(postio_model::ids::AttachmentId),
     EmbeddingProgress,
     EarlierAbout(MessageId),
+    Watched(MessageId),
+    DismissWarning(MessageId),
+    CanTranslate,
+    TranslateMessage {
+        message: MessageId,
+        target: String,
+    },
+    TranslateReply {
+        answering: MessageId,
+        draft: String,
+    },
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
+    ComposeSubject {
+        account: postio_model::AccountId,
+        text: String,
+    },
+    ComposeCheck {
+        account: postio_model::AccountId,
+        text: String,
+        answering: Option<MessageId>,
+        attached: bool,
+    },
     RulesFromWords(String),
     EventFromProse(MessageId),
     ContactFromSignature(MessageId),
     SaveFilterRules(Vec<ProposedRule>),
     UnsaveFilterRules(Vec<ProposedRule>),
+    SuggestReply {
+        message: MessageId,
+        draft: String,
+    },
+    Rewrite {
+        style: postio_ui::compose::RewriteStyle,
+        text: String,
+    },
     DigestPreview {
         queries: Vec<String>,
         since: jiff::Timestamp,
@@ -676,6 +721,21 @@ pub enum AskedMail {
     Nothing,
 }
 
+/// What the person's model noticed about one message, each only when its switch is on and it
+/// found something; the warning is a sentence of the message itself, never a verdict of safety.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Watched {
+    pub warning: Option<String>,
+    pub gist: Option<String>,
+}
+
+/// Each with the sentence of the draft or the message that it rests on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComposeNote {
+    Attachment(String),
+    Unanswered(String),
+}
+
 /// Queries in the one language, never text a model wrote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LikeThisRule {
@@ -772,6 +832,13 @@ pub enum Resp {
     Label(Option<postio_model::Label>),
     ThreadLabels(Vec<(postio_model::ThreadId, postio_model::Label)>),
     FocusCounts(FocusCounts),
+    NeedsYou(Vec<postio_model::today::NeedsYou>),
+    TodayWhy(Vec<(MessageId, postio_model::today::WhyLine)>),
+    TodayOrder(Vec<MessageId>),
+    OrderReading(Vec<(postio_model::OrderId, postio_model::OrderWords)>),
+    OnTheWay(Vec<postio_model::Order>),
+    BillsDue(Vec<postio_model::Bill>),
+    FollowUpsWaiting(Vec<postio_model::today::FollowUp>),
     UndoTop(Option<String>),
     ReplySource(Option<Box<(postio_model::Message, Account)>>),
     Draft(Option<Box<Draft>>),
@@ -817,17 +884,25 @@ pub enum Resp {
     Surfaced(Vec<postio_model::listing::Surfaced>),
     DigestPreview(DigestPreview),
     DigestLikeThis(Option<LikeThisRule>),
+    ComposeSubject(Option<String>),
+    ComposeCheck(Option<ComposeNote>),
     RulesFromWords(Option<RulesProposal>),
     EventFromProse(Option<EventProposal>),
     ContactFromSignature(Option<ContactProposal>),
+    SuggestReply(Option<Vec<Vec<String>>>),
+    Rewrite(Option<String>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
+    Watched(Watched),
+    ImageDescription(Option<String>),
     ThreadSummary(ThreadSummaryReply),
     ModelInput(Option<String>),
-    SuggestedQuery(Option<String>),
+    SuggestedQuery(Option<postio_ui::search_view::SuggestedQuery>),
     AskedMail(AskedMail),
     CaughtUp(CatchUpReply),
     AttachmentSummary(Option<postio_model::summary::AttachmentSummary>),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
+    Translates(bool),
+    Translation(Option<Result<postio_ai::Translation, postio_ai::Untranslated>>),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),
     GnupgKeyring(postio_ui::settings::GnupgKeyring),

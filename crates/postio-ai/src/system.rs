@@ -20,6 +20,21 @@ pub trait SystemModel: Send + Sync + fmt::Debug {
         timeout: Duration,
     ) -> Result<String, SystemRefusal>;
 
+    fn takes_images(&self) -> bool {
+        false
+    }
+
+    fn ask_with_image(
+        &self,
+        _instructions: &str,
+        _data: &str,
+        _schema: &Value,
+        _image: crate::client::Image<'_>,
+        _timeout: Duration,
+    ) -> Result<String, SystemRefusal> {
+        Err(SystemRefusal::Declined)
+    }
+
     fn is_available(&self) -> bool;
 
     fn identity(&self) -> String;
@@ -105,6 +120,10 @@ impl System {
 }
 
 impl Model for System {
+    fn takes_images(&self) -> bool {
+        self.model.takes_images()
+    }
+
     fn ask(&self, question: &Question<'_>) -> Result<Map<String, Value>, AiError> {
         if !question.schema.is_flat() {
             return Err(AiError::Malformed(
@@ -114,12 +133,19 @@ impl Model for System {
         if self.rest.resting() {
             return Err(AiError::Down);
         }
-        let asked = self.model.ask(
-            &instructions(question.instructions),
-            &fence(question.data),
-            &question.schema.json(),
-            self.timeout,
+        let (instructions, data, schema) = (
+            instructions(question.instructions),
+            fence(question.data),
+            question.schema.json(),
         );
+        let asked = match question.image {
+            Some(_) if !self.model.takes_images() => Err(SystemRefusal::Declined),
+            Some(image) => {
+                self.model
+                    .ask_with_image(&instructions, &data, &schema, image, self.timeout)
+            }
+            None => self.model.ask(&instructions, &data, &schema, self.timeout),
+        };
         self.record(
             question,
             if asked == Err(SystemRefusal::Unavailable) {
@@ -170,6 +196,7 @@ mod tests {
             instructions: "Say whether the message asks a question.",
             data,
             account: None,
+            image: None,
         }
     }
 

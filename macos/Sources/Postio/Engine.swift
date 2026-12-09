@@ -72,6 +72,7 @@ final class Engine {
         switch opened {
         case let .success(session):
             self.session = session
+            session.setTranslationLanguage(SystemTranslation.personLanguage())
             appearance = session.appearance()
             accounts = session.accounts()
             if accounts.isEmpty { firstRun = FirstRunModel(session: session) }
@@ -90,7 +91,8 @@ final class Engine {
                     // `A` offers, one at a time; nothing opens on render, on
                     // arrival or from a setting.
                     NSWorkspace.shared.open(file)
-                })
+                },
+                voiceOver: { NSWorkspace.shared.isVoiceOverEnabled })
             makeBar(session)
             makePicker(session)
             filtered = FilteredModel(engine: session)
@@ -103,6 +105,7 @@ final class Engine {
             makeThreadPopovers(session)
             contactsView = ContactsModel(engine: session)
             calendar = CalendarModel(engine: session)
+            today = TodayModel(engine: session)
             rulesList = RulesListModel(engine: session)
             sectionsChanged?()
             calendarsSettings = CalendarsSettingsModel(engine: session)
@@ -548,6 +551,8 @@ final class Engine {
                 self.ask(panel, over: window) { model.saveAttachments(to: $0) }
             case let .whatsIn(id, name):
                 model.askWhatsIn(id, name: name)
+            case let .describe(id, name):
+                model.askDescribe(id, name: name)
             }
         }
         attachmentMenu = menu
@@ -780,6 +785,7 @@ final class Engine {
     @ObservationIgnored private(set) var contactsView: ContactsModel?
 
     @ObservationIgnored private(set) var calendar: CalendarModel?
+    @ObservationIgnored private(set) var today: TodayModel?
     @ObservationIgnored private(set) var rulesList: RulesListModel?
 
     @ObservationIgnored var sectionsChanged: (() -> Void)?
@@ -1366,6 +1372,11 @@ final class Engine {
             brief = view
             return
         }
+        if today?.apply(event) == true { return }
+        if case let .focusPassage(message, quote) = event {
+            messageWindow?.showPassage(quote, in: message)
+            return
+        }
         if let calendar, calendar.apply(event) {
             if case .focusSection = event { sectionsChanged?() }
             if case let .focusCalendarWindow(open) = event { calendarWindow(open, calendar) }
@@ -1468,6 +1479,10 @@ final class Engine {
                 for route in waitingLinks.take() { follow(route) }
                 session?.focusRestoreCalendarWindow()
             }
+        case let .focusWarningDismissed(message):
+            messageWindow?.warningDismissed(message)
+        case let .focusTranslation(message, shown):
+            messageWindow?.translation(message: message, shown: shown)
         case .focusTimesChanged:
             focusTable?.timesChanged()
             messageWindow?.timesChanged()

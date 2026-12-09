@@ -15,13 +15,16 @@ pub(crate) mod event;
 pub(crate) mod filtered;
 pub(crate) mod model;
 mod mute;
-mod query_suggestion;
+pub(crate) mod query_suggestion;
 mod reply_wakes;
 pub(crate) mod rules;
+pub(crate) mod suggest;
 mod summary;
 mod surfaced;
 mod thread_summary;
+mod translate;
 pub(crate) mod vault;
+mod watching;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
@@ -35,10 +38,15 @@ pub(crate) use due::{deliver_due, fire_reminders, settle_answers, settle_replied
 pub(crate) use embedding::earlier_within;
 pub(crate) use embedding::{earlier_about, meaning_of, nearest_of, progress as embedding_progress};
 pub(crate) use query_suggestion::suggest_query;
-pub(crate) use rules::like_this;
-pub(crate) use summary::{attachment_summary, digest_summary};
+pub(crate) use rules::{
+    compose_check, compose_subject, like_this, order_reading, today_order, today_why,
+};
+pub(crate) use suggest::{rewrite, suggest_reply};
+pub(crate) use summary::{attachment_summary, describe_image, digest_summary};
 pub(crate) use surfaced::surfaced;
 pub(crate) use thread_summary::{last_model_input, thread_summary};
+pub(crate) use translate::{can_translate, translate_message, translate_reply};
+pub(crate) use watching::{dismiss_warning, watched};
 
 use postio_config::FocusConfig;
 use postio_sync::{FilingPass, FocusFiling};
@@ -53,6 +61,7 @@ pub struct FocusSetup {
     filing: Option<Arc<dyn FilingPass>>,
     model_transport: Option<Arc<dyn postio_ai::Transport>>,
     system_model: Option<Arc<dyn postio_ai::SystemModel>>,
+    translator: Option<Arc<dyn postio_ai::Translator>>,
     system_embedding: Option<Arc<dyn postio_ai::SystemEmbedding>>,
     /// Nothing is moved without it, so a test never reads the machine's own.
     remote_images: Option<std::path::PathBuf>,
@@ -99,6 +108,16 @@ impl FocusSetup {
     pub fn with_system_model(mut self, model: Arc<dyn postio_ai::SystemModel>) -> Self {
         self.system_model = Some(model);
         self
+    }
+
+    pub fn with_translator(mut self, translator: Arc<dyn postio_ai::Translator>) -> Self {
+        self.translator = Some(translator);
+        self
+    }
+
+    #[cfg(feature = "storyboard-model")]
+    pub fn with_canned_translator(self) -> Self {
+        self.with_translator(Arc::new(CannedTranslator))
     }
 
     /// What `endpoint = "system"` embeds with. Without it, `system` names no embedder.
@@ -160,6 +179,7 @@ pub struct FocusHandle {
     config: Arc<RwLock<FocusConfig>>,
     pub(crate) models: Arc<model::Models>,
     pub(crate) meanings: Arc<embedding::QueryVectors>,
+    translator: Option<Arc<dyn postio_ai::Translator>>,
 }
 
 impl FocusHandle {
@@ -280,6 +300,7 @@ impl Host {
                     config,
                     models,
                     meanings: Arc::default(),
+                    translator: setup.translator.clone(),
                 };
                 *focus = Some(handle.clone());
                 handle
@@ -353,6 +374,7 @@ fn due_timer(
     let summarising = Arc::new(AtomicBool::new(false));
     let filing_by_model = Arc::new(AtomicBool::new(false));
     let embedding = Arc::new(AtomicBool::new(false));
+    let watching = Arc::new(AtomicBool::new(false));
     let runtime = inner.runtime().clone();
     runtime
         .spawn(async move {
@@ -484,6 +506,7 @@ fn due_timer(
                 // Written in the background so the row never waits for the model.
                 summary::summarise_in_background(&inner, &models, &config, &summarising);
                 embedding::embed_in_background(&inner, &models, &config, &embedding);
+                watching::watch_in_background(&inner, &models, &config, &watching);
                 match settle_answers(&database, jiff::Timestamp::now()).await {
                     Ok(settled) => {
                         for (account, message) in settled {
@@ -565,4 +588,28 @@ fn canned_answer(request: &postio_ai::fake::Request) -> postio_ai::fake::Reply {
         }
         .to_string(),
     )
+}
+
+#[cfg(feature = "storyboard-model")]
+#[derive(Debug)]
+struct CannedTranslator;
+
+#[cfg(feature = "storyboard-model")]
+impl postio_ai::Translator for CannedTranslator {
+    fn language_of(&self, text: &str) -> Option<String> {
+        let german = text.contains("Die Mannschaft kommt") || text.contains("Danke");
+        Some(if german { "de" } else { "en" }.to_owned())
+    }
+
+    fn installed(&self, _: &str, _: &str) -> bool {
+        true
+    }
+
+    fn translate(&self, _: &str, _: &str, to: &str) -> Option<String> {
+        Some(if to.starts_with("de") {
+            "Danke, Montag um 8 Uhr passt. Ich lasse die Tür offen.".to_owned()
+        } else {
+            "The crew arrives Monday at 8 am to take down the old upper cabinets.".to_owned()
+        })
+    }
 }

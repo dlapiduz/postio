@@ -830,6 +830,17 @@ fn perform(
                         .await;
                 });
             }
+            Effect::Describe { attachment, name } => {
+                let client = client.clone();
+                let inputs = inputs.clone();
+                tokio::spawn(async move {
+                    let found = client
+                        .describe_image(attachment)
+                        .await
+                        .map_err(|error| error.message().to_owned());
+                    let _ = inputs.send(Input::Described { name, found }).await;
+                });
+            }
             Effect::Summarise { attachment, name } => {
                 let client = client.clone();
                 let inputs = inputs.clone();
@@ -970,6 +981,14 @@ fn perform(
                     .and_then(|path| crate::config_file::set_reading(&path, reading))
                 {
                     tracing::warn!(%error, "could not write where messages open");
+                }
+            }
+            Effect::SetModelSwitch { feature, on } => {
+                if let Err(error) = crate::config_file::path()
+                    .ok_or_else(|| "There is no config.toml here".to_owned())
+                    .and_then(|path| crate::config_file::set_model_switch(&path, feature, on))
+                {
+                    tracing::warn!(%error, "could not write the model switch");
                 }
             }
             Effect::ImportKeys(message) => {
@@ -1132,6 +1151,14 @@ fn perform(
                 let client = client.clone();
                 let inputs = inputs.clone();
                 tokio::spawn(async move {
+                    if let Ok(watched) = client.watched(message).await {
+                        let _ = inputs
+                            .send(Input::Watched {
+                                message,
+                                warning: watched.warning,
+                            })
+                            .await;
+                    }
                     // The reading, not just the body: the same one read, and
                     // the row it was decided from says whom it was sent to.
                     let reading = client

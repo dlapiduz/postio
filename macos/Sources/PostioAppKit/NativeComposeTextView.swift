@@ -62,6 +62,7 @@ public struct NativeComposeEditor: NSViewRepresentable {
         coordinator.applyPendingMark()
         coordinator.insertPendingImage()
         coordinator.applyPendingPasteMarkdown()
+        coordinator.applyPendingSuggestion()
         coordinator.applyPendingCodeLanguage(in: text)
         coordinator.applyPendingFormatting(in: text)
         coordinator.takeKeyboard(keyboard, in: text)
@@ -77,6 +78,7 @@ public struct NativeComposeEditor: NSViewRepresentable {
         private var appliedMark = 0
         private var insertedImage = 0
         private var pastedMarkdown = 0
+        private var insertedSuggestion: Int
         private var keyboardGranted = 0
         private var images: [String: NSImage] = [:]
         private var openedCodeLanguage = 0
@@ -99,6 +101,8 @@ public struct NativeComposeEditor: NSViewRepresentable {
         init(session: PostioSession, model: ComposeModel) {
             self.session = session
             self.model = model
+            // A surface made after the switch from Plain must not replay an insert already taken.
+            insertedSuggestion = model.insertRequest?.serial ?? 0
             surface = ComposeSurfaceModel(model: model)
         }
 
@@ -146,6 +150,13 @@ public struct NativeComposeEditor: NSViewRepresentable {
             else { return }
             pastedMarkdown = request.serial
             surface.pasteMarkdown(request.text)
+        }
+
+        func applyPendingSuggestion() {
+            guard let request = model.insertRequest, request.serial != insertedSuggestion
+            else { return }
+            insertedSuggestion = request.serial
+            surface.insertSuggestion(request.paragraphs, replacing: request.replacing)
         }
 
         func applyPendingCodeLanguage(in text: NativeComposeTextView) {

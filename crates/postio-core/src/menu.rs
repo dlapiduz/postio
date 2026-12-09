@@ -75,7 +75,9 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         C::SavedSearch1 | C::SavedSearch2 | C::SavedSearch3 | C::SavedSearch4 => Some(M::Go),
         C::NextScope => Some(M::Go),
         // Its own commands act on a focused row, and a global menu cannot say which person.
-        C::OpenContacts | C::GoToCalendar | C::GoToMail | C::GoToProposals => Some(M::Go),
+        C::OpenContacts | C::GoToCalendar | C::GoToMail | C::GoToToday | C::GoToProposals => {
+            Some(M::Go)
+        }
         C::CalendarDay
         | C::CalendarPlan
         | C::CalendarWeek
@@ -212,11 +214,16 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::StopDigestingSender
         | C::ViewSource
         | C::Print
+        | C::TranslateMessage
         | C::SummariseThread
         | C::CatchMeUp
         | C::ShowModelInput
         | C::OpenAttachmentOrLink
         | C::DismissMarker
+        | C::DismissOrder
+        | C::DismissBill
+        | C::DismissWarning
+        | C::SuggestSubject
         | C::MoreActions
         | C::ToggleReadingPane
         | C::BackToWords
@@ -329,6 +336,14 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::EventFromMessage
         | C::ContactFromSignature
         | C::AcceptOffer => None,
+        C::SuggestReply
+        | C::RewriteShorter
+        | C::RewriteFriendlier
+        | C::RewriteFormal
+        | C::FixGrammar
+        | C::TranslateReply
+        | C::UseSuggestion
+        | C::DismissSuggestion => None,
     }
 }
 

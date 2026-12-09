@@ -392,3 +392,189 @@ fn removing_a_picture_by_its_part_takes_it_out_of_the_line_and_nothing_else() {
     );
     assert!(!session.remove_image(&gone, 4), "it is gone already");
 }
+
+#[test]
+fn a_suggestion_lands_as_plain_paragraphs_and_one_undo_takes_it_all_back() {
+    let (mut session, mut buffer) = opened("<p>Hi Tove,</p>");
+    let end = session.text().chars().count() as u32;
+    session.select(end, end);
+    typed(&mut session, &mut buffer, " thanks", 0);
+    session.undo();
+    buffer.take(&mut session);
+    let before = session.document().clone();
+    typed(&mut session, &mut buffer, " thanks", 100);
+    let drafted = session.document().clone();
+
+    session.insert_suggestion(
+        &[
+            "Yes, I will approve it.".to_owned(),
+            "Expect it on Friday.".to_owned(),
+        ],
+        false,
+        5_000,
+    );
+    buffer.take(&mut session);
+
+    let text = session.text();
+    assert!(
+        text.contains("Yes, I will approve it.") && text.contains("Expect it on Friday."),
+        "{text:?}"
+    );
+    let added: Vec<_> = session
+        .document()
+        .blocks
+        .iter()
+        .filter(|block| matches!(block, Block::Paragraph(_)))
+        .count()
+        .checked_sub(drafted.blocks.len())
+        .into_iter()
+        .collect();
+    assert_eq!(
+        added,
+        [2],
+        "two paragraphs were added, no list, quote or link"
+    );
+
+    session.undo();
+    buffer.take(&mut session);
+    assert_eq!(
+        session.document(),
+        &drafted,
+        "one undo gives back the draft exactly"
+    );
+    assert_ne!(session.document(), &before);
+    assert_eq!(buffer.string(), session.text());
+    session.redo();
+    assert!(session.text().contains("Expect it on Friday."));
+}
+
+#[test]
+fn a_replacement_takes_the_selection_out_and_one_undo_puts_it_back() {
+    let (mut session, mut buffer) = opened("<p>Hi Tove, wich bits</p>");
+    let before = session.document().clone();
+    session.select(9, 18);
+    assert_eq!(
+        session.copy().map(|(_, text)| text).as_deref(),
+        Some("wich bits")
+    );
+
+    session.insert_suggestion(&["which bits".to_owned()], true, 7_000);
+    buffer.take(&mut session);
+
+    assert_eq!(session.text(), "Hi Tove, which bits");
+    session.undo();
+    buffer.take(&mut session);
+    assert_eq!(session.document(), &before);
+    assert_eq!(buffer.string(), session.text());
+}
+
+#[test]
+fn a_replacement_of_everything_leaves_one_paragraph_per_line_and_no_stray_blank() {
+    let (mut session, mut buffer) = opened("<p>one</p><p>two</p>");
+    let end = session.text().chars().count() as u32;
+    session.select(0, end);
+
+    session.insert_suggestion(&["First.".to_owned(), "Second.".to_owned()], true, 8_000);
+    buffer.take(&mut session);
+
+    assert_eq!(session.text(), "First.\nSecond.");
+}
+
+fn a_reply_with_its_quote() -> (EditorSession, Buffer) {
+    let mut document = postio_body::markdown::to_document("one\n\ntwo");
+    document
+        .blocks
+        .push(postio_body::Block::Quoted(postio_body::quote_of(
+            Some("<p>they wrote</p>"),
+            "they wrote",
+            "quote",
+        )));
+    let mut session = EditorSession::new();
+    session.load(document);
+    let mut buffer = Buffer::default();
+    buffer.take(&mut session);
+    (session, buffer)
+}
+
+#[test]
+fn a_replacement_of_the_draft_stops_at_the_quote_a_reply_carries() {
+    let (mut session, mut buffer) = a_reply_with_its_quote();
+    let before = session.document().clone();
+
+    session.select_own_text();
+    assert_eq!(
+        session.selection_offsets(),
+        (0, 7),
+        "\"one\\ntwo\", and not the quote below it"
+    );
+    session.insert_suggestion(&["First.".to_owned(), "Second.".to_owned()], true, 9_000);
+    buffer.take(&mut session);
+
+    assert!(
+        session.text().starts_with("First.\nSecond."),
+        "{:?}",
+        session.text()
+    );
+    assert!(
+        matches!(
+            session.document().blocks.last(),
+            Some(postio_body::Block::Quoted(_))
+        ),
+        "the quoted message is still the last block"
+    );
+    session.undo();
+    buffer.take(&mut session);
+    assert_eq!(session.document(), &before, "one undo gives the draft back");
+}
+
+#[test]
+fn a_draft_with_no_quote_is_all_its_own_text() {
+    let (mut session, _buffer) = opened("<p>one</p><p>two</p>");
+    session.select_own_text();
+    let end = session.text().chars().count() as u32;
+    assert_eq!(session.selection_offsets(), (0, end));
+}
+
+#[test]
+fn a_replacement_of_the_draft_keeps_the_line_that_introduces_the_quote() {
+    let mut document =
+        postio_body::markdown::to_document("one\n\ntwo\n\nOn 2026-06-02, Ada wrote:");
+    document
+        .blocks
+        .push(postio_body::Block::Quoted(postio_body::quote_of(
+            Some("<p>they wrote</p>"),
+            "they wrote",
+            "quote",
+        )));
+    let mut session = EditorSession::new();
+    session.load(document);
+    let mut buffer = Buffer::default();
+    buffer.take(&mut session);
+
+    session.select_own_text();
+    assert_eq!(session.selection_offsets(), (0, 7), "\"one\\ntwo\" alone");
+    session.insert_suggestion(&["First.".to_owned()], true, 9_000);
+    buffer.take(&mut session);
+    assert!(
+        session
+            .text()
+            .starts_with("First.\nOn 2026-06-02, Ada wrote:"),
+        "{:?}",
+        session.text()
+    );
+}
+
+#[test]
+fn a_draft_of_only_the_introducing_line_has_no_own_text_to_replace() {
+    let mut document = postio_body::markdown::to_document("On 2026-06-02, Ada wrote:");
+    document
+        .blocks
+        .push(postio_body::Block::Quoted(postio_body::quote_of(
+            Some("<p>they wrote</p>"),
+            "they wrote",
+            "quote",
+        )));
+    let mut session = EditorSession::new();
+    session.load(document);
+    assert_eq!(session.own_text_end(), 0);
+}

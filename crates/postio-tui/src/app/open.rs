@@ -26,6 +26,7 @@ pub enum MenuAction {
     Command(&'static str),
     Link(String),
     Part(MessageId, AttachmentId),
+    Picture(MessageId, AttachmentId),
     Earlier(MessageId),
     Said,
 }
@@ -677,7 +678,13 @@ impl App {
             items.push(MenuItem {
                 words: name.as_str().to_owned(),
                 detail: postio_ui::format::human_size(part.size),
-                action: MenuAction::Part(member.id, part.id),
+                action: if self.features.describe_images
+                    && part.mime_type.to_ascii_lowercase().starts_with("image/")
+                {
+                    MenuAction::Picture(member.id, part.id)
+                } else {
+                    MenuAction::Part(member.id, part.id)
+                },
             });
         }
         if let Some((shown, earlier)) = &self.open.earlier
@@ -694,18 +701,31 @@ impl App {
         if items.is_empty() {
             return self.say(postio_ui::focus_target::NOTHING_TO_OPEN);
         }
-        let says = self.features.attachment_summary
+        let mut keys = Vec::new();
+        if items
+            .iter()
+            .any(|item| matches!(item.action, MenuAction::Picture(..)))
+        {
+            keys.push(format!(
+                "d: {}",
+                postio_ui::reader::parts::DESCRIBE.to_lowercase()
+            ));
+        }
+        if self.features.attachment_summary
             && items
                 .iter()
-                .any(|item| matches!(item.action, MenuAction::Part(..)));
+                .any(|item| matches!(item.action, MenuAction::Part(..) | MenuAction::Picture(..)))
+        {
+            keys.push(format!(
+                "w: {}",
+                postio_ui::reader::parts::WHATS_IN_IT.to_lowercase()
+            ));
+        }
         self.open.menu = Some(Menu {
-            title: if says {
-                format!(
-                    "Open attachment or link (w: {})",
-                    postio_ui::reader::parts::WHATS_IN_IT.to_lowercase()
-                )
-            } else {
+            title: if keys.is_empty() {
                 "Open attachment or link".to_owned()
+            } else {
+                format!("Open attachment or link ({})", keys.join(", "))
             },
             items,
             at: 0,
@@ -771,7 +791,7 @@ impl App {
         let items = postio_ui::focus_dialog::FOLDED
             .iter()
             .filter_map(|command| {
-                let verb = postio_ui::focus_dialog::OPEN_TOOLBAR
+                let verb = postio_ui::focus_dialog::open_toolbar(false)
                     .iter()
                     .find(|verb| verb.command == *command)?;
                 Some(MenuItem {
@@ -784,6 +804,22 @@ impl App {
         self.open.menu = Some(Menu {
             title: "More".to_owned(),
             items,
+            at: 0,
+        });
+        vec![Effect::Redraw]
+    }
+
+    pub(super) fn described(&mut self, name: &str, found: Option<String>) -> Vec<Effect> {
+        let Some(text) = found.filter(|text| !text.is_empty()) else {
+            return self.say(&postio_ui::reader::parts::nothing_to_describe(name));
+        };
+        self.open.menu = Some(Menu {
+            title: postio_ui::reader::parts::about(name),
+            items: vec![MenuItem {
+                words: text,
+                detail: String::new(),
+                action: MenuAction::Said,
+            }],
             at: 0,
         });
         vec![Effect::Redraw]
@@ -828,6 +864,19 @@ impl App {
             KeyCode::Enter => {
                 let at = menu.at;
                 return self.choose(at);
+            }
+            KeyCode::Char('d') => {
+                let Some(item) = menu.items.get(menu.at) else {
+                    return Vec::new();
+                };
+                let MenuAction::Picture(_, attachment) = item.action else {
+                    return Vec::new();
+                };
+                let name = item.words.clone();
+                self.open.menu = None;
+                let mut effects = self.say(&postio_ui::reader::parts::describing(&name));
+                effects.push(Effect::Describe { attachment, name });
+                return effects;
             }
             KeyCode::Char('w') if self.features.attachment_summary => {
                 let Some(MenuAction::Part(_, attachment)) =
@@ -877,14 +926,16 @@ impl App {
             }
             MenuAction::Earlier(message) => self.open_earlier_row(message),
             MenuAction::Said => Vec::new(),
-            MenuAction::Part(message, attachment) => vec![
-                Effect::SavePart {
-                    message,
-                    attachment,
-                    to: None,
-                },
-                Effect::Redraw,
-            ],
+            MenuAction::Part(message, attachment) | MenuAction::Picture(message, attachment) => {
+                vec![
+                    Effect::SavePart {
+                        message,
+                        attachment,
+                        to: None,
+                    },
+                    Effect::Redraw,
+                ]
+            }
         }
     }
 }

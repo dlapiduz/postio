@@ -1342,6 +1342,9 @@ impl Inner {
                 Some(entry) => Resp::UndoTop(entry.actions.peek_description()),
                 None => Resp::Stopped,
             },
+            Req::NeedsYou { now } => compose::needs_you(&self.wiring.database, now)
+                .await
+                .map_or_else(Resp::Failed, Resp::NeedsYou),
             Req::FocusCounts => compose::focus_counts(&self.wiring.database)
                 .await
                 .map_or_else(Resp::Failed, Resp::FocusCounts),
@@ -1926,9 +1929,41 @@ impl Inner {
                     }
                 },
             },
+            Req::FollowUpsWaiting => compose::follow_ups_waiting(&self.wiring.database)
+                .await
+                .map_or_else(Resp::Failed, Resp::FollowUpsWaiting),
+            Req::BillsDue => compose::bills_due(&self.wiring.database)
+                .await
+                .map_or_else(Resp::Failed, Resp::BillsDue),
+            Req::OnTheWay { now } => compose::on_the_way(&self.wiring.database, now)
+                .await
+                .map_or_else(Resp::Failed, Resp::OnTheWay),
+            Req::TodayWhy(messages) => focus::today_why(self, messages)
+                .await
+                .map_or_else(Resp::Failed, Resp::TodayWhy),
+            Req::TodayOrder(messages) => focus::today_order(self, messages)
+                .await
+                .map_or_else(Resp::Failed, Resp::TodayOrder),
+            Req::OrderReading(orders) => focus::order_reading(self, orders)
+                .await
+                .map_or_else(Resp::Failed, Resp::OrderReading),
+            Req::ComposeCheck {
+                account,
+                text,
+                answering,
+                attached,
+            } => Resp::ComposeCheck(
+                focus::compose_check(self, account, text, answering, attached).await,
+            ),
+            Req::ComposeSubject { account, text } => {
+                Resp::ComposeSubject(focus::compose_subject(self, account, text).await)
+            }
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),
+            Req::DescribeImage(attachment) => focus::describe_image(self, attachment)
+                .await
+                .map_or_else(Resp::Failed, Resp::ImageDescription),
             Req::RulesFromWords(sentence) => focus::rules::from_words(self, sentence)
                 .await
                 .map_or_else(Resp::Failed, Resp::RulesFromWords),
@@ -1944,7 +1979,13 @@ impl Inner {
             Req::UnsaveFilterRules(rules) => {
                 done(focus::rules::unsave_filter_rules(self, rules).await)
             }
-            Req::CatchUp => focus::catch_me_up(self)
+            Req::SuggestReply { message, draft } => focus::suggest_reply(self, message, draft)
+                .await
+                .map_or_else(Resp::Failed, Resp::SuggestReply),
+            Req::Rewrite { style, text } => focus::rewrite(self, style, text)
+                .await
+                .map_or_else(Resp::Failed, Resp::Rewrite),
+            Req::CatchUp { away } => focus::catch_me_up(self, away)
                 .await
                 .map_or_else(Resp::Failed, Resp::CaughtUp),
             Req::AskMail { question, query } => focus::ask_mail(self, question, query)
@@ -1966,6 +2007,19 @@ impl Inner {
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestSummary),
             Req::EarlierAbout(message) => self.earlier_about(message).await,
+            Req::Watched(message) => focus::watched(self, message)
+                .await
+                .map_or_else(Resp::Failed, Resp::Watched),
+            Req::DismissWarning(message) => focus::dismiss_warning(self, message)
+                .await
+                .map_or_else(Resp::Failed, |()| Resp::Done),
+            Req::CanTranslate => Resp::Translates(focus::can_translate(self)),
+            Req::TranslateMessage { message, target } => {
+                focus::translate_message(self, message, target).await
+            }
+            Req::TranslateReply { answering, draft } => {
+                focus::translate_reply(self, answering, draft).await
+            }
             Req::EmbeddingProgress => focus::embedding_progress(self)
                 .await
                 .map_or_else(Resp::Failed, Resp::EmbeddingProgress),

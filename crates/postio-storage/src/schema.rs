@@ -887,7 +887,7 @@ CREATE INDEX idx_filing_model_queue_at ON filing_model_queue (queued_at);
     },
     Migration {
         from: stamp(0x396e_70f0),
-        to: FINGERPRINT,
+        to: stamp(0xd1f6_2709),
         statements: "
 CREATE TABLE thread_summaries (
     thread_id         INTEGER PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
@@ -895,6 +895,66 @@ CREATE TABLE thread_summaries (
     model             TEXT    NOT NULL,
     statements        TEXT    NOT NULL,
     written_at        INTEGER NOT NULL
+);
+",
+    },
+    Migration {
+        from: stamp(0xd1f6_2709),
+        to: FINGERPRINT,
+        statements: "
+CREATE TABLE IF NOT EXISTS today_why (
+    message_id   INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    model        TEXT    NOT NULL,
+    why          TEXT    NOT NULL,
+    quote        TEXT    NOT NULL,
+    PRIMARY KEY (message_id, model)
+);
+CREATE TABLE IF NOT EXISTS today_order (
+    model     TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    ranking   TEXT NOT NULL,
+    PRIMARY KEY (model, signature)
+);
+CREATE TABLE IF NOT EXISTS order_reading (
+    order_id   INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    message_id INTEGER NOT NULL,
+    model      TEXT    NOT NULL,
+    arrival    TEXT    NOT NULL,
+    items      TEXT    NOT NULL,
+    PRIMARY KEY (order_id, message_id, model)
+);
+CREATE TABLE IF NOT EXISTS bill_events (
+    message_id   INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    account_id   INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    domain       TEXT    NOT NULL,
+    kind         TEXT    NOT NULL CHECK (kind IN ('due', 'paid')),
+    sent_at      INTEGER NOT NULL,
+    due_on       TEXT,
+    at_part      TEXT    NOT NULL CHECK (at_part IN ('subject', 'text')),
+    at_start     INTEGER NOT NULL,
+    at_end       INTEGER NOT NULL,
+    dismissed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_bill_events_sender ON bill_events (account_id, domain, kind, sent_at DESC);
+CREATE INDEX IF NOT EXISTS idx_bill_events_open ON bill_events (due_on, message_id)
+    WHERE kind = 'due' AND dismissed_at IS NULL;
+CREATE TABLE watch_checked (
+    message_id  INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    watch       TEXT    NOT NULL CHECK (watch IN ('follow_up', 'scam', 'gist')),
+    checked_at  INTEGER NOT NULL,
+    PRIMARY KEY (message_id, watch)
+);
+CREATE TABLE message_warnings (
+    message_id    INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    quote         TEXT    NOT NULL,
+    warned_at     INTEGER NOT NULL,
+    dismissed_at  INTEGER
+);
+CREATE TABLE message_gists (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    gist        TEXT    NOT NULL,
+    quote       TEXT    NOT NULL,
+    made_at     INTEGER NOT NULL
 );
 ",
     },
@@ -1494,6 +1554,34 @@ CREATE TABLE filing_model_queue (
     queued_at   INTEGER NOT NULL
 );
 CREATE INDEX idx_filing_model_queue_at ON filing_model_queue (queued_at);
+
+-- Mail the background pass has looked at for one watch (spec 018 slice K),
+-- so it is asked once. Gone with its message.
+CREATE TABLE watch_checked (
+    message_id  INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    watch       TEXT    NOT NULL CHECK (watch IN ('follow_up', 'scam', 'gist')),
+    checked_at  INTEGER NOT NULL,
+    PRIMARY KEY (message_id, watch)
+);
+
+-- A line on a message that asks for a password, a payment or haste, from a
+-- sender the person never wrote to (C10). It warns and never files, hides or
+-- calls anything safe; dismissing it is kept as the person's answer.
+CREATE TABLE message_warnings (
+    message_id    INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    quote         TEXT    NOT NULL,
+    warned_at     INTEGER NOT NULL,
+    dismissed_at  INTEGER
+);
+
+-- The one line a long message is read as (C3), with the passage of the
+-- message it points into.
+CREATE TABLE message_gists (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    gist        TEXT    NOT NULL,
+    quote       TEXT    NOT NULL,
+    made_at     INTEGER NOT NULL
+);
 
 -- What Focus has classified (spec 007): one record per message and stage,
 -- at the version of the classifier that did it. The catch-up at Focus's
@@ -2446,7 +2534,10 @@ END;
     include_str!("schema/footprint.sql"),
     include_str!("schema/calendar.sql"),
     include_str!("schema/signatures.sql"),
-    include_str!("schema/orders.sql")
+    include_str!("schema/orders.sql"),
+    include_str!("schema/today_why.sql"),
+    include_str!("schema/today_cache.sql"),
+    include_str!("schema/bills.sql")
 );
 
 #[cfg(test)]

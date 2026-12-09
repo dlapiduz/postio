@@ -1,0 +1,42 @@
+# `t` on an open message in another language shows its words in the person's
+# own, as plain text, marked "Translated on this computer"; `Esc` shows the
+# original again and the message stays open (spec 018 US12). The translation
+# is never written back. Without a translator on the computer the key does
+# nothing; the demo's translator knows the one German message in the seed, Pim's latest.
+source = { kind = "design", ref = "specs/018-ai-assistance US12" }
+apps   = ["focus"]
+preset = "reader/translate"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+check   = { cursor.index = 6 }
+
+[[step]]
+command = "open_message"
+settle  = { until = { view = "reader" } }
+check   = { view = "reader" }
+expect  = "The thread's newest message, from Pim, is open and its text is in German: the crew arrives Monday at 8 am, said in German. Nothing says it is translated. The action row offers Translate, with its key t, after Remind."
+
+[[step]]
+command = "translate_message"
+settle  = { watch_ms = 800 }
+check   = { view = "reader" }
+expect  = "The same message now reads in English: the crew arrives Monday at 8 am to take down the old upper cabinets, as plain text. A quiet line between the header and the text says Translated on this computer, in no accent colour. The header and the message's place are unchanged, and the action row's Translate button now reads Original, with Esc as its key, and nothing else in the row changes."
+
+[[step]]
+key     = "Escape"
+settle  = { watch_ms = 600 }
+check   = { view = "reader" }
+expect  = "The German text is back and the line saying it was translated is gone. The message is still open: Esc undid the translation, not the reading. The action row's button reads Translate again, with its key t."

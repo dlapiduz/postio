@@ -62,6 +62,7 @@ impl Summariser {
             instructions: ASKED,
             data: &data,
             account: sources.first().map(|source| source.account),
+            image: None,
         })?;
         let statements = statements(&answer, sources);
         tracing::debug!(

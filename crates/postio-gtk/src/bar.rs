@@ -705,6 +705,7 @@ impl Bar {
             scope: AccountScope::Unified,
             store_open: true,
             frontend: Frontend::Focus,
+            translator: false,
             thread_summary: false,
             catch_up: false,
         };

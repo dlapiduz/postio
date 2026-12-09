@@ -13,11 +13,15 @@ use postio_core::{
 use crate::support;
 
 const NOT_YET: &[&str] = &[
+    "dismiss_warning",
     "summarise_thread",
     "catch_me_up",
     "show_model_input",
     "go_to_calendar",
     "go_to_mail",
+    "go_to_today",
+    "dismiss_order",
+    "dismiss_bill",
     "calendar_previous",
     "calendar_next",
     "calendar_today",
@@ -28,6 +32,7 @@ const NOT_YET: &[&str] = &[
     "calendar_previous_day",
     "calendar_next_day",
     "pop_out",
+    "suggest_subject",
     "pop_in",
     "new_event",
     "edit_event",
@@ -146,6 +151,14 @@ const NOT_YET: &[&str] = &[
     "line_break",
     "paste_markdown",
     "formatting",
+    "suggest_reply",
+    "rewrite_shorter",
+    "rewrite_friendlier",
+    "rewrite_formal",
+    "fix_grammar",
+    "translate_reply",
+    "use_suggestion",
+    "dismiss_suggestion",
     "toggle_markdown_source",
     "attach_remote_image",
     "unsubscribe",
@@ -250,6 +263,9 @@ const NOT_YET: &[&str] = &[
 fn focus_commands_on_linux() -> impl Iterator<Item = &'static CommandSpec> {
     registry::all().filter(|spec| {
         spec.requires.offered_by(Frontend::Focus)
+            && !spec
+                .requires
+                .contains(postio_core::registry::Requirement::Translator)
             && registry::offered_on(ActionId::Builtin(spec.id), Platform::Freedesktop)
     })
 }

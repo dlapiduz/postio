@@ -16,7 +16,7 @@ const THREADS: usize = 25;
 const COUNTED: usize = 400;
 const PAGE: u32 = 50;
 
-pub(crate) async fn catch_me_up(inner: &Inner) -> Result<CatchUpReply, StoreError> {
+pub(crate) async fn catch_me_up(inner: &Inner, away: bool) -> Result<CatchUpReply, StoreError> {
     let Some(config) = inner.wiring.focus.config() else {
         return Ok(CatchUpReply::Off);
     };
@@ -26,9 +26,15 @@ pub(crate) async fn catch_me_up(inner: &Inner) -> Result<CatchUpReply, StoreErro
         return Ok(CatchUpReply::Off);
     }
     let now = jiff::Timestamp::now();
-    let since = marked(inner)
-        .await?
-        .unwrap_or_else(|| now - jiff::SignedDuration::from_hours(24));
+    let marked = marked(inner).await?;
+    let day_ago = now - jiff::SignedDuration::from_hours(24);
+    if let Some(at) = marked.filter(|at| away && *at > day_ago) {
+        return Ok(CatchUpReply::Nothing {
+            since: at,
+            total: 0,
+        });
+    }
+    let since = marked.unwrap_or(day_ago);
     let (newest, total) = changed_since(inner, since).await?;
     let newest_ids: Vec<MessageId> = newest.iter().map(|(message, _, _)| *message).collect();
 

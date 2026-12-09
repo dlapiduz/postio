@@ -60,7 +60,7 @@ pub fn shortcut(key: &str) -> String {
     parts.join("+")
 }
 
-/// A cap in a tight row: `Delete` is `Del`, `Return` and `shift` are `↵` and `⇧`; other names
+/// A cap in a tight row: `Delete` is `Del`, `Escape` is `Esc`, `Return` and `shift` are `↵` and `⇧`; other names
 /// keep the keymap's spelling. What is pressed and what a screen reader hears keep the binding's
 /// names.
 pub fn short(key: &str) -> String {
@@ -70,6 +70,7 @@ pub fn short(key: &str) -> String {
     key.split('+')
         .map(|piece| match piece {
             "Delete" => "Del",
+            "Escape" => "Esc",
             "Return" => "\u{21b5}",
             "shift" => "\u{21e7}",
             other => other,
@@ -158,14 +159,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_tight_cap_compacts_delete_return_and_shift_and_nothing_else() {
+    fn a_tight_cap_compacts_delete_escape_return_and_shift_and_nothing_else() {
         assert_eq!(short("Delete"), "Del");
         assert_eq!(short("shift+Delete"), "\u{21e7}+Del");
         assert_eq!(short("ctrl+Return"), "ctrl+\u{21b5}");
         assert_eq!(short("ctrl+shift+Return"), "ctrl+\u{21e7}+\u{21b5}");
         assert_eq!(short("ctrl+shift+a"), "ctrl+\u{21e7}+a");
         assert_eq!(short("Return"), "\u{21b5}");
-        for key in ["e", "E", "Escape", "ctrl+h", "g i", ".", "alt+s"] {
+        assert_eq!(short("Escape"), "Esc");
+        for key in ["e", "E", "ctrl+h", "g i", ".", "alt+s"] {
             assert_eq!(short(key), key);
         }
         assert_eq!(

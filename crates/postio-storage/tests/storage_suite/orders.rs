@@ -1,3 +1,4 @@
+use jiff::ToSpan;
 use postio_model::{
     AccountId, Found, MailboxId, Message, MessageId, OrderEvent, OrderId, OrderNumber, OrderStatus,
     Part, ThreadId,
@@ -443,6 +444,46 @@ async fn an_order_leaves_a_day_after_delivery() {
         orders.on_the_way(at(12, 14), 10).await.unwrap().is_empty(),
         "a day to the minute is gone"
     );
+}
+
+#[tokio::test]
+async fn an_order_with_no_news_for_thirty_days_leaves_but_its_mail_stays() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let shop = shop(&connection).await;
+    let (order, message) = record(
+        &connection,
+        &shop,
+        "harbor.example.test",
+        Some("100482"),
+        OrderStatus::Shipped,
+        at(1, 9),
+    )
+    .await;
+    let orders = OrderRepository::new(&connection);
+
+    assert_eq!(
+        orders
+            .on_the_way(at(1, 9) + 719_i64.hours(), 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(
+        orders
+            .on_the_way(at(1, 9) + 720_i64.hours(), 10)
+            .await
+            .unwrap()
+            .is_empty(),
+        "thirty days to the minute is gone"
+    );
+    assert_eq!(
+        orders.events(order).await.unwrap().len(),
+        1,
+        "the order and its mail are kept"
+    );
+    let _ = message;
 }
 
 #[tokio::test]

@@ -50,6 +50,7 @@ impl EventFromProse {
             instructions: &instructions,
             data: text,
             account: None,
+            image: None,
         })?;
         read(&answer, text, sent)
     }

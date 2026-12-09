@@ -33,7 +33,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `check_for_mail` | string | `"idle"` | How Postio learns of new mail: `idle` (push over `IDLE` on INBOX), `poll` (every mailbox each `poll_interval_secs`) or `manual` (never on its own). |
+| `check_for_mail` | string | `"idle"` | How Postio learns of new mail: `idle` (push on INBOX), `poll` (every `poll_interval_secs`) or `manual`. |
 | `poll_interval_secs` | integer | `300` | Polling interval for folders without `IDLE`, in seconds. |
 | `max_connections` | integer | `5` | Maximum simultaneous IMAP connections per account. |
 | `sync_on_startup` | boolean | `true` | Start a sync as soon as the app opens. |
@@ -43,7 +43,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 | `initial_sync_messages` | integer or string | `5000` | How many messages the first sync reaches back for, newest first, or `"all"` for everything the server has. |
 | `notify` | boolean | `true` | Master switch for desktop notifications on new mail. |
 | `notify_roles` | array of strings | `["inbox"]` | Which mailbox roles produce a notification when mail arrives in them. |
-| `badge` | boolean | `true` | Show how many inbox threads are unread on the app's icon (the Dock, on the Mac). Nothing is shown at zero. |
+| `badge` | boolean | `true` | Show the unread inbox thread count on the app's icon (the Dock, on the Mac); nothing at zero. |
 | `empty_junk_after_days` | integer | `0 (never)` | Delete Junk older than this many days, here and on the server. Flagged mail stays. 0 keeps all. |
 | `empty_trash_after_days` | integer | `0 (never)` | Delete Trash older than this many days, here and on the server. Flagged mail stays. 0 keeps all. |
 
@@ -51,7 +51,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes. Omit the key for no limit -- the store is a cache and may evict what is refetchable, never message text or drafts. |
+| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes; omit for no limit. The store is a cache: it evicts only what is refetchable. |
 
 ## `[compose]`
 
@@ -65,7 +65,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `preview` | string | `"toggle"` | How the terminal composer shows the message it would send: `toggle` (one key swaps editor and preview) or `split` (side by side). |
+| `preview` | string | `"toggle"` | How the terminal composer previews the message: `toggle` (one key swaps) or `split`. |
 | `mouse` | boolean | `true` | Whether the terminal frontend takes the mouse. `false` leaves the terminal's own text selection; every key still works. |
 | `colors` | table | `{}` | Terminal colours by role: `text`, `dim`, `accent`, `selection`, `focus`, `unread`, `flagged`, `link`, `quote`, `code`, `error`, `warning`, `success`. A value is a colour name, a palette number or `#rrggbb`. `NO_COLOR` overrides every one. |
 
@@ -87,7 +87,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 Focus's settings: what it files away, what it holds into digests, and the model and vault it may use. The desktop app and the terminal read them; the macOS app reads none. The contract they are built to is [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).
 
-Focus writes to this file itself (restoring a sender, stopping a marker kind, making or removing a digest rule), the way the settings window saves: what it does not own is kept as written. A running app picks the change up as it would an edit in `$EDITOR`.
+Focus writes to this file itself, as the settings window does, and keeps what it does not own as written. A running app picks up a change as it would an edit in `$EDITOR`.
 
 Every table below, filled in:
 
@@ -113,7 +113,11 @@ model = "a-small-model"
 needs_action = true
 digest_summary = true
 like_this = true
+commands_from_words = true
 attachment_summary = true
+reply_suggestion = true
+rewrite = true
+short_replies = true
 text_recognition = false
 rules_from_words = true
 event_from_prose = true
@@ -133,10 +137,10 @@ projects = "Projects"
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `never` | array of strings | `[]` | Senders Focus never files away. An entry is an address (`ada@example.com`) or a whole domain (`@example.com`), which covers that domain only. |
-| `stop_markers` | array of tables | `[]` | Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` `question` or `todo`. Focus writes one after three dismissals. |
+| `never` | array of strings | `[]` | Senders never filed away. An entry is an address (`ada@example.com`) or a whole domain (`@example.com`). |
+| `stop_markers` | array of tables | `[]` | Marker kinds stopped per sender, each `{ sender, kind }` with `kind` `question` or `todo`. Written after three dismissals; undo removes it. |
 
-Validation reports an entry that is not an address or a whole domain, or a stopped marker with no sender or an unknown kind. It names the entry by its position, never by its content, and that entry is ignored.
+Validation reports an entry that is not an address or a whole domain, or a stopped marker with no sender or an unknown kind. It names the entry by position, never content, and ignores it.
 
 ## `[[focus.digests]]`
 
@@ -145,7 +149,7 @@ Validation reports an entry that is not an address or a whole domain, or a stopp
 | `name` | string | `none (required)` | What the digest row and the rules list call it. Unique among the rules. |
 | `match` | array of strings | `none (required)` | Queries in the one search language; any match holds the message. |
 | `cadence` | string | `none (required)` | `daily`, `weekly` or `monthly`. |
-| `day` | string or integer | `unset` | A weekday for a weekly rule (`saturday`), a day from 1 to 28 for a monthly one, and absent for a daily one. |
+| `day` | string or integer | `unset` | A weekday for a weekly rule, 1 to 28 for a monthly one, absent for a daily one. |
 | `at` | string | `none (required)` | The local time it comes due, as `HH:MM`. |
 
 One table per rule, matched in file order; the first match holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.
@@ -167,21 +171,32 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `query_suggestion` | boolean | `true` | Suggested queries. |
 | `ask_mail` | boolean | `true` | Ask your mail. |
 | `catch_up` | boolean | `true` | Catch me up. |
+| `commands_from_words` | boolean | `true` | Command from a sentence. |
 | `accounts` | table | `none` | Per-address, off only. |
+| `today_why` | boolean | `true` | Say why a row waits. |
+| `today_order` | boolean | `false` | Order Needs you. |
+| `orders` | boolean | `false` | Read orders' arrival. |
+| `reply_suggestion` | boolean | `true` | Suggest a reply. |
+| `rewrite` | boolean | `true` | Rewrite a draft. |
+| `short_replies` | boolean | `true` | Short answers. |
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
-| `attachment_summary` | boolean | `true` | Offer "What's in this attachment", a summary with page references. |
+| `image_description` | boolean | `true` | Describe image attachments. |
+| `vision` | boolean | `false` | The model takes images. |
+| `attachment_summary` | boolean | `true` | Summarise an attachment with page references. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
-| `rules_from_words` | boolean | `true` | Turn a sentence into filter rules. |
-| `event_from_prose` | boolean | `true` | Offer an event from prose. |
-| `contact_from_signature` | boolean | `true` | Offer contact details from a signature. |
+| `rules_from_words` | boolean | `true` | Filter rules from a sentence. |
+| `event_from_prose` | boolean | `true` | Event from prose. |
+| `contact_from_signature` | boolean | `true` | Contact from a signature. |
 | `transcription` | boolean | `false` | Hear voice messages and audio attachments, for search. |
 | `filing` | boolean | `false` | File new mail no rule decides; unsure mail stays put. |
 | `follow_ups` | boolean | `false` | Bring back a sent question nobody answered. |
 | `scam_warnings` | boolean | `false` | Warn when a stranger asks for a password or payment. |
 | `gist` | boolean | `false` | A one-line gist under a long message's subject. |
+| `compose_subject` | boolean | `true` | Suggest subjects. |
+| `compose_checks` | boolean | `true` | Flag missing attachments, unanswered questions. |
 
-**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app. A section that names no usable model is reported and used for nothing.
+**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. It uses the model you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app.
 
 ## `[focus.vault]`
 
@@ -191,7 +206,7 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `tasks_note` | string | `"Tasks.md"` | Where a task goes when no project is chosen, inside the vault. |
 | `projects` | string | `unset` | A folder of project notes, relative to the vault and inside it, besides the notes whose frontmatter says `type: project`. |
 
-Where Focus captures a message as a task or a note. A task is one Obsidian Tasks line whose link opens the message in Focus, as `postio://message/<id>`. A vault that is not a folder on this computer, or a note or folder named outside it, is reported, and nothing is captured until it is fixed.
+Where messages become tasks or notes. A task is one Obsidian Tasks line whose link opens the message in Focus, as `postio://message/<id>`. A vault that is not a folder here, or a note named outside it, is reported.
 
 ## `[signatures]`
 

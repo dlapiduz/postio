@@ -6,7 +6,7 @@
 #   scripts/issue-land.sh -m "feat(gtk): teach the list to do the thing"
 #   scripts/issue-land.sh                       # tree already committed; -m not needed
 #   scripts/issue-land.sh -m "..." --wip        # push without opening a PR
-#   scripts/issue-land.sh -m "..." --no-merge   # open the PR, do not arm auto-merge
+#   scripts/issue-land.sh -m "..." --no-merge   # open the PR, keep it out of the next batch
 #   scripts/issue-land.sh --gates-only          # run the checks, commit nothing
 #   scripts/issue-land.sh --refs-only           # Refs, not Closes: the issue is not done yet
 #   scripts/issue-land.sh --closes 12,34        # a batch: the PR closes these too
@@ -17,8 +17,9 @@
 #
 # -m is only for uncommitted work: the ordinary case is a clean tree with commits already on it
 # (#120).
-# By default it arms auto-merge and returns: the PR's checks run unattended, and the full suite and
-# the frontends run on main after the merge.
+# By default it labels the PR `ready-for-batch` and returns: `scripts/batch-land.sh` merges the
+# queued PRs into one `batch/*` branch, whose PR is the only kind the heavy pipelines run on.
+# On a `batch/*` branch it arms auto-merge instead.
 # It rebases the tree it lives in, so when the rebase brings in new landing machinery it execs the
 # new copy from the top (#160).
 set -euo pipefail
@@ -42,7 +43,7 @@ case " $* " in
         else
             echo "finished, log: $LAND_LOG"
         fi
-        grep -E '^\[timing\]|^issue:|^crates:|https://github.com/|^merged\.|auto-merge|MERGE DID NOT|Checks failed|hit a conflict|^Refusing|^error|^watchdog|^issue-land exit' "$LAND_LOG" || true
+        grep -E '^\[timing\]|^issue:|^crates:|https://github.com/|^merged\.|auto-merge|ready-for-batch|MERGE DID NOT|Checks failed|hit a conflict|^Refusing|^error|^watchdog|^issue-land exit' "$LAND_LOG" || true
         echo "--- last lines ---"
         tail -n 5 "$LAND_LOG"
         # A full disk fails a gate as a compile error or SIGBUS, never as itself (#1428, #1460); say
@@ -218,16 +219,25 @@ ISSUE=$(printf '%s' "$BRANCH" | sed -n 's/^issue-\([0-9][0-9]*\)-.*/\1/p')
 # `feature/` is the same route for a spec branch: `tasks.md` is the queue and `spec.md` the
 # acceptance, so there is no issue to reference.
 SMALL=0
-if [ -z "$ISSUE" ] && printf '%s' "$BRANCH" | grep -qE '^(fix|docs|chore|feature)/[a-z0-9._-]+$'; then
+if [ -z "$ISSUE" ] && printf '%s' "$BRANCH" | grep -qE '^(fix|docs|chore|feature|batch)/[a-z0-9._-]+$'; then
     SMALL=1
 fi
 # Landed the same way, but its PR refers to the spec its commits do.
 FEATURE=0
 case "$BRANCH" in feature/*) FEATURE=1 ;; esac
+# Only a batch's PR runs the heavy pipelines and can satisfy the required checks, so only it merges
+# from here.
+BATCH=0
+case "$BRANCH" in batch/*) BATCH=1 ;; esac
 if [ -z "$ISSUE" ] && [ "$SMALL" != 1 ]; then
     echo "Branch '$BRANCH' is not an issue branch (expected issue-<n>-<slug>)," >&2
     echo "not a small fix (expected fix/<slug>, docs/<slug> or chore/<slug>)," >&2
     echo "and not a spec feature branch (expected feature/<slug>)." >&2
+    exit 2
+fi
+if [ "$WAIT" = 1 ] && [ "$BATCH" != 1 ]; then
+    echo "--wait is refused on '$BRANCH': the checks it would wait for only run in a batch." >&2
+    echo "Land without it; the PR is labelled ready-for-batch and scripts/batch-land.sh lands it." >&2
     exit 2
 fi
 
@@ -822,6 +832,19 @@ fi
 LANDING=$(git log "origin/$BASE..HEAD" --format=%s)
 
 [ "$MERGE" = 1 ] || { echo "left open at your request (--no-merge)."; exit 0; }
+
+if [ "$BATCH" != 1 ]; then
+    phase "queueing for the next batch"
+    gh label create ready-for-batch --color 0E8A16 \
+        --description "Queued for scripts/batch-land.sh" >/dev/null 2>&1 || true
+    if gh pr edit --add-label ready-for-batch >/dev/null 2>&1; then
+        echo "labelled ready-for-batch: scripts/batch-land.sh lands $URL with the next batch."
+    else
+        echo "WARNING: could not label $URL ready-for-batch, so no batch will take it:" >&2
+        echo "         gh pr edit $URL --add-label ready-for-batch" >&2
+    fi
+    exit 0
+fi
 
 # Hand the merge to GitHub and go (#1107): PR open to merged was p50 10 min, spent by the session
 # waiting in wait-for-checks.sh. A ruleset requires the CI checks, so `--auto` cannot merge before

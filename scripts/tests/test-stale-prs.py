@@ -2,7 +2,7 @@
 """Self-test for scripts/stale-prs.py.
 
 The script says which open pull requests are stuck and why: conflicting with
-main, red, or waiting with no auto-merge armed, or quiet for days. The
+main, red, or waiting outside any batch, or quiet for days. The
 reasons are a pure function of what `gh pr list` returns, so this proves
 them against fixtures.
 
@@ -63,10 +63,18 @@ def main() -> int:
     )
     waiting = pr(autoMergeRequest=None)
     case(
-        "a green PR with no auto-merge is waiting on someone",
-        any("auto-merge" in r for r in stale.reasons(waiting, NOW)),
+        "a green PR nobody queued or armed is waiting on someone",
+        any("ready-for-batch" in r for r in stale.reasons(waiting, NOW)),
         stale.reasons(waiting, NOW),
     )
+    for label in ("ready-for-batch", "in-batch"):
+        queued = pr(autoMergeRequest=None, labels=[{"name": label}])
+        case(
+            f"a green PR labelled {label} waits on a batch, not on someone",
+            stale.reasons(queued, NOW) == [],
+            stale.reasons(queued, NOW),
+        )
+    case("the labels are asked for", "labels" in stale.FIELDS.split(","), stale.FIELDS)
     old = pr(updatedAt="2026-10-05T10:00:00Z")
     case(
         "a PR quiet for days says how long",

@@ -35,38 +35,41 @@ the maintainer chooses them.
 
 ## Slice B: Today, rules only (US1, US3)
 
-- [ ] T005 `postio-storage`: the Needs-you query, with a counted read at
+- [x] T005 `postio-storage`: the Needs-you query, with a counted read at
   100,000 messages.
-- [ ] T006 `postio-core`: `go_to_today` (`mod+3`, `g y`); a storyboard seen
+- [x] T006 `postio-core`: `go_to_today` (`mod+3`, `g y`); a storyboard seen
   red on `main`.
-- [ ] T007 `postio-focus`: the Today surface: parts, cursor, the rule order,
+- [x] T007 `postio-focus`: the Today surface: parts, cursor, the rule order,
   row verbs reusing Mail's commands.
-- [ ] T008 `postio-ui`: `today.rs`: rows, parts, empty states, strings.
-- [ ] T009 GTK: the third view in the switcher, and the surface.
-- [ ] T010 Mac: the third toolbar segment, and the surface.
-- [ ] T011 Terminal: the `g y` mode.
+- [x] T008 `postio-ui`: `today.rs`: rows, parts, empty states, strings.
+- [x] T009 GTK: the third view in the switcher, and the surface.
+- [x] T010 Mac: the third toolbar segment, and the surface.
+- [x] T011 Terminal: the `g y` mode.
 
 ## Slice C: On the way (US2)
 
-- [ ] T012 The part: one row per order, status, arrival, latest message.
-- [ ] T013 `dismiss_order` (`x`) with undo; leaving a day after delivery.
-- [ ] T014 The tracking link opens only on a click, with its
+- [x] T012 The part: one row per order, status, arrival, latest message.
+- [x] T013 `dismiss_order` (`e`, done as in Mail) with undo; leaving a day after delivery.
+- [x] T014 The tracking link opens only on a click, with its
   `POSTIO-CONSENT:` line; a test that drawing Today connects nowhere.
 
 ## Slice D: the why (US4)
 
-- [ ] T015 `postio-ai`: `Pressing`, its schema and verifier; D6's inputs.
-- [ ] T016 `postio-storage`: `today_why`, deleted with its switch.
-- [ ] T017 Host: ask for rows without a cached "why", off the UI path; rows
+- [x] T015 `postio-ai`: `Pressing`, its schema and verifier; D6's inputs.
+- [x] T016 `postio-storage`: `today_why`, deleted with its switch.
+- [x] T017 Host: ask for rows without a cached "why", off the UI path; rows
   fill in; `today_why` switch.
-- [ ] T018 Frontends: the "why" line, opening the message at its passage.
+- [x] T018 Frontends: the "why" line, opening the message at its passage.
 
 ## Slice E: the model's reading and order
 
-- [ ] T019 `postio-ai`: `OrderReader` behind the `orders` switch (off by
+- [x] T019 `postio-ai`: `OrderReader` behind the `orders` switch (off by
   default), spans verified.
-- [ ] T020 E1 gains pressingness labels; `today_order` uses the model's
-  order only with a passing record.
+- [x] T020 E1 gains pressingness labels; `today_order` uses the model's
+  order, from a cache so the read never waits; the Mac's model only with a
+  passing record, a configured runtime without one.
+- [x] T021 An order with no news for 30 days leaves On the way (D5); its mail
+  stays where filtering put it; the same counted read.
 
 ## Slice F: widgets that show only with something in them (Q1)
 
@@ -78,11 +81,11 @@ session's.
   from mail for the next seven days and not already in the calendar,
   through spec 018 C25's verified event reading; "Add to calendar" on
   Return; hidden when nothing falls in the week.
-- [ ] T023 Bills due: statements and invoices with a due date read from the
+- [x] T023 Bills due: statements and invoices with a due date read from the
   mail (rules first, the model's reading with byte-exact spans after E1),
   until paid or dismissed (`e`); hidden when none is unpaid.
-- [ ] T024 Follow-ups: questions the person sent with no answer, from spec
+- [x] T024 Follow-ups: questions the person sent with no answer, from spec
   018 C9's scan; Return opens the thread; hidden when none waits.
-- [ ] T025 Catch me up: spec 018 C2's brief, at the top after a day or
+- [x] T025 Catch me up: spec 018 C2's brief, at the top after a day or
   more away; hidden otherwise.
 - [ ] T026 Mac: the four widgets.

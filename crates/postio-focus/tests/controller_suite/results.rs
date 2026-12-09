@@ -3221,6 +3221,7 @@ fn when_meaning_joins_late_the_ring_stays_on_the_row_it_was_on() {
         Input::Event(postio_core::Event::SearchRefined { query }),
         &rows,
     );
+    let mut said = Vec::new();
     for (ticket, request) in asks(&effects) {
         let Some(mut reply) = reply_to(&request) else {
             continue;
@@ -3233,8 +3234,21 @@ fn when_meaning_joins_late_the_ring_stays_on_the_row_it_was_on() {
         {
             results.hits.rotate_right(1);
         }
-        let _ = focus.handle_on(Input::Reply(ticket, reply), &rows);
+        said.extend(focus.handle_on(Input::Reply(ticket, reply), &rows));
     }
+
+    let drawn: Vec<Option<u64>> = shown(&said)
+        .into_iter()
+        .filter_map(|intent| match intent {
+            Intent::ShowResults(view) => Some(view.cursor),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        drawn,
+        [Some(2)],
+        "the page drawn after the last answer says where the ring went"
+    );
 
     let effects = run(&mut focus, CommandId::OpenMessage, &rows);
     assert_eq!(

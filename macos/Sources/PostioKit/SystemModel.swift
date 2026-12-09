@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import PostioFFI
 
 #if canImport(FoundationModels)
@@ -64,6 +65,51 @@ final class AppleSystemModel: SystemModelFfi {
         -> String
     {
         let generation = try SystemSchema.generation(fromJSON: schema)
+        return try answered(instructions: instructions, timeoutMs: timeoutMs) { session in
+            try await session.respond(to: data, schema: generation).content.jsonString
+        }
+    }
+
+    func takesImages() -> Bool {
+        #if compiler(>=6.4)
+        if #available(macOS 27.0, *) {
+            return model.capabilities.contains(.vision)
+        }
+        #endif
+        return false
+    }
+
+    func askWithImage(
+        instructions: String, data: String, schema: String, mimeType: String, image: Data,
+        timeoutMs: UInt64
+    ) throws -> String {
+        #if compiler(>=6.4)
+        if #available(macOS 27.0, *) {
+            guard let source = CGImageSourceCreateWithData(image as CFData, nil),
+                CGImageSourceGetCount(source) > 0
+            else {
+                throw SystemModelError.Malformed(message: "the image could not be read")
+            }
+            let generation = try SystemSchema.generation(fromJSON: schema)
+            return try answered(instructions: instructions, timeoutMs: timeoutMs) { session in
+                guard let source = CGImageSourceCreateWithData(image as CFData, nil),
+                    let picture = CGImageSourceCreateImageAtIndex(source, 0, nil)
+                else {
+                    throw SystemModelError.Malformed(message: "the image could not be read")
+                }
+                return try await session.respond(
+                    to: Prompt { data; Attachment(picture) }, schema: generation
+                ).content.jsonString
+            }
+        }
+        #endif
+        throw SystemModelError.Unavailable
+    }
+
+    private func answered(
+        instructions: String, timeoutMs: UInt64,
+        _ asking: @escaping @Sendable (LanguageModelSession) async throws -> String
+    ) throws -> String {
         let model = self.model
         let outcome = Outcome()
         let done = DispatchSemaphore(value: 0)
@@ -71,8 +117,7 @@ final class AppleSystemModel: SystemModelFfi {
             do {
                 let session = LanguageModelSession(
                     model: model, tools: [], instructions: instructions)
-                let response = try await session.respond(to: data, schema: generation)
-                outcome.settle(.success(response.content.jsonString))
+                outcome.settle(.success(try await asking(session)))
             } catch {
                 outcome.settle(.failure(SystemRefusals.refusal(for: error)))
             }
@@ -169,6 +214,9 @@ enum SystemSchema {
 @available(macOS 26.0, *)
 enum SystemRefusals {
     static func refusal(for error: Error) -> SystemModelError {
+        if let error = error as? SystemModelError {
+            return error
+        }
         #if compiler(>=6.4)
         if #available(macOS 27.0, *), let error = error as? LanguageModelError {
             switch error {

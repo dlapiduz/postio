@@ -28,6 +28,7 @@ mod focus_contacts;
 mod focus_contacts_io;
 mod focus_contacts_settings;
 mod focus_contacts_sync;
+mod focus_earlier;
 mod focus_keymap;
 mod focus_list;
 mod focus_message;
@@ -42,6 +43,7 @@ mod focus_summary;
 mod focus_surfaces;
 mod focus_thread_bar;
 mod focus_threads;
+mod focus_today;
 mod keys;
 mod links;
 mod list;
@@ -118,7 +120,8 @@ pub use focus_calendar_settings::{
 };
 pub use focus_compose::{
     BarActionFfi, ChooserCardFfi, ChooserFfi, ComposerKindFfi, DraftEditFfi, ForwardFormFfi,
-    NewerMessageFfi, OlderReplyFfi,
+    NewerMessageFfi, OlderReplyFfi, ReplacingFfi, RewriteStyleFfi, SuggestionChoiceFfi,
+    SuggestionFfi, plain_with_suggestion,
 };
 pub use focus_contact_edit::{
     AddressLabelFfi, ContactEditViewFfi, EditAddressFfi, EditButtonFfi, EditChangeFfi, EditHintFfi,
@@ -143,13 +146,14 @@ pub use focus_contacts_sync::{
     BringInFfi, BringInResultFfi, ExternalRecordFfi, SyncAccountFfi, SyncPlanFfi, SyncResultFfi,
     SyncScopeFfi, SyncScopeOptionFfi, SyncSheetFfi,
 };
+pub use focus_earlier::{EarlierFfi, EarlierRowFfi};
 pub use focus_keymap::{KeyMapGroupFfi, KeyMapRowFfi, KeyMapSheetFfi};
 pub use focus_list::{
     FocusRowActionFfi, FocusRowFfi, FocusRowKindFfi, FocusScopeFfi, LabelPillFfi, MarkerLineFfi,
     ReaderVerbFfi, SurfaceKindFfi,
 };
 pub use focus_message::{
-    AttachmentSaidFfi, AttachmentStatementFfi, FocusAttachmentFfi, FocusFieldFfi,
+    AttachmentSaidFfi, AttachmentStatementFfi, DescribeOfferFfi, FocusAttachmentFfi, FocusFieldFfi,
     FocusMessageViewFfi, FocusPersonFfi, FocusVerbFfi, OpenChoicesFfi, OpenLinkFfi, SignedMarkFfi,
 };
 pub use focus_pickers::{
@@ -197,6 +201,7 @@ pub use focus_threads::{
     ChevronFfi, ChildHintFfi, ChildRowFfi, FooterKeyFfi, FooterViewFfi, MatchBannerFfi,
     ResultChildFfi, ResultSpliceFfi, ThreadRowFfi,
 };
+pub use focus_today::{TodayPartFfi, TodayRowFfi, TodayScreenFfi};
 pub use keys::{KeyOutcomeFfi, ModifiersFfi};
 pub use links::{link_gone, link_unknown, message_link, parse_message_link};
 pub use list::{RowFfi, ScopeFfi};
@@ -260,7 +265,7 @@ pub use system_model::{
     evaluate_filing, evaluate_follow_ups, evaluate_needs_action, evaluate_scam_warnings,
 };
 pub use system_reader::{RecognisedUnit, SystemReaderFfi};
-pub use translator::{TranslationFfi, TranslatorFfi};
+pub use translator::{TranslatedWordsFfi, TranslationFfi, TranslatorFfi, translation_refusal};
 pub use trust::set_trust_anchors;
 pub use unsubscribe::{ListMailOfferFfi, UnsubscribeActivationFfi, UnsubscribeOfferFfi};
 

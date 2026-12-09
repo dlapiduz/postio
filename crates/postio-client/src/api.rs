@@ -149,6 +149,13 @@ impl Req {
             Req::CreateLabel { .. } => "CreateLabel",
             Req::ThreadLabels(_) => "ThreadLabels",
             Req::FocusCounts => "FocusCounts",
+            Req::NeedsYou { .. } => "NeedsYou",
+            Req::TodayWhy(_) => "TodayWhy",
+            Req::TodayOrder(_) => "TodayOrder",
+            Req::OrderReading(_) => "OrderReading",
+            Req::OnTheWay { .. } => "OnTheWay",
+            Req::BillsDue => "BillsDue",
+            Req::FollowUpsWaiting => "FollowUpsWaiting",
             Req::UndoTop => "UndoTop",
             Req::ReplySource(_) => "ReplySource",
             Req::DraftBehind(_) => "DraftBehind",
@@ -223,20 +230,30 @@ impl Req {
             Req::Surfaced => "Surfaced",
             Req::DigestPreview { .. } => "DigestPreview",
             Req::DigestSummary(_) => "DigestSummary",
+            Req::DescribeImage(_) => "DescribeImage",
             Req::ThreadSummary(_) => "ThreadSummary",
             Req::ModelInput => "ModelInput",
             Req::AskMail { .. } => "AskMail",
-            Req::CatchUp => "CatchUp",
+            Req::CatchUp { .. } => "CatchUp",
             Req::SuggestQuery { .. } => "SuggestQuery",
             Req::AttachmentSummary(_) => "AttachmentSummary",
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
+            Req::Watched(_) => "Watched",
+            Req::DismissWarning(_) => "DismissWarning",
+            Req::CanTranslate => "CanTranslate",
+            Req::TranslateMessage { .. } => "TranslateMessage",
+            Req::TranslateReply { .. } => "TranslateReply",
             Req::DigestLikeThis(_) => "DigestLikeThis",
+            Req::ComposeSubject { .. } => "ComposeSubject",
+            Req::ComposeCheck { .. } => "ComposeCheck",
             Req::RulesFromWords(_) => "RulesFromWords",
             Req::EventFromProse(_) => "EventFromProse",
             Req::ContactFromSignature(_) => "ContactFromSignature",
             Req::SaveFilterRules(_) => "SaveFilterRules",
             Req::UnsaveFilterRules(_) => "UnsaveFilterRules",
+            Req::SuggestReply { .. } => "SuggestReply",
+            Req::Rewrite { .. } => "Rewrite",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
             Req::TakeBackFilter { .. } => "TakeBackFilter",
@@ -1218,6 +1235,86 @@ impl Client {
         .await
     }
 
+    pub async fn needs_you(
+        &self,
+        now: jiff::Timestamp,
+    ) -> Result<Vec<postio_model::today::NeedsYou>, StoreError> {
+        self.read(
+            Req::NeedsYou { now },
+            "what needs you",
+            only!(Resp::NeedsYou),
+        )
+        .await
+    }
+
+    pub async fn on_the_way(
+        &self,
+        now: jiff::Timestamp,
+    ) -> Result<Vec<postio_model::Order>, StoreError> {
+        self.read(
+            Req::OnTheWay { now },
+            "what is on the way",
+            only!(Resp::OnTheWay),
+        )
+        .await
+    }
+
+    pub async fn follow_ups_waiting(
+        &self,
+    ) -> Result<Vec<postio_model::today::FollowUp>, StoreError> {
+        self.read(
+            Req::FollowUpsWaiting,
+            "the replies awaited",
+            only!(Resp::FollowUpsWaiting),
+        )
+        .await
+    }
+
+    pub async fn bills_due(&self) -> Result<Vec<postio_model::Bill>, StoreError> {
+        self.read(Req::BillsDue, "the bills due", only!(Resp::BillsDue))
+            .await
+    }
+
+    /// Asks the model for any message without a cached line; empty with the switch off.
+    pub async fn today_why(
+        &self,
+        messages: Vec<MessageId>,
+    ) -> Result<Vec<(MessageId, postio_model::today::WhyLine)>, StoreError> {
+        self.read(
+            Req::TodayWhy(messages),
+            "why these need you",
+            only!(Resp::TodayWhy),
+        )
+        .await
+    }
+
+    /// The model's order of these messages, most pressing first; empty until it has one, or with
+    /// the switch off.
+    pub async fn today_order(
+        &self,
+        messages: Vec<MessageId>,
+    ) -> Result<Vec<MessageId>, StoreError> {
+        self.read(
+            Req::TodayOrder(messages),
+            "the order of what needs you",
+            only!(Resp::TodayOrder),
+        )
+        .await
+    }
+
+    /// What the model reads in each order's latest mail; reads what is not yet kept.
+    pub async fn order_reading(
+        &self,
+        orders: Vec<(postio_model::OrderId, MessageId)>,
+    ) -> Result<Vec<(postio_model::OrderId, postio_model::OrderWords)>, StoreError> {
+        self.read(
+            Req::OrderReading(orders),
+            "what the orders say",
+            only!(Resp::OrderReading),
+        )
+        .await
+    }
+
     pub async fn focus_counts(&self) -> Result<crate::protocol::FocusCounts, StoreError> {
         self.read(Req::FocusCounts, "Focus's counts", only!(Resp::FocusCounts))
             .await
@@ -2130,6 +2227,18 @@ impl Client {
         .await
     }
 
+    pub async fn describe_image(
+        &self,
+        attachment: postio_model::ids::AttachmentId,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::DescribeImage(attachment),
+            "a description of an image",
+            only!(Resp::ImageDescription),
+        )
+        .await
+    }
+
     pub async fn rules_from_words(
         &self,
         sentence: &str,
@@ -2138,6 +2247,46 @@ impl Client {
             Req::RulesFromWords(sentence.to_owned()),
             "rules from a sentence",
             only!(Resp::RulesFromWords),
+        )
+        .await
+    }
+
+    pub async fn suggest_reply(
+        &self,
+        message: MessageId,
+        draft: String,
+    ) -> Result<Option<Vec<Vec<String>>>, StoreError> {
+        self.read(
+            Req::SuggestReply { message, draft },
+            "a suggested reply",
+            only!(Resp::SuggestReply),
+        )
+        .await
+    }
+
+    pub async fn rewrite(
+        &self,
+        style: postio_ui::compose::RewriteStyle,
+        text: String,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::Rewrite { style, text },
+            "a rewrite",
+            only!(Resp::Rewrite),
+        )
+        .await
+    }
+
+    /// A subject for what was written, `None` when no model answers or the switch is off.
+    pub async fn compose_subject(
+        &self,
+        account: postio_model::AccountId,
+        text: String,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::ComposeSubject { account, text },
+            "a subject",
+            only!(Resp::ComposeSubject),
         )
         .await
     }
@@ -2194,6 +2343,27 @@ impl Client {
             .await
     }
 
+    /// `None` when nothing is wrong, no model answers, or the switch is off.
+    pub async fn compose_check(
+        &self,
+        account: postio_model::AccountId,
+        text: String,
+        answering: Option<MessageId>,
+        attached: bool,
+    ) -> Result<Option<crate::protocol::ComposeNote>, StoreError> {
+        self.read(
+            Req::ComposeCheck {
+                account,
+                text,
+                answering,
+                attached,
+            },
+            "a check of the draft",
+            only!(Resp::ComposeCheck),
+        )
+        .await
+    }
+
     pub async fn digest_summary(
         &self,
         delivery: postio_model::DeliveryId,
@@ -2218,8 +2388,8 @@ impl Client {
         .await
     }
 
-    pub async fn catch_up(&self) -> Result<crate::protocol::CatchUpReply, StoreError> {
-        self.read(Req::CatchUp, "a catch-up", only!(Resp::CaughtUp))
+    pub async fn catch_up(&self, away: bool) -> Result<crate::protocol::CatchUpReply, StoreError> {
+        self.read(Req::CatchUp { away }, "a catch-up", only!(Resp::CaughtUp))
             .await
     }
 
@@ -2241,7 +2411,7 @@ impl Client {
         words: String,
         saved: Vec<String>,
         stamp: u64,
-    ) -> Result<Option<String>, StoreError> {
+    ) -> Result<Option<postio_ui::search_view::SuggestedQuery>, StoreError> {
         self.read(
             Req::SuggestQuery {
                 words,
@@ -2263,6 +2433,30 @@ impl Client {
         .await
     }
 
+    pub async fn watched(
+        &self,
+        message: MessageId,
+    ) -> Result<crate::protocol::Watched, StoreError> {
+        self.read(
+            Req::Watched(message),
+            "what the model noticed about a message",
+            only!(Resp::Watched),
+        )
+        .await
+    }
+
+    pub async fn dismiss_warning(&self, message: MessageId) -> Result<(), StoreError> {
+        self.read(
+            Req::DismissWarning(message),
+            "a dismissed warning",
+            |answer| match answer {
+                Resp::Done => Some(()),
+                _ => None,
+            },
+        )
+        .await
+    }
+
     pub async fn earlier_about(
         &self,
         message: MessageId,
@@ -2271,6 +2465,41 @@ impl Client {
             Req::EarlierAbout(message),
             "the threads nearest a message",
             only!(Resp::Rows),
+        )
+        .await
+    }
+
+    pub async fn can_translate(&self) -> Result<bool, StoreError> {
+        self.read(
+            Req::CanTranslate,
+            "whether a translator was given",
+            only!(Resp::Translates),
+        )
+        .await
+    }
+
+    pub async fn translate_message(
+        &self,
+        message: MessageId,
+        target: String,
+    ) -> Result<Option<Result<postio_ai::Translation, postio_ai::Untranslated>>, StoreError> {
+        self.read(
+            Req::TranslateMessage { message, target },
+            "a message's translation",
+            only!(Resp::Translation),
+        )
+        .await
+    }
+
+    pub async fn translate_reply(
+        &self,
+        answering: MessageId,
+        draft: String,
+    ) -> Result<Option<Result<postio_ai::Translation, postio_ai::Untranslated>>, StoreError> {
+        self.read(
+            Req::TranslateReply { answering, draft },
+            "a reply's translation",
+            only!(Resp::Translation),
         )
         .await
     }
@@ -2558,6 +2787,24 @@ mod tests {
             vec![Req::ThreadLabels(vec![thread])]
         );
         assert_eq!(client.counts().of("ThreadLabels"), 1);
+    }
+
+    #[tokio::test]
+    async fn what_needs_the_person_is_one_request_carrying_the_callers_clock() {
+        let now = jiff::Timestamp::from_second(1_780_000_000).unwrap();
+        let (client, fake) = client(vec![Ok(Resp::NeedsYou(Vec::new()))]);
+        assert_eq!(client.needs_you(now).await, Ok(Vec::new()));
+        assert_eq!(*fake.asked.lock().unwrap(), vec![Req::NeedsYou { now }]);
+        assert_eq!(client.counts().of("NeedsYou"), 1);
+    }
+
+    #[tokio::test]
+    async fn what_is_on_the_way_is_one_request_carrying_the_callers_clock() {
+        let now = jiff::Timestamp::from_second(1_780_000_000).unwrap();
+        let (client, fake) = client(vec![Ok(Resp::OnTheWay(Vec::new()))]);
+        assert_eq!(client.on_the_way(now).await, Ok(Vec::new()));
+        assert_eq!(*fake.asked.lock().unwrap(), vec![Req::OnTheWay { now }]);
+        assert_eq!(client.counts().of("OnTheWay"), 1);
     }
 
     #[tokio::test]

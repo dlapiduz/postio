@@ -51,6 +51,7 @@ impl AttachmentSummariser {
             instructions: ASKED,
             data: &data,
             account,
+            image: None,
         })?;
         let statements = statements(&answer, passages);
         tracing::debug!(

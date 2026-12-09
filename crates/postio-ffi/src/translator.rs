@@ -66,3 +66,27 @@ impl From<Result<postio_ai::Translation, postio_ai::Untranslated>> for Translati
         }
     }
 }
+
+/// What to say when "Translate" drew nothing. `None` for a translation, and for a pair that is not
+/// installed: there macOS's own sheet asks.
+#[uniffi::export]
+pub fn translation_refusal(shown: TranslationFfi) -> Option<String> {
+    use postio_ui::translation;
+    let said = match shown {
+        TranslationFfi::Translated { .. } | TranslationFfi::NotInstalled { .. } => return None,
+        TranslationFfi::SameLanguage => translation::SAME_LANGUAGE,
+        TranslationFfi::UnknownLanguage => translation::UNKNOWN_LANGUAGE,
+        TranslationFfi::Failed => translation::FAILED,
+        TranslationFfi::Unavailable => translation::UNAVAILABLE,
+    };
+    Some(said.to_owned())
+}
+
+/// A translated document's own words: the line that marks it, and the verb that takes the place
+/// of `replaces` in the action row while it shows.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TranslatedWordsFfi {
+    pub note: String,
+    pub verb: crate::FocusVerbFfi,
+    pub replaces: String,
+}

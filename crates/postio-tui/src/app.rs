@@ -24,6 +24,7 @@ mod proposal;
 mod rules;
 mod sheet;
 mod surface;
+mod today;
 
 pub(crate) use compose::Writing;
 pub use find::Find;
@@ -85,6 +86,10 @@ pub enum Input {
         warning: Option<String>,
         mark: Option<postio_ui::reader::authenticity::Mark>,
     },
+    Watched {
+        message: postio_model::MessageId,
+        warning: Option<String>,
+    },
     Body {
         message: postio_model::MessageId,
         answer: Result<postio_client::protocol::Body, String>,
@@ -102,6 +107,10 @@ pub enum Input {
         message: postio_model::MessageId,
         name: String,
         found: Result<postio_client::protocol::ListMailFound, String>,
+    },
+    Described {
+        name: String,
+        found: Result<Option<String>, String>,
     },
     Summarised {
         name: String,
@@ -176,6 +185,10 @@ pub enum Effect {
         title: String,
         body: String,
     },
+    Describe {
+        attachment: postio_model::ids::AttachmentId,
+        name: String,
+    },
     Summarise {
         attachment: postio_model::ids::AttachmentId,
         name: String,
@@ -188,6 +201,10 @@ pub enum Effect {
     Launch(std::path::PathBuf),
     SaveAllowlist(postio_ui::allowlist::RemoteImageAllowList),
     SetReading(postio_config::Reading),
+    SetModelSwitch {
+        feature: postio_config::ModelFeature,
+        on: bool,
+    },
     SaveSearch(postio_focus::SaveSearch),
     ReadSource(postio_model::MessageId),
     ImportKeys(postio_model::MessageId),
@@ -495,6 +512,7 @@ pub enum Focus {
     RuleDialog,
     Capture,
     Calendar,
+    Today,
 }
 
 impl std::fmt::Debug for App {
@@ -830,6 +848,7 @@ impl App {
                 KeyCode::Enter if was == Section::Calendars => {
                     return self.tell(postio_focus::Input::CalendarsSyncNow);
                 }
+                KeyCode::Char(' ') if was == Section::Model => return self.toggle_filing(),
                 KeyCode::Enter => return vec![Effect::EditConfig(Some(was))],
                 _ => {
                     if let Outcome::Command(id) = self.keys.press(key, KeyContext::Global, false) {
@@ -1027,8 +1046,10 @@ impl App {
     pub(crate) fn hold_attachment_for_tests(
         &mut self,
         part: postio_model::Attachment,
+        describes: bool,
         summaries: bool,
     ) {
+        self.features.describe_images = describes;
         self.features.attachment_summary = summaries;
         if let Some(reading) = self.reading.as_mut() {
             reading.shown.parts.push(part);
@@ -1281,6 +1302,30 @@ impl App {
             .model
             .as_ref()
             .map_or(postio_config::ModelChoice::None, |model| model.choice())
+    }
+
+    /// `None` with no model chosen, where there is nothing to switch.
+    pub fn model_filing(&self) -> Option<bool> {
+        let model = self.features.section.0.model.as_ref()?;
+        Some(model.switched_on(postio_config::ModelFeature::Filing))
+    }
+
+    fn toggle_filing(&mut self) -> Vec<Effect> {
+        let Some(model) = self.features.section.0.model.as_mut() else {
+            return Vec::new();
+        };
+        model.filing = !model.filing;
+        let on = model.filing;
+        if !on && let Some(counts) = self.counts.as_mut() {
+            counts.model_filing_stopped = false;
+        }
+        vec![
+            Effect::SetModelSwitch {
+                feature: postio_config::ModelFeature::Filing,
+                on,
+            },
+            Effect::Redraw,
+        ]
     }
 
     pub fn embedding_progress_line(&self) -> Option<String> {
@@ -1584,7 +1629,7 @@ impl App {
                 self.tell(postio_focus::Input::Command(postio_core::CommandId::Back))
             }
             "forward_what_1" | "forward_what_2" | "forward_what_3" | "show_newer"
-            | "expand_quoted" | "reply_to_latest" => match id.parse() {
+            | "expand_quoted" | "reply_to_latest" | "suggest_subject" => match id.parse() {
                 Ok(command) => self.tell(postio_focus::Input::Command(command)),
                 Err(_) => Vec::new(),
             },
@@ -1663,6 +1708,7 @@ impl App {
             Focus::RuleDialog => KeyContext::Picker,
             Focus::Capture => KeyContext::Capture,
             Focus::Calendar => KeyContext::Calendar,
+            Focus::Today => KeyContext::List,
         }
     }
 
@@ -2186,6 +2232,11 @@ impl App {
                     self.first_run = Some(crate::first_run::FirstRun::repair(account));
                     self.focus = Focus::FirstRun;
                 }
+            }
+            "go_to_today" => {
+                return self.tell(postio_focus::Input::Command(
+                    postio_core::CommandId::GoToToday,
+                ));
             }
             "go_to_calendar" => {
                 return self.tell(postio_focus::Input::Command(
@@ -2769,6 +2820,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
         Input::Key(key) if app.focus == Focus::Filtered => app.filtered_key(&key),
         Input::Key(key) if app.focus == Focus::Digest => app.digest_key(&key),
         Input::Key(key) if app.focus == Focus::Calendar => app.calendar_key(&key),
+        Input::Key(key) if app.focus == Focus::Today => app.today_key(&key),
         Input::Key(key) if app.focus == Focus::Rules => app.rules_key(&key),
         Input::Key(key) if app.focus == Focus::RuleDialog => app.rule_key(&key),
         Input::Key(key) if app.focus == Focus::Capture => app.capture_key(&key),
@@ -3002,6 +3054,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             Ok(name) => vec![Effect::ReadListMail { message, name }],
             Err(reason) => app.say(&reason),
         },
+        Input::Described { name, found } => app.described(&name, found.ok().flatten()),
         Input::Summarised { name, found } => app.summarised(&name, found.ok().flatten()),
         Input::ListMail { name, found, .. } => app.confirm_unsubscribed(&name, found.ok()),
         Input::Addressed {
@@ -3010,6 +3063,15 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             warning,
             mark,
         } => app.addressed(message, &row, warning.as_deref(), mark),
+        Input::Watched { message, warning } => {
+            match app.reading.as_mut().map(|reading| &mut reading.shown) {
+                Some(shown) if shown.id == message => {
+                    shown.asked = warning.as_deref().map(postio_ui::terminal::SafeText::new);
+                    vec![Effect::Redraw]
+                }
+                _ => Vec::new(),
+            }
+        }
         Input::Body { message, answer } => {
             if app
                 .reading

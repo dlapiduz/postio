@@ -16,7 +16,9 @@ public protocol ComposeStorage: AnyObject {
 public final class ComposeSurfaceModel {
     public let doc: any EditorDocProtocol
     public weak var storage: (any ComposeStorage)?
-    public var model: ComposeModel
+    public var model: ComposeModel {
+        didSet { lendSelection() }
+    }
     public private(set) var writing = false
     public private(set) var composing = false
     public private(set) var canUndo = false
@@ -25,6 +27,15 @@ public final class ComposeSurfaceModel {
     public init(model: ComposeModel, doc: any EditorDocProtocol = EditorDoc()) {
         self.model = model
         self.doc = doc
+        lendSelection()
+    }
+
+    private func lendSelection() {
+        model.selectionReader = { [weak self] in self?.doc.selectedText() }
+    }
+
+    public func insertSuggestion(_ paragraphs: [String], replacing: ReplacingFfi) {
+        apply(doc.insertSuggestion(paragraphs: paragraphs, replacing: replacing))
     }
 
     public func load(_ html: String) {

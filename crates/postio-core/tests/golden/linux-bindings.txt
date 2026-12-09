@@ -42,11 +42,15 @@ digest_rule	d
 stop_digesting_sender	D
 view_source	V
 print	ctrl+p
+translate_message	t
 summarise_thread	S
 catch_me_up	g h
 show_model_input	g m
 open_attachment_or_link	A
 dismiss_marker	-
+dismiss_order	=
+dismiss_bill	plus
+dismiss_warning	_
 more_actions	.
 toggle_reading_pane	F8
 search	/ | alt+ctrl+f
@@ -101,6 +105,7 @@ normal_text	ctrl+alt+0 | alt+0
 bullet_list	ctrl+shift+8 | alt+8
 numbered_list	ctrl+shift+7 | alt+7
 insert_link	ctrl+shift+k | alt+k
+suggest_subject	ctrl+shift+j | alt+j
 quote_block	ctrl+shift+9 | alt+9
 strikethrough	ctrl+shift+s | alt+asciitilde
 inline_code	ctrl+e | alt+grave
@@ -212,6 +217,14 @@ digest_like_this	L
 event_from_message	E
 contact_from_signature	P
 accept_offer	ctrl+alt+a
+suggest_reply	ctrl+j
+rewrite_shorter	ctrl+alt+w
+rewrite_friendlier	ctrl+alt+k
+rewrite_formal	ctrl+alt+p
+fix_grammar	ctrl+alt+g
+translate_reply	ctrl+shift+l
+use_suggestion	ctrl+alt+j
+dismiss_suggestion	ctrl+alt+d
 open_contacts	g c
 contact_popover	i
 contact_open_card	ctrl+i
@@ -268,6 +281,7 @@ calendar_previous	[
 calendar_next	]
 calendar_today	.
 go_to_mail	ctrl+1
+go_to_today	g y | ctrl+3
 calendar_day	1
 calendar_plan	2
 calendar_week	3

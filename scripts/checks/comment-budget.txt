@@ -5,7 +5,7 @@ postio-bench 103
 postio-body 578
 postio-calendar 26
 postio-classify 164
-postio-client 85
+postio-client 86
 postio-config 158
 postio-contact-sync 24
 postio-core 551
@@ -16,7 +16,7 @@ postio-extract-helper 6
 postio-ffi 1235
 postio-focus 561
 postio-gmail 43
-postio-gtk 1276
+postio-gtk 1277
 postio-host 405
 postio-index 445
 postio-jmap 44
@@ -34,7 +34,7 @@ postio-sync 782
 postio-test-support 50
 postio-transport 51
 postio-tui 401
-postio-ui 709
+postio-ui 710
 postio-uniffi-bindgen 1
 postio-vault 10
 postio-vcard 7

@@ -37,8 +37,8 @@ mod tests {
 
     #[test]
     fn a_table_is_dressed_once_with_its_slugs_in_the_class() {
-        let first = actions("focus-open-", postio_ui::focus_dialog::OPEN_TOOLBAR);
-        let again = actions("focus-open-", postio_ui::focus_dialog::OPEN_TOOLBAR);
+        let first = actions("focus-open-", postio_ui::focus_dialog::open_toolbar(false));
+        let again = actions("focus-open-", postio_ui::focus_dialog::open_toolbar(false));
         assert!(std::ptr::eq(first, again));
         assert_eq!(first[1].class, "focus-open-reply-all");
         assert_eq!(first[1].label, "Reply all");
