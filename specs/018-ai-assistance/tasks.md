@@ -114,7 +114,7 @@ maintainer's decision (FR-071).
   skipped, not asked again; the merge compares a query only with vectors of
   its own model id.
 
-- [ ] T051 Meaning past 50,000 messages, until spec 021's index: the scan
+- [x] T051 Meaning past 50,000 messages, until spec 021's index: the scan
   cap rises to 250,000; full-text results are drawn at once within the
   budget, and the meaning results join the same list when the scan
   answers, off the UI path, with the cursor's row kept and a late answer
@@ -214,7 +214,7 @@ maintainer's decision (FR-071).
 
 ## Slice K: watching (C3, C9, C10)
 
-- [ ] T047 Follow-ups: a question sent with no answer comes back; behind
+- [x] T047 Follow-ups: a question sent with no answer comes back; behind
   E1, with a set of sent messages labelled for an unanswered question.
   Done: the `follow_ups` switch (off); `postio_ai::FollowUps` (the sent
   text's asking sentence, byte-exact) and the three days a question waits;
@@ -225,7 +225,7 @@ maintainer's decision (FR-071).
   The Mac's measurement on macOS 27.2 fails (18 right and 2 wrong against the
   rules' 12 and 0), so no row is recorded and the host keeps the Mac's model
   off for it; a runtime the person runs is theirs.
-- [ ] T048 Scam warnings, warn only, never "safe"; behind E1, with a set
+- [x] T048 Scam warnings, warn only, never "safe"; behind E1, with a set
   labelled for scams and judged mostly on false alarms.
   Done: the `scam_warnings` switch (off); `postio_ai::ScamWarnings` (the
   sentence that asks, byte-exact; no way to say "safe"); the labelled set,
@@ -237,7 +237,7 @@ maintainer's decision (FR-071).
   model off for it; a runtime the person runs is theirs; the line on the
   message in each app, and on the Mac the controller answering
   `dismiss_warning` (`Intent::WarningDismissed`).
-- [ ] T049 The gist line under a long message's subject (background, off).
+- [x] T049 The gist line under a long message's subject (background, off).
   Done: the `gist` switch (off); `postio_ai::Gists` (a line of at most 140
   characters for a message over 600, kept only with its passage found
   byte for byte, D4); the host serves it on the Mac's model with no record,
