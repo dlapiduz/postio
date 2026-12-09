@@ -570,6 +570,22 @@ embedding_model = \"{EARLIER_MODEL}\"\nsemantic_search = true\n",
     )
 }
 
+const HARBOR_WORDS: &[&str] = &["harbor", "design", "api", "review"];
+const ATLAS_WORDS: &[&str] = &["atlas", "budget", "staffing"];
+
+/// The meaning of some words, in the space `embed_demo` places the messages in.
+pub fn meaning_of_words(words: &str) -> Vec<f32> {
+    let words = words.to_lowercase();
+    let near = |list: &[&str]| list.iter().any(|word| words.contains(word));
+    if near(HARBOR_WORDS) {
+        vec![1.0, 0.0, 0.1]
+    } else if near(ATLAS_WORDS) {
+        vec![0.0, 1.0, 0.1]
+    } else {
+        vec![0.0, 0.1, 1.0]
+    }
+}
+
 pub async fn embed_demo(database: &Store) {
     let connection = database.connect().await.expect("a connection");
     let messages = MessageRepository::new(&connection);
@@ -579,15 +595,7 @@ pub async fn embed_demo(database: &Store) {
         let Some(message) = messages.get(id).await.ok().flatten() else {
             continue;
         };
-        let subject = message.subject.unwrap_or_default().to_lowercase();
-        let near = |words: &[&str]| words.iter().any(|word| subject.contains(word));
-        let topic = if near(&["harbor", "design", "api", "review"]) {
-            [1.0, 0.0, 0.1]
-        } else if near(&["atlas", "budget", "staffing"]) {
-            [0.0, 1.0, 0.1]
-        } else {
-            [0.0, 0.1, 1.0]
-        };
+        let topic = meaning_of_words(&message.subject.unwrap_or_default());
         vectors
             .store(id, EARLIER_MODEL, &topic)
             .await
@@ -1153,26 +1161,53 @@ async fn held_message(
 }
 
 /// Stores `text` as the body of `row`'s first message, which the seed leaves undownloaded.
+pub async fn give_first_body(
+    store: &Store,
+    account: AccountId,
+    row: &str,
+    text: &str,
+) -> Result<(), String> {
+    give_body(store, account, row, |_| 0, text).await
+}
+
+/// As [`give_first_body`], for the row's newest message.
 pub async fn give_newest_body(
     store: &Store,
     account: AccountId,
     row: &str,
     text: &str,
 ) -> Result<(), String> {
+    give_body(
+        store,
+        account,
+        row,
+        |messages| messages.saturating_sub(1),
+        text,
+    )
+    .await
+}
+
+async fn give_body(
+    store: &Store,
+    account: AccountId,
+    row: &str,
+    step: impl Fn(usize) -> usize,
+    text: &str,
+) -> Result<(), String> {
     let at = TODAY
         .iter()
         .position(|today| today.name == row)
         .ok_or_else(|| format!("the seed has no row from {row}"))?;
-    let newest = TODAY[at].messages.saturating_sub(1);
+    let step = step(TODAY[at].messages);
     let connection = store.connect().await.map_err(text_of)?;
-    let rfc = RfcMessageId::new(format!("<demo.{at}.{newest}@example.test>"));
+    let rfc = RfcMessageId::new(format!("<demo.{at}.{step}@example.test>"));
     let id = MessageRepository::new(&connection)
         .ids_by_rfc_message_id(account, &rfc)
         .await
         .map_err(text_of)?
         .into_iter()
         .next()
-        .ok_or_else(|| "the row has no newest message".to_owned())?;
+        .ok_or_else(|| format!("the row has no message {step}"))?;
     MessageRepository::new(&connection)
         .set_body(
             id,

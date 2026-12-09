@@ -83,7 +83,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 |---|---|---|---|
 | `filtering` | boolean | `true` | Focus files spam and automated updates away as they arrive. `false` stops filing new mail; what is filtered stays. |
 | `reading` | string | `"dialog"` | Where Enter opens a message in Focus: `dialog`, over the list, or `pane`, beside it. A window under 980 px uses the dialog. F8 switches it. |
-| `after_unsubscribe` | string | `"archive"` | What the notice after you unsubscribe (M) offers to do with the mail that list sent: `archive` or `delete`. Either is one undoable action, run only on the notice's button. |
+| `after_unsubscribe` | string | `"archive"` | What the notice after you unsubscribe (M) offers for the list's mail: `archive` or `delete`. |
 
 Focus's settings: what it files away, what it holds into digests, and the model and vault it may use. The desktop app and the terminal read them; the macOS app reads none. The contract they are built to is [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).
 
@@ -118,6 +118,9 @@ reply_suggestion = true
 rewrite = true
 short_replies = true
 text_recognition = false
+rules_from_words = true
+event_from_prose = true
+contact_from_signature = true
 follow_ups = false
 scam_warnings = false
 gist = false
@@ -134,7 +137,7 @@ projects = "Projects"
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `never` | array of strings | `[]` | Senders Focus never files away. An entry is an address (`ada@example.com`) or a whole domain (`@example.com`), which covers that domain only. |
-| `stop_markers` | array of tables | `[]` | Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` `question` or `todo`. Focus writes one after three dismissals for the same sender; undo takes it back. |
+| `stop_markers` | array of tables | `[]` | Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` `question` or `todo`. Focus writes one after three dismissals. |
 
 Validation reports an entry that is not an address or a whole domain, or a stopped marker with no sender or an unknown kind. It names the entry by its position, never by its content, and that entry is ignored.
 
@@ -175,6 +178,9 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `attachment_summary` | boolean | `true` | Offer "What's in this attachment", a summary with page references. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
+| `rules_from_words` | boolean | `true` | Turn a sentence into filter rules. |
+| `event_from_prose` | boolean | `true` | Offer an event from prose. |
+| `contact_from_signature` | boolean | `true` | Offer contact details from a signature. |
 | `transcription` | boolean | `false` | Hear voice messages and audio attachments, for search. |
 | `filing` | boolean | `false` | File new mail no rule decides; unsure mail stays put. |
 | `follow_ups` | boolean | `false` | Bring back a sent question nobody answered. |

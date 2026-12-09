@@ -269,6 +269,9 @@ command from inside a text field.
 | `ctrl+shift+l` | Translate my reply | Composer (not the terminal) |  | `translate_reply` |
 | `ctrl+alt+j` | Use the suggestion | Composer (not the terminal) |  | `use_suggestion` |
 | `ctrl+alt+d` | Dismiss the suggestion | Composer (not the terminal) |  | `dismiss_suggestion` |
+| `E` | Event from this message | Reader (not the terminal) |  | `event_from_message` |
+| `P` | Contact from this signature | Reader (not the terminal) |  | `contact_from_signature` |
+| `ctrl+alt+a` | Add what the notice offers | Reader (not the terminal) | Undoable | `accept_offer` |
 | `g c` | Contacts | List, thread, reader, search, folder list, calendar, calendar window (not the terminal) |  | `open_contacts` |
 | `i` | Contact popover | List, thread, reader, search results (not the terminal) |  | `contact_popover` |
 | `ctrl+i` | Open card |  (not the terminal) |  | `contact_open_card` |

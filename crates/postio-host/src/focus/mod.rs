@@ -11,6 +11,7 @@ pub(crate) mod contacts_move;
 pub(crate) mod digests;
 mod due;
 mod embedding;
+pub(crate) mod event;
 pub(crate) mod filtered;
 pub(crate) mod model;
 mod mute;
@@ -32,7 +33,9 @@ pub(crate) use brief::catch_me_up;
 #[cfg(test)]
 pub(crate) use catch_up::FILED_THROUGH;
 pub(crate) use due::{deliver_due, fire_reminders, settle_answers, settle_replied};
-pub(crate) use embedding::{earlier_about, meaning_of, progress as embedding_progress};
+#[cfg(test)]
+pub(crate) use embedding::earlier_within;
+pub(crate) use embedding::{earlier_about, meaning_of, nearest_of, progress as embedding_progress};
 pub(crate) use query_suggestion::suggest_query;
 pub(crate) use rules::like_this;
 pub(crate) use suggest::{rewrite, suggest_reply};
@@ -85,6 +88,13 @@ impl FocusSetup {
     }
 
     /// What a test does, so nothing it runs opens a connection.
+    #[cfg(feature = "storyboard-model")]
+    pub fn with_canned_model(self) -> Self {
+        self.with_model_transport(std::sync::Arc::new(postio_ai::fake::FakeRuntime::new(
+            canned_answer,
+        )))
+    }
+
     pub fn with_model_transport(mut self, transport: Arc<dyn postio_ai::Transport>) -> Self {
         self.model_transport = Some(transport);
         self
@@ -522,6 +532,56 @@ async fn standing_reminders(
         .into_iter()
         .map(|reminder| reminder.id)
         .collect())
+}
+
+#[cfg(feature = "storyboard-model")]
+const CREW: &str = "Crew arrives Monday 8 am for the demo of the old uppers.";
+
+#[cfg(feature = "storyboard-model")]
+fn canned_answer(request: &postio_ai::fake::Request) -> postio_ai::fake::Reply {
+    let text = request.data();
+    let signed: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| *line != "Best,")
+        .skip(1)
+        .take_while(|line| !line.starts_with("DATA-"))
+        .collect();
+    let mut rows = Vec::new();
+    if let [name, role, phone, site, ..] = signed.as_slice() {
+        let (title, company) = role.split_once(" \u{b7} ").unwrap_or((role, ""));
+        for (kind, value) in [
+            ("name", *name),
+            ("title", title),
+            ("company", company),
+            ("phone", phone),
+            ("website", site),
+        ] {
+            if !value.is_empty() {
+                rows.push(serde_json::json!({"kind": kind, "value": value}));
+            }
+        }
+    }
+    let schema = &request.body["response_format"]["json_schema"]["name"];
+    postio_ai::fake::Reply::content(
+        match schema.as_str() {
+            Some("event_from_prose") if text.contains(CREW) => serde_json::json!({
+                "kind": "event",
+                "title": "Crew arrives",
+                "day": "2026-06-08",
+                "start": "08:00",
+                "end": "",
+                "location": "",
+                "quote": CREW,
+            }),
+            Some("event_from_prose") => serde_json::json!({"kind": "none"}),
+            Some("contact_from_signature") => serde_json::json!({
+                "details": rows,
+            }),
+            _ => serde_json::json!({}),
+        }
+        .to_string(),
+    )
 }
 
 #[cfg(feature = "storyboard-model")]

@@ -350,6 +350,10 @@ impl FilteredView {
         frame.rows.get(row).map(|line| line.message)
     }
 
+    pub fn focused_position(&self) -> Option<u32> {
+        self.frame.borrow().as_ref()?.focused
+    }
+
     pub fn subjects(&self) -> Vec<String> {
         self.frame.borrow().as_ref().map_or_else(Vec::new, |frame| {
             frame.rows.iter().map(|row| row.subject.clone()).collect()
@@ -574,7 +578,9 @@ impl FilteredView {
     }
 
     fn show_rows(&self) {
+        self.drawing.set(true);
         crate::rebuild::keeping_focus(&self.list, || self.rebuild_rows());
+        self.drawing.set(false);
         self.place_focus();
     }
 

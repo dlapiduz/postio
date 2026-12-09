@@ -15,8 +15,6 @@ postio-ffi Intent::DraftReminder
 postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
 postio-ffi Intent::Print # the Mac prints through NSPrintOperation, its own half (#2490)
 postio-ffi Intent::Quit
-postio-ffi Intent::ThreadSummary # the Mac draws the summary in its own half (specs/018 T017)
-postio-ffi Intent::CatchUp # the Mac draws the brief in its own half (specs/018 T031)
 postio-tui Intent::CatchUp # the terminal app does not draw the brief yet
 postio-gtk Input::CaptureDue
 postio-gtk Input::CaptureFilter
@@ -167,3 +165,5 @@ postio-ffi Intent::RewriteWanted # Mac half left for the Mac session (specs/018-
 postio-tui Input::Rewrite # the terminal composer's suggestion is its own (specs/018-ai-assistance T034)
 postio-tui Input::UseChoice # the terminal composer's suggestion is its own (specs/018-ai-assistance T034)
 postio-tui Intent::RewriteWanted # the terminal composer's suggestion is its own (specs/018-ai-assistance T034)
+postio-ffi Intent::Offer # the Mac half of the notice is left for the Mac session (specs/018 T045, T046)
+postio-tui Intent::Offer # the terminal has no notice on the open message (specs/018 T045, T046)

@@ -327,6 +327,9 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::CaptureUseSubject
         | C::CaptureWrite
         | C::DigestLikeThis
+        | C::EventFromMessage
+        | C::ContactFromSignature
+        | C::AcceptOffer
         | C::SuggestReply
         | C::RewriteShorter
         | C::RewriteFriendlier

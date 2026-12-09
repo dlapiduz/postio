@@ -200,8 +200,8 @@ const ENTRIES: &[Entry] = &[
         path: "focus.filtering",
         kind: "boolean",
         default: "true",
-        description: "Focus files spam and automated updates away as they arrive. `false` stops \
-                       filing new mail; what is filtered stays.",
+        description: "Focus files spam and automated updates away as they arrive. `false` \
+                       stops filing new mail; what is filtered stays.",
     },
     Entry {
         path: "focus.reading",
@@ -215,16 +215,14 @@ const ENTRIES: &[Entry] = &[
         path: "focus.after_unsubscribe",
         kind: "string",
         default: "\"archive\"",
-        description: "What the notice after you unsubscribe (M) offers to do with the mail \
-                       that list sent: `archive` or `delete`. Either is one undoable \
-                       action, run only on the notice's button.",
+        description: "What the notice after you unsubscribe (M) offers for the list's mail: \
+                       `archive` or `delete`.",
     },
     Entry {
         path: "focus.filter.never",
         kind: "array of strings",
         default: "[]",
-        description: "Senders Focus never files away. \
-                       An entry is an address (`ada@example.com`) or a whole domain \
+        description: "Senders Focus never files away. An entry is an address (`ada@example.com`) or a whole domain \
                        (`@example.com`), which covers that domain only.",
     },
     Entry {
@@ -232,8 +230,7 @@ const ENTRIES: &[Entry] = &[
         kind: "array of tables",
         default: "[]",
         description: "Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` \
-                       `question` or `todo`. Focus writes one after three dismissals for the \
-                       same sender; undo takes it back.",
+                       `question` or `todo`. Focus writes one after three dismissals.",
     },
     Entry {
         path: "focus.digests.name",
@@ -371,6 +368,24 @@ const ENTRIES: &[Entry] = &[
         description: "Read the words in images and scanned PDFs, for search.",
     },
     Entry {
+        path: "focus.model.rules_from_words",
+        kind: "boolean",
+        default: "true",
+        description: "Turn a sentence into filter rules.",
+    },
+    Entry {
+        path: "focus.model.event_from_prose",
+        kind: "boolean",
+        default: "true",
+        description: "Offer an event from prose.",
+    },
+    Entry {
+        path: "focus.model.contact_from_signature",
+        kind: "boolean",
+        default: "true",
+        description: "Offer contact details from a signature.",
+    },
+    Entry {
         path: "focus.model.transcription",
         kind: "boolean",
         default: "false",
@@ -479,6 +494,9 @@ reply_suggestion = true
 rewrite = true
 short_replies = true
 text_recognition = false
+rules_from_words = true
+event_from_prose = true
+contact_from_signature = true
 follow_ups = false
 scam_warnings = false
 gist = false

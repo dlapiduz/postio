@@ -479,6 +479,9 @@ commands! {
     UseSuggestion => "use_suggestion",
     DismissSuggestion => "dismiss_suggestion",
 
+    EventFromMessage => "event_from_message",
+    ContactFromSignature => "contact_from_signature",
+    AcceptOffer => "accept_offer",
     OpenContacts => "open_contacts",
     ContactPopover {
         address: Option<String> = None,
