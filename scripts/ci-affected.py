@@ -38,8 +38,8 @@ PATH_RULES: list[tuple[str, object]] = [
     (r"^\.cargo/", ALL),
     (r"^\.config/", ALL),
     # The jobs that build and run the tests, and the checkout and toolchain setup under them.
-    (r"^(\.woodpecker/(clippy|tests|gtk|storyboards)\.yaml|scripts/woodpecker/(lib|run)\.sh"
-     r"|scripts/woodpecker/jobs/(clippy|tests|gtk|storyboards)\.sh)$", ALL),
+    (r"^(\.woodpecker/(clippy|tests|integration|gtk|storyboards)\.yaml|scripts/woodpecker/(lib|run)\.sh"
+     r"|scripts/woodpecker/jobs/(clippy|tests|integration|gtk|storyboards)\.sh)$", ALL),
     # packaging.rs asserts what the release's Flatpak stage checks.
     (r"^scripts/woodpecker/jobs/release\.sh$", ["postio-gtk"]),
     # How every test binary is built, linked or set up to run.

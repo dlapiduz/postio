@@ -5,4 +5,4 @@ if [ "$(wp_out rust)" = no ]; then
 fi
 scripts/install-cargo-deny.sh
 section "cargo deny"
-cargo deny --all-features check
+wp_deny --all-features check

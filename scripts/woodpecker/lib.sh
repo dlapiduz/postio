@@ -270,6 +270,26 @@ wp_timed() {
     (
         flock 9
         echo "(waited $(( $(date +%s) - started ))s for the agent's other timed run)"
+        # Half the cores even alone: a GTK case brings up its own compositor, and sixteen at once
+        # put 34 of them past their budget.
+        NEXTEST_TEST_THREADS=$(( $(wp_cpus) / 2 ))
+        export NEXTEST_TEST_THREADS
         "$@"
+    ) 9>"$lock"
+}
+
+# cargo deny, one at a time on the agent: its advisory database in the shared cargo home is a git
+# checkout, and a run killed mid-fetch (a cancelled pipeline) left index.lock, failing every run
+# after it. Under the lock no other run can be fetching, so a lock file found there is stale.
+wp_deny() {
+    local lock=${HOMELAB_CI_CACHE:-/tmp}/postio/cargo-deny.lock
+    if ! command -v flock >/dev/null 2>&1; then
+        cargo deny "$@"
+        return
+    fi
+    (
+        flock 9
+        find "${CARGO_HOME:-$HOME/.cargo}/advisory-dbs" -maxdepth 3 -name index.lock -delete 2>/dev/null
+        cargo deny "$@"
     ) 9>"$lock"
 }
