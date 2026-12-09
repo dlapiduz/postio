@@ -203,7 +203,10 @@ maintainer's decision (FR-071).
 - [x] T043 Filter rules from a sentence, read by the one rule loader, saved
   on Return (FR-068).
 - [ ] T044 Commands from a sentence: a query and a command, shown, run on
-  Return with their usual undo.
+  Return with their usual undo. On the Mac the row rides the dropdown the
+  bar already draws (the verb strong, the query beside it, "do it" in the
+  footer) and Return posts through the shared request path; an FFI test and
+  a PostioKit test hold that, with no Mac code of its own.
 - [x] T045 An event from prose on the message (spec 017), saved on Return.
 - [x] T046 Contact details from a signature, saved on Return (spec 011).
 
