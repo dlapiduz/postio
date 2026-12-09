@@ -11,6 +11,12 @@ filter=$(wp_out filter)
 # The -p lists are split on purpose.
 test_args=$(wp_out test_args)
 if [ -n "$test_args" ]; then
+    # Built first and niced, so compiling never competes with the timed run that follows, here or
+    # in another workflow.
+    section "build the affected crates' tests"
+    # shellcheck disable=SC2086
+    nice -n 10 cargo nextest run --profile ci --no-run --no-tests=pass $test_args
+
     section "unit tests of the affected crates"
     # shellcheck disable=SC2086
     dbus-run-session -- cargo nextest run --profile ci --no-tests=pass --lib $test_args -E "$filter"
