@@ -522,8 +522,8 @@ async fn await_a_reply(
         .await
         .map_err(|error| error.to_string())?;
     let (message, thread) = (
-        "SELECT m.id FROM messages m JOIN threads t ON t.id = m.thread_id\n         WHERE m.account_id = ?1 AND m.subject = t.subject ORDER BY m.id LIMIT 1",
-        "SELECT m.thread_id FROM messages m JOIN threads t ON t.id = m.thread_id\n         WHERE m.account_id = ?1 AND m.subject = t.subject ORDER BY m.id LIMIT 1",
+        "SELECT m.id FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id\n         WHERE m.account_id = ?1 AND b.name = 'Sent' ORDER BY m.id LIMIT 1",
+        "SELECT m.thread_id FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id\n         WHERE m.account_id = ?1 AND b.name = 'Sent' ORDER BY m.id LIMIT 1",
     );
     let message = postio_storage::sql::scalar(&connection, message, [account.get()])
         .await
