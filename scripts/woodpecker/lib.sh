@@ -270,8 +270,9 @@ wp_timed() {
     (
         flock 9
         echo "(waited $(( $(date +%s) - started ))s for the agent's other timed run)"
-        # Alone on the agent's timed cores, so all of them.
-        NEXTEST_TEST_THREADS=$(wp_cpus)
+        # Half the cores even alone: a GTK case brings up its own compositor, and sixteen at once
+        # put 34 of them past their budget.
+        NEXTEST_TEST_THREADS=$(( $(wp_cpus) / 2 ))
         export NEXTEST_TEST_THREADS
         "$@"
     ) 9>"$lock"
