@@ -280,16 +280,22 @@ fn follow_up_rows(follow_ups: &[FollowUp], now: jiff::Timestamp, zone: &TimeZone
                 .subject
                 .clone()
                 .unwrap_or_else(|| "(no subject)".to_owned()),
-            detail: format!(
-                "{} \u{b7} sent {}",
-                wait.to,
-                crate::row::timestamp(wait.sent_at, at.clone())
-            ),
+            detail: format!("To {} \u{b7} sent {}", wait.to, sent_on(wait.sent_at, &at)),
             mark: String::new(),
             why: None,
             cursor: false,
         })
         .collect()
+}
+
+fn sent_on(sent: jiff::Timestamp, now: &jiff::ZonedDateTime) -> String {
+    let day = sent.to_zoned_datetime(now.time_zone().clone());
+    let form = if day.year() == now.year() {
+        "%a %-d %b"
+    } else {
+        "%a %-d %b %Y"
+    };
+    day.strftime(form).to_string()
 }
 
 fn bill_rows(bills: &[Bill], now: jiff::Timestamp, zone: &TimeZone) -> Vec<TodayRow> {

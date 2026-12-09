@@ -134,7 +134,8 @@ impl<'a> ReminderRepository<'a> {
         )
     }
 
-    /// One statement, a seek per standing reminder on the message's primary key.
+    /// One statement, a seek per standing reminder on the message's primary key; only mail the
+    /// account itself sent.
     pub async fn waiting(&self, limit: u32) -> Result<Vec<postio_model::today::FollowUp>> {
         sql::all(
             self.connection,
@@ -143,6 +144,11 @@ impl<'a> ReminderRepository<'a> {
                         coalesce(t.name, a.address, ''), m.received_at
                    FROM reminders r
                    JOIN messages m ON m.id = r.anchor_message_id AND m.deleted_locally = 0
+                   JOIN accounts own ON own.id = m.account_id
+                   JOIN recipients sender
+                     ON sender.message_id = m.id AND sender.kind = 'from' AND sender.position = 0
+                   JOIN addresses sent_by
+                     ON sent_by.id = sender.address_id AND sent_by.address = own.address COLLATE NOCASE
                    LEFT JOIN recipients t
                      ON t.message_id = m.id AND t.kind = 'to' AND t.position = 0
                    LEFT JOIN addresses a ON a.id = t.address_id

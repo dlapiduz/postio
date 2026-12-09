@@ -631,7 +631,7 @@ fn follow_ups_are_a_part_of_questions_still_unanswered_and_hidden_while_none_wai
     assert_eq!(PartKind::FollowUps.title(), "Follow-ups");
     assert_eq!(shown.rows.len(), 1);
     assert_eq!(shown.rows[0].title, "Venue for the launch");
-    assert_eq!(shown.rows[0].detail, "Grace \u{b7} sent Fri");
+    assert_eq!(shown.rows[0].detail, "To Grace \u{b7} sent Fri 4 Dec");
     assert_eq!(shown.rows[0].key, RowKey::FollowUp(MessageId::new(7)));
     assert_eq!(
         today::row_count(
@@ -645,5 +645,37 @@ fn follow_ups_are_a_part_of_questions_still_unanswered_and_hidden_while_none_wai
             &TimeZone::UTC
         ),
         1
+    );
+}
+
+#[test]
+fn a_follow_up_dates_what_was_sent_one_way_however_old_it_is() {
+    let old = jiff::civil::date(2026, 5, 14)
+        .at(8, 0, 0, 0)
+        .to_zoned_datetime(TimeZone::UTC)
+        .unwrap()
+        .timestamp();
+    let last_year = jiff::civil::date(2025, 12, 30)
+        .at(8, 0, 0, 0)
+        .to_zoned_datetime(TimeZone::UTC)
+        .unwrap()
+        .timestamp();
+    let screen = with_follow_ups(&[
+        waiting(1, "Budget", "Grace", at(6, 8, 0)),
+        waiting(2, "Venue", "Grace", old),
+        waiting(3, "Offsite", "Grace", last_year),
+    ]);
+    let details: Vec<_> = part(&screen, PartKind::FollowUps)
+        .rows
+        .iter()
+        .map(|row| row.detail.as_str())
+        .collect();
+    assert_eq!(
+        details,
+        [
+            "To Grace \u{b7} sent Sun 6 Dec",
+            "To Grace \u{b7} sent Thu 14 May",
+            "To Grace \u{b7} sent Tue 30 Dec 2025",
+        ]
     );
 }
