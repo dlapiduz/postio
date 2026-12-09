@@ -43,6 +43,8 @@ nightly_tests() {
     # workflow times them (their own run, on the agent's timed lock), not inside the niced suite.
     local package
     for package in postio-gtk postio-widgets; do
+        # Built outside the timed lock: the suite above built the workspace's feature set, not this.
+        nice -n 10 cargo nextest run --profile ci --no-run -p "$package"
         wp_timed dbus-run-session -- scripts/test-with-flake-retry.sh ci "$package"
         scripts/ci-test-budget.py target/nextest/ci/junit-run.xml 20
     done

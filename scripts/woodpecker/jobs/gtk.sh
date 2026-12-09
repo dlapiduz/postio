@@ -5,10 +5,13 @@ if [ "$(wp_out gtk)" != yes ]; then
 fi
 scripts/install-nextest.sh
 
-# Built first and niced, so compiling never competes with the timed run that follows.
+# Built first and niced, so compiling never competes with the timed run that follows. One package at
+# a time, as the runs below: `-p a -p b` unifies features differently, and the timed run then
+# rebuilt for three minutes holding the agent's timed lock.
 section "build the GTK suites"
-# shellcheck disable=SC2086
-nice -n 10 cargo nextest run --profile ci --no-run $(wp_out gtk_args)
+for package in $(wp_out gtk_packages); do
+    nice -n 10 cargo nextest run --profile ci --no-run -p "$package"
+done
 
 # Through the flake retry (#886): GTK cases race on a loaded agent, and a failure counts only if
 # the case fails again alone. The budget reads the whole run's report, kept before the retries.
