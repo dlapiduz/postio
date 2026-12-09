@@ -67,204 +67,6 @@ impl Req {
                 | Req::SavedCounts { .. }
         )
     }
-
-    pub fn family(&self) -> &'static str {
-        match self {
-            Req::Send(..) => "Send",
-            Req::SendTracked(..) => "SendTracked",
-            Req::SendMatching { .. } => "SendMatching",
-            Req::Page(_) => "Page",
-            Req::Count(_) => "Count",
-            Req::Rows(_) => "Rows",
-            Req::RowsIn(..) => "RowsIn",
-            Req::NoteRemoved(..) => "NoteRemoved",
-            Req::Mailboxes(_) => "Mailboxes",
-            Req::DraftCounts(_) => "DraftCounts",
-            Req::Accounts => "Accounts",
-            Req::Body(_) => "Body",
-            Req::Conversation(_) => "Conversation",
-            Req::Thread(_) => "Thread",
-            Req::Mute(_) => "Mute",
-            Req::Unmute(_) => "Unmute",
-            Req::Split(_) => "Split",
-            Req::MutedOf(_) => "MutedOf",
-            Req::ForwardThread { .. } => "ForwardThread",
-            Req::SetForwardForm { .. } => "SetForwardForm",
-            Req::ReplyToLatest { .. } => "ReplyToLatest",
-            Req::Unsubscribe(_) => "Unsubscribe",
-            Req::ListMail(_) => "ListMail",
-            Req::Parts(_) => "Parts",
-            Req::SavePart { .. } => "SavePart",
-            Req::OpenPart { .. } => "OpenPart",
-            Req::Readings { .. } => "Readings",
-            Req::ThreadReadings { .. } => "ThreadReadings",
-            Req::InlinePart { .. } => "InlinePart",
-            Req::SaveParts { .. } => "SaveParts",
-            Req::SaveDraft { .. } => "SaveDraft",
-            Req::QueueSend { .. } => "QueueSend",
-            Req::DiscardDraft { .. } => "DiscardDraft",
-            Req::Recipients { .. } => "Recipients",
-            Req::Correspondents(_) => "Correspondents",
-            Req::ContactForAddress(_) => "ContactForAddress",
-            Req::ContactGlance(_) => "ContactGlance",
-            Req::ContactsPage { .. } => "ContactsPage",
-            Req::ContactsFiltered { .. } => "ContactsFiltered",
-            Req::ContactsOverview => "ContactsOverview",
-            Req::ContactCard(_) => "ContactCard",
-            Req::AgendaPage { .. } => "AgendaPage",
-            Req::Calendars => "Calendars",
-            Req::SetCalendarShown { .. } => "SetCalendarShown",
-            Req::SetCalendarDefault { .. } => "SetCalendarDefault",
-            Req::CalendarSync => "CalendarSync",
-            Req::SyncCalendarsNow => "SyncCalendarsNow",
-            Req::SetCalendarReminder { .. } => "SetCalendarReminder",
-            Req::SnoozeReminder { .. } => "SnoozeReminder",
-            Req::CalendarOffers => "CalendarOffers",
-            Req::TurnOnCalendars(_) => "TurnOnCalendars",
-            Req::TurnOffCalendars(_) => "TurnOffCalendars",
-            Req::OccurrencesIn { .. } => "OccurrencesIn",
-            Req::EventConflict(_) => "EventConflict",
-            Req::ResolveConflict { .. } => "ResolveConflict",
-            Req::Clashes(_) => "Clashes",
-            Req::EventDetail(_) => "EventDetail",
-            Req::CalendarWindow => "CalendarWindow",
-            Req::SetCalendarWindow(_) => "SetCalendarWindow",
-            Req::LastPlace => "LastPlace",
-            Req::SetLastPlace(_) => "SetLastPlace",
-            Req::EventSearch { .. } => "EventSearch",
-            Req::ContactGroups => "ContactGroups",
-            Req::ContactsSyncBringIn { .. } => "ContactsSyncBringIn",
-            Req::ContactsImport(_) => "ContactsImport",
-            Req::ContactsSyncPlan { .. } => "ContactsSyncPlan",
-            Req::ContactsExport => "ContactsExport",
-            Req::ContactSeen(_) => "ContactSeen",
-            Req::ContactSuggestions => "ContactSuggestions",
-            Req::ContactSuggestionSet(..) => "ContactSuggestionSet",
-            Req::ContactReview(_) => "ContactReview",
-            Req::ContactPosition(..) => "ContactPosition",
-            Req::ContactMergeOf(_) => "ContactMergeOf",
-            Req::RecipientDirectory(_) => "RecipientDirectory",
-            Req::Labels(_) => "Labels",
-            Req::LabelCounts(_) => "LabelCounts",
-            Req::CreateLabel { .. } => "CreateLabel",
-            Req::ThreadLabels(_) => "ThreadLabels",
-            Req::FocusCounts => "FocusCounts",
-            Req::NeedsYou { .. } => "NeedsYou",
-            Req::TodayWhy(_) => "TodayWhy",
-            Req::TodayOrder(_) => "TodayOrder",
-            Req::OrderReading(_) => "OrderReading",
-            Req::OnTheWay { .. } => "OnTheWay",
-            Req::BillsDue => "BillsDue",
-            Req::FollowUpsWaiting => "FollowUpsWaiting",
-            Req::UndoTop => "UndoTop",
-            Req::ReplySource(_) => "ReplySource",
-            Req::DraftBehind(_) => "DraftBehind",
-            Req::DraftById(_) => "DraftById",
-            Req::CancelSend(_) => "CancelSend",
-            Req::SendFailure(_) => "SendFailure",
-            Req::DefaultSignature { .. } => "DefaultSignature",
-            Req::Attach { .. } => "Attach",
-            Req::AttachmentBytes(_) => "AttachmentBytes",
-            Req::RecoverDraft(_) => "RecoverDraft",
-            Req::InlineImage { .. } => "InlineImage",
-            Req::AttachRemoteImage { .. } => "AttachRemoteImage",
-            Req::Search(_) => "Search",
-            Req::SearchPage { .. } => "SearchPage",
-            Req::MailStats { .. } => "MailStats",
-            Req::SearchHits { .. } => "SearchHits",
-            Req::Facets { .. } => "Facets",
-            Req::Conversations { .. } => "Conversations",
-            Req::Passages { .. } => "Passages",
-            Req::ConversationMatches { .. } => "ConversationMatches",
-            Req::Files { .. } => "Files",
-            Req::People { .. } => "People",
-            Req::AttachmentCopy { .. } => "AttachmentCopy",
-            Req::Relaxations { .. } => "Relaxations",
-            Req::Suggest { .. } => "Suggest",
-            Req::RecentSearches => "RecentSearches",
-            Req::RememberSearch { .. } => "RememberSearch",
-            Req::ForgetSearch(_) => "ForgetSearch",
-            Req::SavedCounts { .. } => "SavedCounts",
-            Req::MarkSeen(_) => "MarkSeen",
-            Req::StoredBody(_) => "StoredBody",
-            Req::PrintMessages(_) => "PrintMessages",
-            Req::ExportMessages(_) => "ExportMessages",
-            Req::Account(_) => "Account",
-            Req::Discover { .. } => "Discover",
-            Req::BeginOAuth { .. } => "BeginOAuth",
-            Req::FinishOAuth(_) => "FinishOAuth",
-            Req::CancelOAuth(_) => "CancelOAuth",
-            Req::AddAccount { .. } => "AddAccount",
-            Req::AccountSettings { .. } => "AccountSettings",
-            Req::EditAccount(..) => "EditAccount",
-            Req::SaveSignature { .. } => "SaveSignature",
-            Req::DeleteSignature(_) => "DeleteSignature",
-            Req::RebuildIndex(_) => "RebuildIndex",
-            Req::EgressLog(_) => "EgressLog",
-            Req::PrivacyLog => "PrivacyLog",
-            Req::SetBackfillExcluded { .. } => "SetBackfillExcluded",
-            Req::OrientationSeen => "OrientationSeen",
-            Req::RetireOrientation => "RetireOrientation",
-            Req::MoveRecent => "MoveRecent",
-            Req::FilteredTabs => "FilteredTabs",
-            Req::DeliveryMessages(_) => "DeliveryMessages",
-            Req::DigestWaiting(_) => "DigestWaiting",
-            Req::Held(_) => "Held",
-            Req::AccountOf(_) => "AccountOf",
-            Req::Filtered { .. } => "Filtered",
-            Req::NoteMove(_) => "NoteMove",
-            Req::FetchBody(_) => "FetchBody",
-            Req::FetchCarried { .. } => "FetchCarried",
-            Req::StorageCeiling(_) => "StorageCeiling",
-            Req::SaveAccount { .. } => "SaveAccount",
-            Req::SweepPreview => "SweepPreview",
-            Req::Propose { .. } => "Propose",
-            Req::Proposals => "Proposals",
-            Req::ReviewProposal(_) => "ReviewProposal",
-            Req::AcceptProposal { .. } => "AcceptProposal",
-            Req::DismissProposal(_) => "DismissProposal",
-            Req::RawSource(_) => "RawSource",
-            Req::SourceView { .. } => "SourceView",
-            Req::GnupgKeyring { .. } => "GnupgKeyring",
-            Req::ImportKeys(_) => "ImportKeys",
-            Req::Surfaced => "Surfaced",
-            Req::DigestPreview { .. } => "DigestPreview",
-            Req::DigestSummary(_) => "DigestSummary",
-            Req::DescribeImage(_) => "DescribeImage",
-            Req::ThreadSummary(_) => "ThreadSummary",
-            Req::ModelInput => "ModelInput",
-            Req::AskMail { .. } => "AskMail",
-            Req::CatchUp { .. } => "CatchUp",
-            Req::SuggestQuery { .. } => "SuggestQuery",
-            Req::AttachmentSummary(_) => "AttachmentSummary",
-            Req::EmbeddingProgress => "EmbeddingProgress",
-            Req::EarlierAbout(_) => "EarlierAbout",
-            Req::Watched(_) => "Watched",
-            Req::DismissWarning(_) => "DismissWarning",
-            Req::CanTranslate => "CanTranslate",
-            Req::TranslateMessage { .. } => "TranslateMessage",
-            Req::TranslateReply { .. } => "TranslateReply",
-            Req::DigestLikeThis(_) => "DigestLikeThis",
-            Req::ComposeSubject { .. } => "ComposeSubject",
-            Req::ComposeCheck { .. } => "ComposeCheck",
-            Req::RulesFromWords(_) => "RulesFromWords",
-            Req::EventFromProse(_) => "EventFromProse",
-            Req::ComingUp(_) => "ComingUp",
-            Req::ContactFromSignature(_) => "ContactFromSignature",
-            Req::SaveFilterRules(_) => "SaveFilterRules",
-            Req::UnsaveFilterRules(_) => "UnsaveFilterRules",
-            Req::SuggestReply { .. } => "SuggestReply",
-            Req::Rewrite { .. } => "Rewrite",
-            Req::SaveDigestRule { .. } => "SaveDigestRule",
-            Req::DeleteDigestRule(_) => "DeleteDigestRule",
-            Req::TakeBackFilter { .. } => "TakeBackFilter",
-            Req::Treatments => "Treatments",
-            Req::SetTreatment { .. } => "SetTreatment",
-            Req::Vault { .. } => "Vault",
-            Req::CaptureTask { .. } => "CaptureTask",
-            Req::CaptureNote { .. } => "CaptureNote",
-        }
-    }
 }
 
 #[derive(Clone)]
@@ -287,17 +89,36 @@ macro_rules! rpc_read {
             self.read($req, $asked, only!($resp)).await
         }
     };
+    ($(#[$meta:meta])* $name:ident($($arg:ident: $ty:ty),* $(,)?) -> $ret:ty => ($req:expr, $asked:expr, *$resp:path)) => {
+        $(#[$meta])*
+        pub async fn $name(&self, $($arg: $ty),*) -> Result<$ret, StoreError> {
+            self.read($req, $asked, only!($resp)).await.map(|v| *v)
+        }
+    };
+    ($(#[$meta:meta])* $name:ident($($arg:ident: $ty:ty),* $(,)?) -> $ret:ty => ($req:expr, $asked:expr, ?$resp:path)) => {
+        $(#[$meta])*
+        pub async fn $name(&self, $($arg: $ty),*) -> Result<$ret, StoreError> {
+            self.read($req, $asked, only!($resp)).await.map(|v| v.map(|v| *v))
+        }
+    };
 }
 
 macro_rules! rpc_done {
     ($(#[$meta:meta])* $name:ident($($arg:ident: $ty:ty),* $(,)?) => ($req:expr, $asked:expr)) => {
         $(#[$meta])*
         pub async fn $name(&self, $($arg: $ty),*) -> Result<(), StoreError> {
-            self.read($req, $asked, |answer| match answer {
-                Resp::Done => Some(()),
-                _ => None,
-            })
-            .await
+            self.done($req, $asked).await
+        }
+    };
+}
+
+macro_rules! rpc_post {
+    ($(#[$meta:meta])* $name:ident($($arg:ident: $ty:ty),* $(,)?) => $req:expr) => {
+        $(#[$meta])*
+        pub fn $name(&self, $($arg: $ty),*) {
+            let request = $req;
+            self.counts.record(request.family());
+            self.transport.post(request);
         }
     };
 }
@@ -324,10 +145,7 @@ impl Client {
         self.transport.events()
     }
 
-    pub fn fetch_body(&self, message: MessageId) {
-        self.counts.record("FetchBody");
-        self.transport.post(Req::FetchBody(message));
-    }
+    rpc_post!(fetch_body(message: MessageId) => Req::FetchBody(message));
 
     /// Asks for the `parts` now rather than when the send drains (#1690).
     pub async fn fetch_carried(
@@ -346,10 +164,7 @@ impl Client {
         .await
     }
 
-    pub fn storage_ceiling(&self, max_bytes: Option<u64>) {
-        self.counts.record("StorageCeiling");
-        self.transport.post(Req::StorageCeiling(max_bytes));
-    }
+    rpc_post!(storage_ceiling(max_bytes: Option<u64>) => Req::StorageCeiling(max_bytes));
 
     async fn call(&self, request: Req) -> Result<Resp, Disconnected> {
         self.counts.record(request.family());
@@ -375,16 +190,7 @@ impl Client {
 
     rpc_read!(conversation(thread: postio_model::ThreadId) -> Vec<MessageSummary> => (Req::Conversation(thread), "a thread", Resp::Rows));
 
-    pub async fn thread(
-        &self,
-        thread: postio_model::ThreadId,
-    ) -> Result<Option<postio_model::ThreadView>, StoreError> {
-        self.read(Req::Thread(thread), "a thread", |answer| match answer {
-            Resp::Thread(view) => Some(view.map(|view| *view)),
-            _ => None,
-        })
-        .await
-    }
+    rpc_read!(thread(thread: postio_model::ThreadId) -> Option<postio_model::ThreadView> => (Req::Thread(thread), "a thread", ?Resp::Thread));
 
     rpc_done!(
         /// New replies are archived on arrival, except one addressed to the person alone.
@@ -421,69 +227,15 @@ impl Client {
 
     rpc_read!(parts(message: MessageId) -> Vec<postio_model::Attachment> => (Req::Parts(message), "the parts", Resp::Parts));
 
-    pub async fn save_part(
-        &self,
-        message: MessageId,
-        attachment: postio_model::ids::AttachmentId,
-        to: std::path::PathBuf,
-    ) -> Result<std::path::PathBuf, StoreError> {
-        let request = Req::SavePart {
-            message,
-            attachment,
-            to,
-        };
-        self.read(request, "a saved part", only!(Resp::Saved)).await
-    }
+    rpc_read!(save_part(message: MessageId, attachment: postio_model::ids::AttachmentId, to: std::path::PathBuf) -> std::path::PathBuf => (Req::SavePart { message, attachment, to }, "a saved part", Resp::Saved));
 
-    pub async fn open_part(
-        &self,
-        message: MessageId,
-        attachment: postio_model::ids::AttachmentId,
-    ) -> Result<std::path::PathBuf, StoreError> {
-        let request = Req::OpenPart {
-            message,
-            attachment,
-        };
-        self.read(request, "a part to open", only!(Resp::Saved))
-            .await
-    }
+    rpc_read!(open_part(message: MessageId, attachment: postio_model::ids::AttachmentId) -> std::path::PathBuf => (Req::OpenPart { message, attachment }, "a part to open", Resp::Saved));
 
-    pub async fn readings(
-        &self,
-        messages: Vec<MessageId>,
-        offline: bool,
-    ) -> Result<Vec<crate::protocol::Reading>, StoreError> {
-        let request = Req::Readings { messages, offline };
-        self.read(request, "a reading", only!(Resp::Readings)).await
-    }
+    rpc_read!(readings(messages: Vec<MessageId>, offline: bool) -> Vec<crate::protocol::Reading> => (Req::Readings { messages, offline }, "a reading", Resp::Readings));
 
-    pub async fn thread_readings(
-        &self,
-        thread: postio_model::ThreadId,
-        limit: u32,
-        offline: bool,
-    ) -> Result<Vec<crate::protocol::Reading>, StoreError> {
-        let request = Req::ThreadReadings {
-            thread,
-            limit,
-            offline,
-        };
-        self.read(request, "a thread's reading", only!(Resp::Readings))
-            .await
-    }
+    rpc_read!(thread_readings(thread: postio_model::ThreadId, limit: u32, offline: bool) -> Vec<crate::protocol::Reading> => (Req::ThreadReadings { thread, limit, offline }, "a thread's reading", Resp::Readings));
 
-    pub async fn inline_part(
-        &self,
-        message: MessageId,
-        content_id: String,
-    ) -> Result<Option<(Vec<u8>, String)>, StoreError> {
-        let request = Req::InlinePart {
-            message,
-            content_id,
-        };
-        self.read(request, "an inline part", only!(Resp::InlinePart))
-            .await
-    }
+    rpc_read!(inline_part(message: MessageId, content_id: String) -> Option<(Vec<u8>, String)> => (Req::InlinePart { message, content_id }, "an inline part", Resp::InlinePart));
 
     pub async fn save_parts(
         &self,
@@ -554,86 +306,20 @@ impl Client {
         })
     }
 
-    pub async fn recipients(
-        &self,
-        account: AccountId,
-        prefix: String,
-    ) -> Result<Vec<RecipientCandidate>, StoreError> {
-        let request = Req::Recipients { account, prefix };
-        self.read(request, "recipients", only!(Resp::Recipients))
-            .await
-    }
+    rpc_read!(recipients(account: AccountId, prefix: String) -> Vec<RecipientCandidate> => (Req::Recipients { account, prefix }, "recipients", Resp::Recipients));
 
-    pub async fn take_back_filter(
-        &self,
-        entry: &str,
-        kind: Option<&str>,
-    ) -> Result<(), StoreError> {
-        self.read(
-            Req::TakeBackFilter {
-                entry: entry.to_owned(),
-                kind: kind.map(str::to_owned),
-            },
-            "taking back a filter entry",
-            |answer| match answer {
-                Resp::Done => Some(()),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_done!(take_back_filter(entry: &str, kind: Option<&str>) => (Req::TakeBackFilter { entry: entry.to_owned(), kind: kind.map(str::to_owned) }, "taking back a filter entry"));
 
     rpc_read!(treatments() -> Vec<(String, String)> => (Req::Treatments, "the senders' treatments", Resp::Treatments));
 
-    pub async fn set_treatment(
-        &self,
-        address: &str,
-        treatment: Option<&str>,
-    ) -> Result<(), StoreError> {
-        self.read(
-            Req::SetTreatment {
-                address: address.to_owned(),
-                treatment: treatment.map(str::to_owned),
-            },
-            "a sender's treatment",
-            |answer| match answer {
-                Resp::Done => Some(()),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_done!(set_treatment(address: &str, treatment: Option<&str>) => (Req::SetTreatment { address: address.to_owned(), treatment: treatment.map(str::to_owned) }, "a sender's treatment"));
 
-    /// `None` for an address the store never saw.
-    pub async fn contact_for_address(
-        &self,
-        address: &str,
-    ) -> Result<Option<postio_model::Contact>, StoreError> {
-        self.read(
-            Req::ContactForAddress(address.to_owned()),
-            "the person at an address",
-            |answer| match answer {
-                Resp::ContactFor(found) => Some(found.map(|person| *person)),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_read!(
+        /// `None` for an address the store never saw.
+        contact_for_address(address: &str) -> Option<postio_model::Contact> => (Req::ContactForAddress(address.to_owned()), "the person at an address", ?Resp::ContactFor)
+    );
 
-    pub async fn contact_glance(
-        &self,
-        address: &str,
-    ) -> Result<Option<postio_model::ContactGlance>, StoreError> {
-        self.read(
-            Req::ContactGlance(address.to_owned()),
-            "the person at an address, at a glance",
-            |answer| match answer {
-                Resp::ContactGlance(found) => Some(found.map(|glance| *glance)),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_read!(contact_glance(address: &str) -> Option<postio_model::ContactGlance> => (Req::ContactGlance(address.to_owned()), "the person at an address, at a glance", ?Resp::ContactGlance));
 
     rpc_read!(contacts_page(tab: postio_model::ContactTab, after: Option<(String, postio_model::ContactId)>, skip: u32, limit: u32) -> postio_model::ContactsPageRead => (Req::ContactsPage { tab, after, skip, limit, }, "a page of contacts", Resp::ContactsPage));
 
@@ -663,21 +349,7 @@ impl Client {
 
     rpc_read!(event_conflict(event: postio_model::ids::EventId) -> Option<Box<postio_model::calendar::EventConflict>> => (Req::EventConflict(event), "an event's conflict", Resp::EventConflict));
 
-    pub async fn resolve_conflict(
-        &self,
-        event: postio_model::ids::EventId,
-        resolution: postio_model::calendar::ConflictResolution,
-    ) -> Result<(), StoreError> {
-        self.read(
-            Req::ResolveConflict { event, resolution },
-            "settling an event's conflict",
-            |resp| match resp {
-                Resp::Done => Some(()),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_done!(resolve_conflict(event: postio_model::ids::EventId, resolution: postio_model::calendar::ConflictResolution) => (Req::ResolveConflict { event, resolution }, "settling an event's conflict"));
 
     rpc_read!(clashes(query: postio_model::calendar::ClashQuery) -> Vec<postio_model::calendar::RangeOccurrence> => (Req::Clashes(query), "what a time clashes with", Resp::Clashes));
 
@@ -704,120 +376,26 @@ impl Client {
 
     rpc_read!(calendar_window() -> postio_model::calendar::CalendarWindowState => (Req::CalendarWindow, "the calendar window", Resp::CalendarWindow));
 
-    pub async fn set_calendar_window(
-        &self,
-        state: postio_model::calendar::CalendarWindowState,
-    ) -> Result<(), StoreError> {
-        self.read(
-            Req::SetCalendarWindow(state),
-            "the calendar window",
-            |resp| matches!(resp, Resp::Done).then_some(()),
-        )
-        .await
-    }
+    rpc_done!(set_calendar_window(state: postio_model::calendar::CalendarWindowState) => (Req::SetCalendarWindow(state), "the calendar window"));
 
     rpc_read!(last_place() -> Option<postio_model::Resumed> => (Req::LastPlace, "the last place", Resp::LastPlace));
 
-    pub fn keep_last_place(&self, place: postio_model::LastPlace) {
-        let request = Req::SetLastPlace(place);
-        self.counts.record(request.family());
-        self.transport.post(request);
-    }
+    rpc_post!(keep_last_place(place: postio_model::LastPlace) => Req::SetLastPlace(place));
 
-    pub async fn contacts_filtered(
-        &self,
-        tab: postio_model::ContactTab,
-        text: &str,
-        cap: u32,
-    ) -> Result<Vec<postio_model::ContactListRow>, StoreError> {
-        self.read(
-            Req::ContactsFiltered {
-                tab,
-                text: text.to_owned(),
-                cap,
-            },
-            "the contacts matching a filter",
-            only!(Resp::ContactsFiltered),
-        )
-        .await
-    }
+    rpc_read!(contacts_filtered(tab: postio_model::ContactTab, text: &str, cap: u32) -> Vec<postio_model::ContactListRow> => (Req::ContactsFiltered { tab, text: text.to_owned(), cap }, "the contacts matching a filter", Resp::ContactsFiltered));
 
     rpc_read!(contacts_overview() -> postio_model::ContactsOverview => (Req::ContactsOverview, "the contacts overview", Resp::ContactsOverview));
 
-    pub async fn contact_card(
-        &self,
-        person: postio_model::ContactId,
-    ) -> Result<Option<postio_model::ContactCardRead>, StoreError> {
-        self.read(
-            Req::ContactCard(person),
-            "a contact's card",
-            |answer| match answer {
-                Resp::ContactCard(card) => Some(card.map(|card| *card)),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_read!(contact_card(person: postio_model::ContactId) -> Option<postio_model::ContactCardRead> => (Req::ContactCard(person), "a contact's card", ?Resp::ContactCard));
 
-    pub async fn contacts_sync_plan(
-        &self,
-        records: Vec<postio_contact_sync::ExternalRecord>,
-        scope: postio_contact_sync::Scope,
-        mode: postio_contact_sync::Mode,
-    ) -> Result<postio_contact_sync::Plan, StoreError> {
-        self.read(
-            Req::ContactsSyncPlan {
-                records,
-                scope,
-                mode,
-            },
-            "the sync plan",
-            |answer| match answer {
-                Resp::ContactsSyncPlan(plan) => Some(*plan),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_read!(contacts_sync_plan(records: Vec<postio_contact_sync::ExternalRecord>, scope: postio_contact_sync::Scope, mode: postio_contact_sync::Mode) -> postio_contact_sync::Plan => (Req::ContactsSyncPlan { records, scope, mode }, "the sync plan", *Resp::ContactsSyncPlan));
 
-    /// Only if `shown` is still the plan's fingerprint.
-    pub async fn contacts_sync_bring_in(
-        &self,
-        records: Vec<postio_contact_sync::ExternalRecord>,
-        scope: postio_contact_sync::Scope,
-        mode: postio_contact_sync::Mode,
-        shown: u64,
-    ) -> Result<postio_contact_sync::BroughtIn, StoreError> {
-        self.read(
-            Req::ContactsSyncBringIn {
-                records,
-                scope,
-                mode,
-                shown,
-            },
-            "bringing contacts in",
-            |answer| match answer {
-                Resp::ContactsBroughtIn(done) => Some(*done),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_read!(
+        /// Only if `shown` is still the plan's fingerprint.
+        contacts_sync_bring_in(records: Vec<postio_contact_sync::ExternalRecord>, scope: postio_contact_sync::Scope, mode: postio_contact_sync::Mode, shown: u64) -> postio_contact_sync::BroughtIn => (Req::ContactsSyncBringIn { records, scope, mode, shown }, "bringing contacts in", *Resp::ContactsBroughtIn)
+    );
 
-    pub async fn import_contacts(
-        &self,
-        bytes: Vec<u8>,
-    ) -> Result<postio_model::card::ImportSummary, StoreError> {
-        self.read(
-            Req::ContactsImport(bytes),
-            "an import",
-            |answer| match answer {
-                Resp::ContactsImported(summary) => Some(*summary),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_read!(import_contacts(bytes: Vec<u8>) -> postio_model::card::ImportSummary => (Req::ContactsImport(bytes), "an import", *Resp::ContactsImported));
 
     pub async fn export_contacts(&self) -> Result<(String, usize), StoreError> {
         self.read(Req::ContactsExport, "an export", |answer| match answer {
@@ -831,20 +409,7 @@ impl Client {
 
     rpc_read!(contact_position(person: postio_model::ContactId, tab: postio_model::ContactTab) -> Option<u32> => (Req::ContactPosition(person, tab), "a person's place in the list", Resp::ContactPosition));
 
-    pub async fn contact_merge_of(
-        &self,
-        ids: Vec<postio_model::ContactId>,
-    ) -> Result<Option<postio_model::MergeGroup>, StoreError> {
-        self.read(
-            Req::ContactMergeOf(ids),
-            "the records to merge",
-            |answer| match answer {
-                Resp::ContactMergeOf(group) => Some(group.map(|group| *group)),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_read!(contact_merge_of(ids: Vec<postio_model::ContactId>) -> Option<postio_model::MergeGroup> => (Req::ContactMergeOf(ids), "the records to merge", ?Resp::ContactMergeOf));
 
     rpc_read!(contact_suggestions() -> postio_model::ContactSuggestions => (Req::ContactSuggestions, "the Suggestions switches", Resp::ContactSuggestions));
 
@@ -894,64 +459,17 @@ impl Client {
 
     rpc_read!(undo_top() -> Option<String> => (Req::UndoTop, "the undo top", Resp::UndoTop));
 
-    pub async fn reply_source(
-        &self,
-        message: MessageId,
-    ) -> Result<Option<(postio_model::Message, postio_model::Account)>, StoreError> {
-        self.read(
-            Req::ReplySource(message),
-            "a reply source",
-            |answer| match answer {
-                Resp::ReplySource(found) => Some(found.map(|found| *found)),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_read!(reply_source(message: MessageId) -> Option<(postio_model::Message, postio_model::Account)> => (Req::ReplySource(message), "a reply source", ?Resp::ReplySource));
 
-    pub async fn draft_behind(&self, message: MessageId) -> Result<Option<Draft>, StoreError> {
-        self.read(
-            Req::DraftBehind(message),
-            "a draft",
-            |answer| match answer {
-                Resp::Draft(found) => Some(found.map(|found| *found)),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_read!(draft_behind(message: MessageId) -> Option<Draft> => (Req::DraftBehind(message), "a draft", ?Resp::Draft));
 
-    pub async fn draft_by_id(&self, draft: DraftId) -> Result<Option<Draft>, StoreError> {
-        self.read(Req::DraftById(draft), "a draft", |answer| match answer {
-            Resp::Draft(found) => Some(found.map(|found| *found)),
-            _ => None,
-        })
-        .await
-    }
+    rpc_read!(draft_by_id(draft: DraftId) -> Option<Draft> => (Req::DraftById(draft), "a draft", ?Resp::Draft));
 
-    pub async fn cancel_send(&self, draft: DraftId) -> Result<Option<Draft>, StoreError> {
-        self.read(
-            Req::CancelSend(draft),
-            "a cancelled send",
-            |answer| match answer {
-                Resp::Draft(found) => Some(found.map(|found| *found)),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_read!(cancel_send(draft: DraftId) -> Option<Draft> => (Req::CancelSend(draft), "a cancelled send", ?Resp::Draft));
 
     rpc_read!(send_failure(draft: DraftId) -> Option<String> => (Req::SendFailure(draft), "a send failure", Resp::SendFailure));
 
-    pub async fn default_signature(
-        &self,
-        account: AccountId,
-        selected: Option<MailboxId>,
-    ) -> Result<Option<postio_model::SignatureId>, StoreError> {
-        let request = Req::DefaultSignature { account, selected };
-        self.read(request, "a signature", only!(Resp::Signature))
-            .await
-    }
+    rpc_read!(default_signature(account: AccountId, selected: Option<MailboxId>) -> Option<postio_model::SignatureId> => (Req::DefaultSignature { account, selected }, "a signature", Resp::Signature));
 
     pub async fn attach(
         &self,
@@ -960,53 +478,15 @@ impl Client {
         self.attach_as(path, None).await
     }
 
-    pub async fn attach_as(
-        &self,
-        path: std::path::PathBuf,
-        mime_type: Option<String>,
-    ) -> Result<Option<postio_model::Attachment>, StoreError> {
-        let request = Req::Attach { path, mime_type };
-        self.read(request, "an attachment", only!(Resp::Attached))
-            .await
-    }
+    rpc_read!(attach_as(path: std::path::PathBuf, mime_type: Option<String>) -> Option<postio_model::Attachment> => (Req::Attach { path, mime_type }, "an attachment", Resp::Attached));
 
     rpc_read!(attachment_bytes(blob: postio_model::ids::BlobId) -> Option<Vec<u8>> => (Req::AttachmentBytes(blob), "an attachment's bytes", Resp::Bytes));
 
-    pub async fn recover_draft(&self, account: AccountId) -> Result<Option<Draft>, StoreError> {
-        self.read(
-            Req::RecoverDraft(account),
-            "a recovered draft",
-            |answer| match answer {
-                Resp::Draft(found) => Some(found.map(|found| *found)),
-                _ => None,
-            },
-        )
-        .await
-    }
+    rpc_read!(recover_draft(account: AccountId) -> Option<Draft> => (Req::RecoverDraft(account), "a recovered draft", ?Resp::Draft));
 
-    pub async fn attach_remote_image(
-        &self,
-        draft: postio_model::DraftId,
-        href: String,
-    ) -> Result<Result<postio_model::Attachment, postio_ui::compose::RemoteRefusal>, StoreError>
-    {
-        let request = Req::AttachRemoteImage { draft, href };
-        self.read(request, "a remote image", |answer| match answer {
-            Resp::RemoteImage(outcome) => Some(outcome),
-            _ => None,
-        })
-        .await
-    }
+    rpc_read!(attach_remote_image(draft: postio_model::DraftId, href: String) -> Result<postio_model::Attachment, postio_ui::compose::RemoteRefusal> => (Req::AttachRemoteImage { draft, href }, "a remote image", Resp::RemoteImage));
 
-    pub async fn inline_image(
-        &self,
-        bytes: Vec<u8>,
-        mime_type: String,
-    ) -> Result<Option<postio_model::Attachment>, StoreError> {
-        let request = Req::InlineImage { bytes, mime_type };
-        self.read(request, "an inline image", only!(Resp::Attached))
-            .await
-    }
+    rpc_read!(inline_image(bytes: Vec<u8>, mime_type: String) -> Option<postio_model::Attachment> => (Req::InlineImage { bytes, mime_type }, "an inline image", Resp::Attached));
 
     rpc_done!(account(op: crate::protocol::AccountOp) => (Req::Account(op), "an account change"));
 
@@ -1018,19 +498,10 @@ impl Client {
             .await
     }
 
-    /// A stopped probe answers as one that found nothing.
-    pub async fn discover_until(
-        &self,
-        address: String,
-        stop: crate::protocol::Stop,
-    ) -> Result<postio_ui::onboarding::Status, StoreError> {
-        let request = Req::Discover { address, stop };
-        self.read(request, "discovery", |answer| match answer {
-            Resp::Onboarding(status) => Some(*status),
-            _ => None,
-        })
-        .await
-    }
+    rpc_read!(
+        /// A stopped probe answers as one that found nothing.
+        discover_until(address: String, stop: crate::protocol::Stop) -> postio_ui::onboarding::Status => (Req::Discover { address, stop }, "discovery", *Resp::Onboarding)
+    );
 
     pub async fn begin_oauth(
         &self,
@@ -1040,21 +511,7 @@ impl Client {
             .await
     }
 
-    pub async fn begin_oauth_then(
-        &self,
-        submission: postio_ui::onboarding::Submission,
-        then: crate::protocol::AfterSave,
-    ) -> Result<postio_ui::onboarding::BrowserSignIn, StoreError> {
-        let request = Req::BeginOAuth {
-            submission: Box::new(submission),
-            then,
-        };
-        self.read(request, "a sign-in", |answer| match answer {
-            Resp::Consent(consent) => Some(*consent),
-            _ => None,
-        })
-        .await
-    }
+    rpc_read!(begin_oauth_then(submission: postio_ui::onboarding::Submission, then: crate::protocol::AfterSave) -> postio_ui::onboarding::BrowserSignIn => (Req::BeginOAuth { submission: Box::new(submission), then }, "a sign-in", *Resp::Consent));
 
     rpc_done!(finish_oauth(address: String) => (Req::FinishOAuth(address), "a finished sign-in"));
 
@@ -1099,20 +556,7 @@ impl Client {
         .await
     }
 
-    pub async fn facets(
-        &self,
-        account: postio_model::AccountScope,
-        query: postio_search::ParsedQuery,
-        scope: postio_search::facets::Scope,
-    ) -> Result<Option<postio_search::facets::Facets>, StoreError> {
-        let request = Req::Facets {
-            account,
-            query,
-            scope,
-        };
-        self.read(request, "the facet counts", only!(Resp::Facets))
-            .await
-    }
+    rpc_read!(facets(account: postio_model::AccountScope, query: postio_search::ParsedQuery, scope: postio_search::facets::Scope) -> Option<postio_search::facets::Facets> => (Req::Facets { account, query, scope }, "the facet counts", Resp::Facets));
 
     pub async fn conversations(
         &self,
@@ -1140,203 +584,51 @@ impl Client {
 
     rpc_read!(conversation_matches(query: postio_search::ParsedQuery, key: postio_search::results::ConversationKey) -> Vec<postio_search::results::ConversationMatch> => (Req::ConversationMatches { query, key }, "a thread's matches", Resp::Matches));
 
-    pub async fn files(
-        &self,
-        account: postio_model::AccountScope,
-        query: postio_search::ParsedQuery,
-        offset: u32,
-        limit: u32,
-    ) -> Result<Vec<postio_search::results::FileHit>, StoreError> {
-        let request = Req::Files {
-            account,
-            query,
-            offset,
-            limit,
-        };
-        self.read(request, "the files", only!(Resp::Files)).await
-    }
+    rpc_read!(files(account: postio_model::AccountScope, query: postio_search::ParsedQuery, offset: u32, limit: u32) -> Vec<postio_search::results::FileHit> => (Req::Files { account, query, offset, limit }, "the files", Resp::Files));
 
-    pub async fn people(
-        &self,
-        account: postio_model::AccountScope,
-        query: postio_search::ParsedQuery,
-        offset: u32,
-        limit: u32,
-    ) -> Result<Vec<postio_search::suggest::Person>, StoreError> {
-        let request = Req::People {
-            account,
-            query,
-            offset,
-            limit,
-        };
-        self.read(request, "the people", only!(Resp::People)).await
-    }
+    rpc_read!(people(account: postio_model::AccountScope, query: postio_search::ParsedQuery, offset: u32, limit: u32) -> Vec<postio_search::suggest::Person> => (Req::People { account, query, offset, limit }, "the people", Resp::People));
 
-    pub async fn attachment_copy(
-        &self,
-        attachment: postio_model::ids::AttachmentId,
-        dir: std::path::PathBuf,
-    ) -> Result<Option<std::path::PathBuf>, StoreError> {
-        let request = Req::AttachmentCopy { attachment, dir };
-        self.read(request, "a copy of a file", only!(Resp::Path))
-            .await
-    }
+    rpc_read!(attachment_copy(attachment: postio_model::ids::AttachmentId, dir: std::path::PathBuf) -> Option<std::path::PathBuf> => (Req::AttachmentCopy { attachment, dir }, "a copy of a file", Resp::Path));
 
-    pub async fn relaxations(
-        &self,
-        account: postio_model::AccountScope,
-        query: postio_search::ParsedQuery,
-        today: jiff::civil::Date,
-    ) -> Result<
-        Vec<(
-            postio_search::relax::Relaxation,
-            postio_search::results::Counted,
-        )>,
-        StoreError,
-    > {
-        let request = Req::Relaxations {
-            account,
-            query,
-            today,
-        };
-        self.read(request, "the ways out", only!(Resp::Relaxed))
-            .await
-    }
+    rpc_read!(relaxations(account: postio_model::AccountScope, query: postio_search::ParsedQuery, today: jiff::civil::Date) -> Vec<(postio_search::relax::Relaxation, postio_search::results::Counted)> => (Req::Relaxations { account, query, today }, "the ways out", Resp::Relaxed));
 
-    pub async fn suggest(
-        &self,
-        account: postio_model::AccountScope,
-        prefix: String,
-        field: Option<postio_search::query::Field>,
-    ) -> Result<postio_search::suggest::Suggestions, StoreError> {
-        let request = Req::Suggest {
-            account,
-            prefix,
-            field,
-        };
-        self.read(request, "the suggestions", |answer| match answer {
-            Resp::Suggestions(found) => Some(*found),
-            _ => None,
-        })
-        .await
-    }
+    rpc_read!(suggest(account: postio_model::AccountScope, prefix: String, field: Option<postio_search::query::Field>) -> postio_search::suggest::Suggestions => (Req::Suggest { account, prefix, field }, "the suggestions", *Resp::Suggestions));
 
     rpc_read!(recent_searches() -> Vec<crate::protocol::RecentSearch> => (Req::RecentSearches, "the recent searches", Resp::Recent));
 
     rpc_done!(remember_search(query: String, hits: u64, capped: bool) => (Req::RememberSearch { query, hits, capped, }, "a remembered search"));
 
-    pub async fn mark_seen(&self, key: String) -> Result<(), StoreError> {
-        self.done(Req::MarkSeen(key), "a saved search seen").await
-    }
+    rpc_done!(mark_seen(key: String) => (Req::MarkSeen(key), "a saved search seen"));
 
     rpc_done!(forget_search(query: String) => (Req::ForgetSearch(query), "a forgotten search"));
 
-    pub async fn saved_counts(
-        &self,
-        account: postio_model::AccountScope,
-        today: jiff::civil::Date,
-        searches: Vec<(String, String)>,
-    ) -> Result<Vec<crate::protocol::SavedCount>, StoreError> {
-        let request = Req::SavedCounts {
-            account,
-            today,
-            searches,
-        };
-        self.read(
-            request,
-            "the saved searches' counts",
-            only!(Resp::SavedCounts),
-        )
-        .await
-    }
+    rpc_read!(saved_counts(account: postio_model::AccountScope, today: jiff::civil::Date, searches: Vec<(String, String)>) -> Vec<crate::protocol::SavedCount> => (Req::SavedCounts { account, today, searches }, "the saved searches' counts", Resp::SavedCounts));
 
     rpc_read!(stored_body(message: MessageId) -> postio_model::MessageBody => (Req::StoredBody(message), "a body", Resp::StoredBody));
 
-    pub async fn print_messages(
-        &self,
-        message: MessageId,
-    ) -> Result<crate::protocol::PrintMessages, StoreError> {
-        self.read(
-            Req::PrintMessages(message),
-            "a conversation to print",
-            only!(Resp::PrintMessages),
-        )
-        .await
-        .map(|printed| *printed)
-    }
+    rpc_read!(print_messages(message: MessageId) -> crate::protocol::PrintMessages => (Req::PrintMessages(message), "a conversation to print", *Resp::PrintMessages));
 
     rpc_read!(export_messages(messages: Vec<(MessageId, std::path::PathBuf)>) -> Vec<std::path::PathBuf> => (Req::ExportMessages(messages), "an export", Resp::Exported));
 
-    pub async fn account_settings(
-        &self,
-        weights: bool,
-    ) -> Result<Vec<crate::protocol::AccountSettings>, StoreError> {
-        let request = Req::AccountSettings { weights };
-        self.read(
-            request,
-            "the account settings",
-            only!(Resp::AccountSettings),
-        )
-        .await
-    }
+    rpc_read!(account_settings(weights: bool) -> Vec<crate::protocol::AccountSettings> => (Req::AccountSettings { weights }, "the account settings", Resp::AccountSettings));
 
-    pub async fn edit_account(
-        &self,
-        account: AccountId,
-        field: crate::protocol::AccountField,
-    ) -> Result<(), StoreError> {
-        self.done(Req::EditAccount(account, field), "an account edit")
-            .await
-    }
+    rpc_done!(edit_account(account: AccountId, field: crate::protocol::AccountField) => (Req::EditAccount(account, field), "an account edit"));
 
-    pub async fn save_signature(
-        &self,
-        account: AccountId,
-        signature: Option<postio_model::SignatureId>,
-        name: String,
-        text: String,
-    ) -> Result<(), StoreError> {
-        let request = Req::SaveSignature {
-            account,
-            signature,
-            name,
-            text,
-        };
-        self.done(request, "a saved signature").await
-    }
+    rpc_done!(save_signature(account: AccountId, signature: Option<postio_model::SignatureId>, name: String, text: String) => (Req::SaveSignature { account, signature, name, text }, "a saved signature"));
 
-    pub async fn delete_signature(
-        &self,
-        signature: postio_model::SignatureId,
-    ) -> Result<(), StoreError> {
-        self.done(Req::DeleteSignature(signature), "a removed signature")
-            .await
-    }
+    rpc_done!(delete_signature(signature: postio_model::SignatureId) => (Req::DeleteSignature(signature), "a removed signature"));
 
-    pub async fn rebuild_index(&self, account: AccountId) -> Result<(), StoreError> {
-        self.done(Req::RebuildIndex(account), "a rebuilt index")
-            .await
-    }
+    rpc_done!(rebuild_index(account: AccountId) => (Req::RebuildIndex(account), "a rebuilt index"));
 
     rpc_read!(egress_log(limit: u32) -> Vec<postio_model::egress::EgressEvent> => (Req::EgressLog(limit), "the egress log", Resp::Egress));
 
     rpc_read!(privacy_log() -> crate::protocol::PrivacyLog => (Req::PrivacyLog, "the privacy log", Resp::Privacy));
 
-    pub async fn set_backfill_excluded(
-        &self,
-        mailbox: MailboxId,
-        excluded: bool,
-    ) -> Result<Vec<Mailbox>, StoreError> {
-        let request = Req::SetBackfillExcluded { mailbox, excluded };
-        self.read(request, "a folder's backfill", only!(Resp::Mailboxes))
-            .await
-    }
+    rpc_read!(set_backfill_excluded(mailbox: MailboxId, excluded: bool) -> Vec<Mailbox> => (Req::SetBackfillExcluded { mailbox, excluded }, "a folder's backfill", Resp::Mailboxes));
 
     rpc_read!(orientation_seen() -> bool => (Req::OrientationSeen, "the orientation", Resp::Seen));
 
-    pub async fn retire_orientation(&self) -> Result<(), StoreError> {
-        self.done(Req::RetireOrientation, "the orientation").await
-    }
+    rpc_done!(retire_orientation() => (Req::RetireOrientation, "the orientation"));
 
     rpc_read!(move_recent() -> Vec<MailboxId> => (Req::MoveRecent, "recent moves", Resp::MoveRecent));
 
@@ -1352,38 +644,14 @@ impl Client {
 
     rpc_read!(filtered(reason: Option<String>, offset: u32, limit: u32) -> Vec<crate::protocol::FilteredRow> => (Req::Filtered { reason, offset, limit, }, "filtered mail", Resp::Filtered));
 
-    pub async fn note_move(&self, mailbox: MailboxId) -> Result<(), StoreError> {
-        self.done(Req::NoteMove(mailbox), "a recent move").await
-    }
+    rpc_done!(note_move(mailbox: MailboxId) => (Req::NoteMove(mailbox), "a recent move"));
 
-    #[doc(hidden)]
-    pub async fn save_account(
-        &self,
-        submission: postio_ui::onboarding::Submission,
-        backend: postio_model::account::Backend,
-    ) -> Result<(), StoreError> {
-        let request = Req::SaveAccount {
-            submission: Box::new(submission),
-            backend,
-        };
-        self.done(request, "a saved account").await
-    }
+    rpc_done!(
+        #[doc(hidden)]
+        save_account(submission: postio_ui::onboarding::Submission, backend: postio_model::account::Backend) => (Req::SaveAccount { submission: Box::new(submission), backend }, "a saved account")
+    );
 
-    pub async fn propose(
-        &self,
-        account: AccountId,
-        query: String,
-    ) -> Result<
-        Result<postio_model::proposal::Proposal, postio_model::proposal::ProposalRefusal>,
-        StoreError,
-    > {
-        self.read(
-            Req::Propose { account, query },
-            "a proposal",
-            only!(Resp::Proposed),
-        )
-        .await
-    }
+    rpc_read!(propose(account: AccountId, query: String) -> Result<postio_model::proposal::Proposal, postio_model::proposal::ProposalRefusal> => (Req::Propose { account, query }, "a proposal", Resp::Proposed));
 
     rpc_read!(proposals() -> Vec<postio_model::proposal::Proposal> => (Req::Proposals, "the proposals", Resp::Proposals));
 
@@ -1414,19 +682,7 @@ impl Client {
         raw_source(message: MessageId) -> Vec<u8> => (Req::RawSource(message), "the message's source", Resp::RawSource)
     );
 
-    pub async fn source_view(
-        &self,
-        message: MessageId,
-        offline: bool,
-    ) -> Result<postio_ui::source::SourceView, StoreError> {
-        self.read(
-            Req::SourceView { message, offline },
-            "the message's source",
-            only!(Resp::SourceView),
-        )
-        .await
-        .map(|view| *view)
-    }
+    rpc_read!(source_view(message: MessageId, offline: bool) -> postio_ui::source::SourceView => (Req::SourceView { message, offline }, "the message's source", *Resp::SourceView));
 
     rpc_read!(gnupg_keyring(on: bool) -> postio_ui::settings::GnupgKeyring => (Req::GnupgKeyring { on }, "the GnuPG keyring", Resp::GnupgKeyring));
 
@@ -1434,16 +690,7 @@ impl Client {
 
     rpc_read!(surfaced() -> Vec<postio_model::listing::Surfaced> => (Req::Surfaced, "the surfaced rows", Resp::Surfaced));
 
-    pub async fn vault(&self, subject: &str) -> Result<crate::protocol::VaultPicture, StoreError> {
-        self.read(
-            Req::Vault {
-                subject: subject.to_owned(),
-            },
-            "the vault",
-            only!(Resp::Vault),
-        )
-        .await
-    }
+    rpc_read!(vault(subject: &str) -> crate::protocol::VaultPicture => (Req::Vault { subject: subject.to_owned() }, "the vault", Resp::Vault));
 
     rpc_read!(
         /// Appends exactly one line, the note's own bytes untouched.
@@ -1456,17 +703,7 @@ impl Client {
 
     rpc_read!(describe_image(attachment: postio_model::ids::AttachmentId) -> Option<String> => (Req::DescribeImage(attachment), "a description of an image", Resp::ImageDescription));
 
-    pub async fn rules_from_words(
-        &self,
-        sentence: &str,
-    ) -> Result<Option<crate::protocol::RulesProposal>, StoreError> {
-        self.read(
-            Req::RulesFromWords(sentence.to_owned()),
-            "rules from a sentence",
-            only!(Resp::RulesFromWords),
-        )
-        .await
-    }
+    rpc_read!(rules_from_words(sentence: &str) -> Option<crate::protocol::RulesProposal> => (Req::RulesFromWords(sentence.to_owned()), "rules from a sentence", Resp::RulesFromWords));
 
     rpc_read!(suggest_reply(message: MessageId, draft: String) -> Option<Vec<Vec<String>>> => (Req::SuggestReply { message, draft }, "a suggested reply", Resp::SuggestReply));
 
@@ -1485,21 +722,9 @@ impl Client {
 
     rpc_read!(contact_from_signature(message: MessageId) -> Option<crate::protocol::ContactProposal> => (Req::ContactFromSignature(message), "contact details from a signature", Resp::ContactFromSignature));
 
-    pub async fn save_filter_rules(
-        &self,
-        rules: Vec<crate::protocol::ProposedRule>,
-    ) -> Result<(), StoreError> {
-        self.done(Req::SaveFilterRules(rules), "saved filter rules")
-            .await
-    }
+    rpc_done!(save_filter_rules(rules: Vec<crate::protocol::ProposedRule>) => (Req::SaveFilterRules(rules), "saved filter rules"));
 
-    pub async fn unsave_filter_rules(
-        &self,
-        rules: Vec<crate::protocol::ProposedRule>,
-    ) -> Result<(), StoreError> {
-        self.done(Req::UnsaveFilterRules(rules), "taken back filter rules")
-            .await
-    }
+    rpc_done!(unsave_filter_rules(rules: Vec<crate::protocol::ProposedRule>) => (Req::UnsaveFilterRules(rules), "taken back filter rules"));
 
     rpc_read!(
         /// `None` when nothing is wrong, no model answers, or the switch is off.
@@ -1532,28 +757,12 @@ impl Client {
 
     rpc_read!(embedding_progress() -> postio_model::embedding::EmbeddingProgress => (Req::EmbeddingProgress, "the embedding progress", Resp::EmbeddingProgress));
 
-    /// Counted through the executor, so it means what the same queries mean in search.
-    pub async fn digest_preview(
-        &self,
-        queries: Vec<String>,
-        since: jiff::Timestamp,
-    ) -> Result<crate::protocol::DigestPreview, StoreError> {
-        let request = Req::DigestPreview { queries, since };
-        self.read(request, "a digest's preview", only!(Resp::DigestPreview))
-            .await
-    }
+    rpc_read!(
+        /// Counted through the executor, so it means what the same queries mean in search.
+        digest_preview(queries: Vec<String>, since: jiff::Timestamp) -> crate::protocol::DigestPreview => (Req::DigestPreview { queries, since }, "a digest's preview", Resp::DigestPreview)
+    );
 
-    pub async fn save_digest_rule(
-        &self,
-        replacing: Option<String>,
-        rule: crate::protocol::DigestRuleDraft,
-    ) -> Result<(), StoreError> {
-        self.done(
-            Req::SaveDigestRule { replacing, rule },
-            "a saved digest rule",
-        )
-        .await
-    }
+    rpc_done!(save_digest_rule(replacing: Option<String>, rule: crate::protocol::DigestRuleDraft) => (Req::SaveDigestRule { replacing, rule }, "a saved digest rule"));
 
     rpc_read!(delete_digest_rule(name: String) -> u32 => (Req::DeleteDigestRule(name), "a removed digest rule", Resp::Count));
 
