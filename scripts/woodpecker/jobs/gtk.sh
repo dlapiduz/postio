@@ -4,8 +4,6 @@ if [ "$(wp_out gtk)" != yes ]; then
     return 0
 fi
 scripts/install-nextest.sh
-# Half the cores: the tests workflow runs beside this one, and the 20 s budget is wall-clock.
-export NEXTEST_TEST_THREADS=${NEXTEST_TEST_THREADS:-$(( $(wp_cpus) / 2 ))}
 
 # Built first and niced, so compiling never competes with the timed run that follows.
 section "build the GTK suites"

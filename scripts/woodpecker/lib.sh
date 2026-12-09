@@ -270,6 +270,9 @@ wp_timed() {
     (
         flock 9
         echo "(waited $(( $(date +%s) - started ))s for the agent's other timed run)"
+        # Alone on the agent's timed cores, so all of them.
+        NEXTEST_TEST_THREADS=$(wp_cpus)
+        export NEXTEST_TEST_THREADS
         "$@"
     ) 9>"$lock"
 }
