@@ -1,0 +1,630 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Keyboard reference - Postio</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="Postio: a local-first, keyboard-first email client. Reference docs.">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-dcf4c5f4.svg">
+        <link rel="shortcut icon" href="favicon-4787701f.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="theme/custom-975ac93a.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "searchindex-c135f91d.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-866dc9c2.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Postio</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/dlapiduz/postio" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="keyboard-reference"><a class="header" href="#keyboard-reference">Keyboard reference</a></h1>
+<!-- Generated from `postio-core`'s command registry and the one
+box's mode table by `crates/postio-ui/tests/ui_suite/keybindings_doc.rs`.
+Do not edit by hand:
+change the registry and run `POSTIO_UPDATE_DOCS=1 cargo test -p postio-ui`. -->
+<p>Every command below is also in the <code>Ctrl+K</code> palette and the <code>?</code> cheat
+sheet of every app that offers it, because all three are generated
+from one table.</p>
+<p>Every Postio app has this one keymap. A command only some apps offer
+says which in the Where column, and keeps its key free in the others.
+<code>docs/PRODUCT.md</code> §8 records how the keys were settled; this table is
+the registry.</p>
+<h2 id="rebinding"><a class="header" href="#rebinding">Rebinding</a></h2>
+<p>Every binding is overridable from the <code>[keys]</code> section of
+<code>config.toml</code>, keyed by the command id in the last column. A list
+replaces the command’s default key, and may hold several; <code>[]</code> leaves
+the command with no key:</p>
+<pre><code class="language-toml">[keys]
+archive = ["w"]
+first_message = ["g g"]
+prev_message = ["k", "p"]
+flag = []
+</code></pre>
+<p>A chord joins modifiers to a key with <code>+</code> (<code>ctrl+k</code>); a sequence
+separates chords with a space (<code>g g</code>). Shift is written into the
+character, so <code>A</code> is what you get by holding shift — <code>a</code> and <code>A</code> are
+different bindings. An override that cannot be used, or that collides
+with a key already taken in the same place, is reported in the settings
+panel and the command keeps its default.</p>
+<p><code>mod</code> is the primary accelerator: Control here, Command on macOS.
+Every default above uses it, which is why the same <code>config.toml</code>
+means the same thing on both. Writing <code>ctrl</code> instead pins the
+binding to Control everywhere.</p>
+<p>While you are typing, single-key bindings do not fire. Only <code>Escape</code>,
+the function keys, and chords holding <code>Ctrl</code>, <code>Alt</code> or <code>Super</code> reach a
+command from inside a text field.</p>
+<h2 id="bindings"><a class="header" href="#bindings">Bindings</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Keys</th><th>Command</th><th>Where</th><th>Undo</th><th>Id</th></tr>
+</thead>
+<tbody>
+<tr><td><code>j</code> or <code>Down</code></td><td>Next message</td><td>List, thread, reader, search, digest, Filtered view, search results, thread outline, calendar, calendar window</td><td></td><td><code>next_message</code></td></tr>
+<tr><td><code>k</code> or <code>Up</code></td><td>Previous message</td><td>List, thread, reader, search, digest, Filtered view, search results, thread outline, calendar, calendar window</td><td></td><td><code>prev_message</code></td></tr>
+<tr><td><code>g g</code></td><td>First message</td><td>List, thread, reader, search, search results, calendar, calendar window</td><td></td><td><code>first_message</code></td></tr>
+<tr><td><code>G</code></td><td>Last message</td><td>List, thread, reader, search, search results, calendar, calendar window</td><td></td><td><code>last_message</code></td></tr>
+<tr><td><code>Return</code> or <code>o</code></td><td>Open message</td><td>List, thread, reader, search, digest, Filtered view, search results, thread outline, calendar, calendar window</td><td></td><td><code>open_message</code></td></tr>
+<tr><td><code>x</code></td><td>Toggle selection</td><td>List, thread, reader, search, Filtered view, search results</td><td></td><td><code>toggle_selection</code></td></tr>
+<tr><td><code>J</code> or <code>shift+Down</code></td><td>Extend selection down</td><td>List, reader, search, Filtered view</td><td></td><td><code>extend_selection_down</code></td></tr>
+<tr><td><code>K</code> or <code>shift+Up</code></td><td>Extend selection up</td><td>List, reader, search, Filtered view</td><td></td><td><code>extend_selection_up</code></td></tr>
+<tr><td><code>* a</code> or <code>ctrl+a</code> or <code>X</code></td><td>Select all</td><td>List, thread, reader, search, Filtered view, search results</td><td></td><td><code>select_all</code></td></tr>
+<tr><td><code>u</code></td><td>Previous view</td><td>List, thread, reader</td><td></td><td><code>prev_view</code></td></tr>
+<tr><td><code>Escape</code></td><td>Back</td><td>Everywhere</td><td></td><td><code>back</code></td></tr>
+<tr><td><code>alt+o</code></td><td>Toggle result order</td><td>Search, search results</td><td></td><td><code>toggle_result_order</code></td></tr>
+<tr><td><code>]</code> or <code>n</code> or <code>alt+Down</code></td><td>Next message in thread</td><td>List, thread, reader</td><td></td><td><code>next_in_thread</code></td></tr>
+<tr><td><code>[</code> or <code>p</code> or <code>alt+Up</code></td><td>Previous message in thread</td><td>List, thread, reader</td><td></td><td><code>prev_in_thread</code></td></tr>
+<tr><td><code>Z</code></td><td>Fold or unfold this message</td><td>Thread</td><td></td><td><code>toggle_fold</code></td></tr>
+<tr><td><code>ctrl+o</code></td><td>View original</td><td>List, thread, reader</td><td></td><td><code>view_original</code></td></tr>
+<tr><td><code>ctrl+shift+o</code> or <code>alt+o</code></td><td>Reader view</td><td>List, thread, reader</td><td></td><td><code>toggle_reader_view</code></td></tr>
+<tr><td><code>alt+d</code></td><td>Darken this message</td><td>List, thread, reader (not the terminal)</td><td></td><td><code>darken_message</code></td></tr>
+<tr><td><code>O</code></td><td>Show original or app colours</td><td>Reader (not the terminal)</td><td></td><td><code>switch_treatment</code></td></tr>
+<tr><td><code>ctrl+f</code></td><td>Find in message</td><td>List, thread, reader, source</td><td></td><td><code>find_in_message</code></td></tr>
+<tr><td><code>ctrl+g</code> or <code>F3</code></td><td>Next match</td><td>List, thread, reader</td><td></td><td><code>find_next</code></td></tr>
+<tr><td><code>ctrl+shift+g</code> or <code>shift+F3</code></td><td>Previous match</td><td>List, thread, reader</td><td></td><td><code>find_previous</code></td></tr>
+<tr><td><code>ctrl+plus</code> or <code>ctrl+equal</code> or <code>ctrl+KP_Add</code></td><td>Zoom in</td><td>List, thread, reader (not the terminal)</td><td></td><td><code>zoom_in</code></td></tr>
+<tr><td><code>ctrl+minus</code> or <code>ctrl+KP_Subtract</code></td><td>Zoom out</td><td>List, thread, reader (not the terminal)</td><td></td><td><code>zoom_out</code></td></tr>
+<tr><td><code>ctrl+0</code> or <code>ctrl+KP_0</code></td><td>Actual size</td><td>List, thread, reader (not the terminal)</td><td></td><td><code>zoom_reset</code></td></tr>
+<tr><td><code>;</code> or <code>ctrl+shift+e</code></td><td>Expand all</td><td>Thread</td><td></td><td><code>expand_all</code></td></tr>
+<tr><td><code>r</code> or <code>ctrl+r</code></td><td>Reply</td><td>List, thread, reader, composer, search results</td><td></td><td><code>reply</code></td></tr>
+<tr><td><code>a</code> or <code>ctrl+shift+r</code></td><td>Reply to all</td><td>List, thread, reader, composer</td><td></td><td><code>reply_all</code></td></tr>
+<tr><td><code>f</code> or <code>ctrl+shift+f</code></td><td>Forward</td><td>List, thread, reader, composer</td><td></td><td><code>forward</code></td></tr>
+<tr><td><code>e</code> or <code>ctrl+shift+a</code></td><td>Archive</td><td>List, thread, reader, digest, search results</td><td>Undoable</td><td><code>archive</code></td></tr>
+<tr><td><code>#</code> or <code>Delete</code></td><td>Delete</td><td>List, thread, reader, Filtered view, search results, calendar, calendar window</td><td>Undoable</td><td><code>delete</code></td></tr>
+<tr><td><code>v</code></td><td>Move to…</td><td>List, thread, reader, search results</td><td>Undoable</td><td><code>move</code></td></tr>
+<tr><td><code>s</code></td><td>Flag</td><td>List, thread, reader, Filtered view</td><td>Undoable</td><td><code>flag</code></td></tr>
+<tr><td><code>I</code> or <code>U</code></td><td>Mark read or unread</td><td>List, thread, reader, Filtered view, search results</td><td>Undoable</td><td><code>toggle_read</code></td></tr>
+<tr><td><code>b</code></td><td>Snooze</td><td>List, thread, reader, search results</td><td>Undoable</td><td><code>snooze</code></td></tr>
+<tr><td><code>B</code></td><td>Unsnooze</td><td>List, thread, reader</td><td>Undoable</td><td><code>unsnooze</code></td></tr>
+<tr><td><code>h</code> or <code>ctrl+h</code></td><td>Remind if no reply…</td><td>List, thread, reader, composer</td><td>Undoable</td><td><code>remind_if_no_reply</code></td></tr>
+<tr><td><code>l</code></td><td>Add label…</td><td>List, thread, reader, search results</td><td>Undoable</td><td><code>add_label</code></td></tr>
+<tr><td><code>y</code></td><td>Accept invitation</td><td>List, thread, reader, calendar, calendar window</td><td>Undo briefly</td><td><code>accept_invite</code></td></tr>
+<tr><td><code>Y</code></td><td>Decline invitation</td><td>List, thread, reader, calendar, calendar window</td><td>Undo briefly</td><td><code>decline_invite</code></td></tr>
+<tr><td><code>d</code></td><td>Digest rule…</td><td>List, thread, reader, digest</td><td></td><td><code>digest_rule</code></td></tr>
+<tr><td><code>D</code></td><td>Stop digesting this sender</td><td>Reader, digest</td><td>Undoable</td><td><code>stop_digesting_sender</code></td></tr>
+<tr><td><code>V</code></td><td>Source and verification</td><td>List, thread, reader</td><td></td><td><code>view_source</code></td></tr>
+<tr><td><code>ctrl+p</code></td><td>Print…</td><td>List, thread, reader</td><td></td><td><code>print</code></td></tr>
+<tr><td><code>t</code></td><td>Translate</td><td>Reader</td><td></td><td><code>translate_message</code></td></tr>
+<tr><td><code>S</code></td><td>Summarise thread</td><td>List, thread, reader</td><td></td><td><code>summarise_thread</code></td></tr>
+<tr><td><code>g h</code></td><td>Catch me up</td><td>List, thread, reader, search</td><td></td><td><code>catch_me_up</code></td></tr>
+<tr><td><code>g m</code></td><td>Show what was sent</td><td>List, thread, reader</td><td></td><td><code>show_model_input</code></td></tr>
+<tr><td><code>A</code></td><td>Open attachment or link…</td><td>List, thread, reader</td><td></td><td><code>open_attachment_or_link</code></td></tr>
+<tr><td><code>-</code></td><td>Dismiss marker</td><td>List, thread, reader</td><td>Undoable</td><td><code>dismiss_marker</code></td></tr>
+<tr><td><code>=</code></td><td>Dismiss order</td><td>List, thread, reader</td><td>Undoable</td><td><code>dismiss_order</code></td></tr>
+<tr><td><code>plus</code></td><td>Dismiss bill</td><td>List, thread, reader</td><td>Undoable</td><td><code>dismiss_bill</code></td></tr>
+<tr><td><code>_</code></td><td>Dismiss warning</td><td>Reader</td><td></td><td><code>dismiss_warning</code></td></tr>
+<tr><td><code>.</code></td><td>More actions</td><td>Reader</td><td></td><td><code>more_actions</code></td></tr>
+<tr><td><code>F8</code></td><td>Read beside the list or over it</td><td>List</td><td></td><td><code>toggle_reading_pane</code></td></tr>
+<tr><td><code>/</code> or <code>alt+ctrl+f</code></td><td>Search</td><td>List, thread, reader, search, folder list, search results, thread outline, calendar, calendar window</td><td></td><td><code>search</code></td></tr>
+<tr><td><code>ctrl+s</code></td><td>Save search as folder</td><td>Search, search results</td><td></td><td><code>save_search</code></td></tr>
+<tr><td><code>ctrl+BackSpace</code> or <code>alt+BackSpace</code></td><td>Back to words</td><td>Search, search results</td><td></td><td><code>back_to_words</code></td></tr>
+<tr><td><code>ctrl+Return</code></td><td>Show all results</td><td>Search (not the terminal)</td><td></td><td><code>show_all_results</code></td></tr>
+<tr><td><code>alt+Delete</code></td><td>Forget recent search</td><td>Search (not the terminal)</td><td></td><td><code>forget_recent</code></td></tr>
+<tr><td><code>alt+Return</code></td><td>Exclude suggestion</td><td>Search (not the terminal)</td><td></td><td><code>exclude_suggestion</code></td></tr>
+<tr><td><code>ctrl+bracketleft</code></td><td>Back in history</td><td>List, search results (not the terminal)</td><td></td><td><code>history_back</code></td></tr>
+<tr><td><code>ctrl+bracketright</code></td><td>Forward in history</td><td>List, search results (not the terminal)</td><td></td><td><code>history_forward</code></td></tr>
+<tr><td><code>ctrl+alt+1</code></td><td>Show threads</td><td>Search results (not the terminal)</td><td></td><td><code>results_threads</code></td></tr>
+<tr><td><code>ctrl+alt+2</code></td><td>Show files</td><td>Search results (not the terminal)</td><td></td><td><code>results_files</code></td></tr>
+<tr><td><code>ctrl+alt+3</code></td><td>Show people</td><td>Search results (not the terminal)</td><td></td><td><code>results_people</code></td></tr>
+<tr><td><code>ctrl+alt+4</code></td><td>Show events</td><td>Search results (not the terminal)</td><td></td><td><code>results_events</code></td></tr>
+<tr><td><code>alt+f</code></td><td>Filter by sender</td><td>Search results (not the terminal)</td><td></td><td><code>filter_from</code></td></tr>
+<tr><td><code>alt+t</code></td><td>Filter by recipient</td><td>Search results (not the terminal)</td><td></td><td><code>filter_to</code></td></tr>
+<tr><td><code>alt+d</code></td><td>Filter by date</td><td>Search results (not the terminal)</td><td></td><td><code>filter_date</code></td></tr>
+<tr><td><code>alt+w</code></td><td>Filter by folder</td><td>Search results (not the terminal)</td><td></td><td><code>filter_anywhere</code></td></tr>
+<tr><td><code>alt+l</code></td><td>Filter by label</td><td>Search results (not the terminal)</td><td></td><td><code>filter_label</code></td></tr>
+<tr><td><code>alt+Left</code></td><td>Earlier month</td><td>Search results (not the terminal)</td><td></td><td><code>step_range_back</code></td></tr>
+<tr><td><code>alt+Right</code></td><td>Later month</td><td>Search results (not the terminal)</td><td></td><td><code>step_range_forward</code></td></tr>
+<tr><td><code>space</code></td><td>Quick Look</td><td>Search results (not the terminal)</td><td></td><td><code>quick_look</code></td></tr>
+<tr><td><code>]</code></td><td>Next match</td><td>Search results (not the terminal)</td><td></td><td><code>next_match</code></td></tr>
+<tr><td><code>[</code></td><td>Previous match</td><td>Search results (not the terminal)</td><td></td><td><code>prev_match</code></td></tr>
+<tr><td><code>1</code></td><td>Run looser search 1</td><td>Search results (not the terminal)</td><td></td><td><code>pick_relaxation_1</code></td></tr>
+<tr><td><code>2</code></td><td>Run looser search 2</td><td>Search results (not the terminal)</td><td></td><td><code>pick_relaxation_2</code></td></tr>
+<tr><td><code>3</code></td><td>Run looser search 3</td><td>Search results (not the terminal)</td><td></td><td><code>pick_relaxation_3</code></td></tr>
+<tr><td><code>4</code></td><td>Run looser search 4</td><td>Search results (not the terminal)</td><td></td><td><code>pick_relaxation_4</code></td></tr>
+<tr><td><code>ctrl+Down</code></td><td>Save file</td><td>Search results (not the terminal)</td><td></td><td><code>save_file</code></td></tr>
+<tr><td><code>c</code> or <code>ctrl+n</code></td><td>Compose</td><td>List, thread, reader</td><td></td><td><code>compose</code></td></tr>
+<tr><td><code>ctrl+Return</code> or <code>alt+s</code> or <code>alt+Return</code></td><td>Send</td><td>Composer</td><td>Undo briefly</td><td><code>send</code></td></tr>
+<tr><td><code>ctrl+shift+Return</code> or <code>alt+S</code></td><td>Schedule send…</td><td>Composer</td><td></td><td><code>schedule_send</code></td></tr>
+<tr><td><code>ctrl+s</code></td><td>Save draft</td><td>Composer</td><td></td><td><code>save_draft</code></td></tr>
+<tr><td><code>ctrl+d</code></td><td>Discard draft</td><td>Composer</td><td>Asks first</td><td><code>discard_draft</code></td></tr>
+<tr><td><code>ctrl+shift+m</code> or <code>alt+m</code></td><td>Mark as sent</td><td>List, composer</td><td></td><td><code>mark_sent</code></td></tr>
+<tr><td><code>ctrl+shift+y</code> or <code>alt+r</code></td><td>Retry send</td><td>List, composer</td><td></td><td><code>retry_send</code></td></tr>
+<tr><td><code>ctrl+shift+x</code> or <code>alt+x</code></td><td>Cancel send</td><td>List, composer</td><td></td><td><code>cancel_send</code></td></tr>
+<tr><td><code>ctrl+shift+a</code> or <code>alt+a</code></td><td>Attach file…</td><td>Composer</td><td></td><td><code>attach_file</code></td></tr>
+<tr><td><code>ctrl+shift+c</code> or <code>alt+c</code></td><td>Cc and Bcc</td><td>Composer</td><td></td><td><code>copy_fields</code></td></tr>
+<tr><td><code>ctrl+shift+g</code> or <code>alt+g</code></td><td>Insert image…</td><td>Composer</td><td></td><td><code>insert_image</code></td></tr>
+<tr><td><code>ctrl+shift+e</code> or <code>alt+shift+e</code></td><td>Edit in external editor</td><td>Composer (terminal)</td><td></td><td><code>edit_externally</code></td></tr>
+<tr><td><code>ctrl+shift+p</code> or <code>alt+p</code></td><td>Toggle preview</td><td>Composer (terminal)</td><td></td><td><code>toggle_preview</code></td></tr>
+<tr><td><code>ctrl+b</code></td><td>Bold</td><td>Composer</td><td></td><td><code>bold</code></td></tr>
+<tr><td><code>ctrl+i</code> or <code>alt+i</code></td><td>Italic</td><td>Composer</td><td></td><td><code>italic</code></td></tr>
+<tr><td><code>ctrl+alt+1</code> or <code>alt+1</code></td><td>Heading 1</td><td>Composer</td><td></td><td><code>heading_1</code></td></tr>
+<tr><td><code>ctrl+alt+2</code> or <code>alt+2</code></td><td>Heading 2</td><td>Composer</td><td></td><td><code>heading_2</code></td></tr>
+<tr><td><code>ctrl+alt+3</code> or <code>alt+3</code></td><td>Heading 3</td><td>Composer</td><td></td><td><code>heading_3</code></td></tr>
+<tr><td><code>ctrl+alt+4</code> or <code>alt+4</code></td><td>Heading 4</td><td>Composer</td><td></td><td><code>heading_4</code></td></tr>
+<tr><td><code>ctrl+alt+5</code> or <code>alt+5</code></td><td>Heading 5</td><td>Composer</td><td></td><td><code>heading_5</code></td></tr>
+<tr><td><code>ctrl+alt+6</code> or <code>alt+6</code></td><td>Heading 6</td><td>Composer</td><td></td><td><code>heading_6</code></td></tr>
+<tr><td><code>ctrl+alt+0</code> or <code>alt+0</code></td><td>Normal text</td><td>Composer</td><td></td><td><code>normal_text</code></td></tr>
+<tr><td><code>ctrl+shift+8</code> or <code>alt+8</code></td><td>Bulleted list</td><td>Composer</td><td></td><td><code>bullet_list</code></td></tr>
+<tr><td><code>ctrl+shift+7</code> or <code>alt+7</code></td><td>Numbered list</td><td>Composer</td><td></td><td><code>numbered_list</code></td></tr>
+<tr><td><code>ctrl+shift+k</code> or <code>alt+k</code></td><td>Insert link…</td><td>Composer</td><td></td><td><code>insert_link</code></td></tr>
+<tr><td><code>ctrl+shift+j</code> or <code>alt+j</code></td><td>Suggest a subject</td><td>Composer</td><td></td><td><code>suggest_subject</code></td></tr>
+<tr><td><code>ctrl+shift+9</code> or <code>alt+9</code></td><td>Quote block</td><td>Composer</td><td></td><td><code>quote_block</code></td></tr>
+<tr><td><code>ctrl+shift+s</code> or <code>alt+asciitilde</code></td><td>Strikethrough</td><td>Composer</td><td></td><td><code>strikethrough</code></td></tr>
+<tr><td><code>ctrl+e</code> or <code>alt+grave</code></td><td>Inline code</td><td>Composer</td><td></td><td><code>inline_code</code></td></tr>
+<tr><td><code>ctrl+alt+c</code> or <code>alt+C</code></td><td>Code block</td><td>Composer</td><td></td><td><code>code_block</code></td></tr>
+<tr><td><code>ctrl+alt+C</code></td><td>Code language</td><td>Composer (not the terminal)</td><td></td><td><code>code_language</code></td></tr>
+<tr><td><code>ctrl+shift+6</code> or <code>alt+t</code></td><td>Task list</td><td>Composer</td><td></td><td><code>task_list</code></td></tr>
+<tr><td><code>ctrl+alt+x</code> or <code>alt+X</code></td><td>Done or not done</td><td>Composer</td><td></td><td><code>toggle_task</code></td></tr>
+<tr><td><code>ctrl+bracketright</code> or <code>alt+greater</code></td><td>Indent</td><td>Composer</td><td></td><td><code>indent</code></td></tr>
+<tr><td><code>ctrl+bracketleft</code> or <code>alt+less</code></td><td>Outdent</td><td>Composer</td><td></td><td><code>outdent</code></td></tr>
+<tr><td><code>ctrl+alt+minus</code> or <code>alt+minus</code></td><td>Divider</td><td>Composer</td><td></td><td><code>divider</code></td></tr>
+<tr><td><code>shift+Return</code></td><td>Line break</td><td>Composer (not the terminal)</td><td></td><td><code>line_break</code></td></tr>
+<tr><td><code>ctrl+shift+t</code> or <code>alt+bar</code></td><td>Table</td><td>Composer</td><td></td><td><code>table</code></td></tr>
+<tr><td><code>ctrl+backslash</code> or <code>alt+backslash</code></td><td>Clear formatting</td><td>Composer</td><td></td><td><code>clear_formatting</code></td></tr>
+<tr><td><code>1</code></td><td>Add row below</td><td>Table picker (not the terminal)</td><td></td><td><code>table_row_below</code></td></tr>
+<tr><td><code>2</code></td><td>Add row above</td><td>Table picker (not the terminal)</td><td></td><td><code>table_row_above</code></td></tr>
+<tr><td><code>3</code></td><td>Add column right</td><td>Table picker (not the terminal)</td><td></td><td><code>table_column_right</code></td></tr>
+<tr><td><code>4</code></td><td>Add column left</td><td>Table picker (not the terminal)</td><td></td><td><code>table_column_left</code></td></tr>
+<tr><td><code>5</code></td><td>Delete row</td><td>Table picker (not the terminal)</td><td></td><td><code>table_delete_row</code></td></tr>
+<tr><td><code>6</code></td><td>Delete column</td><td>Table picker (not the terminal)</td><td></td><td><code>table_delete_column</code></td></tr>
+<tr><td><code>l</code></td><td>Align column left</td><td>Table picker (not the terminal)</td><td></td><td><code>table_align_left</code></td></tr>
+<tr><td><code>c</code></td><td>Align column center</td><td>Table picker (not the terminal)</td><td></td><td><code>table_align_center</code></td></tr>
+<tr><td><code>r</code></td><td>Align column right</td><td>Table picker (not the terminal)</td><td></td><td><code>table_align_right</code></td></tr>
+<tr><td><code>Delete</code></td><td>Delete table</td><td>Table picker (not the terminal)</td><td></td><td><code>table_delete</code></td></tr>
+<tr><td><code>ctrl+alt+v</code> or <code>alt+V</code></td><td>Paste as Markdown</td><td>Composer (not the terminal)</td><td></td><td><code>paste_markdown</code></td></tr>
+<tr><td><code>ctrl+alt+f</code> or <code>alt+F</code></td><td>Formatting</td><td>Composer (not the terminal)</td><td></td><td><code>formatting</code></td></tr>
+<tr><td><code>ctrl+alt+s</code></td><td>Edit as Markdown or rich text</td><td>Composer (not the terminal)</td><td></td><td><code>toggle_markdown_source</code></td></tr>
+<tr><td><code>ctrl+alt+i</code> or <code>alt+I</code></td><td>Download and attach image</td><td>Composer</td><td></td><td><code>attach_remote_image</code></td></tr>
+<tr><td><code>z</code> or <code>ctrl+z</code></td><td>Undo</td><td>List, thread, reader, account list, digest, Filtered view, search results, calendar, calendar window</td><td></td><td><code>undo</code></td></tr>
+<tr><td><code>ctrl+k</code></td><td>Command palette</td><td>Everywhere</td><td></td><td><code>command_palette</code></td></tr>
+<tr><td><code>?</code></td><td>Keyboard shortcuts</td><td>List, thread, reader, calendar, calendar window</td><td></td><td><code>cheat_sheet</code></td></tr>
+<tr><td><code>ctrl+comma</code> or <code>alt+comma</code></td><td>Settings</td><td>Everywhere</td><td></td><td><code>settings</code></td></tr>
+<tr><td><code>ctrl+shift+n</code> or <code>alt+n</code></td><td>Add account</td><td>Everywhere</td><td></td><td><code>add_account</code></td></tr>
+<tr><td><code>ctrl+e</code></td><td>Edit configuration</td><td>List, thread, reader</td><td></td><td><code>edit_config</code></td></tr>
+<tr><td><code>ctrl+q</code></td><td>Quit Postio</td><td>Everywhere</td><td></td><td><code>quit</code></td></tr>
+<tr><td><code>alt+i</code></td><td>Show remote images</td><td>List, thread, reader</td><td></td><td><code>show_images</code></td></tr>
+<tr><td><code>alt+I</code></td><td>Always show images from this sender</td><td>List, thread, reader</td><td></td><td><code>always_show_images</code></td></tr>
+<tr><td><code>M</code></td><td>Unsubscribe from this list</td><td>List, thread, reader, digest</td><td></td><td><code>unsubscribe</code></td></tr>
+<tr><td><code>C</code></td><td>Clear what the list sent</td><td>List, thread, reader, digest</td><td>Undoable</td><td><code>clear_list_mail</code></td></tr>
+<tr><td><code>g l</code></td><td>Go to folders</td><td>List, thread, reader, search</td><td></td><td><code>go_to_folders</code></td></tr>
+<tr><td><code>g i</code></td><td>Go to inbox</td><td>List, thread, reader, search, folder list, digest, Filtered view, calendar, calendar window</td><td></td><td><code>go_to_inbox</code></td></tr>
+<tr><td><code>g d</code></td><td>Go to drafts</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_drafts</code></td></tr>
+<tr><td><code>g t</code></td><td>Go to sent</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_sent</code></td></tr>
+<tr><td><code>g s</code></td><td>Go to flagged</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_flagged</code></td></tr>
+<tr><td><code>g a</code></td><td>Go to archive</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_archive</code></td></tr>
+<tr><td><code>g b</code></td><td>Go to snoozed</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_snoozed</code></td></tr>
+<tr><td><code>g o</code></td><td>Go to outbox</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_outbox</code></td></tr>
+<tr><td><code>g j</code></td><td>Go to junk</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_junk</code></td></tr>
+<tr><td><code>g #</code></td><td>Go to trash</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_trash</code></td></tr>
+<tr><td><code>g f</code></td><td>Go to Filtered</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_filtered</code></td></tr>
+<tr><td><code>g r</code></td><td>Go to digest rules</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_digest_rules</code></td></tr>
+<tr><td><code>alt+1</code></td><td>Saved search 1</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>saved_search_1</code></td></tr>
+<tr><td><code>alt+2</code></td><td>Saved search 2</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>saved_search_2</code></td></tr>
+<tr><td><code>alt+3</code></td><td>Saved search 3</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>saved_search_3</code></td></tr>
+<tr><td><code>alt+4</code></td><td>Saved search 4</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>saved_search_4</code></td></tr>
+<tr><td><code>!</code></td><td>Show only what has an action</td><td>List, search results</td><td></td><td><code>toggle_has_action</code></td></tr>
+<tr><td><code>Return</code></td><td>Enable or disable account</td><td>Account list</td><td></td><td><code>toggle_account_enabled</code></td></tr>
+<tr><td><code>Delete</code></td><td>Remove account</td><td>Account list</td><td>Undoable</td><td><code>remove_account</code></td></tr>
+<tr><td><code>c</code></td><td>Update account credential</td><td>Account list</td><td></td><td><code>update_credential</code></td></tr>
+<tr><td><code>r</code></td><td>Rebuild search index</td><td>Account list</td><td></td><td><code>rebuild_account_index</code></td></tr>
+<tr><td><code>m</code></td><td>Set as default account</td><td>Account list</td><td></td><td><code>set_default_account</code></td></tr>
+<tr><td><code>M</code></td><td>Map mailbox role</td><td>Account list</td><td>Undoable</td><td><code>map_mailbox_role</code></td></tr>
+<tr><td><code>F2</code></td><td>Rename folder</td><td>List, folder list, picker</td><td>Undoable</td><td><code>rename_folder</code></td></tr>
+<tr><td><code>F7</code></td><td>New folder</td><td>List, folder list</td><td>Undoable</td><td><code>create_folder</code></td></tr>
+<tr><td><code>shift+F7</code></td><td>Delete folder</td><td>List, folder list, picker</td><td>Undoable</td><td><code>delete_folder</code></td></tr>
+<tr><td><code>g n</code></td><td>Next scope</td><td>List, folder list</td><td></td><td><code>next_scope</code></td></tr>
+<tr><td><code>F5</code></td><td>Refresh</td><td>List, thread, reader</td><td></td><td><code>refresh</code></td></tr>
+<tr><td><code>Page_Down</code> or <code>space</code></td><td>Scroll reading pane down</td><td>List, thread, reader</td><td></td><td><code>scroll_reader_down</code></td></tr>
+<tr><td><code>Page_Up</code> or <code>shift+space</code></td><td>Scroll reading pane up</td><td>List, thread, reader</td><td></td><td><code>scroll_reader_up</code></td></tr>
+<tr><td><code>0</code></td><td>Choose option 0</td><td>Picker</td><td></td><td><code>picker_choose_0</code></td></tr>
+<tr><td><code>1</code></td><td>Choose option 1</td><td>Picker</td><td></td><td><code>picker_choose_1</code></td></tr>
+<tr><td><code>2</code></td><td>Choose option 2</td><td>Picker</td><td></td><td><code>picker_choose_2</code></td></tr>
+<tr><td><code>3</code></td><td>Choose option 3</td><td>Picker</td><td></td><td><code>picker_choose_3</code></td></tr>
+<tr><td><code>4</code></td><td>Choose option 4</td><td>Picker</td><td></td><td><code>picker_choose_4</code></td></tr>
+<tr><td><code>5</code></td><td>Choose option 5</td><td>Picker</td><td></td><td><code>picker_choose_5</code></td></tr>
+<tr><td><code>6</code></td><td>Choose option 6</td><td>Picker</td><td></td><td><code>picker_choose_6</code></td></tr>
+<tr><td><code>7</code></td><td>Choose option 7</td><td>Picker</td><td></td><td><code>picker_choose_7</code></td></tr>
+<tr><td><code>8</code></td><td>Choose option 8</td><td>Picker</td><td></td><td><code>picker_choose_8</code></td></tr>
+<tr><td><code>9</code></td><td>Choose option 9</td><td>Picker</td><td></td><td><code>picker_choose_9</code></td></tr>
+<tr><td><code>tab</code></td><td>Type a date</td><td>Picker</td><td></td><td><code>picker_type_date</code></td></tr>
+<tr><td><code>space</code></td><td>Toggle option</td><td>Picker</td><td></td><td><code>picker_toggle</code></td></tr>
+<tr><td><code>Return</code></td><td>Confirm</td><td>Picker</td><td></td><td><code>picker_confirm</code></td></tr>
+<tr><td><code>]</code></td><td>Next reference</td><td>Digest</td><td></td><td><code>next_reference</code></td></tr>
+<tr><td><code>[</code></td><td>Previous reference</td><td>Digest</td><td></td><td><code>prev_reference</code></td></tr>
+<tr><td><code>tab</code></td><td>Summary or messages</td><td>Digest</td><td></td><td><code>toggle_digest_summary</code></td></tr>
+<tr><td><code>R</code></td><td>Restore to inbox</td><td>Filtered view</td><td>Undoable</td><td><code>restore_filtered</code></td></tr>
+<tr><td><code>1</code></td><td>Reason 1</td><td>Filtered view</td><td></td><td><code>filtered_tab_1</code></td></tr>
+<tr><td><code>2</code></td><td>Reason 2</td><td>Filtered view</td><td></td><td><code>filtered_tab_2</code></td></tr>
+<tr><td><code>3</code></td><td>Reason 3</td><td>Filtered view</td><td></td><td><code>filtered_tab_3</code></td></tr>
+<tr><td><code>4</code></td><td>Reason 4</td><td>Filtered view</td><td></td><td><code>filtered_tab_4</code></td></tr>
+<tr><td><code>5</code></td><td>Reason 5</td><td>Filtered view</td><td></td><td><code>filtered_tab_5</code></td></tr>
+<tr><td><code>6</code></td><td>Reason 6</td><td>Filtered view</td><td></td><td><code>filtered_tab_6</code></td></tr>
+<tr><td><code>7</code></td><td>Reason 7</td><td>Filtered view</td><td></td><td><code>filtered_tab_7</code></td></tr>
+<tr><td><code>1</code></td><td>Verification</td><td>Source</td><td></td><td><code>source_tab_verification</code></td></tr>
+<tr><td><code>2</code></td><td>Headers</td><td>Source</td><td></td><td><code>source_tab_headers</code></td></tr>
+<tr><td><code>3</code></td><td>Raw</td><td>Source</td><td></td><td><code>source_tab_raw</code></td></tr>
+<tr><td><code>ctrl+c</code></td><td>Copy all</td><td>Source</td><td></td><td><code>copy_source</code></td></tr>
+<tr><td><code>ctrl+s</code></td><td>Save as .eml…</td><td>Source</td><td></td><td><code>save_source</code></td></tr>
+<tr><td><code>Return</code></td><td>Show</td><td>Source</td><td></td><td><code>unfold_part</code></td></tr>
+<tr><td><code>a</code></td><td>Accept this key</td><td>Source</td><td>Undoable</td><td><code>accept_key</code></td></tr>
+<tr><td><code>x</code></td><td>Forget this key</td><td>Source</td><td>Undoable</td><td><code>forget_key</code></td></tr>
+<tr><td><code>i</code></td><td>Import key…</td><td>Source</td><td></td><td><code>import_key</code></td></tr>
+<tr><td><code>F</code></td><td>Filter what is in the inbox…</td><td>List</td><td>Undoable</td><td><code>sweep_inbox</code></td></tr>
+<tr><td><code>T</code></td><td>Capture a task…</td><td>List, thread, reader, capture sheet</td><td></td><td><code>capture_task</code></td></tr>
+<tr><td><code>N</code></td><td>Capture a note…</td><td>List, thread, reader, capture sheet</td><td></td><td><code>capture_note</code></td></tr>
+<tr><td><code>ctrl+p</code></td><td>Change project</td><td>Capture sheet</td><td></td><td><code>capture_change_project</code></td></tr>
+<tr><td><code>alt+s</code></td><td>Use the subject instead</td><td>Capture sheet</td><td></td><td><code>capture_use_subject</code></td></tr>
+<tr><td><code>ctrl+Return</code> or <code>alt+Return</code></td><td>Add to the vault</td><td>Capture sheet</td><td></td><td><code>capture_write</code></td></tr>
+<tr><td><code>L</code></td><td>Digest mail like this</td><td>List</td><td></td><td><code>digest_like_this</code></td></tr>
+<tr><td><code>E</code></td><td>Event from this message</td><td>Reader (not the terminal)</td><td></td><td><code>event_from_message</code></td></tr>
+<tr><td><code>P</code></td><td>Contact from this signature</td><td>Reader (not the terminal)</td><td></td><td><code>contact_from_signature</code></td></tr>
+<tr><td><code>ctrl+alt+a</code></td><td>Add what the notice offers</td><td>Reader (not the terminal)</td><td>Undoable</td><td><code>accept_offer</code></td></tr>
+<tr><td><code>ctrl+j</code> or <code>alt+J</code></td><td>Suggest a reply</td><td>Composer</td><td></td><td><code>suggest_reply</code></td></tr>
+<tr><td><code>ctrl+alt+w</code></td><td>Rewrite shorter</td><td>Composer</td><td></td><td><code>rewrite_shorter</code></td></tr>
+<tr><td><code>ctrl+alt+k</code></td><td>Rewrite friendlier</td><td>Composer</td><td></td><td><code>rewrite_friendlier</code></td></tr>
+<tr><td><code>ctrl+alt+p</code></td><td>Rewrite more formal</td><td>Composer</td><td></td><td><code>rewrite_formal</code></td></tr>
+<tr><td><code>ctrl+alt+g</code></td><td>Fix spelling and grammar</td><td>Composer</td><td></td><td><code>fix_grammar</code></td></tr>
+<tr><td><code>ctrl+shift+l</code></td><td>Translate my reply</td><td>Composer (not the terminal)</td><td></td><td><code>translate_reply</code></td></tr>
+<tr><td><code>ctrl+alt+j</code> or <code>alt+u</code></td><td>Use the suggestion</td><td>Composer</td><td></td><td><code>use_suggestion</code></td></tr>
+<tr><td><code>ctrl+alt+d</code></td><td>Dismiss the suggestion</td><td>Composer</td><td></td><td><code>dismiss_suggestion</code></td></tr>
+<tr><td><code>g c</code></td><td>Contacts</td><td>List, thread, reader, search, folder list, calendar, calendar window (not the terminal)</td><td></td><td><code>open_contacts</code></td></tr>
+<tr><td><code>i</code></td><td>Contact popover</td><td>List, thread, reader, search results (not the terminal)</td><td></td><td><code>contact_popover</code></td></tr>
+<tr><td><code>ctrl+i</code></td><td>Open card</td><td>(not the terminal)</td><td></td><td><code>contact_open_card</code></td></tr>
+<tr><td><code>ctrl+Return</code></td><td>Add contact</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_add</code></td></tr>
+<tr><td><code>ctrl+BackSpace</code></td><td>Ignore sender</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_ignore</code></td></tr>
+<tr><td><code>Left</code></td><td>Arrival: previous</td><td>(not the terminal)</td><td></td><td><code>contact_arrival_prev</code></td></tr>
+<tr><td><code>Right</code></td><td>Arrival: next</td><td>(not the terminal)</td><td></td><td><code>contact_arrival_next</code></td></tr>
+<tr><td><code>0</code></td><td>Choose where this sender’s mail arrives</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_set_arrival</code></td></tr>
+<tr><td><code>Return</code> or <code>o</code></td><td>Show mail</td><td>(not the terminal)</td><td></td><td><code>contact_show_mail</code></td></tr>
+<tr><td><code>c</code></td><td>Write to</td><td>(not the terminal)</td><td></td><td><code>contact_compose</code></td></tr>
+<tr><td><code>/</code></td><td>Filter contacts</td><td>(not the terminal)</td><td></td><td><code>contacts_filter</code></td></tr>
+<tr><td><code>[</code></td><td>Previous kind tab</td><td>(not the terminal)</td><td></td><td><code>contacts_tab_previous</code></td></tr>
+<tr><td><code>]</code></td><td>Next kind tab</td><td>(not the terminal)</td><td></td><td><code>contacts_tab_next</code></td></tr>
+<tr><td><code>v e</code></td><td>Everyone from mail</td><td>(not the terminal)</td><td></td><td><code>contacts_toggle_everyone</code></td></tr>
+<tr><td><code>m</code></td><td>Merge</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_join</code></td></tr>
+<tr><td><code>plus</code></td><td>Add address</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_add_address</code></td></tr>
+<tr><td><code>-</code></td><td>Detach address</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_detach_address</code></td></tr>
+<tr><td><code>P</code></td><td>Use this address first</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_set_preferred</code></td></tr>
+<tr><td><code>ctrl+shift+n</code></td><td>New contact</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_new</code></td></tr>
+<tr><td><code>ctrl+e</code></td><td>Edit contact</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_edit</code></td></tr>
+<tr><td><code>ctrl+s</code></td><td>Save contact</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_save</code></td></tr>
+<tr><td><code>d</code> or <code>Delete</code></td><td>Delete</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_delete</code></td></tr>
+<tr><td><code>r</code></td><td>Restore contact</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_restore</code></td></tr>
+<tr><td><code>v d</code></td><td>Deleted contacts</td><td>(not the terminal)</td><td></td><td><code>contacts_toggle_deleted</code></td></tr>
+<tr><td><code>g w</code></td><td>Review contacts</td><td>List, thread, reader, search, folder list, calendar, calendar window (not the terminal)</td><td></td><td><code>contacts_suggestions</code></td></tr>
+<tr><td><code>n</code></td><td>Not the same person</td><td>(not the terminal)</td><td></td><td><code>suggestion_dismiss</code></td></tr>
+<tr><td><code>g n</code></td><td>New group</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_group_new</code></td></tr>
+<tr><td><code>R</code></td><td>Rename group</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_group_rename</code></td></tr>
+<tr><td><code>l</code></td><td>Add to group</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_group_add</code></td></tr>
+<tr><td><code>L</code></td><td>Remove from group</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_group_remove</code></td></tr>
+<tr><td><code>v i</code></td><td>Import contacts</td><td>(not the terminal)</td><td></td><td><code>contacts_import</code></td></tr>
+<tr><td><code>v x</code></td><td>Export contacts</td><td>(not the terminal)</td><td></td><td><code>contacts_export</code></td></tr>
+<tr><td><code>Right</code></td><td>Expand thread</td><td>List, Filtered view, search results (not the terminal)</td><td></td><td><code>expand_thread</code></td></tr>
+<tr><td><code>Left</code></td><td>Collapse thread</td><td>List, Filtered view, search results (not the terminal)</td><td></td><td><code>collapse_thread</code></td></tr>
+<tr><td><code>{</code></td><td>First message in thread</td><td>Reader (not the terminal)</td><td></td><td><code>first_in_thread</code></td></tr>
+<tr><td><code>}</code></td><td>Latest message in thread</td><td>Reader (not the terminal)</td><td></td><td><code>latest_in_thread</code></td></tr>
+<tr><td><code>g u</code></td><td>First unread message in thread</td><td>Reader, thread outline (not the terminal)</td><td></td><td><code>first_unread_in_thread</code></td></tr>
+<tr><td><code>u</code></td><td>First unread message</td><td>Thread outline (not the terminal)</td><td></td><td><code>outline_first_unread</code></td></tr>
+<tr><td><code>alt+t</code></td><td>Thread outline</td><td>List, reader (not the terminal)</td><td></td><td><code>thread_outline</code></td></tr>
+<tr><td><code>alt+period</code></td><td>Thread menu</td><td>Reader (not the terminal)</td><td></td><td><code>thread_menu</code></td></tr>
+<tr><td><code>alt+e</code></td><td>Reply to latest message</td><td>List, reader, composer, search results (not the terminal)</td><td></td><td><code>reply_to_latest</code></td></tr>
+<tr><td><code>m</code></td><td>Mute thread</td><td>List, reader, search results (not the terminal)</td><td>Undoable</td><td><code>mute_thread</code></td></tr>
+<tr><td><code>alt+shift+s</code></td><td>Split into its own thread</td><td>Reader (not the terminal)</td><td>Undoable</td><td><code>split_thread</code></td></tr>
+<tr><td><code>alt+v</code></td><td>Move this message</td><td>List, reader, search results (not the terminal)</td><td>Undoable</td><td><code>move_this_message</code></td></tr>
+<tr><td><code>alt+Delete</code></td><td>Delete this message</td><td>List, reader, search results (not the terminal)</td><td>Undoable</td><td><code>delete_this_message</code></td></tr>
+<tr><td><code>1</code></td><td>Forward this message</td><td>Forward chooser (not the terminal)</td><td></td><td><code>forward_what_1</code></td></tr>
+<tr><td><code>2</code></td><td>Forward the whole thread</td><td>Forward chooser (not the terminal)</td><td></td><td><code>forward_what_2</code></td></tr>
+<tr><td><code>3</code></td><td>Forward the attachments</td><td>Forward chooser (not the terminal)</td><td></td><td><code>forward_what_3</code></td></tr>
+<tr><td><code>ctrl+shift+Down</code></td><td>Show newer messages</td><td>Composer (not the terminal)</td><td></td><td><code>show_newer</code></td></tr>
+<tr><td><code>ctrl+shift+q</code></td><td>Expand quoted text</td><td>Composer (not the terminal)</td><td></td><td><code>expand_quoted</code></td></tr>
+<tr><td><code>g e</code> or <code>ctrl+2</code></td><td>Calendar</td><td>List, thread, reader, search, folder list, search results, calendar, calendar window</td><td></td><td><code>go_to_calendar</code></td></tr>
+<tr><td><code>[</code></td><td>Earlier</td><td>Calendar, calendar window</td><td></td><td><code>calendar_previous</code></td></tr>
+<tr><td><code>]</code></td><td>Later</td><td>Calendar, calendar window</td><td></td><td><code>calendar_next</code></td></tr>
+<tr><td><code>.</code></td><td>Today</td><td>Calendar, calendar window</td><td></td><td><code>calendar_today</code></td></tr>
+<tr><td><code>ctrl+1</code></td><td>Mail</td><td>List, thread, reader, search, folder list, search results, calendar, calendar window (not the terminal)</td><td></td><td><code>go_to_mail</code></td></tr>
+<tr><td><code>g y</code> or <code>ctrl+3</code></td><td>Today</td><td>List, thread, reader, search, folder list, search results, calendar, calendar window</td><td></td><td><code>go_to_today</code></td></tr>
+<tr><td><code>1</code></td><td>Day</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendar_day</code></td></tr>
+<tr><td><code>2</code></td><td>Plan</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendar_plan</code></td></tr>
+<tr><td><code>3</code></td><td>Week</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendar_week</code></td></tr>
+<tr><td><code>4</code></td><td>Month</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendar_month</code></td></tr>
+<tr><td><code>h</code></td><td>Previous day</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendar_previous_day</code></td></tr>
+<tr><td><code>l</code></td><td>Next day</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendar_next_day</code></td></tr>
+<tr><td><code>ctrl+shift+o</code></td><td>Open in its own window</td><td>Composer, calendar (not the terminal)</td><td></td><td><code>pop_out</code></td></tr>
+<tr><td><code>ctrl+shift+o</code></td><td>Back into the main window</td><td>Calendar window, composer window (not the terminal)</td><td></td><td><code>pop_in</code></td></tr>
+<tr><td><code>ctrl+w</code></td><td>Close window</td><td>Everywhere (not the terminal)</td><td></td><td><code>close_window</code></td></tr>
+<tr><td><code>c</code></td><td>New event</td><td>Calendar, calendar window</td><td>Undoable</td><td><code>new_event</code></td></tr>
+<tr><td><code>ctrl+e</code></td><td>Edit event</td><td>Calendar, calendar window</td><td>Undoable</td><td><code>edit_event</code></td></tr>
+<tr><td><code>v</code></td><td>Move to…</td><td>Calendar, calendar window</td><td>Undoable</td><td><code>move_event</code></td></tr>
+<tr><td><code>ctrl+shift+d</code> or <code>alt+D</code></td><td>Duplicate</td><td>Calendar, calendar window</td><td>Undoable</td><td><code>duplicate_event</code></td></tr>
+<tr><td><code>alt+y</code></td><td>Accept tentatively</td><td>List, thread, reader, calendar, calendar window</td><td>Undo briefly</td><td><code>tentative_invite</code></td></tr>
+<tr><td><code>ctrl+s</code></td><td>Save</td><td>Calendar, calendar window</td><td>Undoable</td><td><code>save_event</code></td></tr>
+<tr><td><code>ctrl+Return</code> or <code>alt+Return</code></td><td>Save and send</td><td>Calendar, calendar window</td><td>Undo briefly</td><td><code>save_and_send_event</code></td></tr>
+<tr><td><code>E</code></td><td>Email attendees</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>email_attendees</code></td></tr>
+<tr><td><code>r</code></td><td>Reschedule</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>reschedule_event</code></td></tr>
+<tr><td><code>p</code></td><td>Propose a time</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>propose_time</code></td></tr>
+<tr><td><code>ctrl+j</code></td><td>Join the call</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>join_call</code></td></tr>
+<tr><td><code>C</code></td><td>Calendars…</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendars_popover</code></td></tr>
+<tr><td><code>1</code></td><td>Show or hide calendar 1</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_1</code></td></tr>
+<tr><td><code>2</code></td><td>Show or hide calendar 2</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_2</code></td></tr>
+<tr><td><code>3</code></td><td>Show or hide calendar 3</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_3</code></td></tr>
+<tr><td><code>4</code></td><td>Show or hide calendar 4</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_4</code></td></tr>
+<tr><td><code>5</code></td><td>Show or hide calendar 5</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_5</code></td></tr>
+<tr><td><code>6</code></td><td>Show or hide calendar 6</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_6</code></td></tr>
+<tr><td><code>7</code></td><td>Show or hide calendar 7</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_7</code></td></tr>
+<tr><td><code>8</code></td><td>Show or hide calendar 8</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_8</code></td></tr>
+<tr><td><code>9</code></td><td>Show or hide calendar 9</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_9</code></td></tr>
+<tr><td><code>0</code></td><td>Show all calendars</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>show_all_calendars</code></td></tr>
+<tr><td><code>j</code> or <code>Down</code></td><td>Next field that differs</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>conflict_next_field</code></td></tr>
+<tr><td><code>k</code> or <code>Up</code></td><td>Previous field that differs</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>conflict_previous_field</code></td></tr>
+<tr><td><code>h</code> or <code>Left</code></td><td>Choose this computer’s</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>conflict_choose_mine</code></td></tr>
+<tr><td><code>l</code> or <code>Right</code></td><td>Choose the other side’s</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>conflict_choose_theirs</code></td></tr>
+<tr><td><code>1</code></td><td>Keep mine</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>keep_mine</code></td></tr>
+<tr><td><code>2</code></td><td>Keep theirs</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>keep_theirs</code></td></tr>
+<tr><td><code>Return</code></td><td>Save the mix</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>save_mix</code></td></tr>
+<tr><td><code>g p</code></td><td>Go to cleanup proposals</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_proposals</code></td></tr>
+<tr><td><code>#</code> or <code>Delete</code></td><td>Accept the cleanup</td><td>A cleanup proposal</td><td>Undoable</td><td><code>accept_proposal</code></td></tr>
+<tr><td><code>-</code></td><td>Dismiss the cleanup</td><td>A cleanup proposal</td><td></td><td><code>dismiss_proposal</code></td></tr>
+<tr><td><code>j</code> or <code>Down</code></td><td>Next proposal</td><td>A cleanup proposal</td><td></td><td><code>next_proposal</code></td></tr>
+<tr><td><code>k</code> or <code>Up</code></td><td>Previous proposal</td><td>A cleanup proposal</td><td></td><td><code>previous_proposal</code></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="the-one-box"><a class="header" href="#the-one-box">The one box</a></h2>
+<p><code>/</code> opens one box in the header, and it answers more than one
+question. Typing searches mail; a character typed into an empty box
+chooses what else to ask, and is absorbed into a marker on the field
+rather than staying in the query. Backspace at the start gives the
+mode back and keeps what was typed.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Typed</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><em>(nothing)</em></td><td>Search all mail</td></tr>
+<tr><td><code>&gt;</code></td><td>Run a command</td></tr>
+<tr><td><code>#</code></td><td>Go to a folder</td></tr>
+<tr><td><code>@</code></td><td>Find a correspondent</td></tr>
+<tr><td><code>+</code></td><td>Add a label</td></tr>
+</tbody>
+</table>
+</div>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="desktop-and-terminal.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="config.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="desktop-and-terminal.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="config.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-09f2665d.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

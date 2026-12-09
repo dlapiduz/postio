@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Postio — a local-first, keyboard-first email client</title>
+  <meta name="description" content="Postio is a local-first, keyboard-first email client built for people who have too much email. Read less. Find anything. Act faster.">
+  <!-- The mark, served from this site and nowhere else. An SVG for anything
+       that will take one, the drawn 32 and 16 for the tab strip: the slash is
+       thickened and the unread dot dropped as the icon shrinks, so those two
+       are separate artwork rather than a downscale of the master. -->
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="assets/favicon-16.png" sizes="16x16" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body>
+
+  <nav class="nav">
+    <div class="wrap">
+      <a class="nav-word" href="#top">Postio</a>
+      <ul class="nav-links">
+        <li><a href="#get-it">Install</a></li>
+        <li><a href="#privacy">Privacy</a></li>
+        <li><a href="#architecture">Under the hood</a></li>
+        <li><a href="#status">Status</a></li>
+        <li><a href="docs/">Docs</a></li>
+        <li><a class="nav-cta" href="https://github.com/dlapiduz/postio">Source</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <header class="hero" id="top">
+    <div class="wrap">
+      <span class="eyebrow">A mail client for people with too much email · 0.4 alpha</span>
+      <h1>Read less. Find anything. Act faster.</h1>
+      <p class="lede">
+        Postio is a local-first, keyboard-first email client for Linux. Your
+        mail is kept in an encrypted local store with a full-text index, so
+        search and navigation never wait on the network — and every action
+        you take applies instantly, offline or not.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#get-it">Get Postio</a>
+        <a class="btn btn-secondary" href="docs/">Read the guide</a>
+      </div>
+      <div class="shot-frame">
+        <img src="assets/img/focus-inbox.png" alt="Postio's inbox: one dense list of mail as it arrived, an invitation, questions and to-dos called out on their rows with the sentence that raised them, a digest, and three rows selected over the bulk bar." loading="eager" width="1440" height="900">
+      </div>
+    </div>
+  </header>
+
+  <section id="pillars">
+    <div class="wrap">
+      <div class="pillars">
+        <div class="pillar">
+          <h3>Instant</h3>
+          <p>
+            Opening the app is immediate, because there's nothing to wait
+            for — mail already synced locally is already on screen. Every
+            archive, flag, move, snooze or delete applies to your local copy
+            right away; the server catches up in the background.
+          </p>
+        </div>
+        <div class="pillar">
+          <h3>Search-first</h3>
+          <p>
+            One query box searches mail, jumps to a folder, or finds a
+            person — <code>from:ada has:attach after:2026-01-01</code> — and
+            it's local, so results appear as you type instead of after a
+            round trip. Save a search and it is one key away.
+          </p>
+        </div>
+        <div class="pillar">
+          <h3>Keyboard-first</h3>
+          <p>
+            Every command has a shortcut, a place in the command bar, and an
+            accessible action, generated from one table so the three can't
+            drift apart. <code>e</code> replies, <code>a</code> archives,
+            <code>Ctrl+Z</code> undoes anything — the mouse stays excellent
+            and is never required.
+            <a href="docs/keyboard.html">Every binding →</a>
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+
+      <div class="feature">
+        <div class="feature-text">
+          <span class="eyebrow">The inbox</span>
+          <h2>Mail as it arrived, and what it asks of you</h2>
+          <p>
+            One dense list, newest first: sender, subject and first line,
+            verbatim. An invitation, a direct question or a to-do is called
+            out on its row, quoting the sentence that raised it, with the key
+            that answers it — <code>y</code> to accept, <code>e</code> to
+            reply, <code>s</code> to snooze. <code>!</code> shows only what
+            needs you. Newsletters can wait for a digest on the day you
+            choose, and spam and automated updates are filed into Filtered,
+            each with its reason and one key from restored.
+          </p>
+        </div>
+        <div class="shot-frame">
+          <img src="assets/img/focus-open.png" alt="A message opened over the dimmed list: its verbs across the top, the to-do it carries in a card with Snooze and Dismiss, and the body in one centred column." loading="lazy" width="1440" height="900">
+        </div>
+      </div>
+
+      <div class="feature">
+        <div class="feature-text">
+          <span class="eyebrow">Search</span>
+          <h2>Search is how you move, not a box in the corner</h2>
+          <p>
+            One bar, <code>/</code> for mail and <code>Ctrl+K</code> for
+            commands. Type and the results narrow as you go. Operators
+            compose — <code>from:</code>, <code>in:</code>,
+            <code>has:attach</code>, <code>is:unread</code>,
+            <code>after:</code>, <code>larger:</code>,
+            <code>account:</code> — and a leading <code>-</code> negates.
+            Plain words such as "Marisol sent last month" become operators
+            you can see. <code>Ctrl+S</code> saves a search, and
+            <code>Alt+1</code>…<code>Alt+4</code> run the pinned ones.
+          </p>
+        </div>
+        <div class="shot-frame">
+          <img src="assets/img/focus-command-bar.png" alt="The command bar open over the inbox: a plain-English query turned into operator chips, the pinned searches, and three matching conversations." loading="lazy" width="1440" height="900">
+        </div>
+      </div>
+
+      <div class="feature">
+        <div class="feature-text">
+          <span class="eyebrow">Compose</span>
+          <h2>Writing never makes you lose your place</h2>
+          <p>
+            The composer opens where the message was, over the list, rather
+            than in a separate window — the list keeps its scroll position
+            and its cursor right where you left them. Reply with the
+            original folded under your text, write rich text with the usual
+            keys, attach a file, send now or later, and <code>Esc</code>
+            puts you back exactly where you were without discarding a word.
+          </p>
+        </div>
+        <div class="shot-frame">
+          <img src="assets/img/focus-reply.png" alt="Postio's composer open over the list, replying to all with its recipients, the thread's label, and the quoted original folded beneath." loading="lazy" width="1440" height="900">
+        </div>
+      </div>
+
+      <div class="feature">
+        <div class="feature-text">
+          <span class="eyebrow">Accounts</span>
+          <h2>All your accounts, one inbox</h2>
+          <p>
+            Add as many IMAP, Gmail or JMAP accounts as you have. Each is
+            synced by its own engine, and the inbox shows every account's
+            mail together — a slow or unreachable server never holds the
+            others back, and search says so rather than leaving a gap.
+            <code>g o</code> reaches every mailbox, folder and label. Sign
+            in with a password, an app-specific password, or OAuth 2
+            through your browser.
+          </p>
+        </div>
+        <div class="shot-frame">
+          <img src="assets/img/focus-folders.png" alt="The folders popover over the inbox: the mailboxes with their counts and keys, Filtered, the folders, and the labels with their colours." loading="lazy" width="1440" height="900">
+        </div>
+      </div>
+
+      <div class="feature">
+        <div class="feature-text">
+          <span class="eyebrow">Native</span>
+          <h2>A real desktop application, in light and dark</h2>
+          <p>
+            GTK4 and libadwaita, in your desktop's font, accent and theme,
+            following its text scaling and reduced-motion settings.
+            Notifications for the folders you choose, and transitions of a
+            hundred milliseconds or none at all.
+          </p>
+        </div>
+        <div class="shot-frame">
+          <img src="assets/img/focus-dark.png" alt="Postio's inbox in the dark theme." loading="lazy" width="1440" height="900">
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <section id="privacy">
+    <div class="wrap">
+      <span class="eyebrow">Privacy</span>
+      <h2>Nothing leaves this machine that you didn't ask for</h2>
+      <p style="max-width: 640px;">
+        Email is the most sensitive thing on most people's machines, and mail
+        is content designed to phone home. Postio treats that as a design
+        constraint, not a checkbox.
+      </p>
+      <div class="privacy-grid">
+        <div class="privacy-item">
+          <h3>Remote images stay blocked</h3>
+          <p>Tracking pixels and remote images load only after you allow
+          them, per sender — never on by default.</p>
+        </div>
+        <div class="privacy-item">
+          <h3>Read receipts are never automatic</h3>
+          <p><code>Disposition-Notification-To</code> is tracking with a
+          friendly name, and Postio doesn't send one without you asking.
+          One-click unsubscribe fires only when you click it.</p>
+        </div>
+        <div class="privacy-item">
+          <h3>No speculative connections</h3>
+          <p>No link prefetch, no favicon fetch. The message reader runs no
+          script that arrived in a message and has network access off;
+          images referenced by <code>cid:</code> resolve from what already
+          synced.</p>
+        </div>
+        <div class="privacy-item">
+          <h3>Encrypted at rest, no telemetry</h3>
+          <p>The local store is encrypted and the key lives in your OS
+          keyring, beside your credentials — never in a config file, never
+          in a log. No crash reporting, no update ping, no analytics — on
+          this page either.</p>
+        </div>
+      </div>
+      <p style="margin-top: var(--space-6);"><a href="docs/privacy.html">What encryption at rest does and doesn't protect →</a></p>
+    </div>
+  </section>
+
+  <section id="architecture">
+    <div class="wrap">
+      <span class="eyebrow">Under the hood</span>
+      <h2>Local-first isn't a tagline here — it's how the app is built</h2>
+      <p style="max-width: 680px;">
+        Every action follows the same rule: write to the local store,
+        queue the network operation, repaint. The network is never in the
+        critical path of anything you do — which is also what makes offline
+        just the normal case rather than a special mode.
+      </p>
+      <div class="arch-grid">
+        <div class="arch-card">
+          <h3>An encrypted store with its own index</h3>
+          <p>
+            Mail metadata, threads, bodies and sync state live in
+            <a href="https://github.com/tursodatabase/turso">Turso</a>, a
+            Rust rewrite of SQLite, encrypted page by page and indexed by its
+            built-in full-text search; raw messages and attachments sit in a
+            content-addressed blob store. Nothing is ever loaded into memory
+            all at once — the message list is windowed over paged queries,
+            even at hundreds of thousands of messages.
+          </p>
+        </div>
+        <div class="arch-card">
+          <h3>One vocabulary, every surface</h3>
+          <p>
+            Every command in Postio — keyboard shortcut, command-bar entry,
+            accessible action — comes from a single registry table. A
+            command that isn't in it doesn't exist anywhere in the UI,
+            which is what keeps the keyboard, the mouse and a screen reader
+            in agreement.
+          </p>
+        </div>
+        <div class="arch-card">
+          <h3>Threading Postio can trust</h3>
+          <p>
+            Conversations are reconstructed locally with JWZ threading over
+            message headers, using whatever a server offers as a hint and
+            never as the answer — so a server that threads badly doesn't
+            make Postio thread badly.
+          </p>
+        </div>
+      </div>
+      <div class="arch-note">
+        <p>
+          <strong>This codebase is almost entirely AI-generated.</strong>
+          Postio is written by AI coding agents under a human maintainer who
+          sets scope, reviews the results, and makes the product calls. Every
+          piece of work is a GitHub issue worked in its own branch; test-driven
+          development is mandatory; the invariants above — no SQL in the view
+          layer, no message content in a log, a destructive command must be
+          undoable — are checked by the build, not just remembered. The
+          reasoning for every non-obvious decision is written down as an
+          <a href="https://github.com/dlapiduz/postio/tree/main/docs/decisions">architecture decision record</a>,
+          in public.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="status">
+    <div class="wrap">
+      <span class="eyebrow">Status</span>
+      <h2>What 0.4 does, and what it doesn't yet</h2>
+      <p style="max-width: 680px;">
+        Postio 0.4 is an alpha: more complete than the number suggests, and
+        still early software. Keep your current client around until you
+        trust it. The issue tracker is the live picture; this is the shape.
+      </p>
+      <ul class="roadmap-list">
+        <li class="roadmap-item">
+          <span class="roadmap-status in-progress">Built</span>
+          <div>
+            <h3>Mail, the whole of it</h3>
+            <p>
+              Several accounts with a unified inbox. IMAP and SMTP, Gmail and
+              JMAP. Password, app-specific password or OAuth 2. Folders,
+              threads and labels; read, archive, delete, flag, move, snooze.
+              HTML and plain-text reading with attachments and quoted-text
+              folding. Rich-text compose, reply, forward, drafts, scheduled
+              send, and an outbox that never sends twice. Background sync
+              with IDLE, full offline use, undo.
+            </p>
+          </div>
+        </li>
+        <li class="roadmap-item">
+          <span class="roadmap-status in-progress">Built</span>
+          <div>
+            <h3>Search, saved searches, contacts</h3>
+            <p>
+              Local full-text search with operators, pinned saved searches,
+              a spelling suggestion when a query finds nothing,
+              and an address book with groups grown from the people already
+              in your mail.
+            </p>
+          </div>
+        </li>
+        <li class="roadmap-item">
+          <span class="roadmap-status">Not yet</span>
+          <div>
+            <h3>Filters and rules</h3>
+            <p>
+              The same search language you'd type in the search bar, reused
+              as the condition for a rule that files mail as it arrives —
+              one language to learn, not two. Designed; not built.
+            </p>
+          </div>
+        </li>
+        <li class="roadmap-item">
+          <span class="roadmap-status">Not yet</span>
+          <div>
+            <h3>macOS</h3>
+            <p>
+              A native Swift frontend over the same engine reads mail,
+              searches and pages today, and is built and tested — but not yet
+              released. Windows is unscheduled.
+            </p>
+          </div>
+        </li>
+        <li class="roadmap-item">
+          <span class="roadmap-status">Deferred by design</span>
+          <div>
+            <h3>AI — summarize, draft, search by meaning</h3>
+            <p>
+              AI is a founding idea for Postio and is deliberately absent
+              until the fundamentals are excellent on their own, beyond an
+              optional local model you run yourself for digest summaries and
+              spotting questions and to-dos. When it
+              arrives, two rules are already fixed: it can never send or
+              modify mail without you confirming in the Postio UI, and every
+              request to a remote model is opt-in, per account, and logged
+              where you can read it.
+            </p>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="get-it">
+    <div class="wrap">
+      <span class="eyebrow">Install</span>
+      <h2>Get Postio</h2>
+      <div class="status-card">
+        <p>
+          Postio runs on Linux under Wayland, on GTK 4.20 and libadwaita 1.7
+          or newer. Every tagged release publishes a prebuilt Flatpak bundle
+          with a SHA256SUMS checksum file and a software bill of materials,
+          so a download can be checked rather than merely trusted.
+        </p>
+      </div>
+
+      <div class="get-it-grid">
+        <div class="get-it-card">
+          <h3>The Flatpak bundle</h3>
+          <p>
+            Download <code>postio-&lt;version&gt;-linux-x86_64.flatpak</code> from
+            the latest release and install it for your user. The bundle
+            fetches the GNOME runtime from Flathub if you don't have it.
+          </p>
+          <pre>flatpak install --user ./postio-&lt;version&gt;-linux-x86_64.flatpak
+flatpak run dev.postio.Postio</pre>
+          <p><a href="https://github.com/dlapiduz/postio/releases">Releases →</a></p>
+        </div>
+        <div class="get-it-card">
+          <h3>From source</h3>
+          <p>
+            One script builds a release binary and installs it under
+            <code>~/.local</code>, on your <code>$PATH</code> and in your app
+            grid. The guide has the system packages for Fedora and Ubuntu.
+          </p>
+          <pre>git clone https://github.com/dlapiduz/postio
+cd postio &amp;&amp; scripts/install-local.sh</pre>
+          <p><a href="docs/install.html">Full install instructions →</a></p>
+        </div>
+      </div>
+
+      <p style="margin-top: var(--space-8); max-width: 680px;">
+        First run opens on a one-screen setup: type your address, and the
+        server settings fill themselves in. Then
+        <a href="docs/keyboard.html">learn a handful of keys</a>, or press
+        <code>?</code> and let the app teach them to you.
+      </p>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <div>
+        <a class="nav-word" href="#top">Postio</a>
+        <p class="fine-print">A local-first, keyboard-first email client. 0.4 alpha.</p>
+      </div>
+      <ul class="footer-links">
+        <li><a href="docs/">Docs</a></li>
+        <li><a href="https://github.com/dlapiduz/postio">GitHub</a></li>
+        <li><a href="https://github.com/dlapiduz/postio/releases">Releases</a></li>
+        <li><a href="https://github.com/dlapiduz/postio/blob/main/docs/PRODUCT.md">Product spec</a></li>
+        <li><a href="https://github.com/dlapiduz/postio/tree/main/docs/decisions">Architecture decisions</a></li>
+        <li><a href="https://github.com/dlapiduz/postio/issues">Issues</a></li>
+        <li><a href="https://github.com/dlapiduz/postio/blob/main/LICENSE">License</a></li>
+      </ul>
+    </div>
+  </footer>
+
+</body>
+</html>

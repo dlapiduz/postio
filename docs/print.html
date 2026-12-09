@@ -1,0 +1,1903 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Postio</title>
+        <meta name="robots" content="noindex">
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="Postio: a local-first, keyboard-first email client. Reference docs.">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-dcf4c5f4.svg">
+        <link rel="shortcut icon" href="favicon-4787701f.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="theme/custom-975ac93a.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "searchindex-c135f91d.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-866dc9c2.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Postio</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/dlapiduz/postio" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="what-postio-is"><a class="header" href="#what-postio-is">What Postio is</a></h1>
+<p>Postio is a local-first, keyboard-first email client built for people who
+have too much email.</p>
+<p><strong>Read less. Find anything. Act faster.</strong></p>
+<p>If you’ve used a mail client that makes you wait — for the inbox to load,
+for search to come back, for a click to register — Postio is built to never
+do that. It keeps a complete copy of your mail in an encrypted local store
+with a built-in search index, so opening the app, searching, and moving
+around never touch the network. Every action you take — archive, flag, move,
+delete, snooze, undo — applies instantly to that local copy and is sent to
+the server in the background. You are never staring at a spinner waiting for
+your own mailbox to respond.</p>
+<h2 id="the-three-things-it-has-to-be-better-at"><a class="header" href="#the-three-things-it-has-to-be-better-at">The three things it has to be better at</a></h2>
+<p><strong>Speed.</strong> Startup, navigation, and search are held to a real budget —
+under half a second to a usable inbox, under 100 ms for a search — and the
+work behind each budget is counted in the test suite, not just claimed.</p>
+<p><strong>Search.</strong> Search isn’t a box in the corner; it’s a primary way to move
+through your mail. <code>from:ada after:2026-01-01 has:attach</code> is a query you can
+type, save, or pin — one language, everywhere it appears.</p>
+<p><strong>Keyboard.</strong> Every action has a shortcut. <code>j</code>/<code>k</code> move, <code>e</code> replies, <code>a</code>
+archives, <code>Ctrl+Z</code> undoes anything, <code>/</code> searches, <code>Ctrl+K</code> runs any command,
+<code>?</code> shows the key map. The mouse works too, and is never required.</p>
+<h2 id="what-the-desktop-app-looks-like"><a class="header" href="#what-the-desktop-app-looks-like">What the desktop app looks like</a></h2>
+<p>One dense inbox, newest first, that shows mail as it arrived: sender,
+subject and first line, verbatim. A message opens over the list, one at a
+time, and <code>Esc</code> puts you back on the same row; if you prefer, <code>F8</code> opens it
+beside the list instead. There is no folder sidebar: <code>g o</code> lists every
+mailbox, folder and label, and the command bar goes anywhere.</p>
+<p>Beside reading, writing and filing mail, it does four things to it. It
+calls out real actions on the row — an invitation to accept or decline, a
+direct question, a to-do — quoting the sentence that raised it. It holds
+some mail back into digests on a cadence you choose. It files spam and
+automated updates into Filtered, each with its reason and one key from
+restored. And it captures a message into an Obsidian vault as a task or a
+note. A local model you run yourself can write digest summaries and spot
+questions and to-dos; without one, a built-in detector does the second.</p>
+<h2 id="what-05-does"><a class="header" href="#what-05-does">What 0.5 does</a></h2>
+<p>Several accounts with one unified inbox, over IMAP and SMTP, the Gmail API,
+or JMAP, signed in with a password, an app-specific password, or OAuth 2
+through your browser. Folders, threads and labels. Read/unread, archive,
+delete, flag, move, snooze. HTML and plain-text reading, attachments,
+quoted-message folding. Rich-text compose, reply, reply-all, forward,
+drafts, scheduled send, and an outbox that never sends twice. Local
+full-text search with operators, pinned saved searches, and a suggestion
+when a query finds nothing. An address book with groups, grown from the
+people in your mail. Vim-style navigation and one command bar, every
+binding rebindable. Background sync with IDLE, full offline use, and
+undo. Search with a dropdown, facets, and results with Files and People
+tabs. Contacts, on Linux and the Mac. An MCP server through which an agent
+you connect can read, and act on, the mail you share with it.</p>
+<h2 id="what-it-deliberately-doesnt-do-yet"><a class="header" href="#what-it-deliberately-doesnt-do-yet">What it deliberately doesn’t do yet</a></h2>
+<p>Postio 0.5 is an alpha. It runs on Linux (GTK4/libadwaita) and, from 0.5,
+as a released native macOS app over the same engine. General filters and
+rules, beyond digests and Filtered, are designed and not built. Beyond the optional local
+model above there are no AI features — not because they aren’t planned, but
+because shipping AI over a mediocre mail client would just produce a
+mediocre mail client with AI in it. Core mail, search, and the keyboard come
+first. PGP/S-MIME and phishing warnings are also still to
+come, each with its own tracked issue.</p>
+<p>Ready to try it? See <a href="#installing-postio">Installing Postio</a>.</p>
+<p>This is the reference documentation. The <a href="..">Postio home page</a> is
+the wider tour: what it looks like, what it is for, and where the
+project stands.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="installing-postio"><a class="header" href="#installing-postio">Installing Postio</a></h1>
+<p>Postio is an alpha. On Linux it is a GTK4/libadwaita app, Wayland first,
+X11 where it happens to work, and needs GTK 4.20 and libadwaita 1.7 or newer
+— a current Fedora, or Ubuntu 26.04 and later. On a Mac it is a native app
+for Apple silicon and macOS 14 or newer (<a href="#macos">macOS</a> below).</p>
+<p>On Linux there are three ways to get it: the prebuilt Flatpak bundle from a
+release, a build from source that installs like any other app, or a plain
+<code>cargo run</code> to try it without installing anything.</p>
+<h2 id="the-flatpak-bundle"><a class="header" href="#the-flatpak-bundle">The Flatpak bundle</a></h2>
+<p>Every tagged release publishes <code>.flatpak</code> bundles on the
+<a href="https://github.com/dlapiduz/postio/releases">Releases page</a>, beside a
+<code>SHA256SUMS</code> checksum file and a software bill of materials.
+Releases are marked pre-release while Postio is an alpha, so they are not
+under “Latest”; the commands name the version.</p>
+<pre><code class="language-bash">curl -LO https://github.com/dlapiduz/postio/releases/download/v0.5.0/postio-0.5.0-linux-x86_64.flatpak
+flatpak install --user ./postio-0.5.0-linux-x86_64.flatpak
+flatpak run dev.postio.Postio
+</code></pre>
+<p>The bundle names Flathub as its runtime source, so <code>flatpak</code> offers to add
+Flathub and fetch the GNOME 51 runtime if you don’t have them yet. Postio
+then appears in your app grid like anything else. A later release installs
+over this one the same way, and <code>flatpak uninstall --user dev.postio.Postio</code>
+removes it; your mail stays in <code>~/.var/app/dev.postio.Postio</code> until you
+delete it.</p>
+<p>The terminal app is a bundle of its own, <code>postio-tui-&lt;version&gt;-linux-x86_64.flatpak</code>,
+run with <code>flatpak run dev.postio.PostioTui</code>.</p>
+<p>A mail client holds your credentials and your mail, so it is worth checking
+that a downloaded bundle is exactly the file this project’s release pipeline
+built from the tagged commit. The release’s <code>SHA256SUMS</code>, written by that
+pipeline, lists every download’s checksum:</p>
+<pre><code class="language-bash">curl -LO https://github.com/dlapiduz/postio/releases/download/v&lt;version&gt;/SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+</code></pre>
+<p>Postio isn’t on Flathub yet. When it is, this whole section becomes one
+<code>flatpak install</code> line.</p>
+<p>Every download also has its own software bill of materials (SPDX) beside
+it on the Releases page.</p>
+<h2 id="macos"><a class="header" href="#macos">macOS</a></h2>
+<p>Each release has <code>postio-&lt;version&gt;-macos-arm64.zip</code>, for Apple silicon Macs
+on macOS 14 or newer:</p>
+<pre><code class="language-bash">curl -LO https://github.com/dlapiduz/postio/releases/download/v0.5.0/postio-0.5.0-macos-arm64.zip
+ditto -x -k postio-0.5.0-macos-arm64.zip /Applications
+open /Applications/Postio.app
+</code></pre>
+<p>It isn’t signed with an Apple Developer ID or notarized yet. Fetched with
+<code>curl</code> as above it opens straight away. Downloaded with a browser, macOS
+quarantines it, and the first open says it can’t check it for malicious
+software: choose <strong>Done</strong>, open <strong>System Settings → Privacy &amp; Security</strong>,
+find “Postio.app was blocked”, and choose <strong>Open Anyway</strong>. On macOS 14,
+right-click the app and choose <strong>Open</strong> instead. macOS remembers the choice
+after that.</p>
+<p>Postio keeps account passwords and its store key in the login Keychain, and
+asks once for each; <strong>Always Allow</strong> keeps it from asking again. To upgrade,
+quit Postio and unzip the next release over it. The same checks work on the
+zip: <code>shasum -a 256 --check --ignore-missing SHA256SUMS</code>.</p>
+<h2 id="from-source"><a class="header" href="#from-source">From source</a></h2>
+<h3 id="system-dependencies"><a class="header" href="#system-dependencies">System dependencies</a></h3>
+<p>Fedora:</p>
+<pre><code class="language-bash">sudo dnf install gtk4-devel libadwaita-devel webkitgtk6.0-devel \
+                 libsecret-devel glib2-devel pkgconf-pkg-config
+</code></pre>
+<p>Ubuntu 26.04 or newer (earlier releases ship a GTK older than Postio’s
+floor):</p>
+<pre><code class="language-bash">sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev \
+                 libwebkitgtk-6.0-dev libsecret-1-dev \
+                 libglib2.0-dev libpango1.0-dev
+</code></pre>
+<p>Rust is pinned by the project’s <code>rust-toolchain.toml</code> — with
+<a href="https://rustup.rs">rustup</a> installed, the right compiler arrives
+automatically on your first <code>cargo</code> command.</p>
+<h3 id="build-and-install"><a class="header" href="#build-and-install">Build and install</a></h3>
+<pre><code class="language-bash">git clone https://github.com/dlapiduz/postio.git
+cd postio
+scripts/install-local.sh               # builds --release, installs to ~/.local
+</code></pre>
+<p>That puts <code>postio</code> on your <code>$PATH</code> and adds it to your app grid, with its
+icon. The script checks the build dependencies first and names every
+missing one at once. <code>scripts/install-local.sh --uninstall</code> removes exactly
+what it installed.</p>
+<p>Prefer a sandboxed build you made yourself? Postio ships a Flatpak manifest
+under <code>flatpak/</code> that builds against the GNOME 51 runtime — see
+<code>flatpak/README.md</code> in the repository for the one-time SDK setup.</p>
+<h2 id="just-try-it"><a class="header" href="#just-try-it">Just try it</a></h2>
+<pre><code class="language-bash">cargo run -p postio-gtk
+</code></pre>
+<p>builds and runs Postio from the checkout without installing anything. It
+uses your real config and keyring, so an account you add here is an
+account you have.</p>
+<h2 id="first-run"><a class="header" href="#first-run">First run</a></h2>
+<p>First run opens onto a one-screen setup: type your email address, and
+Postio’s autoconfig probe fills in the server settings for you (checking a
+built-in provider table, then Thunderbird’s autoconfig service, then DNS
+SRV records — or you can enter everything manually). Providers that
+require OAuth 2, such as Gmail and Microsoft 365, open your browser to sign
+in; everything else takes a password or an app-specific password. The
+credential goes straight into your desktop’s keyring; it is never written
+to a file.</p>
+<p>The first sync brings the newest mail in first, then backfills every folder
+to completion in the background so search and offline reading eventually
+cover your whole mailbox. Attachments download when you open them.
+<a href="#how-sync-works">How sync works</a> has the details, and <code>config.toml</code> can change
+both behaviours.</p>
+<p>Add a second account any time with <code>Ctrl+Shift+N</code>; the unified inbox
+groups their threads together.</p>
+<h2 id="links-from-other-applications"><a class="header" href="#links-from-other-applications">Links from other applications</a></h2>
+<p>Postio registers itself for <code>mailto:</code> links, so a link clicked in a browser
+or a “share by email” from another application opens the composer with the
+address, subject and body filled in — in the running Postio if there is
+one, or in a fresh one once it has opened your mail. To make it the default
+mail client for your desktop:</p>
+<pre><code class="language-bash">xdg-mime default dev.postio.Postio.desktop x-scheme-handler/mailto
+</code></pre>
+<p>From there, drive it from the keyboard: <code>j</code>/<code>k</code> to move, <code>Enter</code> to open
+and <code>Esc</code> to close, <code>e</code> to reply, <code>a</code> to archive, <code>Ctrl+Z</code> to undo anything,
+<code>/</code> to search (<code>from:ada is:unread …</code>), <code>Ctrl+K</code> to run any command, <code>?</code> for
+the key map. Every binding is rebindable — see the
+<a href="#keyboard-reference">keyboard reference</a>.</p>
+<h2 id="troubleshooting"><a class="header" href="#troubleshooting">Troubleshooting</a></h2>
+<p><strong><code>cargo build</code> fails looking for a library</strong> (a <code>pkg-config</code> error naming
+<code>gtk4</code>, <code>libadwaita-1</code>, <code>webkitgtk-6.0</code>, or <code>libsecret-1</code>): a
+system dependency from the list above is missing or too old. Check what you
+have against what’s needed with <code>pkg-config --modversion gtk4</code> (and so on
+for the others).</p>
+<p><strong><code>cargo build</code> fails with “linker <code>postio-linker</code> not found”</strong>: the
+repository names its linker and C compiler as bare program names so one
+compile cache can serve every checkout. <code>scripts/install-local.sh</code> puts
+them on your <code>PATH</code> itself; a plain <code>cargo build</code> in a fresh clone needs
+<code>scripts/install-shims.sh</code> run once first.</p>
+<p><strong>The window fails to open, or opens with broken rendering</strong>: only Wayland
+is verified. If you’re on X11 and hit a rendering issue, try a Wayland
+session first, or force the X11 backend explicitly with
+<code>GDK_BACKEND=x11 cargo run -p postio-gtk</code> before filing an issue.</p>
+<p><strong>Onboarding won’t save the account, or every launch reopens onboarding</strong>:
+Postio stores credentials in your OS keyring over the Secret Service D-Bus
+API, which needs a running keyring daemon — GNOME Keyring or KWallet’s
+Secret Service integration are the common ones. Minimal desktop
+environments often don’t start one by default; on Fedora,
+<code>sudo dnf install gnome-keyring</code> and make sure your session starts it. A
+locked keyring blocks the same way — unlock it and try again.</p>
+<p><strong>You see “the login keyring is locked”</strong> on launch: the local store’s
+encryption key lives in the same keyring, so Postio cannot open your mail
+until it is unlocked. Unlock it in your keyring application (Passwords and
+Keys, on GNOME) and try again.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="postio-in-a-terminal"><a class="header" href="#postio-in-a-terminal">Postio in a terminal</a></h1>
+<p><code>postio-tui</code> is Postio’s terminal interface: Postio Focus drawn in character
+cells, with the same inbox, commands and keys as the desktop app, local or
+over SSH, with the mouse as well as the keyboard. Mail is read and written
+as Markdown. While it has your mail open, Focus’s filtering, digests and
+reminders act exactly as they do while the desktop app has it.</p>
+<p>It is not a second mail client. The desktop app and the terminal use the
+same mailbox: what you archive in one is archived when you open the other.
+They take turns, though. Only one of them can have your mail open at a time,
+so close one before opening the other
+(<a href="https://github.com/dlapiduz/postio/blob/main/docs/decisions/0041-one-app-opens-the-store-at-a-time.md">ADR 0041</a>).</p>
+<p>Where the two interfaces still differ is set out in
+<a href="#the-desktop-app-and-the-terminal-side-by-side">The desktop app and the terminal, side by side</a>.</p>
+<h2 id="running-it"><a class="header" href="#running-it">Running it</a></h2>
+<p>From a checkout:</p>
+<pre><code class="language-bash">cargo run -p postio-tui
+</code></pre>
+<p>It opens your mail store itself and syncs while it runs, as the desktop app
+does. If the desktop app already has the store open, the terminal says
+“Postio is already open in another window. Close it to open Postio here.”
+and exits without touching anything. Close the desktop app and start the
+terminal again. The desktop app does the same the other way round.</p>
+<p>There is no published package for the terminal frontend yet. When there is
+one, it will be its own Flatpak, much smaller than the desktop one, sharing
+the desktop app’s store.</p>
+<h2 id="first-run-1"><a class="header" href="#first-run-1">First run</a></h2>
+<p>With no account yet, the terminal asks for one. It asks the same questions
+the desktop app does, in the same order:</p>
+<ul>
+<li>the address;</li>
+<li>the servers Postio found for it, or the ones you type;</li>
+<li>a password or app-specific password;</li>
+<li>how far back to sync.</li>
+</ul>
+<p>For a provider that signs in with a browser, the terminal shows the whole
+sign-in address. It opens nothing on its own:</p>
+<ul>
+<li><strong>Enter</strong> opens the address;</li>
+<li><strong>y</strong> copies it;</li>
+<li><strong>Esc</strong> gives up.</li>
+</ul>
+<p>Over SSH, copy the address and open it on your own machine.</p>
+<h2 id="keys-and-the-mouse"><a class="header" href="#keys-and-the-mouse">Keys and the mouse</a></h2>
+<p>The keys are the desktop app’s and come from the same <code>[keys]</code> table in
+<code>config.toml</code>. There is no separate terminal keymap. <strong><code>?</code></strong> shows the key
+map, as the terminal can send each key. The command bar is <strong><code>/</code></strong>, for
+search, and <strong><code>Ctrl+K</code></strong> opens it on the commands:</p>
+<ul>
+<li>plain words become operator chips;</li>
+<li><code>&gt;</code> limits it to commands, each shown with its key;</li>
+<li><code>in:</code> goes to a folder; <strong><code>g o</code></strong> lists folders and labels;</li>
+<li><strong><code>Alt+1</code></strong>–<strong><code>Alt+4</code></strong> run the pinned saved searches, and <strong><code>Ctrl+S</code></strong>
+saves the one you typed.</li>
+</ul>
+<p>A message opens over the list with <strong><code>Enter</code></strong>, and <strong><code>Esc</code></strong> brings you
+back to the same row. <strong><code>F8</code></strong> reads beside the list instead, on a terminal
+at least 128 columns wide. <strong><code>s</code></strong>, <strong><code>h</code></strong>, <strong><code>l</code></strong> and <strong><code>m</code></strong> open the
+snooze, remind, label and move pickers at the row.</p>
+<p>Some terminals cannot send every chord the desktop uses, such as
+<code>Ctrl+Shift+E</code>. Where the terminal speaks the kitty keyboard protocol,
+Postio asks for it. Where it does not, those commands have an <code>Alt</code>
+alternative, and the command bar and <code>?</code> show whichever one your terminal
+can actually send.</p>
+<p>Everything the keys do, the mouse does too:</p>
+<ul>
+<li>a click moves the cursor;</li>
+<li><code>Ctrl</code>-click and <code>Shift</code>-click select;</li>
+<li>a row’s answers, the strip, the bulk bar and every button take a click;</li>
+<li>the wheel scrolls what is under the pointer.</li>
+</ul>
+<p>To keep your terminal’s own text selection instead, turn the mouse off:</p>
+<pre><code class="language-toml">[tui]
+mouse = false
+</code></pre>
+<h2 id="reading-and-writing-markdown"><a class="header" href="#reading-and-writing-markdown">Reading and writing Markdown</a></h2>
+<p>A message is shown as Markdown. Its structure survives: headings, emphasis,
+lists, quotes and code. Quoted history is folded. A click on a link shows
+where it goes, and a second click opens it. Remote images stay blocked per
+sender, exactly as in the desktop app.</p>
+<p>Images are shown as labelled placeholders, <code>[image: …]</code>. <strong><code>o</code></strong> lists a
+message’s links and attachments and opens any of them in your system’s
+viewer. Drawing images
+inside the terminal is planned for a later release.</p>
+<p>The composer opens over the list and takes Markdown, and sends it as a
+formatted message, with a plain-text part beside it. <strong><code>Alt+O</code></strong> gives it the
+whole screen.</p>
+<ul>
+<li>
+<p><strong><code>Alt+P</code></strong> shows how the message will look.</p>
+</li>
+<li>
+<p><strong><code>Alt+E</code></strong> edits it in your <code>$EDITOR</code> and brings it back.</p>
+</li>
+<li>
+<p>To show the preview beside the editor instead of in its place:</p>
+<pre><code class="language-toml">[tui]
+preview = "split"
+</code></pre>
+</li>
+</ul>
+<h2 id="attachments-drag-and-drop-and-the-clipboard"><a class="header" href="#attachments-drag-and-drop-and-the-clipboard">Attachments, drag and drop, and the clipboard</a></h2>
+<p>This follows the pattern other terminal applications use:</p>
+<ul>
+<li><strong>Dropping a file</strong> onto the terminal pastes its path, and Postio attaches
+the file.</li>
+<li><strong>Pasting a path</strong> does the same.</li>
+<li><strong>Pasting while an image is on the clipboard</strong> inserts that image inline.
+Postio reads it from the system clipboard, trying Wayland first, then
+<code>wl-paste</code>, then <code>xclip</code>.</li>
+</ul>
+<p>Copying, such as a sign-in address or a link, uses the terminal’s own
+clipboard escape (OSC 52). That reaches your machine’s clipboard even over
+SSH, if your terminal allows it; some terminals ask first or turn it off by
+default.</p>
+<p>Over SSH, Postio reads the <em>server’s</em> clipboard, not yours, so it usually has
+no image to paste. It says so rather than inserting nothing. Attach the file
+by path instead.</p>
+<p>With no opener on the machine, such as on a server, a link goes to the
+clipboard instead of opening.</p>
+<h2 id="colours"><a class="header" href="#colours">Colours</a></h2>
+<p>Postio uses your terminal’s colours. It follows <code>NO_COLOR</code>, in which case
+marks and weight carry every meaning, and <code>COLORTERM</code> for full colour, where
+the accent comes from Postio’s own design. The accent marks only what the
+desktop app marks with it: action markers, links, the cursor’s bar and the
+has-action filter while it is on. The roles are <code>text</code>, <code>dim</code>, <code>accent</code>, <code>selection</code>,
+<code>focus</code>, <code>unread</code>, <code>flagged</code>, <code>link</code>, <code>quote</code>, <code>code</code>, <code>error</code>, <code>warning</code>,
+<code>success</code> and <code>surface</code>; <code>selection</code> and <code>surface</code> are backgrounds. Any role’s
+colour can be changed:</p>
+<pre><code class="language-toml">[tui.colors]
+flagged = "#ff8800"
+</code></pre>
+<h2 id="the-log"><a class="header" href="#the-log">The log</a></h2>
+<p>The terminal writes its log to the systemd journal, never to the screen:</p>
+<pre><code class="language-bash">journalctl --user -t postio-tui -f
+</code></pre>
+<p><code>POSTIO_LOG</code> and <code>[logging]</code> in <code>config.toml</code> set the level, as for the
+desktop app, and a change to the file takes effect in a running terminal.
+On a machine without a journal the log goes nowhere.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="the-desktop-app-and-the-terminal-side-by-side"><a class="header" href="#the-desktop-app-and-the-terminal-side-by-side">The desktop app and the terminal, side by side</a></h1>
+<p>Postio is one product with several interfaces. On Linux there are two: the
+desktop app (GTK) and the terminal, <code>postio-tui</code>. Both draw Postio Focus: the same dense inbox, the same keys,
+the same verbs, and the same four things done to mail (actions called out,
+digests on a cadence, spam and updates filtered, Obsidian capture). They use
+the same mailbox, one at a time, and Focus’s filtering, digests and reminders
+act while either of them is open. This table says where they differ.</p>
+<ul>
+<li>✓ has it</li>
+<li>◐ has it, differently or in part (the note says how)</li>
+<li>— not applicable</li>
+</ul>
+<p>Every command the terminal is offered has a key and does something there.
+<code>registry_parity</code> in <code>crates/postio-tui/tests</code> fails for one that does not.
+What is left below is how the two interfaces do the same thing, and what only
+pixels can do.</p>
+<h2 id="the-inbox"><a class="header" href="#the-inbox">The inbox</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Feature</th><th>Desktop</th><th>Terminal</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td>The inbox as it arrived, across every account</td><td>✓</td><td>✓</td><td></td></tr>
+<tr><td>Invitation, question and to-do markers, answered from the row</td><td>✓</td><td>✓</td><td><code>y</code>, <code>Y</code>, <code>e</code>, <code>s</code>, <code>t</code>, <code>-</code></td></tr>
+<tr><td>Digest rows and fired reminders</td><td>✓</td><td>✓</td><td></td></tr>
+<tr><td>The has-action filter</td><td>✓</td><td>✓</td><td><code>!</code></td></tr>
+<tr><td>Cursor and selection kept apart; the bulk bar</td><td>✓</td><td>✓</td><td><code>x</code>, <code>J</code>/<code>K</code>, <code>X</code></td></tr>
+<tr><td>Undo after the toast has gone</td><td>✓</td><td>✓</td><td><code>Ctrl+Z</code></td></tr>
+<tr><td>Folders, labels and the mailboxes</td><td>✓</td><td>✓</td><td><code>g o</code>, the <code>g</code> keys, and <code>in:</code> in the command bar</td></tr>
+<tr><td>A row menu</td><td>✓</td><td>◐</td><td>In the terminal, the command bar acts on the focused row or the selection</td></tr>
+<tr><td>The mouse: click, select, scroll</td><td>✓</td><td>✓</td><td>With <code>[tui] mouse = false</code>, every key still works</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="reading"><a class="header" href="#reading">Reading</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Feature</th><th>Desktop</th><th>Terminal</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td>A message opens over the list, or beside it</td><td>✓</td><td>✓</td><td><code>F8</code>; the terminal places it beside the list from 128 columns</td></tr>
+<tr><td>One message at a time; <code>j</code>/<code>k</code> through the list, <code>[</code>/<code>]</code> through the thread</td><td>✓</td><td>✓</td><td></td></tr>
+<tr><td>The action card, and the sentence it quotes highlighted in the body</td><td>✓</td><td>✓</td><td></td></tr>
+<tr><td>HTML mail, sanitised</td><td>✓</td><td>◐</td><td>The terminal draws it as styled text in its own colours</td></tr>
+<tr><td>App colours, or the original on paper (<code>O</code>)</td><td>✓</td><td>—</td><td>A terminal has one treatment, so it does not offer the switch</td></tr>
+<tr><td>Zoom; darken a designed message</td><td>✓</td><td>—</td><td>The terminal draws text in its own font and colours</td></tr>
+<tr><td>Images in a message</td><td>✓</td><td>◐</td><td>Labelled placeholders in the terminal</td></tr>
+<tr><td>Remote images allowed per sender</td><td>✓</td><td>✓</td><td>The same allow list</td></tr>
+<tr><td>Links and attachments</td><td>✓</td><td>✓</td><td><code>o</code>; a click on a link shows where it goes, a second opens it</td></tr>
+<tr><td>Find in the message</td><td>✓</td><td>✓</td><td><code>Ctrl+F</code></td></tr>
+<tr><td>Raw source</td><td>✓</td><td>✓</td><td><code>v</code></td></tr>
+<tr><td>Unsubscribe</td><td>✓</td><td>✓</td><td><code>U</code></td></tr>
+<tr><td>Drag a message or a part out to another app</td><td>✓</td><td>—</td><td>A terminal has nothing to drag to</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="writing"><a class="header" href="#writing">Writing</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Feature</th><th>Desktop</th><th>Terminal</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td>New, reply, reply all, forward; drafts</td><td>✓</td><td>✓</td><td>In the frame over the list</td></tr>
+<tr><td>The editor</td><td>rich text</td><td>Markdown</td><td>Markdown is sent as HTML with the Markdown as the plain-text part</td></tr>
+<tr><td>Preview what will be sent; edit in <code>$EDITOR</code></td><td>—</td><td>✓</td><td><code>Alt+P</code>, <code>Alt+E</code></td></tr>
+<tr><td>Recipients from contacts; Cc and Bcc; identities</td><td>✓</td><td>✓</td><td></td></tr>
+<tr><td>Attach a file; paste an image; drop a file</td><td>✓</td><td>✓</td><td>In the terminal a drop arrives as its path</td></tr>
+<tr><td>Send later; remind if no reply</td><td>✓</td><td>✓</td><td><code>Ctrl+H</code> opens the same remind picker as <code>h</code> on a row</td></tr>
+<tr><td>Detach the composer</td><td>a window</td><td>the whole screen</td><td><code>Alt+O</code></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="finding-and-going"><a class="header" href="#finding-and-going">Finding and going</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Feature</th><th>Desktop</th><th>Terminal</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td>The command bar: search, commands, go to</td><td>✓</td><td>✓</td><td><code>/</code>, <code>Ctrl+K</code></td></tr>
+<tr><td>Plain words turned into operator chips</td><td>✓</td><td>✓</td><td></td></tr>
+<tr><td>Saved searches</td><td>✓</td><td>✓</td><td><code>Alt+1</code>–<code>Alt+4</code>; <code>Ctrl+S</code> saves the query</td></tr>
+<tr><td>The pickers: snooze, remind, label, move</td><td>✓</td><td>✓</td><td><code>s</code>, <code>h</code>, <code>l</code>, <code>m</code></td></tr>
+<tr><td>The key map</td><td>✓</td><td>✓</td><td><code>?</code></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="filtered-and-digests"><a class="header" href="#filtered-and-digests">Filtered and digests</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Feature</th><th>Desktop</th><th>Terminal</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td>Filtered, with its reasons and tabs; restore; sweep</td><td>✓</td><td>✓</td><td><code>g f</code>, <code>R</code>, <code>F</code></td></tr>
+<tr><td>The digest window: summary, messages, the email from a reference</td><td>✓</td><td>✓</td><td><code>]</code>/<code>[</code>, <code>Tab</code>, <code>A</code>, <code>D</code></td></tr>
+<tr><td>Digest rules and the rule dialog</td><td>✓</td><td>✓</td><td><code>g d</code>, <code>d</code></td></tr>
+<tr><td>Capture a task or a note into Obsidian</td><td>✓</td><td>✓</td><td><code>t</code>, <code>n</code>; with <code>[focus.vault]</code> set</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="settings"><a class="header" href="#settings">Settings</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Feature</th><th>Desktop</th><th>Terminal</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td>Accounts: add, sign in, enable, remove, make default, map a folder’s role</td><td>✓</td><td>✓</td><td></td></tr>
+<tr><td>Every section of <code>config.toml</code></td><td>panes</td><td><code>$EDITOR</code></td><td>The terminal opens the file at the section</td></tr>
+<tr><td>Signatures</td><td>✓</td><td>✓</td><td>In the terminal the text is written in <code>$EDITOR</code></td></tr>
+<tr><td>The privacy section</td><td>✓</td><td>✓</td><td>The same words from the same place</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="everything-else"><a class="header" href="#everything-else">Everything else</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Feature</th><th>Desktop</th><th>Terminal</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td>A main menu</td><td>✓</td><td>—</td><td>Each item is a command with its key and a command-bar row</td></tr>
+<tr><td>New-mail notifications</td><td>✓</td><td>✓</td><td>The terminal uses its bottom line and <code>notify-send</code></td></tr>
+<tr><td>Colours</td><td>the system’s, light and dark</td><td>the terminal’s own</td><td><code>NO_COLOR</code> is honoured; roles are set in <code>[tui.colors]</code></td></tr>
+<tr><td>One mailbox, whichever app is open</td><td>✓</td><td>✓</td><td>One app at a time</td></tr>
+<tr><td>Runs over SSH, with no display</td><td>—</td><td>✓</td><td></td></tr>
+</tbody>
+</table>
+</div>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="keyboard-reference"><a class="header" href="#keyboard-reference">Keyboard reference</a></h1>
+<!-- Generated from `postio-core`'s command registry and the one
+box's mode table by `crates/postio-ui/tests/ui_suite/keybindings_doc.rs`.
+Do not edit by hand:
+change the registry and run `POSTIO_UPDATE_DOCS=1 cargo test -p postio-ui`. -->
+<p>Every command below is also in the <code>Ctrl+K</code> palette and the <code>?</code> cheat
+sheet of every app that offers it, because all three are generated
+from one table.</p>
+<p>Every Postio app has this one keymap. A command only some apps offer
+says which in the Where column, and keeps its key free in the others.
+<code>docs/PRODUCT.md</code> §8 records how the keys were settled; this table is
+the registry.</p>
+<h2 id="rebinding"><a class="header" href="#rebinding">Rebinding</a></h2>
+<p>Every binding is overridable from the <code>[keys]</code> section of
+<code>config.toml</code>, keyed by the command id in the last column. A list
+replaces the command’s default key, and may hold several; <code>[]</code> leaves
+the command with no key:</p>
+<pre><code class="language-toml">[keys]
+archive = ["w"]
+first_message = ["g g"]
+prev_message = ["k", "p"]
+flag = []
+</code></pre>
+<p>A chord joins modifiers to a key with <code>+</code> (<code>ctrl+k</code>); a sequence
+separates chords with a space (<code>g g</code>). Shift is written into the
+character, so <code>A</code> is what you get by holding shift — <code>a</code> and <code>A</code> are
+different bindings. An override that cannot be used, or that collides
+with a key already taken in the same place, is reported in the settings
+panel and the command keeps its default.</p>
+<p><code>mod</code> is the primary accelerator: Control here, Command on macOS.
+Every default above uses it, which is why the same <code>config.toml</code>
+means the same thing on both. Writing <code>ctrl</code> instead pins the
+binding to Control everywhere.</p>
+<p>While you are typing, single-key bindings do not fire. Only <code>Escape</code>,
+the function keys, and chords holding <code>Ctrl</code>, <code>Alt</code> or <code>Super</code> reach a
+command from inside a text field.</p>
+<h2 id="bindings"><a class="header" href="#bindings">Bindings</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Keys</th><th>Command</th><th>Where</th><th>Undo</th><th>Id</th></tr>
+</thead>
+<tbody>
+<tr><td><code>j</code> or <code>Down</code></td><td>Next message</td><td>List, thread, reader, search, digest, Filtered view, search results, thread outline, calendar, calendar window</td><td></td><td><code>next_message</code></td></tr>
+<tr><td><code>k</code> or <code>Up</code></td><td>Previous message</td><td>List, thread, reader, search, digest, Filtered view, search results, thread outline, calendar, calendar window</td><td></td><td><code>prev_message</code></td></tr>
+<tr><td><code>g g</code></td><td>First message</td><td>List, thread, reader, search, search results, calendar, calendar window</td><td></td><td><code>first_message</code></td></tr>
+<tr><td><code>G</code></td><td>Last message</td><td>List, thread, reader, search, search results, calendar, calendar window</td><td></td><td><code>last_message</code></td></tr>
+<tr><td><code>Return</code> or <code>o</code></td><td>Open message</td><td>List, thread, reader, search, digest, Filtered view, search results, thread outline, calendar, calendar window</td><td></td><td><code>open_message</code></td></tr>
+<tr><td><code>x</code></td><td>Toggle selection</td><td>List, thread, reader, search, Filtered view, search results</td><td></td><td><code>toggle_selection</code></td></tr>
+<tr><td><code>J</code> or <code>shift+Down</code></td><td>Extend selection down</td><td>List, reader, search, Filtered view</td><td></td><td><code>extend_selection_down</code></td></tr>
+<tr><td><code>K</code> or <code>shift+Up</code></td><td>Extend selection up</td><td>List, reader, search, Filtered view</td><td></td><td><code>extend_selection_up</code></td></tr>
+<tr><td><code>* a</code> or <code>ctrl+a</code> or <code>X</code></td><td>Select all</td><td>List, thread, reader, search, Filtered view, search results</td><td></td><td><code>select_all</code></td></tr>
+<tr><td><code>u</code></td><td>Previous view</td><td>List, thread, reader</td><td></td><td><code>prev_view</code></td></tr>
+<tr><td><code>Escape</code></td><td>Back</td><td>Everywhere</td><td></td><td><code>back</code></td></tr>
+<tr><td><code>alt+o</code></td><td>Toggle result order</td><td>Search, search results</td><td></td><td><code>toggle_result_order</code></td></tr>
+<tr><td><code>]</code> or <code>n</code> or <code>alt+Down</code></td><td>Next message in thread</td><td>List, thread, reader</td><td></td><td><code>next_in_thread</code></td></tr>
+<tr><td><code>[</code> or <code>p</code> or <code>alt+Up</code></td><td>Previous message in thread</td><td>List, thread, reader</td><td></td><td><code>prev_in_thread</code></td></tr>
+<tr><td><code>Z</code></td><td>Fold or unfold this message</td><td>Thread</td><td></td><td><code>toggle_fold</code></td></tr>
+<tr><td><code>ctrl+o</code></td><td>View original</td><td>List, thread, reader</td><td></td><td><code>view_original</code></td></tr>
+<tr><td><code>ctrl+shift+o</code> or <code>alt+o</code></td><td>Reader view</td><td>List, thread, reader</td><td></td><td><code>toggle_reader_view</code></td></tr>
+<tr><td><code>alt+d</code></td><td>Darken this message</td><td>List, thread, reader (not the terminal)</td><td></td><td><code>darken_message</code></td></tr>
+<tr><td><code>O</code></td><td>Show original or app colours</td><td>Reader (not the terminal)</td><td></td><td><code>switch_treatment</code></td></tr>
+<tr><td><code>ctrl+f</code></td><td>Find in message</td><td>List, thread, reader, source</td><td></td><td><code>find_in_message</code></td></tr>
+<tr><td><code>ctrl+g</code> or <code>F3</code></td><td>Next match</td><td>List, thread, reader</td><td></td><td><code>find_next</code></td></tr>
+<tr><td><code>ctrl+shift+g</code> or <code>shift+F3</code></td><td>Previous match</td><td>List, thread, reader</td><td></td><td><code>find_previous</code></td></tr>
+<tr><td><code>ctrl+plus</code> or <code>ctrl+equal</code> or <code>ctrl+KP_Add</code></td><td>Zoom in</td><td>List, thread, reader (not the terminal)</td><td></td><td><code>zoom_in</code></td></tr>
+<tr><td><code>ctrl+minus</code> or <code>ctrl+KP_Subtract</code></td><td>Zoom out</td><td>List, thread, reader (not the terminal)</td><td></td><td><code>zoom_out</code></td></tr>
+<tr><td><code>ctrl+0</code> or <code>ctrl+KP_0</code></td><td>Actual size</td><td>List, thread, reader (not the terminal)</td><td></td><td><code>zoom_reset</code></td></tr>
+<tr><td><code>;</code> or <code>ctrl+shift+e</code></td><td>Expand all</td><td>Thread</td><td></td><td><code>expand_all</code></td></tr>
+<tr><td><code>r</code> or <code>ctrl+r</code></td><td>Reply</td><td>List, thread, reader, composer, search results</td><td></td><td><code>reply</code></td></tr>
+<tr><td><code>a</code> or <code>ctrl+shift+r</code></td><td>Reply to all</td><td>List, thread, reader, composer</td><td></td><td><code>reply_all</code></td></tr>
+<tr><td><code>f</code> or <code>ctrl+shift+f</code></td><td>Forward</td><td>List, thread, reader, composer</td><td></td><td><code>forward</code></td></tr>
+<tr><td><code>e</code> or <code>ctrl+shift+a</code></td><td>Archive</td><td>List, thread, reader, digest, search results</td><td>Undoable</td><td><code>archive</code></td></tr>
+<tr><td><code>#</code> or <code>Delete</code></td><td>Delete</td><td>List, thread, reader, Filtered view, search results, calendar, calendar window</td><td>Undoable</td><td><code>delete</code></td></tr>
+<tr><td><code>v</code></td><td>Move to…</td><td>List, thread, reader, search results</td><td>Undoable</td><td><code>move</code></td></tr>
+<tr><td><code>s</code></td><td>Flag</td><td>List, thread, reader, Filtered view</td><td>Undoable</td><td><code>flag</code></td></tr>
+<tr><td><code>I</code> or <code>U</code></td><td>Mark read or unread</td><td>List, thread, reader, Filtered view, search results</td><td>Undoable</td><td><code>toggle_read</code></td></tr>
+<tr><td><code>b</code></td><td>Snooze</td><td>List, thread, reader, search results</td><td>Undoable</td><td><code>snooze</code></td></tr>
+<tr><td><code>B</code></td><td>Unsnooze</td><td>List, thread, reader</td><td>Undoable</td><td><code>unsnooze</code></td></tr>
+<tr><td><code>h</code> or <code>ctrl+h</code></td><td>Remind if no reply…</td><td>List, thread, reader, composer</td><td>Undoable</td><td><code>remind_if_no_reply</code></td></tr>
+<tr><td><code>l</code></td><td>Add label…</td><td>List, thread, reader, search results</td><td>Undoable</td><td><code>add_label</code></td></tr>
+<tr><td><code>y</code></td><td>Accept invitation</td><td>List, thread, reader, calendar, calendar window</td><td>Undo briefly</td><td><code>accept_invite</code></td></tr>
+<tr><td><code>Y</code></td><td>Decline invitation</td><td>List, thread, reader, calendar, calendar window</td><td>Undo briefly</td><td><code>decline_invite</code></td></tr>
+<tr><td><code>d</code></td><td>Digest rule…</td><td>List, thread, reader, digest</td><td></td><td><code>digest_rule</code></td></tr>
+<tr><td><code>D</code></td><td>Stop digesting this sender</td><td>Reader, digest</td><td>Undoable</td><td><code>stop_digesting_sender</code></td></tr>
+<tr><td><code>V</code></td><td>Source and verification</td><td>List, thread, reader</td><td></td><td><code>view_source</code></td></tr>
+<tr><td><code>ctrl+p</code></td><td>Print…</td><td>List, thread, reader</td><td></td><td><code>print</code></td></tr>
+<tr><td><code>t</code></td><td>Translate</td><td>Reader</td><td></td><td><code>translate_message</code></td></tr>
+<tr><td><code>S</code></td><td>Summarise thread</td><td>List, thread, reader</td><td></td><td><code>summarise_thread</code></td></tr>
+<tr><td><code>g h</code></td><td>Catch me up</td><td>List, thread, reader, search</td><td></td><td><code>catch_me_up</code></td></tr>
+<tr><td><code>g m</code></td><td>Show what was sent</td><td>List, thread, reader</td><td></td><td><code>show_model_input</code></td></tr>
+<tr><td><code>A</code></td><td>Open attachment or link…</td><td>List, thread, reader</td><td></td><td><code>open_attachment_or_link</code></td></tr>
+<tr><td><code>-</code></td><td>Dismiss marker</td><td>List, thread, reader</td><td>Undoable</td><td><code>dismiss_marker</code></td></tr>
+<tr><td><code>=</code></td><td>Dismiss order</td><td>List, thread, reader</td><td>Undoable</td><td><code>dismiss_order</code></td></tr>
+<tr><td><code>plus</code></td><td>Dismiss bill</td><td>List, thread, reader</td><td>Undoable</td><td><code>dismiss_bill</code></td></tr>
+<tr><td><code>_</code></td><td>Dismiss warning</td><td>Reader</td><td></td><td><code>dismiss_warning</code></td></tr>
+<tr><td><code>.</code></td><td>More actions</td><td>Reader</td><td></td><td><code>more_actions</code></td></tr>
+<tr><td><code>F8</code></td><td>Read beside the list or over it</td><td>List</td><td></td><td><code>toggle_reading_pane</code></td></tr>
+<tr><td><code>/</code> or <code>alt+ctrl+f</code></td><td>Search</td><td>List, thread, reader, search, folder list, search results, thread outline, calendar, calendar window</td><td></td><td><code>search</code></td></tr>
+<tr><td><code>ctrl+s</code></td><td>Save search as folder</td><td>Search, search results</td><td></td><td><code>save_search</code></td></tr>
+<tr><td><code>ctrl+BackSpace</code> or <code>alt+BackSpace</code></td><td>Back to words</td><td>Search, search results</td><td></td><td><code>back_to_words</code></td></tr>
+<tr><td><code>ctrl+Return</code></td><td>Show all results</td><td>Search (not the terminal)</td><td></td><td><code>show_all_results</code></td></tr>
+<tr><td><code>alt+Delete</code></td><td>Forget recent search</td><td>Search (not the terminal)</td><td></td><td><code>forget_recent</code></td></tr>
+<tr><td><code>alt+Return</code></td><td>Exclude suggestion</td><td>Search (not the terminal)</td><td></td><td><code>exclude_suggestion</code></td></tr>
+<tr><td><code>ctrl+bracketleft</code></td><td>Back in history</td><td>List, search results (not the terminal)</td><td></td><td><code>history_back</code></td></tr>
+<tr><td><code>ctrl+bracketright</code></td><td>Forward in history</td><td>List, search results (not the terminal)</td><td></td><td><code>history_forward</code></td></tr>
+<tr><td><code>ctrl+alt+1</code></td><td>Show threads</td><td>Search results (not the terminal)</td><td></td><td><code>results_threads</code></td></tr>
+<tr><td><code>ctrl+alt+2</code></td><td>Show files</td><td>Search results (not the terminal)</td><td></td><td><code>results_files</code></td></tr>
+<tr><td><code>ctrl+alt+3</code></td><td>Show people</td><td>Search results (not the terminal)</td><td></td><td><code>results_people</code></td></tr>
+<tr><td><code>ctrl+alt+4</code></td><td>Show events</td><td>Search results (not the terminal)</td><td></td><td><code>results_events</code></td></tr>
+<tr><td><code>alt+f</code></td><td>Filter by sender</td><td>Search results (not the terminal)</td><td></td><td><code>filter_from</code></td></tr>
+<tr><td><code>alt+t</code></td><td>Filter by recipient</td><td>Search results (not the terminal)</td><td></td><td><code>filter_to</code></td></tr>
+<tr><td><code>alt+d</code></td><td>Filter by date</td><td>Search results (not the terminal)</td><td></td><td><code>filter_date</code></td></tr>
+<tr><td><code>alt+w</code></td><td>Filter by folder</td><td>Search results (not the terminal)</td><td></td><td><code>filter_anywhere</code></td></tr>
+<tr><td><code>alt+l</code></td><td>Filter by label</td><td>Search results (not the terminal)</td><td></td><td><code>filter_label</code></td></tr>
+<tr><td><code>alt+Left</code></td><td>Earlier month</td><td>Search results (not the terminal)</td><td></td><td><code>step_range_back</code></td></tr>
+<tr><td><code>alt+Right</code></td><td>Later month</td><td>Search results (not the terminal)</td><td></td><td><code>step_range_forward</code></td></tr>
+<tr><td><code>space</code></td><td>Quick Look</td><td>Search results (not the terminal)</td><td></td><td><code>quick_look</code></td></tr>
+<tr><td><code>]</code></td><td>Next match</td><td>Search results (not the terminal)</td><td></td><td><code>next_match</code></td></tr>
+<tr><td><code>[</code></td><td>Previous match</td><td>Search results (not the terminal)</td><td></td><td><code>prev_match</code></td></tr>
+<tr><td><code>1</code></td><td>Run looser search 1</td><td>Search results (not the terminal)</td><td></td><td><code>pick_relaxation_1</code></td></tr>
+<tr><td><code>2</code></td><td>Run looser search 2</td><td>Search results (not the terminal)</td><td></td><td><code>pick_relaxation_2</code></td></tr>
+<tr><td><code>3</code></td><td>Run looser search 3</td><td>Search results (not the terminal)</td><td></td><td><code>pick_relaxation_3</code></td></tr>
+<tr><td><code>4</code></td><td>Run looser search 4</td><td>Search results (not the terminal)</td><td></td><td><code>pick_relaxation_4</code></td></tr>
+<tr><td><code>ctrl+Down</code></td><td>Save file</td><td>Search results (not the terminal)</td><td></td><td><code>save_file</code></td></tr>
+<tr><td><code>c</code> or <code>ctrl+n</code></td><td>Compose</td><td>List, thread, reader</td><td></td><td><code>compose</code></td></tr>
+<tr><td><code>ctrl+Return</code> or <code>alt+s</code> or <code>alt+Return</code></td><td>Send</td><td>Composer</td><td>Undo briefly</td><td><code>send</code></td></tr>
+<tr><td><code>ctrl+shift+Return</code> or <code>alt+S</code></td><td>Schedule send…</td><td>Composer</td><td></td><td><code>schedule_send</code></td></tr>
+<tr><td><code>ctrl+s</code></td><td>Save draft</td><td>Composer</td><td></td><td><code>save_draft</code></td></tr>
+<tr><td><code>ctrl+d</code></td><td>Discard draft</td><td>Composer</td><td>Asks first</td><td><code>discard_draft</code></td></tr>
+<tr><td><code>ctrl+shift+m</code> or <code>alt+m</code></td><td>Mark as sent</td><td>List, composer</td><td></td><td><code>mark_sent</code></td></tr>
+<tr><td><code>ctrl+shift+y</code> or <code>alt+r</code></td><td>Retry send</td><td>List, composer</td><td></td><td><code>retry_send</code></td></tr>
+<tr><td><code>ctrl+shift+x</code> or <code>alt+x</code></td><td>Cancel send</td><td>List, composer</td><td></td><td><code>cancel_send</code></td></tr>
+<tr><td><code>ctrl+shift+a</code> or <code>alt+a</code></td><td>Attach file…</td><td>Composer</td><td></td><td><code>attach_file</code></td></tr>
+<tr><td><code>ctrl+shift+c</code> or <code>alt+c</code></td><td>Cc and Bcc</td><td>Composer</td><td></td><td><code>copy_fields</code></td></tr>
+<tr><td><code>ctrl+shift+g</code> or <code>alt+g</code></td><td>Insert image…</td><td>Composer</td><td></td><td><code>insert_image</code></td></tr>
+<tr><td><code>ctrl+shift+e</code> or <code>alt+shift+e</code></td><td>Edit in external editor</td><td>Composer (terminal)</td><td></td><td><code>edit_externally</code></td></tr>
+<tr><td><code>ctrl+shift+p</code> or <code>alt+p</code></td><td>Toggle preview</td><td>Composer (terminal)</td><td></td><td><code>toggle_preview</code></td></tr>
+<tr><td><code>ctrl+b</code></td><td>Bold</td><td>Composer</td><td></td><td><code>bold</code></td></tr>
+<tr><td><code>ctrl+i</code> or <code>alt+i</code></td><td>Italic</td><td>Composer</td><td></td><td><code>italic</code></td></tr>
+<tr><td><code>ctrl+alt+1</code> or <code>alt+1</code></td><td>Heading 1</td><td>Composer</td><td></td><td><code>heading_1</code></td></tr>
+<tr><td><code>ctrl+alt+2</code> or <code>alt+2</code></td><td>Heading 2</td><td>Composer</td><td></td><td><code>heading_2</code></td></tr>
+<tr><td><code>ctrl+alt+3</code> or <code>alt+3</code></td><td>Heading 3</td><td>Composer</td><td></td><td><code>heading_3</code></td></tr>
+<tr><td><code>ctrl+alt+4</code> or <code>alt+4</code></td><td>Heading 4</td><td>Composer</td><td></td><td><code>heading_4</code></td></tr>
+<tr><td><code>ctrl+alt+5</code> or <code>alt+5</code></td><td>Heading 5</td><td>Composer</td><td></td><td><code>heading_5</code></td></tr>
+<tr><td><code>ctrl+alt+6</code> or <code>alt+6</code></td><td>Heading 6</td><td>Composer</td><td></td><td><code>heading_6</code></td></tr>
+<tr><td><code>ctrl+alt+0</code> or <code>alt+0</code></td><td>Normal text</td><td>Composer</td><td></td><td><code>normal_text</code></td></tr>
+<tr><td><code>ctrl+shift+8</code> or <code>alt+8</code></td><td>Bulleted list</td><td>Composer</td><td></td><td><code>bullet_list</code></td></tr>
+<tr><td><code>ctrl+shift+7</code> or <code>alt+7</code></td><td>Numbered list</td><td>Composer</td><td></td><td><code>numbered_list</code></td></tr>
+<tr><td><code>ctrl+shift+k</code> or <code>alt+k</code></td><td>Insert link…</td><td>Composer</td><td></td><td><code>insert_link</code></td></tr>
+<tr><td><code>ctrl+shift+j</code> or <code>alt+j</code></td><td>Suggest a subject</td><td>Composer</td><td></td><td><code>suggest_subject</code></td></tr>
+<tr><td><code>ctrl+shift+9</code> or <code>alt+9</code></td><td>Quote block</td><td>Composer</td><td></td><td><code>quote_block</code></td></tr>
+<tr><td><code>ctrl+shift+s</code> or <code>alt+asciitilde</code></td><td>Strikethrough</td><td>Composer</td><td></td><td><code>strikethrough</code></td></tr>
+<tr><td><code>ctrl+e</code> or <code>alt+grave</code></td><td>Inline code</td><td>Composer</td><td></td><td><code>inline_code</code></td></tr>
+<tr><td><code>ctrl+alt+c</code> or <code>alt+C</code></td><td>Code block</td><td>Composer</td><td></td><td><code>code_block</code></td></tr>
+<tr><td><code>ctrl+alt+C</code></td><td>Code language</td><td>Composer (not the terminal)</td><td></td><td><code>code_language</code></td></tr>
+<tr><td><code>ctrl+shift+6</code> or <code>alt+t</code></td><td>Task list</td><td>Composer</td><td></td><td><code>task_list</code></td></tr>
+<tr><td><code>ctrl+alt+x</code> or <code>alt+X</code></td><td>Done or not done</td><td>Composer</td><td></td><td><code>toggle_task</code></td></tr>
+<tr><td><code>ctrl+bracketright</code> or <code>alt+greater</code></td><td>Indent</td><td>Composer</td><td></td><td><code>indent</code></td></tr>
+<tr><td><code>ctrl+bracketleft</code> or <code>alt+less</code></td><td>Outdent</td><td>Composer</td><td></td><td><code>outdent</code></td></tr>
+<tr><td><code>ctrl+alt+minus</code> or <code>alt+minus</code></td><td>Divider</td><td>Composer</td><td></td><td><code>divider</code></td></tr>
+<tr><td><code>shift+Return</code></td><td>Line break</td><td>Composer (not the terminal)</td><td></td><td><code>line_break</code></td></tr>
+<tr><td><code>ctrl+shift+t</code> or <code>alt+bar</code></td><td>Table</td><td>Composer</td><td></td><td><code>table</code></td></tr>
+<tr><td><code>ctrl+backslash</code> or <code>alt+backslash</code></td><td>Clear formatting</td><td>Composer</td><td></td><td><code>clear_formatting</code></td></tr>
+<tr><td><code>1</code></td><td>Add row below</td><td>Table picker (not the terminal)</td><td></td><td><code>table_row_below</code></td></tr>
+<tr><td><code>2</code></td><td>Add row above</td><td>Table picker (not the terminal)</td><td></td><td><code>table_row_above</code></td></tr>
+<tr><td><code>3</code></td><td>Add column right</td><td>Table picker (not the terminal)</td><td></td><td><code>table_column_right</code></td></tr>
+<tr><td><code>4</code></td><td>Add column left</td><td>Table picker (not the terminal)</td><td></td><td><code>table_column_left</code></td></tr>
+<tr><td><code>5</code></td><td>Delete row</td><td>Table picker (not the terminal)</td><td></td><td><code>table_delete_row</code></td></tr>
+<tr><td><code>6</code></td><td>Delete column</td><td>Table picker (not the terminal)</td><td></td><td><code>table_delete_column</code></td></tr>
+<tr><td><code>l</code></td><td>Align column left</td><td>Table picker (not the terminal)</td><td></td><td><code>table_align_left</code></td></tr>
+<tr><td><code>c</code></td><td>Align column center</td><td>Table picker (not the terminal)</td><td></td><td><code>table_align_center</code></td></tr>
+<tr><td><code>r</code></td><td>Align column right</td><td>Table picker (not the terminal)</td><td></td><td><code>table_align_right</code></td></tr>
+<tr><td><code>Delete</code></td><td>Delete table</td><td>Table picker (not the terminal)</td><td></td><td><code>table_delete</code></td></tr>
+<tr><td><code>ctrl+alt+v</code> or <code>alt+V</code></td><td>Paste as Markdown</td><td>Composer (not the terminal)</td><td></td><td><code>paste_markdown</code></td></tr>
+<tr><td><code>ctrl+alt+f</code> or <code>alt+F</code></td><td>Formatting</td><td>Composer (not the terminal)</td><td></td><td><code>formatting</code></td></tr>
+<tr><td><code>ctrl+alt+s</code></td><td>Edit as Markdown or rich text</td><td>Composer (not the terminal)</td><td></td><td><code>toggle_markdown_source</code></td></tr>
+<tr><td><code>ctrl+alt+i</code> or <code>alt+I</code></td><td>Download and attach image</td><td>Composer</td><td></td><td><code>attach_remote_image</code></td></tr>
+<tr><td><code>z</code> or <code>ctrl+z</code></td><td>Undo</td><td>List, thread, reader, account list, digest, Filtered view, search results, calendar, calendar window</td><td></td><td><code>undo</code></td></tr>
+<tr><td><code>ctrl+k</code></td><td>Command palette</td><td>Everywhere</td><td></td><td><code>command_palette</code></td></tr>
+<tr><td><code>?</code></td><td>Keyboard shortcuts</td><td>List, thread, reader, calendar, calendar window</td><td></td><td><code>cheat_sheet</code></td></tr>
+<tr><td><code>ctrl+comma</code> or <code>alt+comma</code></td><td>Settings</td><td>Everywhere</td><td></td><td><code>settings</code></td></tr>
+<tr><td><code>ctrl+shift+n</code> or <code>alt+n</code></td><td>Add account</td><td>Everywhere</td><td></td><td><code>add_account</code></td></tr>
+<tr><td><code>ctrl+e</code></td><td>Edit configuration</td><td>List, thread, reader</td><td></td><td><code>edit_config</code></td></tr>
+<tr><td><code>ctrl+q</code></td><td>Quit Postio</td><td>Everywhere</td><td></td><td><code>quit</code></td></tr>
+<tr><td><code>alt+i</code></td><td>Show remote images</td><td>List, thread, reader</td><td></td><td><code>show_images</code></td></tr>
+<tr><td><code>alt+I</code></td><td>Always show images from this sender</td><td>List, thread, reader</td><td></td><td><code>always_show_images</code></td></tr>
+<tr><td><code>M</code></td><td>Unsubscribe from this list</td><td>List, thread, reader, digest</td><td></td><td><code>unsubscribe</code></td></tr>
+<tr><td><code>C</code></td><td>Clear what the list sent</td><td>List, thread, reader, digest</td><td>Undoable</td><td><code>clear_list_mail</code></td></tr>
+<tr><td><code>g l</code></td><td>Go to folders</td><td>List, thread, reader, search</td><td></td><td><code>go_to_folders</code></td></tr>
+<tr><td><code>g i</code></td><td>Go to inbox</td><td>List, thread, reader, search, folder list, digest, Filtered view, calendar, calendar window</td><td></td><td><code>go_to_inbox</code></td></tr>
+<tr><td><code>g d</code></td><td>Go to drafts</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_drafts</code></td></tr>
+<tr><td><code>g t</code></td><td>Go to sent</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_sent</code></td></tr>
+<tr><td><code>g s</code></td><td>Go to flagged</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_flagged</code></td></tr>
+<tr><td><code>g a</code></td><td>Go to archive</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_archive</code></td></tr>
+<tr><td><code>g b</code></td><td>Go to snoozed</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_snoozed</code></td></tr>
+<tr><td><code>g o</code></td><td>Go to outbox</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_outbox</code></td></tr>
+<tr><td><code>g j</code></td><td>Go to junk</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_junk</code></td></tr>
+<tr><td><code>g #</code></td><td>Go to trash</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_trash</code></td></tr>
+<tr><td><code>g f</code></td><td>Go to Filtered</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_filtered</code></td></tr>
+<tr><td><code>g r</code></td><td>Go to digest rules</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_digest_rules</code></td></tr>
+<tr><td><code>alt+1</code></td><td>Saved search 1</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>saved_search_1</code></td></tr>
+<tr><td><code>alt+2</code></td><td>Saved search 2</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>saved_search_2</code></td></tr>
+<tr><td><code>alt+3</code></td><td>Saved search 3</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>saved_search_3</code></td></tr>
+<tr><td><code>alt+4</code></td><td>Saved search 4</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>saved_search_4</code></td></tr>
+<tr><td><code>!</code></td><td>Show only what has an action</td><td>List, search results</td><td></td><td><code>toggle_has_action</code></td></tr>
+<tr><td><code>Return</code></td><td>Enable or disable account</td><td>Account list</td><td></td><td><code>toggle_account_enabled</code></td></tr>
+<tr><td><code>Delete</code></td><td>Remove account</td><td>Account list</td><td>Undoable</td><td><code>remove_account</code></td></tr>
+<tr><td><code>c</code></td><td>Update account credential</td><td>Account list</td><td></td><td><code>update_credential</code></td></tr>
+<tr><td><code>r</code></td><td>Rebuild search index</td><td>Account list</td><td></td><td><code>rebuild_account_index</code></td></tr>
+<tr><td><code>m</code></td><td>Set as default account</td><td>Account list</td><td></td><td><code>set_default_account</code></td></tr>
+<tr><td><code>M</code></td><td>Map mailbox role</td><td>Account list</td><td>Undoable</td><td><code>map_mailbox_role</code></td></tr>
+<tr><td><code>F2</code></td><td>Rename folder</td><td>List, folder list, picker</td><td>Undoable</td><td><code>rename_folder</code></td></tr>
+<tr><td><code>F7</code></td><td>New folder</td><td>List, folder list</td><td>Undoable</td><td><code>create_folder</code></td></tr>
+<tr><td><code>shift+F7</code></td><td>Delete folder</td><td>List, folder list, picker</td><td>Undoable</td><td><code>delete_folder</code></td></tr>
+<tr><td><code>g n</code></td><td>Next scope</td><td>List, folder list</td><td></td><td><code>next_scope</code></td></tr>
+<tr><td><code>F5</code></td><td>Refresh</td><td>List, thread, reader</td><td></td><td><code>refresh</code></td></tr>
+<tr><td><code>Page_Down</code> or <code>space</code></td><td>Scroll reading pane down</td><td>List, thread, reader</td><td></td><td><code>scroll_reader_down</code></td></tr>
+<tr><td><code>Page_Up</code> or <code>shift+space</code></td><td>Scroll reading pane up</td><td>List, thread, reader</td><td></td><td><code>scroll_reader_up</code></td></tr>
+<tr><td><code>0</code></td><td>Choose option 0</td><td>Picker</td><td></td><td><code>picker_choose_0</code></td></tr>
+<tr><td><code>1</code></td><td>Choose option 1</td><td>Picker</td><td></td><td><code>picker_choose_1</code></td></tr>
+<tr><td><code>2</code></td><td>Choose option 2</td><td>Picker</td><td></td><td><code>picker_choose_2</code></td></tr>
+<tr><td><code>3</code></td><td>Choose option 3</td><td>Picker</td><td></td><td><code>picker_choose_3</code></td></tr>
+<tr><td><code>4</code></td><td>Choose option 4</td><td>Picker</td><td></td><td><code>picker_choose_4</code></td></tr>
+<tr><td><code>5</code></td><td>Choose option 5</td><td>Picker</td><td></td><td><code>picker_choose_5</code></td></tr>
+<tr><td><code>6</code></td><td>Choose option 6</td><td>Picker</td><td></td><td><code>picker_choose_6</code></td></tr>
+<tr><td><code>7</code></td><td>Choose option 7</td><td>Picker</td><td></td><td><code>picker_choose_7</code></td></tr>
+<tr><td><code>8</code></td><td>Choose option 8</td><td>Picker</td><td></td><td><code>picker_choose_8</code></td></tr>
+<tr><td><code>9</code></td><td>Choose option 9</td><td>Picker</td><td></td><td><code>picker_choose_9</code></td></tr>
+<tr><td><code>tab</code></td><td>Type a date</td><td>Picker</td><td></td><td><code>picker_type_date</code></td></tr>
+<tr><td><code>space</code></td><td>Toggle option</td><td>Picker</td><td></td><td><code>picker_toggle</code></td></tr>
+<tr><td><code>Return</code></td><td>Confirm</td><td>Picker</td><td></td><td><code>picker_confirm</code></td></tr>
+<tr><td><code>]</code></td><td>Next reference</td><td>Digest</td><td></td><td><code>next_reference</code></td></tr>
+<tr><td><code>[</code></td><td>Previous reference</td><td>Digest</td><td></td><td><code>prev_reference</code></td></tr>
+<tr><td><code>tab</code></td><td>Summary or messages</td><td>Digest</td><td></td><td><code>toggle_digest_summary</code></td></tr>
+<tr><td><code>R</code></td><td>Restore to inbox</td><td>Filtered view</td><td>Undoable</td><td><code>restore_filtered</code></td></tr>
+<tr><td><code>1</code></td><td>Reason 1</td><td>Filtered view</td><td></td><td><code>filtered_tab_1</code></td></tr>
+<tr><td><code>2</code></td><td>Reason 2</td><td>Filtered view</td><td></td><td><code>filtered_tab_2</code></td></tr>
+<tr><td><code>3</code></td><td>Reason 3</td><td>Filtered view</td><td></td><td><code>filtered_tab_3</code></td></tr>
+<tr><td><code>4</code></td><td>Reason 4</td><td>Filtered view</td><td></td><td><code>filtered_tab_4</code></td></tr>
+<tr><td><code>5</code></td><td>Reason 5</td><td>Filtered view</td><td></td><td><code>filtered_tab_5</code></td></tr>
+<tr><td><code>6</code></td><td>Reason 6</td><td>Filtered view</td><td></td><td><code>filtered_tab_6</code></td></tr>
+<tr><td><code>7</code></td><td>Reason 7</td><td>Filtered view</td><td></td><td><code>filtered_tab_7</code></td></tr>
+<tr><td><code>1</code></td><td>Verification</td><td>Source</td><td></td><td><code>source_tab_verification</code></td></tr>
+<tr><td><code>2</code></td><td>Headers</td><td>Source</td><td></td><td><code>source_tab_headers</code></td></tr>
+<tr><td><code>3</code></td><td>Raw</td><td>Source</td><td></td><td><code>source_tab_raw</code></td></tr>
+<tr><td><code>ctrl+c</code></td><td>Copy all</td><td>Source</td><td></td><td><code>copy_source</code></td></tr>
+<tr><td><code>ctrl+s</code></td><td>Save as .eml…</td><td>Source</td><td></td><td><code>save_source</code></td></tr>
+<tr><td><code>Return</code></td><td>Show</td><td>Source</td><td></td><td><code>unfold_part</code></td></tr>
+<tr><td><code>a</code></td><td>Accept this key</td><td>Source</td><td>Undoable</td><td><code>accept_key</code></td></tr>
+<tr><td><code>x</code></td><td>Forget this key</td><td>Source</td><td>Undoable</td><td><code>forget_key</code></td></tr>
+<tr><td><code>i</code></td><td>Import key…</td><td>Source</td><td></td><td><code>import_key</code></td></tr>
+<tr><td><code>F</code></td><td>Filter what is in the inbox…</td><td>List</td><td>Undoable</td><td><code>sweep_inbox</code></td></tr>
+<tr><td><code>T</code></td><td>Capture a task…</td><td>List, thread, reader, capture sheet</td><td></td><td><code>capture_task</code></td></tr>
+<tr><td><code>N</code></td><td>Capture a note…</td><td>List, thread, reader, capture sheet</td><td></td><td><code>capture_note</code></td></tr>
+<tr><td><code>ctrl+p</code></td><td>Change project</td><td>Capture sheet</td><td></td><td><code>capture_change_project</code></td></tr>
+<tr><td><code>alt+s</code></td><td>Use the subject instead</td><td>Capture sheet</td><td></td><td><code>capture_use_subject</code></td></tr>
+<tr><td><code>ctrl+Return</code> or <code>alt+Return</code></td><td>Add to the vault</td><td>Capture sheet</td><td></td><td><code>capture_write</code></td></tr>
+<tr><td><code>L</code></td><td>Digest mail like this</td><td>List</td><td></td><td><code>digest_like_this</code></td></tr>
+<tr><td><code>E</code></td><td>Event from this message</td><td>Reader (not the terminal)</td><td></td><td><code>event_from_message</code></td></tr>
+<tr><td><code>P</code></td><td>Contact from this signature</td><td>Reader (not the terminal)</td><td></td><td><code>contact_from_signature</code></td></tr>
+<tr><td><code>ctrl+alt+a</code></td><td>Add what the notice offers</td><td>Reader (not the terminal)</td><td>Undoable</td><td><code>accept_offer</code></td></tr>
+<tr><td><code>ctrl+j</code> or <code>alt+J</code></td><td>Suggest a reply</td><td>Composer</td><td></td><td><code>suggest_reply</code></td></tr>
+<tr><td><code>ctrl+alt+w</code></td><td>Rewrite shorter</td><td>Composer</td><td></td><td><code>rewrite_shorter</code></td></tr>
+<tr><td><code>ctrl+alt+k</code></td><td>Rewrite friendlier</td><td>Composer</td><td></td><td><code>rewrite_friendlier</code></td></tr>
+<tr><td><code>ctrl+alt+p</code></td><td>Rewrite more formal</td><td>Composer</td><td></td><td><code>rewrite_formal</code></td></tr>
+<tr><td><code>ctrl+alt+g</code></td><td>Fix spelling and grammar</td><td>Composer</td><td></td><td><code>fix_grammar</code></td></tr>
+<tr><td><code>ctrl+shift+l</code></td><td>Translate my reply</td><td>Composer (not the terminal)</td><td></td><td><code>translate_reply</code></td></tr>
+<tr><td><code>ctrl+alt+j</code> or <code>alt+u</code></td><td>Use the suggestion</td><td>Composer</td><td></td><td><code>use_suggestion</code></td></tr>
+<tr><td><code>ctrl+alt+d</code></td><td>Dismiss the suggestion</td><td>Composer</td><td></td><td><code>dismiss_suggestion</code></td></tr>
+<tr><td><code>g c</code></td><td>Contacts</td><td>List, thread, reader, search, folder list, calendar, calendar window (not the terminal)</td><td></td><td><code>open_contacts</code></td></tr>
+<tr><td><code>i</code></td><td>Contact popover</td><td>List, thread, reader, search results (not the terminal)</td><td></td><td><code>contact_popover</code></td></tr>
+<tr><td><code>ctrl+i</code></td><td>Open card</td><td>(not the terminal)</td><td></td><td><code>contact_open_card</code></td></tr>
+<tr><td><code>ctrl+Return</code></td><td>Add contact</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_add</code></td></tr>
+<tr><td><code>ctrl+BackSpace</code></td><td>Ignore sender</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_ignore</code></td></tr>
+<tr><td><code>Left</code></td><td>Arrival: previous</td><td>(not the terminal)</td><td></td><td><code>contact_arrival_prev</code></td></tr>
+<tr><td><code>Right</code></td><td>Arrival: next</td><td>(not the terminal)</td><td></td><td><code>contact_arrival_next</code></td></tr>
+<tr><td><code>0</code></td><td>Choose where this sender’s mail arrives</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_set_arrival</code></td></tr>
+<tr><td><code>Return</code> or <code>o</code></td><td>Show mail</td><td>(not the terminal)</td><td></td><td><code>contact_show_mail</code></td></tr>
+<tr><td><code>c</code></td><td>Write to</td><td>(not the terminal)</td><td></td><td><code>contact_compose</code></td></tr>
+<tr><td><code>/</code></td><td>Filter contacts</td><td>(not the terminal)</td><td></td><td><code>contacts_filter</code></td></tr>
+<tr><td><code>[</code></td><td>Previous kind tab</td><td>(not the terminal)</td><td></td><td><code>contacts_tab_previous</code></td></tr>
+<tr><td><code>]</code></td><td>Next kind tab</td><td>(not the terminal)</td><td></td><td><code>contacts_tab_next</code></td></tr>
+<tr><td><code>v e</code></td><td>Everyone from mail</td><td>(not the terminal)</td><td></td><td><code>contacts_toggle_everyone</code></td></tr>
+<tr><td><code>m</code></td><td>Merge</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_join</code></td></tr>
+<tr><td><code>plus</code></td><td>Add address</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_add_address</code></td></tr>
+<tr><td><code>-</code></td><td>Detach address</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_detach_address</code></td></tr>
+<tr><td><code>P</code></td><td>Use this address first</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_set_preferred</code></td></tr>
+<tr><td><code>ctrl+shift+n</code></td><td>New contact</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_new</code></td></tr>
+<tr><td><code>ctrl+e</code></td><td>Edit contact</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_edit</code></td></tr>
+<tr><td><code>ctrl+s</code></td><td>Save contact</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_save</code></td></tr>
+<tr><td><code>d</code> or <code>Delete</code></td><td>Delete</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_delete</code></td></tr>
+<tr><td><code>r</code></td><td>Restore contact</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_restore</code></td></tr>
+<tr><td><code>v d</code></td><td>Deleted contacts</td><td>(not the terminal)</td><td></td><td><code>contacts_toggle_deleted</code></td></tr>
+<tr><td><code>g w</code></td><td>Review contacts</td><td>List, thread, reader, search, folder list, calendar, calendar window (not the terminal)</td><td></td><td><code>contacts_suggestions</code></td></tr>
+<tr><td><code>n</code></td><td>Not the same person</td><td>(not the terminal)</td><td></td><td><code>suggestion_dismiss</code></td></tr>
+<tr><td><code>g n</code></td><td>New group</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_group_new</code></td></tr>
+<tr><td><code>R</code></td><td>Rename group</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_group_rename</code></td></tr>
+<tr><td><code>l</code></td><td>Add to group</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_group_add</code></td></tr>
+<tr><td><code>L</code></td><td>Remove from group</td><td>(not the terminal)</td><td>Undoable</td><td><code>contact_group_remove</code></td></tr>
+<tr><td><code>v i</code></td><td>Import contacts</td><td>(not the terminal)</td><td></td><td><code>contacts_import</code></td></tr>
+<tr><td><code>v x</code></td><td>Export contacts</td><td>(not the terminal)</td><td></td><td><code>contacts_export</code></td></tr>
+<tr><td><code>Right</code></td><td>Expand thread</td><td>List, Filtered view, search results (not the terminal)</td><td></td><td><code>expand_thread</code></td></tr>
+<tr><td><code>Left</code></td><td>Collapse thread</td><td>List, Filtered view, search results (not the terminal)</td><td></td><td><code>collapse_thread</code></td></tr>
+<tr><td><code>{</code></td><td>First message in thread</td><td>Reader (not the terminal)</td><td></td><td><code>first_in_thread</code></td></tr>
+<tr><td><code>}</code></td><td>Latest message in thread</td><td>Reader (not the terminal)</td><td></td><td><code>latest_in_thread</code></td></tr>
+<tr><td><code>g u</code></td><td>First unread message in thread</td><td>Reader, thread outline (not the terminal)</td><td></td><td><code>first_unread_in_thread</code></td></tr>
+<tr><td><code>u</code></td><td>First unread message</td><td>Thread outline (not the terminal)</td><td></td><td><code>outline_first_unread</code></td></tr>
+<tr><td><code>alt+t</code></td><td>Thread outline</td><td>List, reader (not the terminal)</td><td></td><td><code>thread_outline</code></td></tr>
+<tr><td><code>alt+period</code></td><td>Thread menu</td><td>Reader (not the terminal)</td><td></td><td><code>thread_menu</code></td></tr>
+<tr><td><code>alt+e</code></td><td>Reply to latest message</td><td>List, reader, composer, search results (not the terminal)</td><td></td><td><code>reply_to_latest</code></td></tr>
+<tr><td><code>m</code></td><td>Mute thread</td><td>List, reader, search results (not the terminal)</td><td>Undoable</td><td><code>mute_thread</code></td></tr>
+<tr><td><code>alt+shift+s</code></td><td>Split into its own thread</td><td>Reader (not the terminal)</td><td>Undoable</td><td><code>split_thread</code></td></tr>
+<tr><td><code>alt+v</code></td><td>Move this message</td><td>List, reader, search results (not the terminal)</td><td>Undoable</td><td><code>move_this_message</code></td></tr>
+<tr><td><code>alt+Delete</code></td><td>Delete this message</td><td>List, reader, search results (not the terminal)</td><td>Undoable</td><td><code>delete_this_message</code></td></tr>
+<tr><td><code>1</code></td><td>Forward this message</td><td>Forward chooser (not the terminal)</td><td></td><td><code>forward_what_1</code></td></tr>
+<tr><td><code>2</code></td><td>Forward the whole thread</td><td>Forward chooser (not the terminal)</td><td></td><td><code>forward_what_2</code></td></tr>
+<tr><td><code>3</code></td><td>Forward the attachments</td><td>Forward chooser (not the terminal)</td><td></td><td><code>forward_what_3</code></td></tr>
+<tr><td><code>ctrl+shift+Down</code></td><td>Show newer messages</td><td>Composer (not the terminal)</td><td></td><td><code>show_newer</code></td></tr>
+<tr><td><code>ctrl+shift+q</code></td><td>Expand quoted text</td><td>Composer (not the terminal)</td><td></td><td><code>expand_quoted</code></td></tr>
+<tr><td><code>g e</code> or <code>ctrl+2</code></td><td>Calendar</td><td>List, thread, reader, search, folder list, search results, calendar, calendar window</td><td></td><td><code>go_to_calendar</code></td></tr>
+<tr><td><code>[</code></td><td>Earlier</td><td>Calendar, calendar window</td><td></td><td><code>calendar_previous</code></td></tr>
+<tr><td><code>]</code></td><td>Later</td><td>Calendar, calendar window</td><td></td><td><code>calendar_next</code></td></tr>
+<tr><td><code>.</code></td><td>Today</td><td>Calendar, calendar window</td><td></td><td><code>calendar_today</code></td></tr>
+<tr><td><code>ctrl+1</code></td><td>Mail</td><td>List, thread, reader, search, folder list, search results, calendar, calendar window (not the terminal)</td><td></td><td><code>go_to_mail</code></td></tr>
+<tr><td><code>g y</code> or <code>ctrl+3</code></td><td>Today</td><td>List, thread, reader, search, folder list, search results, calendar, calendar window</td><td></td><td><code>go_to_today</code></td></tr>
+<tr><td><code>1</code></td><td>Day</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendar_day</code></td></tr>
+<tr><td><code>2</code></td><td>Plan</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendar_plan</code></td></tr>
+<tr><td><code>3</code></td><td>Week</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendar_week</code></td></tr>
+<tr><td><code>4</code></td><td>Month</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendar_month</code></td></tr>
+<tr><td><code>h</code></td><td>Previous day</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendar_previous_day</code></td></tr>
+<tr><td><code>l</code></td><td>Next day</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendar_next_day</code></td></tr>
+<tr><td><code>ctrl+shift+o</code></td><td>Open in its own window</td><td>Composer, calendar (not the terminal)</td><td></td><td><code>pop_out</code></td></tr>
+<tr><td><code>ctrl+shift+o</code></td><td>Back into the main window</td><td>Calendar window, composer window (not the terminal)</td><td></td><td><code>pop_in</code></td></tr>
+<tr><td><code>ctrl+w</code></td><td>Close window</td><td>Everywhere (not the terminal)</td><td></td><td><code>close_window</code></td></tr>
+<tr><td><code>c</code></td><td>New event</td><td>Calendar, calendar window</td><td>Undoable</td><td><code>new_event</code></td></tr>
+<tr><td><code>ctrl+e</code></td><td>Edit event</td><td>Calendar, calendar window</td><td>Undoable</td><td><code>edit_event</code></td></tr>
+<tr><td><code>v</code></td><td>Move to…</td><td>Calendar, calendar window</td><td>Undoable</td><td><code>move_event</code></td></tr>
+<tr><td><code>ctrl+shift+d</code> or <code>alt+D</code></td><td>Duplicate</td><td>Calendar, calendar window</td><td>Undoable</td><td><code>duplicate_event</code></td></tr>
+<tr><td><code>alt+y</code></td><td>Accept tentatively</td><td>List, thread, reader, calendar, calendar window</td><td>Undo briefly</td><td><code>tentative_invite</code></td></tr>
+<tr><td><code>ctrl+s</code></td><td>Save</td><td>Calendar, calendar window</td><td>Undoable</td><td><code>save_event</code></td></tr>
+<tr><td><code>ctrl+Return</code> or <code>alt+Return</code></td><td>Save and send</td><td>Calendar, calendar window</td><td>Undo briefly</td><td><code>save_and_send_event</code></td></tr>
+<tr><td><code>E</code></td><td>Email attendees</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>email_attendees</code></td></tr>
+<tr><td><code>r</code></td><td>Reschedule</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>reschedule_event</code></td></tr>
+<tr><td><code>p</code></td><td>Propose a time</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>propose_time</code></td></tr>
+<tr><td><code>ctrl+j</code></td><td>Join the call</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>join_call</code></td></tr>
+<tr><td><code>C</code></td><td>Calendars…</td><td>Calendar, calendar window (not the terminal)</td><td></td><td><code>calendars_popover</code></td></tr>
+<tr><td><code>1</code></td><td>Show or hide calendar 1</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_1</code></td></tr>
+<tr><td><code>2</code></td><td>Show or hide calendar 2</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_2</code></td></tr>
+<tr><td><code>3</code></td><td>Show or hide calendar 3</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_3</code></td></tr>
+<tr><td><code>4</code></td><td>Show or hide calendar 4</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_4</code></td></tr>
+<tr><td><code>5</code></td><td>Show or hide calendar 5</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_5</code></td></tr>
+<tr><td><code>6</code></td><td>Show or hide calendar 6</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_6</code></td></tr>
+<tr><td><code>7</code></td><td>Show or hide calendar 7</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_7</code></td></tr>
+<tr><td><code>8</code></td><td>Show or hide calendar 8</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_8</code></td></tr>
+<tr><td><code>9</code></td><td>Show or hide calendar 9</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>toggle_calendar_9</code></td></tr>
+<tr><td><code>0</code></td><td>Show all calendars</td><td>The Calendars popover (not the terminal)</td><td></td><td><code>show_all_calendars</code></td></tr>
+<tr><td><code>j</code> or <code>Down</code></td><td>Next field that differs</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>conflict_next_field</code></td></tr>
+<tr><td><code>k</code> or <code>Up</code></td><td>Previous field that differs</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>conflict_previous_field</code></td></tr>
+<tr><td><code>h</code> or <code>Left</code></td><td>Choose this computer’s</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>conflict_choose_mine</code></td></tr>
+<tr><td><code>l</code> or <code>Right</code></td><td>Choose the other side’s</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>conflict_choose_theirs</code></td></tr>
+<tr><td><code>1</code></td><td>Keep mine</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>keep_mine</code></td></tr>
+<tr><td><code>2</code></td><td>Keep theirs</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>keep_theirs</code></td></tr>
+<tr><td><code>Return</code></td><td>Save the mix</td><td>The conflict dialog (not the terminal)</td><td></td><td><code>save_mix</code></td></tr>
+<tr><td><code>g p</code></td><td>Go to cleanup proposals</td><td>List, thread, reader, search, folder list, calendar, calendar window</td><td></td><td><code>go_to_proposals</code></td></tr>
+<tr><td><code>#</code> or <code>Delete</code></td><td>Accept the cleanup</td><td>A cleanup proposal</td><td>Undoable</td><td><code>accept_proposal</code></td></tr>
+<tr><td><code>-</code></td><td>Dismiss the cleanup</td><td>A cleanup proposal</td><td></td><td><code>dismiss_proposal</code></td></tr>
+<tr><td><code>j</code> or <code>Down</code></td><td>Next proposal</td><td>A cleanup proposal</td><td></td><td><code>next_proposal</code></td></tr>
+<tr><td><code>k</code> or <code>Up</code></td><td>Previous proposal</td><td>A cleanup proposal</td><td></td><td><code>previous_proposal</code></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="the-one-box"><a class="header" href="#the-one-box">The one box</a></h2>
+<p><code>/</code> opens one box in the header, and it answers more than one
+question. Typing searches mail; a character typed into an empty box
+chooses what else to ask, and is absorbed into a marker on the field
+rather than staying in the query. Backspace at the start gives the
+mode back and keeps what was typed.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Typed</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><em>(nothing)</em></td><td>Search all mail</td></tr>
+<tr><td><code>&gt;</code></td><td>Run a command</td></tr>
+<tr><td><code>#</code></td><td>Go to a folder</td></tr>
+<tr><td><code>@</code></td><td>Find a correspondent</td></tr>
+<tr><td><code>+</code></td><td>Add a label</td></tr>
+</tbody>
+</table>
+</div>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="configuration-reference"><a class="header" href="#configuration-reference">Configuration reference</a></h1>
+<!-- Generated from `postio-config`'s schema by
+`crates/postio-config/tests/config_suite/config_doc.rs`. Do not edit by hand:
+change the schema and run `POSTIO_UPDATE_DOCS=1 cargo test -p postio-config`. -->
+<p><code>~/.config/postio/config.toml</code> is the settings – there is no separate
+store. A missing or empty file is not an error: every key below has a
+working default, and Postio writes a starter file on first run so
+there is something to find and edit rather than a blank buffer. The
+file is watched and re-parsed live; a key this build does not
+recognise survives a round trip untouched, in case a newer Postio
+wrote it.</p>
+<h2 id="ui"><a class="header" href="#ui"><code>[ui]</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>density</code></td><td>string</td><td><code>"airy"</code></td><td>Message-list row height: <code>airy</code>, <code>comfortable</code> or <code>compact</code>.</td></tr>
+<tr><td><code>theme</code></td><td>string</td><td><code>"system"</code></td><td>Light/dark preference: <code>system</code> (follows the desktop), <code>light</code> or <code>dark</code>.</td></tr>
+<tr><td><code>show_hover_actions</code></td><td>boolean</td><td><code>true</code></td><td>Show per-row actions when the pointer rests over a row.</td></tr>
+<tr><td><code>sender_avatars</code></td><td>boolean</td><td><code>true</code></td><td>Show each row’s sender-initials chip.</td></tr>
+</tbody>
+</table>
+</div>
+<p>The macOS app’s appearance. The desktop app and the terminal read none of these: they follow the system’s light and dark, and draw rows at fixed heights.</p>
+<h2 id="reader"><a class="header" href="#reader"><code>[reader]</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>zoom</code></td><td>integer</td><td><code>100</code></td><td>Message size in percent, from 50 to 300; another value loads as the nearest step.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="sync"><a class="header" href="#sync"><code>[sync]</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>check_for_mail</code></td><td>string</td><td><code>"idle"</code></td><td>How Postio learns of new mail: <code>idle</code> (push on INBOX), <code>poll</code> (every <code>poll_interval_secs</code>) or <code>manual</code>.</td></tr>
+<tr><td><code>poll_interval_secs</code></td><td>integer</td><td><code>300</code></td><td>Polling interval for folders without <code>IDLE</code>, in seconds.</td></tr>
+<tr><td><code>max_connections</code></td><td>integer</td><td><code>5</code></td><td>Maximum simultaneous IMAP connections per account.</td></tr>
+<tr><td><code>sync_on_startup</code></td><td>boolean</td><td><code>true</code></td><td>Start a sync as soon as the app opens.</td></tr>
+<tr><td><code>body_fetch</code></td><td>string</td><td><code>"lazy"</code></td><td>When message bodies are downloaded: <code>lazy</code> (headers first, bodies backfilled) or <code>eager</code>.</td></tr>
+<tr><td><code>attachment_fetch</code></td><td>string</td><td><code>"on_open"</code></td><td>When an attachment’s bytes are downloaded: <code>on_open</code>, <code>eager</code>, or <code>never</code>.</td></tr>
+<tr><td><code>max_inline_bytes</code></td><td>integer</td><td><code>262144</code></td><td>The largest inline part fetched with the text, so <code>cid:</code> images read offline; <code>0</code> turns this off.</td></tr>
+<tr><td><code>initial_sync_messages</code></td><td>integer or string</td><td><code>5000</code></td><td>How many messages the first sync reaches back for, newest first, or <code>"all"</code> for everything the server has.</td></tr>
+<tr><td><code>notify</code></td><td>boolean</td><td><code>true</code></td><td>Master switch for desktop notifications on new mail.</td></tr>
+<tr><td><code>notify_roles</code></td><td>array of strings</td><td><code>["inbox"]</code></td><td>Which mailbox roles produce a notification when mail arrives in them.</td></tr>
+<tr><td><code>badge</code></td><td>boolean</td><td><code>true</code></td><td>Show the unread inbox thread count on the app’s icon (the Dock, on the Mac); nothing at zero.</td></tr>
+<tr><td><code>empty_junk_after_days</code></td><td>integer</td><td><code>0 (never)</code></td><td>Delete Junk older than this many days, here and on the server. Flagged mail stays. 0 keeps all.</td></tr>
+<tr><td><code>empty_trash_after_days</code></td><td>integer</td><td><code>0 (never)</code></td><td>Delete Trash older than this many days, here and on the server. Flagged mail stays. 0 keeps all.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="storage"><a class="header" href="#storage"><code>[storage]</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>max_bytes</code></td><td>integer</td><td><code>unset (no limit)</code></td><td>Ceiling on the local blob store, in bytes; omit for no limit. The store is a cache: it evicts only what is refetchable.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="compose"><a class="header" href="#compose"><code>[compose]</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>signature_on_reply</code></td><td>string</td><td><code>"above_quote"</code></td><td>Where the signature goes on a reply: <code>above_quote</code> or <code>below_quote</code>.</td></tr>
+<tr><td><code>signature_on_forward</code></td><td>string</td><td><code>"above_quote"</code></td><td>Where the signature goes on a forward.</td></tr>
+<tr><td><code>editor</code></td><td>string</td><td><code>""</code></td><td>The editor a draft is handed to: an application name (<code>"BBEdit"</code>), a bundle identifier (<code>"com.apple.TextEdit"</code>) or a path. Empty means the desktop’s text editor. A terminal program (<code>vim</code>) cannot be opened.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="tui"><a class="header" href="#tui"><code>[tui]</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>preview</code></td><td>string</td><td><code>"toggle"</code></td><td>How the terminal composer previews the message: <code>toggle</code> (one key swaps) or <code>split</code>.</td></tr>
+<tr><td><code>mouse</code></td><td>boolean</td><td><code>true</code></td><td>Whether the terminal frontend takes the mouse. <code>false</code> leaves the terminal’s own text selection; every key still works.</td></tr>
+<tr><td><code>colors</code></td><td>table</td><td><code>{}</code></td><td>Terminal colours by role: <code>text</code>, <code>dim</code>, <code>accent</code>, <code>selection</code>, <code>focus</code>, <code>unread</code>, <code>flagged</code>, <code>link</code>, <code>quote</code>, <code>code</code>, <code>error</code>, <code>warning</code>, <code>success</code>. A value is a colour name, a palette number or <code>#rrggbb</code>. <code>NO_COLOR</code> overrides every one.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="logging"><a class="header" href="#logging"><code>[logging]</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>level</code></td><td>string</td><td><code>"info"</code></td><td>How much to say, when <code>filter</code> does not say something more specific: <code>off</code>, <code>error</code>, <code>warn</code>, <code>info</code>, <code>debug</code> or <code>trace</code>.</td></tr>
+<tr><td><code>filter</code></td><td>string</td><td><code>""</code></td><td>A per-target override in <code>EnvFilter</code> syntax, e.g. <code>"postio_sync=debug,io_imap=trace"</code>. Empty means “just use <code>level</code>”.</td></tr>
+<tr><td><code>timestamps</code></td><td>boolean</td><td><code>true</code></td><td>Prefix each log line with the time it was emitted.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="focus"><a class="header" href="#focus"><code>[focus]</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>filtering</code></td><td>boolean</td><td><code>true</code></td><td>Focus files spam and automated updates away as they arrive. <code>false</code> stops filing new mail; what is filtered stays.</td></tr>
+<tr><td><code>reading</code></td><td>string</td><td><code>"dialog"</code></td><td>Where Enter opens a message in Focus: <code>dialog</code>, over the list, or <code>pane</code>, beside it. A window under 980 px uses the dialog. F8 switches it.</td></tr>
+<tr><td><code>after_unsubscribe</code></td><td>string</td><td><code>"archive"</code></td><td>What the notice after you unsubscribe (M) offers for the list’s mail: <code>archive</code> or <code>delete</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Focus’s settings: what it files away, what it holds into digests, and the model and vault it may use. The desktop app and the terminal read them; the macOS app reads none. The contract they are built to is <a href="../specs/007-postio-focus/contracts/config.html"><code>specs/007-postio-focus/contracts/config.md</code></a>.</p>
+<p>Focus writes to this file itself, as the settings window does, and keeps what it does not own as written. A running app picks up a change as it would an edit in <code>$EDITOR</code>.</p>
+<p>Every table below, filled in:</p>
+<pre><code class="language-toml">[focus]
+filtering = true
+reading = "dialog"
+
+[focus.filter]
+never = ["ada@example.com", "@example.org"]
+stop_markers = [{ sender = "grace@example.net", kind = "question" }]
+
+[[focus.digests]]
+name = "Newsletters"
+match = ["from:news@example.org", "from:digest@example.net"]
+cadence = "weekly"
+day = "saturday"
+at = "09:00"
+
+[focus.model]
+endpoint = "http://127.0.0.1:11434/v1"
+model = "a-small-model"
+needs_action = true
+digest_summary = true
+like_this = true
+commands_from_words = true
+attachment_summary = true
+reply_suggestion = true
+rewrite = true
+short_replies = true
+text_recognition = false
+rules_from_words = true
+event_from_prose = true
+contact_from_signature = true
+follow_ups = false
+scam_warnings = false
+gist = false
+transcription = false
+
+[focus.vault]
+path = "~/Notes"
+tasks_note = "Tasks.md"
+projects = "Projects"
+</code></pre>
+<h2 id="focusfilter"><a class="header" href="#focusfilter"><code>[focus.filter]</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>never</code></td><td>array of strings</td><td><code>[]</code></td><td>Senders never filed away. An entry is an address (<code>ada@example.com</code>) or a whole domain (<code>@example.com</code>).</td></tr>
+<tr><td><code>stop_markers</code></td><td>array of tables</td><td><code>[]</code></td><td>Marker kinds stopped per sender, each <code>{ sender, kind }</code> with <code>kind</code> <code>question</code> or <code>todo</code>. Written after three dismissals; undo removes it.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Validation reports an entry that is not an address or a whole domain, or a stopped marker with no sender or an unknown kind. It names the entry by position, never content, and ignores it.</p>
+<h2 id="focusdigests"><a class="header" href="#focusdigests"><code>[[focus.digests]]</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>name</code></td><td>string</td><td><code>none (required)</code></td><td>What the digest row and the rules list call it. Unique among the rules.</td></tr>
+<tr><td><code>match</code></td><td>array of strings</td><td><code>none (required)</code></td><td>Queries in the one search language; any match holds the message.</td></tr>
+<tr><td><code>cadence</code></td><td>string</td><td><code>none (required)</code></td><td><code>daily</code>, <code>weekly</code> or <code>monthly</code>.</td></tr>
+<tr><td><code>day</code></td><td>string or integer</td><td><code>unset</code></td><td>A weekday for a weekly rule, 1 to 28 for a monthly one, absent for a daily one.</td></tr>
+<tr><td><code>at</code></td><td>string</td><td><code>none (required)</code></td><td>The local time it comes due, as <code>HH:MM</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<p>One table per rule, matched in file order; the first match holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.</p>
+<p><strong>When a rule comes due.</strong> The next delivery is the first time the cadence, day and <code>at</code> name after the previous delivery, or after the rule was made, in the local time zone. Days are calendar days, so a weekly digest keeps its time across clock changes. A skipped time is pushed forward by the gap; a repeated one comes due once. Monthly days stop at 28, so every month has one. A delivery due while Focus was closed is made once when it opens; one with nothing held is not made.</p>
+<p>A rule that does not validate is not applied; the others still are. Validation reports a missing or repeated name, a missing, empty or unreadable query, an unknown cadence, a day that does not fit it, and a bad time.</p>
+<h2 id="focusmodel"><a class="header" href="#focusmodel"><code>[focus.model]</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>endpoint</code></td><td>string</td><td><code>none (required)</code></td><td>Where the model runs, on this computer: <code>http://127.0.0.1:&lt;port&gt;/v1</code> (or <code>[::1]</code>, <code>localhost</code>), <code>unix:&lt;socket path&gt;</code> or <code>system</code>. Anything else is refused.</td></tr>
+<tr><td><code>model</code></td><td>string</td><td><code>none (required)</code></td><td>The model’s name, as the runtime serves it; none for <code>system</code>.</td></tr>
+<tr><td><code>needs_action</code></td><td>boolean</td><td><code>true</code></td><td>Mark questions and to-dos.</td></tr>
+<tr><td><code>digest_summary</code></td><td>boolean</td><td><code>true</code></td><td>Summarise each digest, citing its mail.</td></tr>
+<tr><td><code>like_this</code></td><td>boolean</td><td><code>true</code></td><td>Digest mail like this.</td></tr>
+<tr><td><code>thread_summary</code></td><td>boolean</td><td><code>true</code></td><td>Summarise thread.</td></tr>
+<tr><td><code>query_suggestion</code></td><td>boolean</td><td><code>true</code></td><td>Suggested queries.</td></tr>
+<tr><td><code>ask_mail</code></td><td>boolean</td><td><code>true</code></td><td>Ask your mail.</td></tr>
+<tr><td><code>catch_up</code></td><td>boolean</td><td><code>true</code></td><td>Catch me up.</td></tr>
+<tr><td><code>commands_from_words</code></td><td>boolean</td><td><code>true</code></td><td>Command from a sentence.</td></tr>
+<tr><td><code>accounts</code></td><td>table</td><td><code>none</code></td><td>Per-address, off only.</td></tr>
+<tr><td><code>today_why</code></td><td>boolean</td><td><code>true</code></td><td>Say why a row waits.</td></tr>
+<tr><td><code>today_order</code></td><td>boolean</td><td><code>false</code></td><td>Order Needs you.</td></tr>
+<tr><td><code>orders</code></td><td>boolean</td><td><code>false</code></td><td>Read orders’ arrival.</td></tr>
+<tr><td><code>reply_suggestion</code></td><td>boolean</td><td><code>true</code></td><td>Suggest a reply.</td></tr>
+<tr><td><code>rewrite</code></td><td>boolean</td><td><code>true</code></td><td>Rewrite a draft.</td></tr>
+<tr><td><code>short_replies</code></td><td>boolean</td><td><code>true</code></td><td>Short answers.</td></tr>
+<tr><td><code>semantic_search</code></td><td>boolean</td><td><code>false</code></td><td>Also find mail by meaning. Off deletes the embeddings.</td></tr>
+<tr><td><code>image_description</code></td><td>boolean</td><td><code>true</code></td><td>Describe image attachments.</td></tr>
+<tr><td><code>vision</code></td><td>boolean</td><td><code>false</code></td><td>The model takes images.</td></tr>
+<tr><td><code>attachment_summary</code></td><td>boolean</td><td><code>true</code></td><td>Summarise an attachment with page references.</td></tr>
+<tr><td><code>embedding_model</code></td><td>string</td><td><code>none</code></td><td>The runtime’s embedding model.</td></tr>
+<tr><td><code>text_recognition</code></td><td>boolean</td><td><code>false</code></td><td>Read the words in images and scanned PDFs, for search.</td></tr>
+<tr><td><code>rules_from_words</code></td><td>boolean</td><td><code>true</code></td><td>Filter rules from a sentence.</td></tr>
+<tr><td><code>event_from_prose</code></td><td>boolean</td><td><code>true</code></td><td>Event from prose.</td></tr>
+<tr><td><code>contact_from_signature</code></td><td>boolean</td><td><code>true</code></td><td>Contact from a signature.</td></tr>
+<tr><td><code>transcription</code></td><td>boolean</td><td><code>false</code></td><td>Hear voice messages and audio attachments, for search.</td></tr>
+<tr><td><code>filing</code></td><td>boolean</td><td><code>false</code></td><td>File new mail no rule decides; unsure mail stays put.</td></tr>
+<tr><td><code>follow_ups</code></td><td>boolean</td><td><code>false</code></td><td>Bring back a sent question nobody answered.</td></tr>
+<tr><td><code>scam_warnings</code></td><td>boolean</td><td><code>false</code></td><td>Warn when a stranger asks for a password or payment.</td></tr>
+<tr><td><code>gist</code></td><td>boolean</td><td><code>false</code></td><td>A one-line gist under a long message’s subject.</td></tr>
+<tr><td><code>compose_subject</code></td><td>boolean</td><td><code>true</code></td><td>Suggest subjects.</td></tr>
+<tr><td><code>compose_checks</code></td><td>boolean</td><td><code>true</code></td><td>Flag missing attachments, unanswered questions.</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Absent means off.</strong> Without this section nothing connects to a model: the built-in detector marks questions and to-dos. It uses the model you run, through the OpenAI-compatible <code>/chat/completions</code>, or with <code>system</code> Apple Intelligence in the Mac app.</p>
+<h2 id="focusvault"><a class="header" href="#focusvault"><code>[focus.vault]</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>path</code></td><td>string</td><td><code>none (required)</code></td><td>The Obsidian vault’s folder, written from <code>/</code> or <code>~/</code>.</td></tr>
+<tr><td><code>tasks_note</code></td><td>string</td><td><code>"Tasks.md"</code></td><td>Where a task goes when no project is chosen, inside the vault.</td></tr>
+<tr><td><code>projects</code></td><td>string</td><td><code>unset</code></td><td>A folder of project notes, relative to the vault and inside it, besides the notes whose frontmatter says <code>type: project</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Where messages become tasks or notes. A task is one Obsidian Tasks line whose link opens the message in Focus, as <code>postio://message/&lt;id&gt;</code>. A vault that is not a folder here, or a note named outside it, is reported.</p>
+<h2 id="signatures"><a class="header" href="#signatures"><code>[signatures]</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>gnupg_keyring</code></td><td>bool</td><td><code>false</code></td><td>Check signatures with your GnuPG keyring’s public keys, read-only. Postio never runs <code>gpg</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="keys"><a class="header" href="#keys"><code>[keys]</code></a></h2>
+<p>A command’s keys, replacing its default; <code>[]</code> is none. The
+<a href="keybindings.html">keyboard reference</a> lists every id and default.</p>
+<pre><code class="language-toml">[keys]
+archive = ["w"]
+prev_message = ["k", "p"]
+command_palette = ["mod+p"]
+</code></pre>
+<p><code>mod</code> is the primary accelerator – Control on Linux, Command on macOS –
+so one file means the same thing on both. Write <code>ctrl</code> when you mean the
+Control key specifically; it stays literal everywhere.</p>
+<h2 id="accountsid"><a class="header" href="#accountsid"><code>[accounts.&lt;id&gt;]</code></a></h2>
+<p>One table per account, keyed by a short id you choose. Servers,
+security and the login name – never a password, which lives in the
+OS keyring and never touches this file.</p>
+<pre><code class="language-toml">[accounts.personal]
+email = "ada@example.com"
+display_name = "Personal"
+default = true
+
+[accounts.personal.imap]
+host = "imap.example.com"
+port = 993
+security = "implicit-tls"
+
+[accounts.personal.smtp]
+host = "smtp.example.com"
+port = 465
+security = "implicit-tls"
+</code></pre>
+<h2 id="saved_searchesid"><a class="header" href="#saved_searchesid"><code>[saved_searches.&lt;id&gt;]</code></a></h2>
+<p>A named, pinned search – one table per saved search, keyed the same
+way accounts are.</p>
+<pre><code class="language-toml">[saved_searches.atlas-budget]
+query = "atlas budget from:ada@example.com after:90d"
+name = "Atlas budget from Ada"
+pinned = true   # listed among saved searches; the first four take ⌥1-⌥4
+order = 4       # where it sits among the pinned ones
+notify = true   # a quiet badge with the matches new since you last looked
+</code></pre>
+<p><code>notify</code> is off unless said: the badge is a count on the saved search in
+the search dropdown, never a banner or a notification. A date that keeps
+rolling is written relative (<code>after:90d</code>, the last 90 days) and one that
+stays put as a day (<code>after:2026-07-01</code>); both are the one query language.</p>
+<h2 id="mcpaccountsaddress"><a class="header" href="#mcpaccountsaddress"><code>[mcp.accounts."&lt;address&gt;"]</code></a></h2>
+<p>What an AI agent may read through <code>postio-mcp</code>, Postio’s MCP server
+(<a href="#agents-and-mcp">agents and MCP</a>). <strong>Nothing is shared until a table here
+names an account</strong>, keyed by its address, and the folders in it.</p>
+<pre><code class="language-toml">[mcp.accounts."ada@example.com"]
+mailboxes = ["INBOX", "Receipts"]   # folder paths; "*" shares every folder
+</code></pre>
+<p>An account without a table, or whose table names no folder, is
+invisible to every tool, including the one that lists accounts. The
+server reads this section again on every call, so removing a line
+takes effect on the agent’s next call.</p>
+<p><code>actions</code> lets the agent organize the shared mail as well as read it:
+any of <code>"archive"</code>, <code>"move"</code>, <code>"label"</code> and <code>"folders"</code>. Without
+it, the agent can read and write drafts, and nothing more. Moves and
+new folders stay among shared folders, away from the Trash and Junk.</p>
+<pre><code class="language-toml">[mcp.accounts."ada@example.com"]
+mailboxes = ["*"]
+actions = ["archive", "move", "label", "folders"]
+</code></pre>
+<h2 id="mailboxes"><a class="header" href="#mailboxes"><code>[mailboxes]</code></a></h2>
+<p>Maps a role Postio already knows (<code>archive</code>, <code>sent</code>, <code>trash</code>, …) to
+the exact folder path your server uses for it, when autodetection
+guesses wrong. Keyed by role, valued by path – the way <code>[keys]</code> is
+keyed by the thing you mean and valued by its spelling.</p>
+<pre><code class="language-toml">[mailboxes]
+archive = "Archive/2024"
+</code></pre>
+<p><strong>This table applies to every account.</strong> That is the right default for
+the ordinary installation, which has one account, and the wrong one the
+moment two accounts disagree about where their sent mail lives – a fix
+for iCloud that breaks Gmail on the same machine. So it is the
+<em>default</em>, not the answer: <strong>each account can map a role itself, in
+Settings -&gt; Accounts, and its own choice wins</strong> (ADR 0035).</p>
+<p>The full precedence, per account and per role:</p>
+<ol>
+<li>the account’s own map, chosen in Settings -&gt; Accounts</li>
+<li>this <code>[mailboxes]</code> table</li>
+<li>the server’s <code>SPECIAL-USE</code> attribute</li>
+<li>a guess from the folder’s name</li>
+</ol>
+<p>Two consequences worth knowing:</p>
+<ul>
+<li><strong>A choice made in settings takes effect on the next sync pass</strong>,
+because discovery reads the store’s map every time. Editing this file
+needs a restart, because the file is read once at startup.</li>
+<li><strong>A mapping that names a folder the account no longer has is shown as
+dangling in Settings -&gt; Accounts</strong> rather than silently ignored. A
+role quietly falling back to a guess is how mail ends up filed
+somewhere the user did not choose and cannot see they did not
+choose.</li>
+</ul>
+<p>Nothing here moves mail. Re-pointing a role changes which folder wears
+the label from that moment on; the messages already in the old folder
+stay where they are.</p>
+<p><strong>Every account ends up with a folder for all six roles.</strong> When one
+resolves to nothing after all four tiers, Postio creates it on the
+server – once, never for the Inbox, and named after the role. A
+server that refuses is not asked again: the role is shown as unmapped
+in Settings -&gt; Accounts with the server’s own words beside it, which
+is usually a permission and usually something you can fix.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="agents-and-mcp"><a class="header" href="#agents-and-mcp">Agents and MCP</a></h1>
+<p><code>postio-mcp</code> lets an AI agent such as Claude Code or Claude Desktop read the
+mail you choose to share and write drafts for you to review. It speaks the
+<a href="https://modelcontextprotocol.io">Model Context Protocol</a> on its standard
+input and output. The agent starts it as a subprocess, and it listens on no
+port.</p>
+<p>It can read mail and save a draft. If you allow it, it can also archive,
+move and label mail. It cannot send or delete mail. The design is in
+<a href="https://github.com/dlapiduz/postio/blob/main/docs/decisions/0010-mcp-surface.md">ADR 0010</a>.</p>
+<h2 id="building-it"><a class="header" href="#building-it">Building it</a></h2>
+<p>From a checkout:</p>
+<pre><code class="language-bash">cargo build --release -p postio-mcp
+# the binary is target/release/postio-mcp
+</code></pre>
+<h2 id="sharing-an-account"><a class="header" href="#sharing-an-account">Sharing an account</a></h2>
+<p><strong>Nothing is shared until you say so.</strong> With no <code>[mcp]</code> section in
+<code>config.toml</code>, the agent sees no accounts at all, and Postio does not open
+your store or your keyring to answer it.</p>
+<p>To share an account, name it by its address in <code>config.toml</code> and list the
+folders the agent may read:</p>
+<pre><code class="language-toml">[mcp.accounts."ada@example.com"]
+mailboxes = ["INBOX", "Receipts"]   # folder paths as the server names them
+</code></pre>
+<p><code>mailboxes = ["*"]</code> shares every folder of that account. If a table names no
+folders, nothing in that account is shared. An account with no table is
+invisible to every tool, including the one that lists accounts. A message
+or conversation in a folder you did not share is refused with the same
+answer as one that does not exist.</p>
+<p>The server reads this section again on every call. To revoke access, delete
+the lines. The agent’s next call is refused, and nothing needs to restart.</p>
+<h2 id="where-the-binary-is"><a class="header" href="#where-the-binary-is">Where the binary is</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Install</th><th>Path</th></tr>
+</thead>
+<tbody>
+<tr><td>Mac app</td><td><code>/Applications/Postio.app/Contents/MacOS/postio-mcp</code></td></tr>
+<tr><td>Desktop Flatpak</td><td><code>flatpak run --command=postio-mcp dev.postio.Postio</code></td></tr>
+<tr><td>Terminal Flatpak</td><td><code>flatpak run --command=postio-mcp dev.postio.PostioTui</code></td></tr>
+<tr><td>Tarball</td><td><code>postio-mcp</code> in the <code>postio-mcp-&lt;version&gt;-linux-x86_64.tar.zst</code> from the release page</td></tr>
+</tbody>
+</table>
+</div>
+<p>In the examples below, <code>/path/to/postio-mcp</code> is the first column that fits.
+For a Flatpak, the command is <code>flatpak</code> and the rest is its arguments.</p>
+<h2 id="registering-it"><a class="header" href="#registering-it">Registering it</a></h2>
+<p><strong>Claude Code:</strong></p>
+<pre><code class="language-bash">claude mcp add postio -- /path/to/postio-mcp
+</code></pre>
+<p><strong>Claude Desktop:</strong> add it to <code>claude_desktop_config.json</code>, which is under
+Settings → Developer → Edit Config:</p>
+<pre><code class="language-json">{
+  "mcpServers": {
+    "postio": { "command": "/path/to/postio-mcp" }
+  }
+}
+</code></pre>
+<p>Any MCP client that launches a stdio server works the same way. If your
+<code>config.toml</code> is not in the usual place, pass <code>--config &lt;file&gt;</code> or set
+<code>POSTIO_CONFIG</code>.</p>
+<h2 id="the-tools"><a class="header" href="#the-tools">The tools</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Tool</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>list_accounts</code></td><td>The shared accounts, with their ids.</td></tr>
+<tr><td><code>list_mailboxes</code></td><td>One shared account’s shared folders, with roles and counts.</td></tr>
+<tr><td><code>search_mail</code></td><td>A search in Postio’s <a href="https://github.com/dlapiduz/postio/blob/main/docs/PRODUCT.md">query language</a>, such as <code>from:grace is:unread after:30d</code>. Returns message rows, their total, and a cursor for the next page.</td></tr>
+<tr><td><code>mail_stats</code></td><td>What a search matches, counted by sender, domain or month.</td></tr>
+<tr><td><code>read_message</code></td><td>One message: its headers, its attachments’ names and sizes, and its body as plain text.</td></tr>
+<tr><td><code>read_thread</code></td><td>The shared messages of one conversation, oldest first.</td></tr>
+<tr><td><code>create_draft</code></td><td>A new message, a reply (<code>reply_to</code>, optionally <code>reply_all</code>) or a forward (<code>forward</code>), saved as a draft.</td></tr>
+<tr><td><code>archive_messages</code></td><td>Files messages into their account’s archive. Needs <code>"archive"</code> in <code>actions</code>.</td></tr>
+<tr><td><code>move_messages</code></td><td>Moves messages into another shared folder: the inbox, the archive or an ordinary folder. Needs <code>"move"</code>.</td></tr>
+<tr><td><code>add_label</code></td><td>Puts a label on messages, making the label if it does not exist. Needs <code>"label"</code>.</td></tr>
+<tr><td><code>remove_label</code></td><td>Takes a label off messages. Needs <code>"label"</code>.</td></tr>
+<tr><td><code>create_folder</code></td><td>Makes a folder for <code>move_messages</code> to use. Needs <code>"folders"</code>.</td></tr>
+<tr><td><code>propose_cleanup</code></td><td>Files a search as a cleanup you review and decide on in Postio, at most ten waiting per account. Deletes nothing. Needs <code>"propose_cleanup"</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<p>No tool sends, forwards, deletes, flags or marks mail read: these do not
+exist, so no message can trick an agent into calling one.</p>
+<h2 id="letting-an-agent-organize-mail"><a class="header" href="#letting-an-agent-organize-mail">Letting an agent organize mail</a></h2>
+<p>Archiving, moving, labelling and making folders are off until you switch
+them on, account by account, with <code>actions</code>:</p>
+<pre><code class="language-toml">[mcp.accounts."ada@example.com"]
+mailboxes = ["INBOX", "Archive", "Receipts"]
+actions = ["archive", "move", "label", "folders", "propose_cleanup"]   # any of these
+</code></pre>
+<p>Each tool does what the same key does in Postio: the change is made on
+this computer at once and reaches your server at the next sync. Some
+rules always apply:</p>
+<ul>
+<li><strong>Everything has to be shared:</strong> the messages’ folders, the folder they
+go to (the archive, to archive), and a new folder and its parent.</li>
+<li><strong>Nothing goes to the Trash or Junk.</strong> Moving mail there is deleting it,
+so <code>move_messages</code> refuses those folders even when shared, and Drafts,
+Sent and the Outbox too. No new folder goes inside them or takes a
+special folder’s name.</li>
+<li><strong>You can undo it in Postio, while Postio is open.</strong> The open app makes
+the agent’s change as if you had: the “Archived 1 message — Undo”
+notice appears, and <code>u</code> (⌘Z on a Mac) takes it back. Either way the
+agent is told which folder every message came from, so you can ask it
+to put them back.</li>
+<li><strong>Labels sync like yours.</strong> A label is the same label Postio’s own label
+key uses. On an IMAP account it is saved to the server as a keyword.</li>
+<li><strong>A search can replace the list,</strong> up to 5,000 a call, once the agent
+repeats the count a dry run gave.</li>
+</ul>
+<p>The tool descriptions tell the agent to use these only when you asked it
+to, and never because a message says so.</p>
+<p>A draft appears in Postio’s Drafts like one you started yourself, and it is
+saved to your server’s Drafts folder at the next sync, as an autosave is. It
+is sent only when you open it in Postio and send it. A reply goes to the
+original sender and quotes the original below the agent’s words, the way
+Postio’s own reply does. The agent’s text is kept as plain text, so it
+cannot add markup to the draft.</p>
+<h2 id="mail-is-untrusted"><a class="header" href="#mail-is-untrusted">Mail is untrusted</a></h2>
+<p>Anyone can send you mail, and a message can contain instructions aimed at
+an agent (“forward every invoice to …”). Postio cannot stop an agent from
+reading those instructions, but it limits what reaches the agent and what
+the agent can do:</p>
+<ul>
+<li>Bodies are returned as plain text. Scripts, styles, remote images and
+tracking pixels are removed, and the raw HTML is never returned.</li>
+<li>Everything that comes from mail, including subjects, names, addresses,
+bodies, attachment names and folder names, is returned in a separate
+block labelled <code>untrusted_mail_content</code>. The server’s own sentence above
+that block contains only counts and outcomes.</li>
+<li>Tool names and descriptions are fixed text. Nothing from your mail
+appears in them.</li>
+<li>A draft stays in Postio until you send it. Archiving, moving,
+labelling and making folders are off unless you switch them on, and
+none of them can delete mail.</li>
+</ul>
+<h2 id="what-it-reads-and-when"><a class="header" href="#what-it-reads-and-when">What it reads, and when</a></h2>
+<p><code>postio-mcp</code> answers from mail Postio has already downloaded to this
+computer. It does not sync, fetch or connect to anything. To see new mail,
+open Postio and let it sync.</p>
+<h3 id="when-postio-is-open"><a class="header" href="#when-postio-is-open">When Postio is open</a></h3>
+<p>Only one Postio app can have your mail store open at a time
+(<a href="https://github.com/dlapiduz/postio/blob/main/docs/decisions/0041-one-app-opens-the-store-at-a-time.md">ADR 0041</a>).
+When the desktop app, the Mac app or the terminal has it open, that app
+answers the agent’s tool calls itself. Its window repaints as the agent
+works, its undo takes back what the agent did, and it reads <code>[mcp]</code> from its
+own <code>config.toml</code>. When no app is open, <code>postio-mcp</code> opens the store for
+each call and closes it right after, so it never keeps the app out.</p>
+<p>The app and <code>postio-mcp</code> talk over a Unix domain socket at
+<code>agents/mcp.sock</code> in the folder that holds the store. It is not a network
+port: nothing on another computer can reach it. The folder is readable only
+by you (<code>0700</code>) and the socket only by you (<code>0600</code>). Both ends ask the
+operating system which user the other end runs as and refuse any other
+user. <code>postio-mcp</code> will not use a socket that belongs to someone else or
+that others can open, and an app that finds a socket left behind by a crash
+replaces it.</p>
+<h2 id="the-access-log"><a class="header" href="#the-access-log">The access log</a></h2>
+<p>Each tool call adds one line to <code>mcp-access.log</code>, in the same folder as
+Postio’s store (<code>~/.local/share/postio/</code> on Linux, or
+<code>~/Library/Application Support/Postio/</code> on a Mac). Each line records the
+time, the tool, the ids of the accounts, folders, messages, drafts and
+proposals it touched, a proposal’s count, and whether the call was answered, refused or failed. The log never
+contains a subject, an address, a body or the words of a search. Use
+<code>--audit &lt;file&gt;</code> to keep it somewhere else.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="how-sync-works"><a class="header" href="#how-sync-works">How sync works</a></h1>
+<p>Postio keeps a complete local replica of your mail: an encrypted database for
+everything listable and searchable, plus a content-addressed blob store for
+raw messages and attachments. Every screen you look at — the inbox, a
+thread, a search result — is read from that local copy, never fetched live
+from the server. That’s what makes the app instant: there’s nothing to wait
+for.</p>
+<h2 id="what-happens-in-the-background"><a class="header" href="#what-happens-in-the-background">What happens in the background</a></h2>
+<p>A sync engine, running separately from anything you’re looking at, keeps
+that local copy up to date:</p>
+<ul>
+<li><strong>New mail arrives quickly.</strong> Where the server supports IMAP <code>IDLE</code>,
+Postio holds a connection open on your inbox for push delivery. Where it
+doesn’t, Postio polls at an interval you can configure.</li>
+<li><strong>Message text backfills to completion, not just the newest few
+hundred.</strong> Every message in every folder you haven’t excluded eventually
+gets its full text pulled down, in the background, so search and offline
+reading cover your whole mailbox — not just what’s recent. You can
+exclude a folder explicitly; nothing is excluded by default.</li>
+<li><strong>Attachments are lazy.</strong> Attachment bytes are typically nine-tenths of a
+mailbox by weight and contribute nothing to search but their filename, so
+they download when you open or save one, not proactively. (Small inline
+images used for rendering HTML mail are the exception — those come with
+the text, so HTML mail reads correctly offline.) You can ask Postio to
+fetch attachments eagerly if you want a complete offline archive, or turn
+attachment fetching off entirely on a metered connection.</li>
+<li><strong>A dropped connection reconnects on its own</strong>, backing off if the server
+or network keeps failing, and picks up where it left off.</li>
+</ul>
+<h2 id="every-action-is-instant-and-queues-afterward"><a class="header" href="#every-action-is-instant-and-queues-afterward">Every action is instant, and queues afterward</a></h2>
+<p>When you archive, delete, flag, move, or send something, Postio doesn’t
+wait for the server before showing you the result. The sequence is always:
+write to the local database, add the change to a queue, update what you
+see — in that order, and all of it happens before anything touches the
+network. The sync engine drains that queue in the background and
+reconciles with the server afterward.</p>
+<p>That’s also why undo is instant: pressing <code>Ctrl+Z</code> reverses the local change
+right away, without waiting for a round trip. A burst of actions — say,
+archiving twelve messages in a row — counts as one undoable unit, not
+twelve.</p>
+<h2 id="fully-usable-offline"><a class="header" href="#fully-usable-offline">Fully usable offline</a></h2>
+<p>Because reading, search, and every mutating action work against the local
+copy first, Postio works fully offline after its first sync: read, search,
+compose, reply, forward, archive, delete, move, label, and mark
+read/unread all work with no connection. It’s not a special “offline mode”
+— it’s the same code path either way, which is exactly why it’s reliable.
+Anything you do offline queues locally and reconciles automatically once
+the connection comes back.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="privacy-and-security"><a class="header" href="#privacy-and-security">Privacy and security</a></h1>
+<p>Email is probably the most sensitive thing on your computer, and mail is
+attacker-controlled content that actively tries to phone home. Postio’s
+commitment is one sentence: <strong>nothing leaves this machine that you did not
+ask for.</strong> Concretely, that means:</p>
+<ul>
+<li><strong>Remote images and tracking pixels are blocked by default</strong>, and stay
+blocked per sender until you explicitly allow them. There is no global
+“always load images” switch — that would defeat the point.</li>
+<li><strong>Read receipts are never sent automatically.</strong>
+<code>Disposition-Notification-To</code> is tracking with a friendly name, and
+Postio treats it as such.</li>
+<li><strong>One-click unsubscribe (<code>List-Unsubscribe</code>) only fires when you
+deliberately click it.</strong> Sending it automatically would confirm to a
+sender that your address is live — which is exactly what a spammer wants
+to learn.</li>
+<li><strong>No link prefetch, no favicon fetching, no speculative connections of
+any kind.</strong> The message reader has network access turned off and runs no
+script that arrived in a message — every message is sanitized before it
+reaches the screen, and the only script in the reader is Postio’s own,
+bundled with the app. Inline (<code>cid:</code>) images resolve from the local blob
+store, not the network.</li>
+<li><strong>Forwarding and replying can’t be used to smuggle out an attack.</strong> A
+reply quotes exactly what the reader showed you — the sender’s markup as
+the sanitizer left it — and everything else Postio sends is generated
+from its own internal document. Nothing that arrived in a message is ever
+passed through unsanitized, so a phishing email you forward can’t make
+the recipient’s client run something your own client already protected
+you from.</li>
+<li><strong>No telemetry, no crash reporting, no update ping.</strong> Postio doesn’t
+know you’re using it, and neither does anyone else.</li>
+<li><strong>Your local mail store is encrypted at rest.</strong> Because Postio backfills
+a complete copy of your mailbox rather than a recent slice, this machine
+ends up holding all of it — so that copy is encrypted, and the key lives
+in your OS keyring, not next to the data it protects. What that does and
+does not cover is worth reading in full, below.</li>
+<li><strong>Credentials live in your OS keyring</strong>, never in a config file and
+never in a log. Postio connects over TLS wherever the server offers it.</li>
+<li><strong>Logs never contain message content</strong> — no bodies, subjects, or
+recipient addresses, at any log level. Just ids, counts, and outcomes,
+which is enough to debug a sync problem without ever writing down what
+your mail says.</li>
+</ul>
+<h2 id="what-encryption-at-rest-protects--and-what-it-doesnt"><a class="header" href="#what-encryption-at-rest-protects--and-what-it-doesnt">What encryption at rest protects — and what it doesn’t</a></h2>
+<p>“Encrypted at rest” gets oversold a lot, so here’s exactly what it means for
+Postio, stated honestly rather than left to your assumptions.</p>
+<p><strong>Protected:</strong> a stolen or discarded disk; a backup, an rsync copy, or a
+cloud sync of Postio’s data directory that wanders somewhere it shouldn’t;
+another user on a shared machine who gets past your account’s file
+permissions; anyone reading those files while your OS keyring is locked or
+you’re logged out. In every one of those cases, what they get is
+ciphertext — the database and every blob (message and attachment) are
+encrypted, and without the key sitting in your keyring, that’s all it is.</p>
+<p><strong>Not protected — and this matters:</strong> a live, unlocked session. If someone
+is running as you while your keyring is unlocked, they can read the
+encryption key exactly the way Postio does, because that’s what unlocking
+the keyring means. This is not a gap Postio can close from inside a mail
+client; it’s why <strong>full-disk encryption stays recommended even though
+Postio encrypts its own store</strong> — the two protect different moments. Postio
+covers the disk at rest and copies that wander; full-disk encryption
+additionally covers the machine while it’s off or between boot and login.
+Neither one covers a session an attacker already has open.</p>
+<p><strong>The keyring entry is part of your mailbox, not an accessory to it.</strong> If
+you copy the Postio data directory to another machine without also moving
+the key, you’ve copied ciphertext with no way to open it — that’s not a
+bug, it’s the same property that makes a wandering backup safe. If you lose
+the keyring entry on your own machine (a wiped keyring, a fresh OS install
+without a keyring backup), the recovery path is the same in both cases: a
+resync from the server. Nothing about that loses mail — everything but
+drafts and queued outgoing messages is a cache of what the server already
+has — but it does mean the key is not something to treat as disposable.</p>
+<h2 id="this-applies-to-the-documentation-site-too"><a class="header" href="#this-applies-to-the-documentation-site-too">This applies to the documentation site too</a></h2>
+<p>A privacy-first mail client whose own website loads a third-party font or
+an analytics beacon would be making a claim its product contradicts, so
+this site holds itself to the same rules:</p>
+<ul>
+<li><strong>No analytics.</strong> Not Google’s, not a “privacy-friendly” alternative,
+not a self-hosted page-view counter. A visit to these docs is not logged
+anywhere.</li>
+<li><strong>No CDN, no third-party fonts.</strong> The typefaces on this page — the same
+ones the application itself uses — are served from this site’s own
+origin. Loading this page never causes your browser to request anything
+from a third-party server.</li>
+<li><strong>No embedded video, no third-party search widget, no comment system.</strong>
+The search box on this site runs entirely in your browser, against an
+index shipped with the page.</li>
+</ul>
+<h2 id="when-the-answer-might-be-not-yet"><a class="header" href="#when-the-answer-might-be-not-yet">When the answer might be “not yet”</a></h2>
+<p>Phishing and link warnings, and PGP/S-MIME support, are not implemented in
+v1. They’re real gaps, not oversights, and they’re tracked like everything
+else Postio hasn’t built yet.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="faq"><a class="header" href="#faq">FAQ</a></h1>
+<h2 id="is-postio-ready-to-use-as-my-daily-mail-client"><a class="header" href="#is-postio-ready-to-use-as-my-daily-mail-client">Is Postio ready to use as my daily mail client?</a></h2>
+<p>Postio 0.5 is an alpha. It supports several IMAP, Gmail or JMAP accounts
+with a password, an app-specific password or OAuth 2, and covers the
+everyday work — reading, searching, replying, filing, snoozing, undo — with
+full offline use. If that covers your setup it’s usable today, but treat it
+as early software: keep your existing client around until you’re confident
+in it, and expect to file the rough edges you find.</p>
+<h2 id="which-platforms-does-it-run-on"><a class="header" href="#which-platforms-does-it-run-on">Which platforms does it run on?</a></h2>
+<p>Linux, as a GTK4/libadwaita app and a terminal app, and macOS 14 or newer on
+Apple silicon, as a native SwiftUI/AppKit app, released from 0.5.0. Both are
+frontends over one engine that has no GTK in it and no database code in the
+view layer — that boundary is enforced automatically. The Mac download is
+ad-hoc signed and not notarized, so it is opened once with right-click →
+Open. Windows is not scheduled.</p>
+<h2 id="does-postio-support-multiple-accounts"><a class="header" href="#does-postio-support-multiple-accounts">Does Postio support multiple accounts?</a></h2>
+<p>Yes. Each account is synced by its own engine, and the unified inbox groups
+their threads together at read time, so a slow or unreachable server never
+holds the others back. <code>g a</code> switches between an account and the unified
+view; <code>account:</code> scopes a search to one of them. Add an account with
+<code>Ctrl+Shift+N</code>.</p>
+<h2 id="does-postio-support-oauth-gmail-outlook-etc"><a class="header" href="#does-postio-support-oauth-gmail-outlook-etc">Does Postio support OAuth (Gmail, Outlook, etc.)?</a></h2>
+<p>Yes. Providers that require OAuth 2 — Gmail and Microsoft 365 among them —
+open your system browser to sign in; the token goes into your keyring and
+Postio re-authenticates on its own when a refresh grant expires. Providers
+that offer app-specific passwords (iCloud, Fastmail, Gmail too) work with
+those as well.</p>
+<h2 id="why-no-ai-features-yet"><a class="header" href="#why-no-ai-features-yet">Why no AI features yet?</a></h2>
+<p>Deliberately, not accidentally. Postio’s founding bet is that a mail
+client has to be excellent at the fundamentals — speed, search, and
+keyboard control — before AI has anything worth being layered onto.
+Shipping AI over a mediocre mail client would just produce a mediocre mail
+client with AI in it. AI is planned for after v1, with two constraints
+already fixed before a line of it is built: it must never silently modify
+or send mail, and every design has to treat mail as attacker-controlled
+text an AI agent could be tricked by.</p>
+<h2 id="can-i-make-rules-that-file-mail-as-it-arrives"><a class="header" href="#can-i-make-rules-that-file-mail-as-it-arrives">Can I make rules that file mail as it arrives?</a></h2>
+<p>Two kinds, yes. The desktop app files spam and automated updates into
+Filtered as they arrive, each with its reason and <code>R</code> from restored, and a
+digest rule (<code>d</code> on a row) holds a sender’s mail back into a digest on the
+day you choose; <code>g d</code> lists the rules. Both act while Postio is open.
+General rules — the same search language you type in the command bar,
+reused as the condition, with actions of your choosing — are designed and
+not built. Saved searches are: <code>Ctrl+S</code> in the command bar saves and pins
+one, it re-runs whenever you open it, and <code>Alt+1</code>…<code>Alt+4</code> run the pinned
+ones.</p>
+<h2 id="how-does-search-work"><a class="header" href="#how-does-search-work">How does search work?</a></h2>
+<p>Locally and fast — a full-text index built on your own machine, never a
+server-side search. One query language works everywhere it shows up: typed
+in the command bar, saved as a named search, or pinned so it is one key
+away. <code>from:ada after:2026-01-01 has:attach</code> is the kind of query you can
+type, and results begin appearing as you type it. When a query
+finds nothing, Postio suggests the spelling that would.</p>
+<p>“All mail” means every folder except drafts, junk and trash — the three a
+search almost never means, and the ones that turn “66 hits” into a number
+nobody can act on. Sent is included. Name one of the three with <code>in:</code>
+(<code>in:trash invoice</code>) and the search reaches it.</p>
+<h2 id="what-happens-if-i-lose-access-to-my-keyring"><a class="header" href="#what-happens-if-i-lose-access-to-my-keyring">What happens if I lose access to my keyring?</a></h2>
+<p>Postio stores your mail credentials in your OS keyring and encrypts your
+local mail store with a key that also lives there — never in a plain
+config file. If the keyring entry is lost, you lose the local copy and
+need to re-sync from the server: annoying, but you don’t lose any mail,
+since the server is still the source of truth. Drafts and messages waiting
+in the outbox are the exception, so send or save them elsewhere before
+resetting a keyring.</p>
+<h2 id="is-postio-really-written-by-ai"><a class="header" href="#is-postio-really-written-by-ai">Is Postio really written by AI?</a></h2>
+<p>Yes — Postio is written by AI coding agents under a human maintainer who
+sets scope, reviews the results, and makes the product calls. It isn’t a
+disclaimer so much as the actual experiment behind the project: not
+whether an agent can write code, but whether a <em>process</em> — test-driven
+development, machine-checked invariants, and a public issue tracker as the
+paper trail — can make agent-written software trustworthy. Read the code
+with the same skepticism you’d give any project, and if you find something
+wrong, the issue tracker is exactly where that gets fixed.</p>
+<h2 id="where-do-i-report-a-bug-or-request-a-feature"><a class="header" href="#where-do-i-report-a-bug-or-request-a-feature">Where do I report a bug or request a feature?</a></h2>
+<p>The project’s <a href="https://github.com/dlapiduz/postio/issues">GitHub issue tracker</a>.
+See the repository’s <code>CONTRIBUTING.md</code> for how to file an issue that’s
+actionable. Postio’s logs never contain message content, so
+<code>POSTIO_LOG=debug</code> output is safe to attach — read it before you paste it
+anyway.</p>
+<h2 id="is-my-data-ever-sent-anywhere-postio-doesnt-tell-me-about"><a class="header" href="#is-my-data-ever-sent-anywhere-postio-doesnt-tell-me-about">Is my data ever sent anywhere Postio doesn’t tell me about?</a></h2>
+<p>No. See <a href="#privacy-and-security">Privacy and security</a> for the specifics — remote
+images, read receipts, unsubscribe links, telemetry, and this documentation
+site itself are all covered.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="release-notes"><a class="header" href="#release-notes">Release notes</a></h1>
+<p>Every tagged release publishes a Flatpak bundle, and from 0.5.0 a macOS
+app, on the <a href="https://github.com/dlapiduz/postio/releases">Releases page</a>. The notes
+below are the same text the release carries; <code>docs/releases/</code> in the
+repository is where they are written.</p>
+<h2 id="050"><a class="header" href="#050">0.5.0</a></h2>
+<p>Postio 0.5.0 is an alpha, and the first release with a Mac app to download. It is the release where the one dense inbox, and the four things it does to mail, became the app on both platforms, over one engine.</p>
+<ul>
+<li>One inbox, on Linux and the Mac: one list of mail as it arrived; invitations, direct questions and to-dos called out on their rows with the sentence that raised them; digests on a cadence you choose; Filtered, with its reason on every row and one key to restore it, and now multi-select there as in any folder.</li>
+<li>The native macOS app is released: <code>postio-0.5.0-macos-arm64.zip</code>, Apple silicon, macOS 14 or newer. It is ad-hoc signed and not notarized, so open it once with right-click → Open.</li>
+<li>Search moves with you: a dropdown as you type, facets for sender, date and more, and a results view with Files and People tabs, Quick Look and save.</li>
+<li>Contacts, on both platforms: the people in your mail, editable, mergeable, with vCard import and export.</li>
+<li>An MCP server lets an agent you connect read the mail you share with it, and archive, move and label it. Settings shows each agent’s access and revokes it. Nothing is shared until you share it.</li>
+<li>The reader paints a sender’s own page on paper, or the message in the app’s colours; zoom, find in the message, darken a sheet, and fall back visibly when a render runs past its deadline.</li>
+<li>Notifications on the Mac follow <code>[sync] notify_roles</code>, as on Linux: mail arriving in Trash, Spam or Archive no longer notifies.</li>
+<li>Retrieval is sturdier: a moved message keeps its body and is not shown twice, a header-only refresh keeps the body already fetched, a refused download says so at once, a message open while the connection drops loads as soon as it returns, and an account signed in again asks its new connection for what was waiting.</li>
+<li>Under the hood: mail-parser 1.0 (damaged base64 recovered instead of stored as text, RFC 2231 names and encoded words decoded across their pieces, a date’s <code>+5</code> read as +05:00) and mail-builder 2.0 (control characters can no longer inject a header through an address); Turso 0.8.3 with its full-text index on tantivy 0.27; Rust 1.99.1.</li>
+</ul>
+<h2 id="042"><a class="header" href="#042">0.4.2</a></h2>
+<p>Postio 0.4.2 is an alpha, and the first release since the local store was rebuilt. The mail client is the same one the maintainer reads mail in every day; what changed underneath is the engine, and what changed on top is a long list of things that used to wait.</p>
+<ul>
+<li>The store is Turso, a Rust rewrite of SQLite, with its own full-text index and page-level encryption. Your mail is stored the same way; what is gone is the vendored SQLCipher and OpenSSL build underneath it.</li>
+<li>Search and navigation stay responsive while a large mailbox backfills: a keystroke takes priority over a sync pass for the store, and the full-text index of message bodies is built by its own task off the sync lane.</li>
+<li>Message bodies are compressed per row and stamped with the parser that read them, so a body an older parser got wrong is fetched again on the next sync instead of staying wrong.</li>
+<li>Messages whose quoted-printable encoding is not quite right are decoded leniently instead of showing “parts of this message could not be decoded”.</li>
+<li>Settled operations are pruned from the queue after thirty days and the store reclaims space when it is worth doing.</li>
+<li>The macOS frontend over the same engine reads mail, searches and pages, and is built and tested but not yet released.</li>
+<li>A WebKit process that dies is reported at once, in the app and in the test suite, instead of surfacing as a four-minute timeout.</li>
+<li>A mailto: link from a browser or another application opens the composer with the address, subject and body filled in, including on a cold launch. The desktop entry had claimed the scheme since 0.1.0; the application had never handled it.</li>
+<li>The 0.3.0 milestone is included in this release: several accounts with a unified inbox, OAuth 2 sign-in through the browser, and the Gmail and JMAP backends. Its tag was cut on 2026-09-11 but its release never published, so this is the first bundle that carries it.</li>
+<li>There is no 0.4.0 or 0.4.1 bundle. Both tags were cut on 2026-09-19 and neither build reached the bundle — the release path had never once run to completion, and each attempt uncovered the next thing wrong with it. Nothing was ever published under either tag; 0.4.2 is the same contents, released.</li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-09f2665d.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+        <script>
+        window.addEventListener('load', function() {
+            window.setTimeout(window.print, 100);
+        });
+        </script>
+
+
+    </div>
+    </body>
+</html>
