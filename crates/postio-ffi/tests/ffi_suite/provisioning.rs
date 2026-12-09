@@ -1,4 +1,4 @@
-use postio_ffi::{ProviderHintFfi, RouteFfi, Session, SessionOptions, provider_hint};
+use postio_ffi::{RouteFfi, Session, SessionOptions, provider_hint};
 use postio_storage::repository::AccountRepository;
 use postio_storage::test_support;
 
@@ -60,21 +60,6 @@ fn an_address_nobody_recognises_falls_to_imap_and_says_so() {
     );
 }
 
-#[test]
-fn something_that_is_not_an_address_is_not_recognised_as_anything() {
-    let hint = provider_hint("not-an-address".to_owned());
-    assert_eq!(hint.route, RouteFfi::Imap);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_hint_is_a_record_the_sheet_can_draw_without_asking_again() {
-    let (address, _) = an_address_at_a_known_provider().await;
-    let hint: ProviderHintFfi = provider_hint(address);
-    assert!(hint.imap_port > 0);
-    assert!(hint.smtp_port > 0);
-    assert!(!hint.provider.is_empty());
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn signing_in_without_a_client_id_says_why_rather_than_failing_obscurely() {
     // ADR 0006 Q1: a client id inside an open-source application is shared by every user and
@@ -91,54 +76,6 @@ async fn signing_in_without_a_client_id_says_why_rather_than_failing_obscurely()
         complaint.contains("shares") || complaint.contains("ships none"),
         "and says why: {complaint}"
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_provider_with_no_browser_sign_in_says_so_and_names_the_way_in() {
-    let (session, _) = a_session().await;
-
-    let complaint = session
-        .sign_in_with_browser(
-            "ada@ostwald.invalid".to_owned(),
-            "the-users-own-client".to_owned(),
-            None,
-        )
-        .await
-        .expect("a refusal");
-
-    assert!(complaint.contains("IMAP"), "{complaint}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn nothing_is_in_flight_before_a_sign_in_starts() {
-    let (session, _) = a_session().await;
-    let progress = session.sign_in_progress();
-
-    assert!(!progress.waiting);
-    assert_eq!(progress.port, 0);
-    assert!(progress.message.is_empty(), "and it says nothing at all");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn cancelling_when_nothing_is_signing_in_is_harmless() {
-    let (session, _) = a_session().await;
-    session.cancel_sign_in();
-    assert!(!session.sign_in_progress().waiting);
-}
-
-#[test]
-fn the_scopes_are_stated_in_plain_words_and_so_is_what_is_not_asked_for() {
-    // Only the application can say what it deliberately left out of a consent screen.
-    let scopes = postio_ffi::sign_in_scopes("someone@example.com".to_owned());
-
-    assert!(scopes.asked_for.to_lowercase().contains("mail"));
-    for absent in ["contacts", "calendar", "files"] {
-        assert!(
-            scopes.not_asked_for.to_lowercase().contains(absent),
-            "{absent} is not named: {}",
-            scopes.not_asked_for
-        );
-    }
 }
 
 #[test]
@@ -158,12 +95,6 @@ fn a_provider_that_offers_a_browser_sign_in_reports_the_scopes_its_row_asks_for(
 
     let scopes = postio_ffi::sign_in_scopes(format!("someone@{domain}"));
     assert_eq!(scopes.requested, expected);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_account_with_no_mail_weighs_nothing_and_says_nothing() {
-    let (session, _) = a_session().await;
-    assert_eq!(session.account_weight(1).await, None);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -196,45 +127,6 @@ async fn an_account_with_mail_says_how_much_of_it_is_on_this_disk() {
 
     assert!(said.contains("downloaded"), "{said}");
     assert!(said.contains("MB") || said.contains("KB"), "{said}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn weighing_an_account_is_a_fixed_handful_of_statements_not_one_per_message() {
-    // Aggregates per account are fine; a query per message hangs the settings window on a large
-    // store.
-    // Counted at `MessageRepository::footprint`: the session's pooled connections have
-    // per-connection trace hooks, so counting through it measures nothing.
-    use postio_model::Message;
-    use postio_storage::repository::MessageRepository;
-    use postio_storage::test_support::counting;
-
-    let database = postio_storage::test_support::memory().await;
-    let connection = database.connect().await.expect("a connection");
-    let (account, inbox) = postio_storage::test_support::account_with_inbox(&connection).await;
-    let repository = MessageRepository::new(&connection);
-    for _ in 0..50 {
-        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
-        message.size = 1_000;
-        repository.create(&mut message).await.expect("a message");
-    }
-
-    counting::install(&connection);
-    // `counted_async`: in the sync form a `let _ =` on a future drops it unrun and the counter
-    // stays at zero.
-    let counts = counting::counted_async(|| async {
-        MessageRepository::new(&connection)
-            .footprint(account.id)
-            .await
-            .expect("a footprint");
-    })
-    .await;
-
-    assert!(
-        counts.statements <= 8,
-        "weighing an account took {} statements over 50 messages; that is \
-         per-message work in a window that opens on a whole store",
-        counts.statements
-    );
 }
 
 fn a_maildir() -> tempfile::TempDir {

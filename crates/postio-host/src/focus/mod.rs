@@ -31,10 +31,10 @@ use std::sync::{Arc, RwLock};
 
 pub(crate) use ask_mail::ask_mail;
 pub(crate) use brief::catch_me_up;
-#[cfg(test)]
+#[cfg(feature = "test-support")]
 pub(crate) use catch_up::FILED_THROUGH;
 pub(crate) use due::{deliver_due, fire_reminders, settle_answers, settle_replied};
-#[cfg(test)]
+#[cfg(feature = "test-support")]
 pub(crate) use embedding::earlier_within;
 pub(crate) use embedding::{earlier_about, meaning_of, nearest_of, progress as embedding_progress};
 pub(crate) use query_suggestion::suggest_query;
@@ -180,6 +180,12 @@ pub struct FocusHandle {
     pub(crate) models: Arc<model::Models>,
     pub(crate) meanings: Arc<embedding::QueryVectors>,
     translator: Option<Arc<dyn postio_ai::Translator>>,
+    #[cfg(feature = "test-support")]
+    pub(crate) catch_up_done: tokio::sync::watch::Receiver<bool>,
+    #[cfg(feature = "test-support")]
+    pub(crate) embedding_passes: tokio::sync::watch::Receiver<u64>,
+    #[cfg(feature = "test-support")]
+    pub(crate) watching_passes: tokio::sync::watch::Receiver<u64>,
 }
 
 impl FocusHandle {
@@ -280,6 +286,12 @@ impl Host {
                     setup.system_model.clone(),
                     setup.system_embedding.clone(),
                 ));
+                #[cfg(feature = "test-support")]
+                let (catch_up_tx, catch_up_done) = tokio::sync::watch::channel(false);
+                #[cfg(feature = "test-support")]
+                let (embedding_tx, embedding_passes) = tokio::sync::watch::channel(0u64);
+                #[cfg(feature = "test-support")]
+                let (watching_tx, watching_passes) = tokio::sync::watch::channel(0u64);
                 let handle = FocusHandle {
                     body_stage: body::spawn(
                         &self.inner,
@@ -294,6 +306,8 @@ impl Host {
                         Arc::clone(&models),
                         Arc::clone(&marking),
                         (Arc::clone(&caught_up), said),
+                        #[cfg(feature = "test-support")]
+                        (catch_up_tx, embedding_tx, watching_tx),
                     ),
                     caught_up,
                     marking,
@@ -301,6 +315,12 @@ impl Host {
                     models,
                     meanings: Arc::default(),
                     translator: setup.translator.clone(),
+                    #[cfg(feature = "test-support")]
+                    catch_up_done,
+                    #[cfg(feature = "test-support")]
+                    embedding_passes,
+                    #[cfg(feature = "test-support")]
+                    watching_passes,
                 };
                 *focus = Some(handle.clone());
                 handle
@@ -357,7 +377,7 @@ fn emit_filed(inner: &Inner, filed: Vec<postio_session::focus::WaitedFiling>) {
     }
 }
 
-const TICK: std::time::Duration = if cfg!(test) {
+const TICK: std::time::Duration = if cfg!(feature = "test-support") {
     std::time::Duration::from_millis(100)
 } else {
     postio_runtime::POLL_INTERVAL
@@ -369,6 +389,11 @@ fn due_timer(
     models: Arc<model::Models>,
     marking: Arc<AtomicBool>,
     (read, said): (Arc<AtomicBool>, Arc<tokio::sync::Notify>),
+    #[cfg(feature = "test-support")] (catch_up_tx, embedding_tx, watching_tx): (
+        tokio::sync::watch::Sender<bool>,
+        tokio::sync::watch::Sender<u64>,
+        tokio::sync::watch::Sender<u64>,
+    ),
 ) -> tokio::task::AbortHandle {
     let inner = Arc::clone(inner);
     let summarising = Arc::new(AtomicBool::new(false));
@@ -390,6 +415,8 @@ fn due_timer(
                     tracing::warn!(%error, "Focus could not sort what was filed while it was closed: {error}");
                 }
             }
+            #[cfg(feature = "test-support")]
+            let _ = catch_up_tx.send(true);
             let database = inner.wiring.database.clone();
             let mut marked = None;
             let mut standing: Option<Vec<postio_model::ReminderId>> = None;
@@ -505,8 +532,22 @@ fn due_timer(
                 }
                 // Written in the background so the row never waits for the model.
                 summary::summarise_in_background(&inner, &models, &config, &summarising);
-                embedding::embed_in_background(&inner, &models, &config, &embedding);
-                watching::watch_in_background(&inner, &models, &config, &watching);
+                embedding::embed_in_background(
+                    &inner,
+                    &models,
+                    &config,
+                    &embedding,
+                    #[cfg(feature = "test-support")]
+                    &embedding_tx,
+                );
+                watching::watch_in_background(
+                    &inner,
+                    &models,
+                    &config,
+                    &watching,
+                    #[cfg(feature = "test-support")]
+                    &watching_tx,
+                );
                 match settle_answers(&database, jiff::Timestamp::now()).await {
                     Ok(settled) => {
                         for (account, message) in settled {

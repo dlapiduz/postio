@@ -2579,24 +2579,23 @@ async fn a_pass_that_failed_is_not_announced_as_a_completed_sync() {
     let (engine, events, _directory) = engine_over_arc(&database, account.id, backend.clone());
     engine.sync(mailbox.id).await.expect("a first pass");
     let first_done = tokio::time::timeout(std::time::Duration::from_secs(30), async {
-        loop {
-            if announced(&events).iter().any(|event| {
-                matches!(
-                    event,
-                    Event::SyncProgress {
-                        done: 0,
-                        total: 0,
-                        ..
-                    }
-                )
-            }) {
-                return;
+        while let Some(event) = events.next().await {
+            if matches!(
+                event,
+                Event::SyncProgress {
+                    done: 0,
+                    total: 0,
+                    ..
+                }
+            ) {
+                return true;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
+        false
     })
-    .await;
-    assert!(first_done.is_ok(), "the first pass never said it finished");
+    .await
+    .unwrap_or(false);
+    assert!(first_done, "the first pass never said it finished");
     backend.fail_all(Fault::Rejected("no".to_owned()));
     engine
         .retry_now()
@@ -2632,17 +2631,21 @@ async fn said_until(
     seen: &mut Vec<Event>,
     wanted: impl Fn(&Event) -> bool,
 ) -> bool {
+    if seen.iter().any(&wanted) {
+        return true;
+    }
     tokio::time::timeout(std::time::Duration::from_secs(30), async {
-        loop {
-            seen.extend(announced(events));
-            if seen.iter().any(&wanted) {
-                return;
+        while let Some(event) = events.next().await {
+            let matched = wanted(&event);
+            seen.push(event);
+            if matched {
+                return true;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
+        false
     })
     .await
-    .is_ok()
+    .unwrap_or(false)
 }
 
 #[tokio::test]

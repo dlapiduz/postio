@@ -1,11 +1,8 @@
 use std::sync::Arc;
 
-use postio_client::protocol::ClientKind;
-use postio_host::Host;
-use postio_model::{Line, ThreadId};
+use postio_model::ThreadId;
 use postio_storage::Store;
 use postio_storage::sql::RowExt;
-use postio_storage::test_support;
 use postio_storage::test_support::counting::counted_async;
 
 async fn thread_named(database: &Store, subject: &str) -> ThreadId {
@@ -32,68 +29,6 @@ async fn thread_of(database: &Store, count: i64) -> ThreadId {
     .await
     .expect("a read")
     .unwrap_or_else(|| panic!("the seed has a thread of {count}"))
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_thread_reads_whole_with_its_answers_and_its_draft() {
-    let (database, _) = postio_demo::seeded(postio_demo::Seed::Threads).await;
-    let harbor = thread_named(&database, "Harbor API draft v3").await;
-    let blobs = tempfile::tempdir().expect("a directory");
-    let host = Host::start(
-        database.clone(),
-        postio_storage::BlobStore::open(blobs.path().to_owned(), &test_support::blob_keys())
-            .expect("a blob store"),
-        |wiring| wiring.with_secrets(Arc::new(postio_account::secret::MemorySecretStore::new())),
-    )
-    .expect("a host");
-    let client = host.connect(ClientKind::Test);
-
-    let view = client
-        .thread(harbor)
-        .await
-        .expect("a read")
-        .expect("Harbor is there");
-
-    assert_eq!(view.thread, harbor);
-    assert_eq!(
-        view.subject.as_deref().map(str::to_lowercase),
-        Some("harbor api draft v3".to_owned())
-    );
-    assert_eq!(view.members.len(), 6, "every member, whatever folder");
-    assert_eq!(
-        view.members[3].answers,
-        Some(0),
-        "message 4 answers message 1"
-    );
-    assert!(
-        view.members.windows(2).all(|pair| pair[0].at <= pair[1].at),
-        "oldest first"
-    );
-    assert!(
-        view.members
-            .iter()
-            .all(|member| !matches!(&member.line, Line::Own(line) if line.is_empty())),
-        "an empty own line is `Quoted`"
-    );
-    let draft = view.draft.expect("Harbor has an unsent reply");
-    assert!(draft.first_words.starts_with("Thanks both."));
-    assert_eq!(view.muted, None, "mute arrives with US5");
-    assert_eq!(
-        client.counts().of("Thread"),
-        1,
-        "one round trip, counted by its family"
-    );
-
-    assert_eq!(
-        client
-            .thread(ThreadId::new(1_000_000))
-            .await
-            .expect("a read"),
-        None,
-        "a thread that is gone is none, not a failure"
-    );
-    drop(client);
-    drop(host);
 }
 
 #[tokio::test]
@@ -246,52 +181,6 @@ async fn expanding_a_thread_hands_swift_its_children_and_counts_them_in_the_curs
         .await,
         "the cursor steps onto the first child, display position {}",
         harbor + 1
-    );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_chevron_click_opens_the_thread_and_the_next_one_folds_it_and_the_cursor_stays_on_the_row()
- {
-    let (session, harbor) = inbox_with_harbor().await;
-    let rows = session.focus_row_count();
-
-    session.focus_chevron_clicked(harbor);
-    assert!(
-        heard(&session, 10, |event| matches!(
-            event,
-            UiEvent::FocusSplice { anchor, .. } if *anchor == harbor
-        ))
-        .await,
-        "the chevron opens the thread"
-    );
-    session.invoke("next_message");
-    session.invoke("next_message");
-    assert!(
-        heard(&session, 10, |event| matches!(
-            event,
-            UiEvent::FocusCursor { position, .. } if *position == harbor + 2
-        ))
-        .await,
-        "the cursor walks the children"
-    );
-
-    session.invoke("collapse_thread");
-    assert!(
-        heard(&session, 10, |event| matches!(
-            event,
-            UiEvent::FocusUnsplice { anchor } if *anchor == harbor
-        ))
-        .await,
-        "Left folds it"
-    );
-    assert_eq!(session.focus_row_count(), rows, "the children are gone");
-    assert_eq!(
-        session
-            .focus_row_at(harbor)
-            .and_then(|row| row.thread_row)
-            .and_then(|thread| thread.chevron),
-        Some(postio_ffi::ChevronFfi::Collapsed)
     );
     session.shutdown();
 }

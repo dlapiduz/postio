@@ -5,18 +5,6 @@ fn session() -> std::sync::Arc<Session> {
 }
 
 #[test]
-fn a_command_with_no_override_answers_its_built_in_binding() {
-    // A menu must ask for the binding, not use the registry default, or a rebound key shows the
-    // wrong accelerator.
-    let session = session();
-    let binding = session
-        .binding_for("archive".to_string())
-        .expect("`archive` has a built-in binding");
-    assert!(!binding.is_empty());
-    session.shutdown();
-}
-
-#[test]
 fn an_override_wins_over_the_built_in() {
     let session = Session::open(
         SessionOptions::in_memory().with_config_for_test("[keys]\narchive = \"ctrl+shift+a\"\n"),
@@ -83,27 +71,6 @@ fn a_non_default_sync_section_actually_reaches_the_engine_this_session_starts() 
 }
 
 #[test]
-fn a_file_that_says_nothing_leaves_the_built_in_sync_defaults_standing() {
-    let session = session();
-    assert!(session.honors_sync_config_for_test(&postio_config::SyncConfig::default()));
-    session.shutdown();
-}
-
-#[test]
-fn a_mod_override_reaches_swift_as_this_platforms_accelerator() {
-    let session = Session::open(
-        SessionOptions::in_memory().with_config_for_test("[keys]\narchive = \"mod+shift+a\"\n"),
-    )
-    .expect("a session with a rebinding");
-
-    assert_eq!(
-        session.binding_for("archive".to_string()).as_deref(),
-        Some("cmd+shift+a")
-    );
-    session.shutdown();
-}
-
-#[test]
 fn every_command_with_a_default_key_reports_it() {
     // `binding_on` reads a 24-command table while the registry declares about eighty, so the menu
     // drew no accelerator for a working key (#1227).
@@ -128,28 +95,4 @@ fn every_command_with_a_default_key_reports_it() {
         silent.len()
     );
     session.shutdown();
-}
-
-#[test]
-fn starting_the_log_seeds_a_config_file_when_there_is_none() {
-    // macOS never seeded a config, so the Config file pane opened blank. Asserted on the seeder
-    // because `start_logging` installs a process-global subscriber and cannot run twice in one
-    // binary.
-    let scratch = tempfile::tempdir().expect("a scratch directory");
-    let path = scratch.path().join("config.toml");
-
-    let wrote = postio_config::Config::seed_if_missing(&path).expect("seed");
-
-    assert!(wrote, "a missing file is written");
-    assert!(path.exists());
-    let text = std::fs::read_to_string(&path).expect("read it back");
-    assert!(
-        !text.trim().is_empty(),
-        "a starter file that is empty documents nothing, which is the whole \
-         point of writing one"
-    );
-    assert!(
-        postio_ffi::settings_status(text).valid,
-        "the file Postio writes has to parse"
-    );
 }

@@ -41,7 +41,6 @@ async fn quiet(session: &Session) {
 }
 
 async fn draw(session: &Session, first: u32, count: u32) {
-    let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(30));
     loop {
         let missing = (first..first + count)
             .filter(|position| session.focus_row_at(*position).is_none())
@@ -50,10 +49,13 @@ async fn draw(session: &Session, first: u32, count: u32) {
             return;
         }
         assert!(
-            Instant::now() < deadline,
+            heard(session, |event| matches!(
+                event,
+                UiEvent::FocusPageReady { .. }
+            ))
+            .await,
             "{missing} rows of the screen at {first} never arrived"
         );
-        tokio::time::sleep(Duration::from_millis(1)).await;
     }
 }
 

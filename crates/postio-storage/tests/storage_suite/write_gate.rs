@@ -6,8 +6,6 @@ use std::time::Duration;
 
 use postio_storage::{WriteGate, WritePriority, test_support};
 
-const ENOUGH_TO_BLOCK: Duration = Duration::from_millis(50);
-
 /// Waits on the gate's own observable to establish arrival order without a sleep; the yield keeps
 /// it safe on a single-worker runtime.
 async fn until_interactive_is_waiting(gate: &WriteGate) {
@@ -20,22 +18,27 @@ async fn gate() -> WriteGate {
     test_support::memory().await.write_gate().clone()
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn an_interactive_writer_goes_first_even_though_it_asked_second() {
     let gate = gate().await;
     let order: Arc<Mutex<Vec<&'static str>>> = Arc::new(Mutex::new(Vec::new()));
 
     let blocking = gate.acquire(WritePriority::Interactive).await;
 
+    let bg_queued = Arc::new(tokio::sync::Notify::new());
     let background = tokio::spawn({
         let gate = gate.clone();
         let order = Arc::clone(&order);
+        let bg_queued = Arc::clone(&bg_queued);
         async move {
+            bg_queued.notify_one();
             let _permit = gate.acquire(WritePriority::Background).await;
             order.lock().unwrap().push("background");
         }
     });
-    tokio::time::sleep(ENOUGH_TO_BLOCK).await;
+    // Single-threaded runtime: `background` runs synchronously from `notify_one` into `acquire`'s
+    // wait before returning control here, so it is queued ahead of `interactive`.
+    bg_queued.notified().await;
 
     let interactive = tokio::spawn({
         let gate = gate.clone();
@@ -61,19 +64,25 @@ async fn an_interactive_writer_goes_first_even_though_it_asked_second() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_background_writer_waits_for_a_queued_interactive_one() {
     // A background writer must not begin while an interactive one waits: yielding after taking
     // SQLite's lock is too late.
     let gate = gate().await;
 
     let blocking = gate.acquire(WritePriority::Background).await;
+    let (got_permit_tx, got_permit_rx) = tokio::sync::oneshot::channel();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+    let interactive_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
     let waiting = tokio::spawn({
         let gate = gate.clone();
+        let done = Arc::clone(&interactive_done);
         async move {
             let permit = gate.acquire(WritePriority::Interactive).await;
-            tokio::time::sleep(ENOUGH_TO_BLOCK).await;
+            let _ = got_permit_tx.send(());
+            let _ = release_rx.await;
+            done.store(true, std::sync::atomic::Ordering::SeqCst);
             drop(permit);
         }
     });
@@ -81,19 +90,38 @@ async fn a_background_writer_waits_for_a_queued_interactive_one() {
 
     drop(blocking);
 
-    let started = std::time::Instant::now();
-    let _permit = gate.acquire(WritePriority::Background).await;
-    let waited = started.elapsed();
+    let background = tokio::spawn({
+        let gate = gate.clone();
+        let done = Arc::clone(&interactive_done);
+        async move {
+            let _permit = gate.acquire(WritePriority::Background).await;
+            (
+                gate.interactive_is_waiting(),
+                done.load(std::sync::atomic::Ordering::SeqCst),
+            )
+        }
+    });
 
+    got_permit_rx
+        .await
+        .expect("the interactive writer took the lock before background");
+    tokio::task::yield_now().await;
     assert!(
-        !gate.interactive_is_waiting(),
+        !background.is_finished(),
+        "the background writer was granted the lock while the interactive writer still held it"
+    );
+
+    let _ = release_tx.send(());
+    let (still_waiting, after_interactive) = background.await.expect("background finishes");
+    assert!(
+        !still_waiting,
         "a background writer was granted the lock with an interactive writer \
          still queued behind it"
     );
     assert!(
-        waited >= ENOUGH_TO_BLOCK / 2,
-        "the background writer was granted the lock immediately ({waited:?}), \
-         so it did not wait for the interactive writer that was already queued"
+        after_interactive,
+        "the background writer was granted the lock before the interactive \
+         writer that was already queued finished"
     );
     waiting.await.expect("the interactive writer finishes");
 }

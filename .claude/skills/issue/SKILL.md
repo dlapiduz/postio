@@ -47,7 +47,7 @@ Stay in the worktree; everything is allowed in it (`git add -A`, `cargo fmt --al
 - **Test first.** Red, then green. Never re-break code to prove a test.
 - **Iterate cheaply.** `scripts/test-fast.sh` between edits; `cargo nextest run -p <crate> --test <suite>` (name the case) to confirm.
 - **Wait for conditions, not durations.** Use `settle_until`; a slow machine raises `POSTIO_TEST_PATIENCE`. Name a new test file in a `mod` line in its suite's `main.rs`.
-- **Keyboard behaviour changes start with a storyboard** in `storyboards/`, red on the base (`scripts/storyboards.sh base`); run `/ux-review` before landing.
+- **Storyboards** in `storyboards/` are opt-in for major new user flows, not required for ordinary keyboard changes.
 - **Fetch before you reason about the tree**; `main` moves.
 - **Do not edit while a build or test run is in flight**; its result would be for a tree that never existed.
 

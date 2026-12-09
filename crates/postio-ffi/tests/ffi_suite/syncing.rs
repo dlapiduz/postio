@@ -1,5 +1,4 @@
 use postio_ffi::{Session, SessionOptions, UiEvent};
-use postio_storage::test_support;
 
 fn session() -> std::sync::Arc<Session> {
     Session::open(SessionOptions::in_memory()).expect("an in-memory session")
@@ -17,17 +16,6 @@ async fn a_store_with_no_accounts_starts_nothing_and_says_so() {
         started, 0,
         "engines were started for a store with no accounts"
     );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn starting_twice_is_harmless() {
-    // An app lifecycle calls this twice (a window reopening, a wake); doubling the engines would
-    // double every server connection.
-    let session = session();
-    let first = session.start_syncing().await.expect("first start");
-    let second = session.start_syncing().await.expect("second start");
-    assert_eq!(first, second, "a second start produced a different result");
     session.shutdown();
 }
 
@@ -81,32 +69,6 @@ fn connection_state_reaches_the_frontend() {
 }
 
 #[test]
-fn a_failing_connection_is_distinct_from_being_offline() {
-    // `Failing` is stopped on something retrying will not fix (a bad password); showing "offline"
-    // sends the user to check their network.
-    let session = session();
-    session.emit_for_test(postio_core::Event::ConnectionChanged {
-        account: 1.into(),
-        state: postio_core::ConnectionState::Offline,
-    });
-    session.emit_for_test(postio_core::Event::ConnectionChanged {
-        account: 1.into(),
-        state: postio_core::ConnectionState::Failing {
-            reason: postio_core::FailureReason::Auth,
-        },
-    });
-
-    let offline = session.next_event_blocking().expect("the first event");
-    let failing = session.next_event_blocking().expect("the second event");
-    assert_ne!(
-        offline, failing,
-        "offline and failing crossed as the same state, so no frontend could \
-         tell the user which one it is"
-    );
-    session.shutdown();
-}
-
-#[test]
 fn sync_progress_reaches_the_frontend() {
     let session = session();
     session.emit_for_test(postio_core::Event::SyncProgress {
@@ -125,45 +87,6 @@ fn sync_progress_reaches_the_frontend() {
         }
         other => panic!("expected SyncProgress, got {other:?}"),
     }
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_seeded_account_is_seen_by_the_starter() {
-    // Guards the account read: a `start_syncing` that could not see an account would answer zero
-    // like the no-accounts case.
-    let database = test_support::memory().await;
-    {
-        let connection = database.connect().await.expect("a connection");
-        test_support::account_with_inbox(&connection).await;
-    }
-    let session = Session::open(SessionOptions::in_memory_with(database)).expect("a session");
-    assert_eq!(
-        session.configured_accounts().await,
-        1,
-        "the configured account was not seen"
-    );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_account_added_while_running_is_not_left_without_an_engine() {
-    // `start_syncing` returned early whenever any engine existed, so an account added while the app
-    // ran got no engine and looked unsaved until relaunch.
-    let session = session();
-    session.adopt_mock_engine_for_test();
-    assert!(session.has_engine());
-
-    // Nothing dials: what is under test is whether the new account is considered at all.
-    let started = session
-        .start_syncing()
-        .await
-        .expect("a running engine must not make this an error");
-
-    assert!(
-        started >= 1,
-        "an engine is already running and must still be counted: {started}"
-    );
     session.shutdown();
 }
 

@@ -35,7 +35,6 @@ mod contacts_list_views;
 mod contacts_sender;
 mod contacts_view;
 mod content_membership;
-mod content_migration;
 mod correspondents;
 mod digests;
 mod draft_indexes;

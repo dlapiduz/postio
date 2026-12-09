@@ -6,7 +6,6 @@ mod account_repair;
 mod account_switches;
 mod agent_access;
 mod aiming;
-mod command_coverage;
 mod commands_from_words;
 mod compose;
 mod config;

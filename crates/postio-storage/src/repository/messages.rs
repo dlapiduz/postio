@@ -1120,6 +1120,7 @@ impl<'a> MessageRepository<'a> {
         Ok(deleted)
     }
 
+    #[doc(hidden)]
     pub async fn set_thread(&self, id: MessageId, thread_id: Option<ThreadId>) -> Result<()> {
         let changed = sql::execute(
             self.connection,

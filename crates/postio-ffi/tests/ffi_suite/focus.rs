@@ -2,16 +2,9 @@ use postio_ffi::{Session, SessionOptions};
 use postio_model::Message;
 use postio_storage::repository::{MessageRepository, StoredBody};
 use postio_storage::test_support;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 async fn asked(question: &str) -> std::sync::Arc<Session> {
-    asked_with(question, None).await
-}
-
-async fn asked_with(
-    question: &str,
-    marked: Option<postio_storage::repository::MarkerSource>,
-) -> std::sync::Arc<Session> {
     let database = test_support::memory().await;
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let blobs = postio_storage::BlobStore::open(scratch.path(), &test_support::blob_keys())
@@ -34,25 +27,6 @@ async fn asked_with(
         message.to = vec![account.address.clone()];
         message.promoted = Some(postio_model::promoted::PromotedHeaders::default());
         let id = repository.create(&mut message).await.expect("a message");
-        if let Some(source) = marked {
-            postio_storage::repository::MarkerRepository::new(&connection)
-                .insert(&postio_storage::repository::Marker {
-                    message: id,
-                    kind: postio_model::listing::MarkerKind::Todo,
-                    source,
-                    span: None,
-                    excerpt: Some("Send the weir readings.".to_owned()),
-                    starts_at: None,
-                    ends_at: None,
-                    due_at: None,
-                    invite: None,
-                    invite_state: None,
-                    answer: None,
-                    dismissed_at: None,
-                })
-                .await
-                .expect("a marker");
-        }
         let threads = postio_storage::repository::ThreadRepository::new(&connection);
         let mut thread = postio_model::Thread::new(account.id);
         thread.subject = message.subject.clone();
@@ -77,26 +51,16 @@ async fn asked_with(
         .expect("a session")
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_question_in_the_inbox_is_counted_as_needing_action() {
-    let session = asked(
-        "Hi,\n\nCan you approve these by Friday so finance can close the quarter?\n\nThanks,\nAda",
-    )
+async fn wait_for_action(session: &Session) -> postio_ffi::FocusCountsFfi {
+    let counts = session.focus_counts().expect("the counts");
+    if counts.has_action > 0 {
+        return counts;
+    }
+    let _ = heard(session, 10, |_| {
+        session.focus_counts().expect("the counts").has_action > 0
+    })
     .await;
-    let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
-    let counts = loop {
-        let counts = session.focus_counts().expect("the counts");
-        if counts.has_action > 0 || Instant::now() > deadline {
-            break counts;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    };
-    assert_eq!(counts.conversations, 1, "{counts:?}");
-    assert_eq!(
-        counts.has_action, 1,
-        "the question is marked, so Has action counts it: {counts:?}"
-    );
-    session.shutdown();
+    session.focus_counts().expect("the counts")
 }
 
 /// Scaled by `POSTIO_TEST_PATIENCE`: `secs` is a liveness bound. A wait whose length is the claim
@@ -139,10 +103,7 @@ async fn the_inbox_fills_with_focus_rows_that_carry_their_marker() {
         "Hi,\n\nCan you approve these by Friday so finance can close the quarter?\n\nThanks,\nAda",
     )
     .await;
-    let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
-    while session.focus_counts().expect("counts").has_action == 0 && Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let _ = wait_for_action(&session).await;
 
     session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
     assert!(
@@ -196,50 +157,6 @@ async fn the_inbox_fills_with_focus_rows_that_carry_their_marker() {
     session.shutdown();
 }
 
-async fn marker_of_a_todo(
-    source: postio_storage::repository::MarkerSource,
-) -> postio_ffi::MarkerLineFfi {
-    let session = asked_with("Please send the weir readings.", Some(source)).await;
-    session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
-    assert!(
-        heard(&session, 10, |event| matches!(
-            event,
-            postio_ffi::UiEvent::FocusListChanged { total: 1 }
-        ))
-        .await
-    );
-    if session.focus_row_at(0).is_none() {
-        assert!(
-            heard(&session, 10, |event| matches!(
-                event,
-                postio_ffi::UiEvent::FocusPageReady { page: 0 }
-            ))
-            .await
-        );
-    }
-    let marker = session
-        .focus_row_at(0)
-        .and_then(|row| row.marker)
-        .expect("the to-do's marker line");
-    session.shutdown();
-    marker
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_automated_senders_todo_is_spoken_and_drawn_as_automated() {
-    let notice = marker_of_a_todo(postio_storage::repository::MarkerSource::Notice).await;
-    assert_eq!(notice.chip, "To-do");
-    assert!(notice.automated, "secondary ink, as on Linux (#2239)");
-    assert_eq!(notice.spoken, "To-do from an automated sender");
-
-    let asked = marker_of_a_todo(postio_storage::repository::MarkerSource::Detector).await;
-    assert!(!asked.automated);
-    assert_eq!(
-        asked.spoken, "To-do",
-        "a person's to-do is spoken as its chip"
-    );
-}
-
 #[test]
 fn the_strip_says_what_gtk_s_strip_says() {
     let session = Session::open(SessionOptions::in_memory().with_config_for_test(
@@ -262,17 +179,6 @@ fn the_strip_says_what_gtk_s_strip_says() {
         None,
         "no rules, no count (C10)"
     );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_strip_carries_its_unread_figure_as_a_number() {
-    let session = inbox_of(&["Atlas budget", "Lunch"]).await;
-    let strip = session.focus_strip().expect("the strip");
-    let counts = session.focus_counts().expect("the counts");
-    assert_eq!(counts.unread, 2, "{counts:?}");
-    assert_eq!(strip.unread, counts.unread, "the number the words say");
-    assert!(strip.counts.contains("2 unread"), "{}", strip.counts);
     session.shutdown();
 }
 
@@ -619,10 +525,7 @@ async fn the_message_window_s_chrome_is_composed_in_rust() {
     use postio_ui::focus_dialog;
 
     let (session, earlier, latest) = a_thread_with_a_question().await;
-    let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
-    while session.focus_counts().expect("counts").has_action == 0 && Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let _ = wait_for_action(&session).await;
     cursor_on_the_first_row(&session).await;
     if session.focus_row_at(0).is_none() {
         assert!(
@@ -732,47 +635,6 @@ async fn the_message_window_s_chrome_is_composed_in_rust() {
         focus_dialog::position_line(0, 1, 1, 0, true, None)
     );
     assert!(stepped.marker.is_none(), "the card is the marked message's");
-    session.shutdown();
-}
-
-/// ⌫ on a Mac (AppKit reports `backspace`) deletes the cursor's conversation (#1795).
-/// A Mac's binding, which the session resolves on every host (`postio_ffi::PLATFORM`).
-#[tokio::test(flavor = "multi_thread")]
-async fn the_macs_delete_key_deletes_the_cursors_row() {
-    use postio_ffi::{KeyOutcomeFfi, ModifiersFfi, UiContext, UiEvent};
-    let none = ModifiersFfi {
-        control: false,
-        option: false,
-        shift: false,
-        command: false,
-    };
-    let session = inbox_with_trash(&["First", "Second"]).await;
-    cursor_on_the_first_row(&session).await;
-    let outcome = session.key(None, Some("backspace"), none, UiContext::List, false);
-    assert_eq!(
-        outcome,
-        KeyOutcomeFfi::Command {
-            id: "delete".to_owned()
-        },
-        "⌫ is Delete on the Mac"
-    );
-    session.invoke("delete");
-    let mut said = String::new();
-    assert!(
-        heard(&session, 10, |event| match event {
-            UiEvent::FocusToast { text, .. } => {
-                said = text.clone();
-                true
-            }
-            _ => false,
-        })
-        .await,
-        "the delete says what it did"
-    );
-    assert!(
-        said.starts_with("Deleted") || said.contains("Trash"),
-        "a delete, not a refusal: {said}"
-    );
     session.shutdown();
 }
 

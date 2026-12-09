@@ -55,7 +55,6 @@ def build_fixture(
     body_deps: str = "",
     model_deps: str = "",
     config_deps: str = "",
-    vcard_deps: str = "",
     helper_deps: str = "",
     tui_deps: str = "",
     client_deps: str = "",
@@ -83,7 +82,6 @@ def build_fixture(
     write_crate(root, "crates", "postio-body", body_deps)
     write_crate(root, "crates", "postio-model", model_deps)
     write_crate(root, "crates", "postio-config", config_deps)
-    write_crate(root, "crates", "postio-vcard", vcard_deps)
     write_crate(root, "crates", "helper", helper_deps)
     write_crate(root, "crates", "postio-tui", tui_deps)
     write_crate(root, "crates", "postio-client", client_deps)
@@ -107,8 +105,6 @@ def build_fixture(
         "postio-demo",
         "postio-extract-helper",
         "postio-ffi",
-        "postio-gmail",
-        "postio-jmap",
         "postio-mcp",
         "postio-render",
         "postio-smtp",
@@ -299,25 +295,6 @@ def main() -> int:
             ),
             expected_status=1,
             must_mention=("postio-body", "gtk4"),
-        )
-
-        check_case(
-            "postio-vcard gains a direct tokio dependency",
-            build_fixture(
-                tmp_path / "vcard-tokio",
-                vcard_deps='tokio = { path = "../../vendor/tokio" }\n',
-            ),
-            expected_status=1,
-            must_mention=("postio-vcard", "tokio"),
-        )
-        check_case(
-            "postio-vcard gains a direct turso dependency",
-            build_fixture(
-                tmp_path / "vcard-turso",
-                vcard_deps='turso = { path = "../../vendor/turso" }\n',
-            ),
-            expected_status=1,
-            must_mention=("postio-vcard", "turso"),
         )
 
         for banned in ("tokio", "turso"):

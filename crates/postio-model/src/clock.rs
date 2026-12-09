@@ -107,11 +107,15 @@ mod tests {
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         freeze(at("2026-06-02T09:00:00"));
         let first = instant();
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        while Instant::now() <= first {
+            std::hint::spin_loop();
+        }
         assert_eq!(instant(), first, "an age on screen would grow while frozen");
         thaw();
         let thawed = instant();
-        std::thread::sleep(std::time::Duration::from_millis(5));
+        while Instant::now() <= thawed {
+            std::hint::spin_loop();
+        }
         assert!(instant() > thawed, "thawed, it runs");
     }
 }

@@ -158,7 +158,9 @@ def main() -> int:
                  f"exit {result.returncode}; {tokens(fifo)} tokens, want 3\n{result.stderr}")
 
             os.kill(int(first_pid), 15)
-            time.sleep(0.2)
+            deadline = time.monotonic() + 5 * patience.patience()
+            while time.monotonic() < deadline and alive(pid_file):
+                time.sleep(0.01)
             result = run(directory, "ensure", idle="1")
             case("a dead holder is replaced",
                  result.returncode == 0 and alive(pid_file)

@@ -139,7 +139,7 @@ mod tests {
         answers
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[tokio::test(start_paused = true)]
     async fn callers_that_overlap_share_one_run() {
         let flight = Arc::new(Registry::default());
         let runs = Arc::new(AtomicUsize::new(0));
@@ -154,7 +154,7 @@ mod tests {
         );
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[tokio::test(start_paused = true)]
     async fn a_failure_is_shared_rather_than_retried_by_every_waiter() {
         let flight = Arc::new(SingleFlight::<String, Result<String, String>>::default());
         let runs = Arc::new(AtomicUsize::new(0));
@@ -182,7 +182,7 @@ mod tests {
         assert!(answers.iter().all(Result::is_err));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn two_calls_that_do_not_overlap_both_do_the_work() {
         let flight = Registry::default();
         let runs = Arc::new(AtomicUsize::new(0));
@@ -197,7 +197,7 @@ mod tests {
         assert_eq!(runs.load(Ordering::SeqCst), 2);
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[tokio::test(start_paused = true)]
     async fn one_account_refreshing_does_not_hold_up_another() {
         let flight = Arc::new(Registry::default());
         let runs = Arc::new(AtomicUsize::new(0));
@@ -210,7 +210,7 @@ mod tests {
         assert_eq!(first.len() + second.len(), 4);
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[tokio::test(start_paused = true)]
     async fn a_leader_that_goes_away_leaves_the_next_flight_free_to_form() {
         // A cancelled caller must take its registry entry with it; assert that a new flight forms,
         // not just that an answer returns, since a fallback would hide the lost single-flight.

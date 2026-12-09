@@ -3,16 +3,30 @@
 # check in scripts/checks/ runs standalone.
 # `check-no-personal-data.py` redacts by default (CI logs are public); run it with --reveal while
 # fixing.
-# A new invariant is a check-*.py in scripts/checks/ with a self-test in scripts/tests/.
+# Only add a check here for security, privacy, or architecture invariants that rustc/clippy cannot enforce.
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# In parallel: one after another they took 63 s of a loaded landing's 95 s, and none writes what
-# another reads. Each one's output is kept and printed in order, so a failure reads as it did.
-JOBS="${POSTIO_CHECK_JOBS:-4}"
+# Run in parallel across available cores (capped at 12); each script's output is kept and printed
+# in order so failures read deterministically.
+if [ -z "${POSTIO_CHECK_JOBS:-}" ]; then
+    CPUS=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+    JOBS=$(( CPUS > 12 ? 12 : CPUS ))
+else
+    JOBS="$POSTIO_CHECK_JOBS"
+fi
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
+
+# One `cargo metadata` shared by the graph and policy checks instead of each invoking cargo.
+# Guarded on `Cargo.lock`: invoking `cargo metadata` in a sandbox without one creates an untracked
+# lockfile mid-landing.
+if [ -f Cargo.toml ] && [ -f Cargo.lock ] && command -v cargo >/dev/null 2>&1 \
+    && cargo metadata --format-version 1 > "$OUT/cargo-metadata.json" 2>/dev/null; then
+    export POSTIO_CARGO_METADATA="$OUT/cargo-metadata.json"
+    export POSTIO_CARGO_METADATA_ROOT="$PWD"
+fi
 
 ls scripts/checks/check-*.py | xargs -P "$JOBS" -I{} sh -c '
     log="$2/$(basename "$1")"

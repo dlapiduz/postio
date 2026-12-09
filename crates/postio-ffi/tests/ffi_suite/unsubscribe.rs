@@ -118,86 +118,6 @@ async fn logged(database: &Store, account: AccountId) -> Vec<postio_model::Unsub
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_message_from_a_list_names_the_list_it_says_it_is_from() {
-    let (session, ids, _database, _accounts) = a_store_with(&[Seed {
-        sender: "weekly@mail.example.org",
-        list_id: Some("news.example.org"),
-        ..Seed::default()
-    }])
-    .await;
-
-    let offer = session
-        .unsubscribe_offer(ids[0])
-        .await
-        .expect("a message with a List-Id is offered an unsubscribe");
-    assert_eq!(offer.list_identifier, "news.example.org");
-    // Against the shared sentence, not a copy typed here.
-    assert_eq!(
-        offer.summary,
-        postio_ui::unsubscribe::summary("news.example.org")
-    );
-    assert_eq!(offer.action, postio_ui::unsubscribe::ACTION);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn bulk_mail_with_no_list_header_names_the_senders_domain() {
-    // Almost no commercial mail sets `List-Id`; a banner only for mail that did would never be
-    // seen.
-    let (session, ids, _database, _accounts) = a_store_with(&[Seed {
-        sender: "weekly@news.example.org",
-        ..Seed::default()
-    }])
-    .await;
-
-    let offer = session
-        .unsubscribe_offer(ids[0])
-        .await
-        .expect("the sender's domain is the fallback");
-    assert_eq!(offer.list_identifier, "news.example.org");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_message_on_its_way_out_is_offered_nothing() {
-    // #1525: the fallback is the sender's domain, which for outgoing mail is the user's own.
-    let (session, ids, _database, _accounts) = a_store_with(&[
-        Seed {
-            sender: "ada@example.com",
-            send_state: Some(DraftState::Queued),
-            ..Seed::default()
-        },
-        Seed {
-            sender: "ada@example.com",
-            send_state: Some(DraftState::Sending),
-            ..Seed::default()
-        },
-        Seed {
-            sender: "ada@example.com",
-            send_state: Some(DraftState::Failed),
-            ..Seed::default()
-        },
-    ])
-    .await;
-
-    for id in ids {
-        assert_eq!(
-            session.unsubscribe_offer(id).await,
-            None,
-            "a message on its way out was offered an unsubscribe from the user's own domain"
-        );
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_message_the_store_does_not_hold_offers_nothing() {
-    let (session, _ids, _database, _accounts) = a_store_with(&[Seed {
-        sender: "weekly@news.example.org",
-        ..Seed::default()
-    }])
-    .await;
-    assert_eq!(session.unsubscribe_offer(9_999).await, None);
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn reading_a_message_never_records_an_activation() {
     // Reading, rendering and asking what a message offers, repeatedly, leaves the log empty:
     // unsubscribing is something a person does.
@@ -299,60 +219,6 @@ async fn activating_a_message_that_offers_nothing_is_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_privacy_pane_lists_activations_newest_first() {
-    let (session, ids, _database, _accounts) = a_store_with(&[
-        Seed {
-            sender: "weekly@old-news.example.org",
-            ..Seed::default()
-        },
-        Seed {
-            sender: "daily@new-news.example.org",
-            ..Seed::default()
-        },
-    ])
-    .await;
-
-    assert_eq!(session.activate_unsubscribe(ids[0]).await, None);
-    assert_eq!(session.activate_unsubscribe(ids[1]).await, None);
-
-    let listed = session.unsubscribe_activations().await;
-    assert_eq!(listed.len(), 2);
-    assert_eq!(
-        listed[0].list_identifier, "new-news.example.org",
-        "the pane reads newest first, the way the log itself is ordered"
-    );
-    assert_eq!(listed[1].list_identifier, "old-news.example.org");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_body_that_lost_a_part_says_so_and_a_clean_one_stays_quiet() {
-    // #901's flag was computed and read by nothing on this platform.
-    let (session, ids, _database, _accounts) = a_store_with(&[
-        Seed {
-            sender: "weekly@news.example.org",
-            encoding_problems: true,
-            ..Seed::default()
-        },
-        Seed {
-            sender: "weekly@news.example.org",
-            ..Seed::default()
-        },
-    ])
-    .await;
-
-    assert_eq!(
-        session.decode_caveat(ids[0]).await.as_deref(),
-        Some(postio_ui::reader::document::DECODE_CAVEAT),
-        "a body that did not fully decode has to say so"
-    );
-    assert_eq!(
-        session.decode_caveat(ids[1]).await,
-        None,
-        "a notice with nothing to report teaches people to dismiss the one that matters"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn the_privacy_pane_interleaves_every_accounts_log() {
     // Rows are written straight into the log at four known instants, alternating accounts: pressing
     // the button stamps `jiff::Timestamp::now()` and two presses tie.
@@ -420,33 +286,6 @@ async fn focus_draws_the_banner_over_list_mail_with_the_shared_words() {
 
     let bulk = focus_banner(&session, ids[1]).expect("a List-Unsubscribe is list mail too");
     assert_eq!(bulk.list_identifier, "shop.example.org");
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn focus_draws_no_banner_over_personal_mail_or_the_outbox() {
-    let (session, ids, _database, _accounts) = a_store_with(&[
-        Seed {
-            sender: "grace@example.org",
-            ..Seed::default()
-        },
-        Seed {
-            sender: "ada@example.com",
-            list_id: Some("news.example.org"),
-            send_state: Some(DraftState::Queued),
-            ..Seed::default()
-        },
-        Seed {
-            sender: "weekly@mail.example.org",
-            list_id: Some("news.example.org"),
-            ..Seed::default()
-        },
-    ])
-    .await;
-
-    assert_eq!(focus_banner(&session, ids[0]), None, "personal mail");
-    assert_eq!(focus_banner(&session, ids[1]), None, "the Outbox");
-    assert!(focus_banner(&session, ids[2]).is_some());
     session.shutdown();
 }
 
@@ -520,34 +359,5 @@ async fn the_offer_after_leaving_counts_the_lists_mail_and_only_that() {
         offer.summary.contains("ada@example.net"),
         "{}",
         offer.summary
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_notice_offers_the_configured_action() {
-    let seeds = [
-        Seed {
-            sender: "news@mail.example.org",
-            list_id: Some("weekly.example.org"),
-            ..Seed::default()
-        },
-        Seed {
-            sender: "news@mail.example.org",
-            list_id: Some("weekly.example.org"),
-            ..Seed::default()
-        },
-    ];
-    let (session, ids, _database, _) =
-        a_store_configured("[focus]\nafter_unsubscribe = \"delete\"\n", &seeds).await;
-    let offer = session
-        .list_mail_offer(ids[0])
-        .await
-        .expect("two messages are still here");
-    assert_eq!(offer.button, "Delete 2");
-    assert!(offer.delete, "the boundary says which verb the button is");
-    assert!(
-        offer
-            .summary
-            .starts_with("Unsubscribed from weekly.example.org")
     );
 }

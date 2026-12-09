@@ -99,16 +99,18 @@ async fn a_long_sync_reports_progress_while_it_still_has_mail_to_fetch() {
 
     let mut reports: Vec<(u32, u32)> = Vec::new();
     let mut calls_at_first_report: Option<u64> = None;
-    while !pass.is_finished() {
-        for event in drain(&events) {
-            if let Some(report) = progress(&event) {
-                calls_at_first_report.get_or_insert_with(|| backend.calls());
-                reports.push(report);
+    tokio::pin!(pass);
+    let summary = loop {
+        tokio::select! {
+            result = &mut pass => break result.expect("the pass runs").expect("a sync pass"),
+            Some(event) = events.next() => {
+                if let Some(report) = progress(&event) {
+                    calls_at_first_report.get_or_insert_with(|| backend.calls());
+                    reports.push(report);
+                }
             }
         }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    let summary = pass.await.expect("the pass runs").expect("a sync pass");
+    };
     for event in drain(&events) {
         if let Some(report) = progress(&event) {
             reports.push(report);

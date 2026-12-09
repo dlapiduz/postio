@@ -217,7 +217,7 @@ pub async fn prove(
     if let Some(offer) = jmap
         && let Ok(url) = offer.session_url.parse()
     {
-        let proof = postio_jmap::JmapBackend::new(url, password.expose());
+        let proof = postio_account::jmap::JmapBackend::new(url, password.expose());
         match postio_account::backend::MailBackend::connect(&proof).await {
             Ok(_) => {
                 return Ok(postio_model::account::Backend::Jmap {

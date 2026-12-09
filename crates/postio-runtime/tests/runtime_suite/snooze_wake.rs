@@ -6,18 +6,10 @@ use std::time::Duration;
 
 use postio_account::backend::{MockBackend, MockMailbox};
 use postio_core::Event;
-use postio_core::bridge::{EventStream, event_channel};
+use postio_core::bridge::event_channel;
 use postio_runtime::engine::{Engine, EngineParts, NetworkSource, SystemClock};
 use postio_storage::repository::MessageRepository;
 use postio_storage::{BlobStore, test_support};
-
-fn drain(events: &EventStream) -> Vec<Event> {
-    let mut seen = Vec::new();
-    while let Some(event) = events.try_next() {
-        seen.push(event);
-    }
-    seen
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_due_snooze_wakes_and_repaints_without_being_asked() {
@@ -75,24 +67,25 @@ async fn a_due_snooze_wakes_and_repaints_without_being_asked() {
     })
     .expect("the engine starts");
 
-    let deadline = std::time::Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
-    let mut told = false;
-    while std::time::Instant::now() < deadline && !told {
-        for event in drain(&events) {
-            if let Event::MessageListChanged {
-                account: a,
-                mailbox,
-            } = event
-                && a == account.id
-                && mailbox == inbox
-            {
-                told = true;
+    let told = tokio::time::timeout(
+        postio_test_support::scaled(Duration::from_secs(10)),
+        async {
+            while let Some(event) = events.next().await {
+                if let Event::MessageListChanged {
+                    account: a,
+                    mailbox,
+                } = event
+                    && a == account.id
+                    && mailbox == inbox
+                {
+                    return true;
+                }
             }
-        }
-        if !told {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    }
+            false
+        },
+    )
+    .await
+    .unwrap_or(false);
     assert!(
         told,
         "no MessageListChanged arrived for the mailbox holding the due message; \

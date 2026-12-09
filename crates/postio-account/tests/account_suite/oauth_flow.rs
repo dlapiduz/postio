@@ -1,6 +1,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 use postio_account::cancel::CancelToken;
@@ -30,7 +31,7 @@ impl BrowserOpener for ChannelOpener {
 
 struct MockTokenServer {
     url: Url,
-    handle: Option<thread::JoinHandle<String>>,
+    contacted: Arc<AtomicBool>,
 }
 
 impl MockTokenServer {
@@ -38,9 +39,12 @@ impl MockTokenServer {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock token server");
         let port = listener.local_addr().expect("addr").port();
         let url: Url = format!("http://127.0.0.1:{port}/token").parse().unwrap();
+        let contacted = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&contacted);
 
-        let handle = thread::spawn(move || {
+        thread::spawn(move || {
             let (stream, _) = listener.accept().expect("accept the token request");
+            flag.store(true, Ordering::SeqCst);
             let mut reader = BufReader::new(stream.try_clone().expect("clone"));
             let mut request_line = String::new();
             reader.read_line(&mut request_line).expect("request line");
@@ -72,27 +76,11 @@ impl MockTokenServer {
             request_line
         });
 
-        Self {
-            url,
-            handle: Some(handle),
-        }
+        Self { url, contacted }
     }
 
-    fn was_contacted(mut self) -> bool {
-        match self.handle.take() {
-            Some(handle) => {
-                // At most one client exists and has finished by now, so a short join tells "never
-                // connected" from "connected".
-                for _ in 0..50 {
-                    if handle.is_finished() {
-                        return true;
-                    }
-                    thread::sleep(std::time::Duration::from_millis(10));
-                }
-                false
-            }
-            None => true,
-        }
+    fn was_contacted(self) -> bool {
+        self.contacted.load(Ordering::SeqCst)
     }
 }
 

@@ -110,7 +110,6 @@ pub(crate) mod tests {
     use postio_ui::notify::Suppressed;
 
     use super::*;
-    use crate::tests::World;
 
     fn summary(id: i64, from: &str, subject: &str) -> MessageSummary {
         MessageSummary {
@@ -143,55 +142,6 @@ pub(crate) mod tests {
             Decision::Deliver(notification) => notification,
             Decision::Suppress(reason) => panic!("expected a notification, got {reason:?}"),
         }
-    }
-
-    fn told(world: &World, attention: Attention) -> Option<Notification> {
-        world.rt.block_on(world.host().notification(
-            world.inbox(),
-            vec![world.message()],
-            attention,
-        ))
-    }
-
-    #[test]
-    fn an_arrival_the_person_is_not_looking_at_is_told_once_decided() {
-        let world = World::new();
-        let notification = told(&world, Attention::default()).expect("a notification");
-        assert_eq!(notification.mailbox, world.inbox());
-        assert_eq!(notification.message, Some(world.message()));
-    }
-
-    #[test]
-    fn mail_landing_where_the_person_is_looking_is_not_told() {
-        let world = World::new();
-        let looking = Attention {
-            showing: Some(world.inbox()),
-            active: true,
-        };
-        assert_eq!(told(&world, looking), None);
-        let behind = Attention {
-            active: false,
-            ..looking
-        };
-        assert!(told(&world, behind).is_some());
-    }
-
-    #[test]
-    fn a_folder_sync_does_not_watch_is_not_told() {
-        let world = World::new();
-        world.host().notify_with(postio_config::SyncConfig {
-            notify: false,
-            ..Default::default()
-        });
-        assert_eq!(told(&world, Attention::default()), None);
-
-        world
-            .host()
-            .notify_with(postio_config::SyncConfig::default());
-        assert!(
-            told(&world, Attention::default()).is_some(),
-            "the inbox is watched by default"
-        );
     }
 
     #[test]

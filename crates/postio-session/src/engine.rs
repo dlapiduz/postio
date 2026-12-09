@@ -103,7 +103,7 @@ fn backend_for(
     match &account.backend {
         postio_model::account::Backend::Jmap { session_url } => match session_url.parse() {
             Ok(url) => {
-                return Arc::new(postio_jmap::JmapBackend::with_token_source(
+                return Arc::new(postio_account::jmap::JmapBackend::with_token_source(
                     url, key, tokens,
                 ));
             }
@@ -116,7 +116,9 @@ fn backend_for(
             }
         },
         postio_model::account::Backend::Gmail => {
-            return Arc::new(postio_gmail::GmailBackend::with_token_source(key, tokens));
+            return Arc::new(postio_account::gmail::GmailBackend::with_token_source(
+                key, tokens,
+            ));
         }
         postio_model::account::Backend::Maildir { root } => {
             // Unchecked: a maildir account has no incoming server to fall back to, so a moved tree

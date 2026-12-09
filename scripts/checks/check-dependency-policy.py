@@ -6,8 +6,8 @@ crates are banned, and that everything comes from crates.io. It has been in
 the repository for a long time and no gate ever executed it, so it was a
 policy in the sense that a sign is a policy.
 
-What that cost, found in August 2026: `postio-gmail`, `postio-jmap` and
-`postio-ui` each declared ``license = "GPL-3.0-or-later"`` in a workspace
+What that cost, found in August 2026: three workspace crates (including
+`postio-ui`) each declared ``license = "GPL-3.0-or-later"`` in a workspace
 whose root says ``MIT`` and whose other fifteen crates inherit it. Not a
 relicensing — those three had never picked up workspace inheritance at all,
 so they were also silently ``publish = true`` (the default) in a workspace
@@ -50,6 +50,7 @@ the trade-off above is ever revisited).
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -75,7 +76,8 @@ def main() -> int:
         )
         return 1
 
-    if shutil.which("cargo-deny") is None:
+    cargo_deny = shutil.which("cargo-deny")
+    if cargo_deny is None:
         print(
             "dependency-policy check SKIPPED: cargo-deny is not installed, so "
             "deny.toml went unread.\n"
@@ -86,9 +88,22 @@ def main() -> int:
         )
         return 0
 
+    # `-L error` skips formatting ~1 MB of warning inclusion graphs that a passing run discards;
+    # failing runs still print full error diagnostics.
+    cmd = [cargo_deny, "-L", "error"]
+    cached = os.environ.get("POSTIO_CARGO_METADATA")
+    cached_root = os.environ.get("POSTIO_CARGO_METADATA_ROOT")
+    if (
+        cached
+        and Path(cached).is_file()
+        and (not cached_root or Path(cached_root).resolve() == root.resolve())
+    ):
+        cmd += ["--metadata-path", cached]
+    cmd += ["check", *CHECKS]
+
     try:
         result = subprocess.run(
-            ["cargo", "deny", "check", *CHECKS],
+            cmd,
             cwd=root,
             capture_output=True,
             text=True,
