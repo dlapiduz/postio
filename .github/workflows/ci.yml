@@ -1,0 +1,403 @@
+name: CI
+
+# Lean GitHub Actions CI:
+# - Ordinary lane PRs run only `changes` + `checks` (+ `docs` if docs/book/ changed) + `pr-title`.
+# - Heavy compile/test jobs (`clippy`, `test`, `gtk`) run only on `batch` PRs (`scripts/batch-land.sh`),
+#   `merge_group`, and `workflow_dispatch`, scoped to affected crates (`scripts/ci-affected.py`).
+# - Pushes to `main` do not re-run CI; daily `nightly.yml` covers the full workspace and warms caches.
+# - macOS build & Swift tests run locally in `scripts/batch-land.sh`, avoiding 10x-billed macOS runners.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+  CARGO_BUILD_JOBS: 4
+
+jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      heavy: ${{ steps.mode.outputs.heavy }}
+      rust: ${{ steps.classify.outputs.rust }}
+      docs: ${{ steps.classify.outputs.docs }}
+      tooling: ${{ steps.tooling.outputs.run }}
+      flatpak: ${{ steps.flatpak.outputs.run }}
+      tests: ${{ steps.affected.outputs.tests }}
+      filter: ${{ steps.affected.outputs.filter }}
+      test_args: ${{ steps.affected.outputs.test_args }}
+      doc_args: ${{ steps.affected.outputs.doc_args }}
+      gtk: ${{ steps.affected.outputs.gtk }}
+      gtk_args: ${{ steps.affected.outputs.gtk_args }}
+      gtk_packages: ${{ steps.affected.outputs.gtk_packages }}
+      storyboards: ${{ steps.affected.outputs.storyboards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+
+      - name: Decide whether heavy compile jobs run
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          IS_BATCH: ${{ contains(github.event.pull_request.labels.*.name, 'batch') }}
+        run: |
+          if [ "$EVENT" != "pull_request" ] || [ "$IS_BATCH" = "true" ]; then
+            echo "heavy=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "heavy=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Classify the diff
+        id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=$(scripts/ci-changed-files.sh)
+          printf '%s\n' "$files" | scripts/ci-changes.sh "${{ github.event_name }}" | tee -a "$GITHUB_OUTPUT"
+          printf '%s\n' "$files" | sed 's/^/  changed: /'
+          printf '%s\n' "$files" > "$RUNNER_TEMP/changed-files"
+
+      - name: Select the tests the diff reaches
+        id: affected
+        run: scripts/ci-affected.py < "$RUNNER_TEMP/changed-files" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Decide whether the tooling self-tests need to run
+        id: tooling
+        run: |
+          answer=$(scripts/ci-tooling-needed.sh "${{ github.event_name }}" \
+                     < "$RUNNER_TEMP/changed-files")
+          echo "run=$answer" >> "$GITHUB_OUTPUT"
+
+      - name: Decide whether the Flatpak manifests need checking
+        id: flatpak
+        run: |
+          if [ ! -s "$RUNNER_TEMP/changed-files" ] \
+             || grep -q '^flatpak/' "$RUNNER_TEMP/changed-files"; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=no" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Single fast Ubuntu runner combining fmt, repository invariants, dependency policy,
+  # optional Flatpak ref check, and optional tooling self-tests.
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    needs: changes
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+
+      - name: Install Rust toolchain
+        run: |
+          rustup show active-toolchain
+          cargo fmt --version
+
+      - name: cargo fmt --check
+        run: cargo fmt --all --check
+
+      - name: Install the linker and cc shims
+        run: scripts/install-shims.sh
+
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
+        with:
+          name: tooling
+          target: "false"
+
+      - name: Cache cargo-machete
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-machete
+          key: ${{ runner.os }}-cargo-machete-${{ hashFiles('scripts/install-machete.sh') }}
+
+      - name: Install cargo-machete
+        run: scripts/install-machete.sh
+
+      - name: Cache cargo-deny
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-deny
+          key: ${{ runner.os }}-cargo-deny-${{ hashFiles('scripts/install-cargo-deny.sh') }}
+
+      - name: Install cargo-deny
+        run: scripts/install-cargo-deny.sh
+
+      - name: Cache cargo-hakari
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-hakari
+          key: ${{ runner.os }}-cargo-hakari-${{ hashFiles('scripts/install-hakari.sh') }}
+
+      - name: Install cargo-hakari
+        run: scripts/install-hakari.sh
+
+      - name: Run every repository invariant
+        env:
+          POSTIO_DENY_NAMES: ${{ secrets.POSTIO_DENY_NAMES }}
+        run: scripts/check.sh
+
+      - name: Check Flatpak manifest refs on Flathub
+        if: needs.changes.outputs.flatpak == 'yes'
+        run: |
+          runtime="${RUNNER_TEMP:-/tmp}/xdg"
+          mkdir -p "$runtime" && chmod 700 "$runtime"
+          export XDG_RUNTIME_DIR="$runtime"
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y flatpak
+          flatpak remote-add --user --if-not-exists flathub \
+            https://flathub.org/repo/flathub.flatpakrepo
+          scripts/flatpak-refs-check.py flatpak/dev.postio.Postio.json flatpak/dev.postio.PostioTui.json
+
+      - name: Run tooling self-tests
+        if: needs.changes.outputs.tooling == 'yes'
+        run: |
+          scripts/run-self-tests.sh --logs /tmp/self-test-logs --skip test-ffi-bindgen.py \
+            --skip test-review-bundle-paths.py
+
+      - name: Assert CI never runs the network-touching tests
+        run: |
+          flag="--ign""ored"
+          if grep -rnE -- "$flag|--run-ign""ored" .github/workflows; then
+            echo "::error::CI must not run the ignored tests; they talk to a live mail server."
+            exit 1
+          fi
+          echo "ok: no workflow opts into the live-server tests."
+
+      - name: Save the build cache
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/build-cache-save
+
+  docs:
+    name: Docs site build
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.docs == 'yes'
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+
+      - name: Install Rust toolchain
+        run: rustup show active-toolchain
+
+      - name: Install the linker and cc shims
+        run: scripts/install-shims.sh
+
+      - name: Cache the mdbook binary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/mdbook
+          key: ${{ runner.os }}-mdbook-0.5.4
+
+      - name: Install mdbook
+        run: |
+          if mdbook --version 2>/dev/null | grep -qw "v0.5.4"; then
+            echo "mdbook 0.5.4 restored from the cache"
+          else
+            cargo install mdbook --locked --version 0.5.4 --force
+          fi
+
+      - name: mdbook build
+        run: mdbook build docs/book
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-26.04
+    needs: changes
+    if: needs.changes.outputs.heavy == 'yes' && needs.changes.outputs.rust == 'yes'
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+
+      - uses: ./.github/actions/rust-workspace
+        with:
+          cache-name: "clippy"
+
+      - name: cargo clippy (affected crates)
+        env:
+          TESTS: ${{ needs.changes.outputs.tests }}
+          TEST_ARGS: ${{ needs.changes.outputs.test_args }}
+          GTK_ARGS: ${{ needs.changes.outputs.gtk_args }}
+        run: |
+          if [ "$TESTS" = "all" ] || [ -z "$TEST_ARGS$GTK_ARGS" ]; then
+            cargo clippy --workspace --all-targets -- -D warnings
+          else
+            # shellcheck disable=SC2086
+            cargo clippy $TEST_ARGS $GTK_ARGS --all-targets -- -D warnings
+          fi
+
+      - name: Drop workspace artifacts before caching
+        if: always()
+        run: scripts/ci-drop-workspace-artifacts.sh
+
+      - name: Save the build cache
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/build-cache-save
+
+  test:
+    name: Tests
+    runs-on: ubuntu-26.04
+    needs: changes
+    if: needs.changes.outputs.heavy == 'yes' && needs.changes.outputs.rust == 'yes' && needs.changes.outputs.test_args != ''
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+
+      - uses: ./.github/actions/rust-workspace
+        with:
+          cache-name: "build"
+
+      - name: Restore mtimes from commit history
+        run: scripts/restore-mtimes.py
+
+      - name: Give the suites a runtime directory
+        run: |
+          runtime="${RUNNER_TEMP:-/tmp}/xdg"
+          mkdir -p "$runtime" && chmod 700 "$runtime"
+          echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
+
+      - name: Cache cargo-nextest
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-nextest
+          key: ${{ runner.os }}-cargo-nextest-${{ hashFiles('scripts/install-nextest.sh') }}
+
+      - name: Install cargo-nextest
+        run: scripts/install-nextest.sh
+
+      - name: cargo nextest run (unit tests of the affected crates)
+        env:
+          POSTIO_TEST_PATIENCE: "3"
+          ARGS: ${{ needs.changes.outputs.test_args }}
+          FILTER: ${{ needs.changes.outputs.filter }}
+        run: dbus-run-session -- cargo nextest run --profile ci --no-tests=pass --lib $ARGS -E "$FILTER"
+
+      - name: Every test under its budget
+        if: ${{ !cancelled() }}
+        run: scripts/ci-test-budget.py target/nextest/ci/junit.xml 10
+
+      - name: cargo nextest run (integration suites of the affected crates)
+        env:
+          POSTIO_TEST_PATIENCE: "3"
+          ARGS: ${{ needs.changes.outputs.test_args }}
+          FILTER: ${{ needs.changes.outputs.filter }}
+        run: >-
+          dbus-run-session -- cargo nextest run --profile ci --no-tests=pass $ARGS
+          -E "($FILTER) & not kind(lib)"
+
+      - name: cargo test --doc (only crates with Rust doctests)
+        if: needs.changes.outputs.doc_args != ''
+        env:
+          POSTIO_TEST_PATIENCE: "3"
+          DOC_ARGS: ${{ needs.changes.outputs.doc_args }}
+        run: |
+          doc_pkgs=()
+          if [ "$DOC_ARGS" = "--workspace" ]; then
+            candidates=(crates/*)
+          else
+            candidates=()
+            for tok in $DOC_ARGS; do
+              [ "$tok" = "-p" ] && continue
+              candidates+=("crates/$tok")
+            done
+          fi
+          for dir in "${candidates[@]}"; do
+            [ -d "$dir/src" ] || continue
+            if grep -rnE '^\s*//[/!]\s*```(\s*$|rust\b)' "$dir/src" >/dev/null 2>&1; then
+              doc_pkgs+=(-p "$(basename "$dir")")
+            fi
+          done
+          if [ ${#doc_pkgs[@]} -gt 0 ]; then
+            dbus-run-session -- cargo test --doc "${doc_pkgs[@]}"
+          fi
+
+      - name: Review bundle self-test
+        if: needs.changes.outputs.storyboards == 'yes'
+        env:
+          CI: "true"
+        run: python3 scripts/tests/test-review-bundle-paths.py
+
+      - name: Drop workspace artifacts before caching
+        if: always()
+        run: scripts/ci-drop-workspace-artifacts.sh
+
+      - name: Save the build cache
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/build-cache-save
+
+  gtk:
+    name: GTK suites
+    runs-on: ubuntu-26.04
+    needs: changes
+    if: needs.changes.outputs.heavy == 'yes' && needs.changes.outputs.gtk == 'yes'
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+
+      - uses: ./.github/actions/rust-workspace
+        with:
+          cache-name: build-app
+
+      - name: Restore mtimes from commit history
+        run: scripts/restore-mtimes.py
+
+      - name: Give the GTK suites a runtime directory
+        run: |
+          runtime="${RUNNER_TEMP:-/tmp}/xdg"
+          mkdir -p "$runtime" && chmod 700 "$runtime"
+          echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
+
+      - name: Cache cargo-nextest
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-nextest
+          key: ${{ runner.os }}-cargo-nextest-${{ hashFiles('scripts/install-nextest.sh') }}
+
+      - name: Install cargo-nextest
+        run: scripts/install-nextest.sh
+
+      - name: cargo nextest run (the GTK crates' merge path)
+        env:
+          POSTIO_TEST_PATIENCE: "3"
+          ARGS: ${{ needs.changes.outputs.gtk_args }}
+          FILTER: ${{ needs.changes.outputs.filter }}
+        run: dbus-run-session -- cargo nextest run --profile ci $ARGS -E "$FILTER"
+
+      - name: Every frontend test under its budget
+        if: ${{ !cancelled() }}
+        run: scripts/ci-test-budget.py target/nextest/ci/junit.xml 20
+
+      - name: cargo nextest run (registry parity)
+        if: ${{ !cancelled() && contains(needs.changes.outputs.gtk_packages, 'postio-gtk') }}
+        env:
+          POSTIO_TEST_PATIENCE: "3"
+        run: >-
+          dbus-run-session -- cargo nextest run --profile ci-full -p postio-gtk --test focus_suite
+          -E 'test(/^registry_parity::/)'
+
+      - name: Drop workspace artifacts before caching
+        if: always()
+        run: scripts/ci-drop-workspace-artifacts.sh
+
+      - name: Save the build cache
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/build-cache-save

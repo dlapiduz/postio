@@ -42,11 +42,7 @@ def reasons(pr: dict, now: datetime, quiet_days: int = QUIET_DAYS) -> list[str]:
     ]
     if failed:
         found.append("red: " + ", ".join(sorted(set(failed))))
-    # A check run says `status`; a commit status (Woodpecker's) says only `state`.
-    running = any(
-        c.get("status") not in (None, "COMPLETED") or c.get("state") in ("PENDING", "EXPECTED")
-        for c in checks
-    )
+    running = any(c.get("status") not in (None, "COMPLETED") for c in checks)
     queued = any(label.get("name") in BATCH_LABELS for label in pr.get("labels") or [])
     waiting = not failed and not running and not pr.get("autoMergeRequest") and not queued
     if waiting and pr.get("mergeable") != "CONFLICTING":

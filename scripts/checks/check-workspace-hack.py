@@ -21,7 +21,7 @@ nobody connects them to the change that caused them. So this asks
 
 The trade `check-unused-deps.py` makes for cargo-machete: a fresh clone must
 pass `check.sh` before it has built any tool. Locally this skips and says so;
-under CI it fails (`scripts/lib/prereq.py`), and CI's checks job
+under CI it fails (`scripts/lib/prereq.py`), and `ci.yml`'s boundaries job
 installs the pinned version with `scripts/install-hakari.sh`.
 
 Usage: scripts/checks/check-workspace-hack.py [--root <workspace>]

@@ -150,7 +150,6 @@ def main() -> int:
             "statusCheckRollup": [
                 {"name": "Tests", "conclusion": "FAILURE"},
                 {"name": "Clippy", "conclusion": "SUCCESS"},
-                {"context": "ci/woodpecker/rust", "state": "FAILURE"},
             ],
         }]), encoding="utf-8")
 
@@ -158,8 +157,6 @@ def main() -> int:
         out = result.stdout + result.stderr
         if "#77" not in out or "--resume 4242" not in out:
             fail("notice", "a dry run did not name the red PR and the resume command", result)
-        if "ci/woodpecker/rust" not in out:
-            fail("notice", "a failed commit status is named by its context", result)
 
         result = claim(
             repo, base, stub_dir, "--resume", "4242",

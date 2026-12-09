@@ -67,8 +67,8 @@ The version, the AppStream changelog entry, the macOS bundle's
 version and the release notes, moved together by
 scripts/release-prepare.sh. The notes are
 ${NOTES}.
-Merging this publishes v${VERSION}: Woodpecker's release pipelines
-release whenever main names a version that has no tag yet.
+Merging this publishes v${VERSION}: release.yml releases whenever
+main names a version that has no tag yet.
 COMMIT
 
 cat <<NEXT
@@ -77,6 +77,6 @@ Prepared ${BRANCH}: $(git log -1 --format=%s).
 
   1. Read ${NOTES} -- it is the release page and the changelog entry.
   2. scripts/issue-land.sh --detach      # opens the pull request
-  3. When it merges, Woodpecker builds every package in
+  3. When it merges, release.yml builds every package in
      .github/release-variants.json and publishes v${VERSION}.
 NEXT

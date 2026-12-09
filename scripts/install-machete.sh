@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Install the pinned `cargo-machete` side by side with its other versions. Idempotent
-# (scripts/lib/pinned-tool.sh says why).
+# (scripts/lib/pinned-tool.sh says why); CI installs plain into ~/.cargo/bin.
 # `check-unused-deps.py` runs it and skips, saying so, when absent, so a fresh clone passes
-# `check.sh`.
+# `check.sh`; `ci.yml` caches ~/.cargo/bin/cargo-machete on this file's hash.
 set -euo pipefail
 
 VERSION="0.9.2"

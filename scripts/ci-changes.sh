@@ -29,13 +29,13 @@ fi
 # fixtures.
 # `macos/` and the scripts that build and bundle the application are picked up by `MACOS` instead
 # (#666).
-NOT_RUST='^(docs/|Design/|\.claude/|macos/|README\.md$|CLAUDE\.md$|[^/]*\.md$|\.gitmessage$|\.gitignore$|LICENSE|mise\.toml$|\.woodpecker/(hooks|pages|audit|bench|fuzz|mutants|nightly|nightly-gate|full-suite|issue-closed|pr-title|release(-[a-z]+)?)\.yaml$|scripts/woodpecker/(scheduled\.sh$|jobs/(hooks|pages|audit|bench|fuzz|mutants|nightly|nightly-gate|full-suite|issue-closed|pr-title)\.sh$)|scripts/(tests/|checks/|macos-[a-z]*\.sh$|ffi-bindgen\.sh$|issue-[a-z-]*\.sh$|test-(fast|sanity|headless|with-flake-retry)\.sh$|wait-for-checks\.sh$|ci-(changes|tooling-needed)\.sh|registry-gate\.sh$|coverage\.sh$|coverage-floors\.json$|check\.sh$|cross-check\.sh$|fuzz(-seed)?\.sh$|mutants\.sh$|release-bump\.py$|report-advisory-failure\.sh$|run-isolated\.sh$|install-local\.sh$|lib/((ready-labels|require-gh)\.sh|ffi-closure\.py)$))'
-DOCS='^(docs/|README\.md$|\.woodpecker/docs\.yaml$|scripts/woodpecker/(lib\.sh|run\.sh|jobs/docs\.sh)$)'
+NOT_RUST='^(docs/|Design/|\.claude/|macos/|README\.md$|CLAUDE\.md$|[^/]*\.md$|\.gitmessage$|\.gitignore$|LICENSE|mise\.toml$|\.github/workflows/(hooks|pages|audit|bench|fuzz|mutants|nightly|release|full-suite)\.yml$|scripts/(tests/|checks/|macos-[a-z]*\.sh$|ffi-bindgen\.sh$|issue-[a-z-]*\.sh$|test-(fast|sanity|headless|with-flake-retry)\.sh$|wait-for-checks\.sh$|ci-(changes|tooling-needed)\.sh|registry-gate\.sh$|coverage\.sh$|coverage-floors\.json$|check\.sh$|cross-check\.sh$|fuzz(-seed)?\.sh$|mutants\.sh$|release-bump\.py$|report-advisory-failure\.sh$|run-isolated\.sh$|install-local\.sh$|lib/((ready-labels|require-gh)\.sh|ffi-closure\.py)$))'
+DOCS='^(docs/|README\.md$|\.github/workflows/ci\.yml$)'
 # What obliges the macOS runner beyond a Rust build: `macos/**` except prose, and the scripts that
 # build, test and bundle the app.
-MACOS='^(macos/(Sources|Tests|Resources)/|macos/Package\.swift$|macos/\.gitignore$|scripts/(macos-[a-z]*|ffi-bindgen)\.sh$|scripts/tests/test-ffi-bindgen\.py$|\.woodpecker/macos\.yaml$|scripts/woodpecker/jobs/macos(-tooling)?\.sh$)'
+MACOS='^(macos/(Sources|Tests|Resources)/|macos/Package\.swift$|macos/\.gitignore$|scripts/(macos-[a-z]*|ffi-bindgen)\.sh$|scripts/tests/test-ffi-bindgen\.py$)'
 # What is Rust-shaped by name; an unknown path builds everything.
-RUST='^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|\.config/|fuzz/|deny\.toml$|\.woodpecker/|scripts/)'
+RUST='^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|\.config/|fuzz/|deny\.toml$|\.github/(workflows/ci\.yml$|actions/)|scripts/)'
 
 rust=no
 docs=no

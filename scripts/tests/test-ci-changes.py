@@ -74,16 +74,11 @@ def main() -> int:
     case("nextest config", "pull_request", [".config/nextest.toml"], "yes", "no", "yes")
     case("a fuzz target", "pull_request", ["fuzz/fuzz_targets/parse.rs"], "yes", "no", "yes")
     case("cargo-deny policy", "pull_request", ["deny.toml"], "yes", "no", "yes")
-    case("the CI checkout and setup", "pull_request", ["scripts/woodpecker/lib.sh"], "yes", "yes", "yes")
-    case("the Rust pipeline", "pull_request", [".woodpecker/rust.yaml"], "yes", "no", "yes")
-    case("the Rust job", "pull_request", ["scripts/woodpecker/jobs/rust.sh"], "yes", "no", "yes")
-    case("the docs pipeline", "pull_request", [".woodpecker/docs.yaml"], "yes", "yes", "yes")
-    case("the macOS pipeline", "pull_request", [".woodpecker/macos.yaml"], "yes", "no", "yes")
-    case("the release's packaging stages", "pull_request",
-         ["scripts/woodpecker/jobs/release.sh"], "yes", "no", "yes")
+    case("the CI workflow itself", "pull_request", [".github/workflows/ci.yml"], "yes", "yes", "yes")
+    case("the shared CI action", "pull_request", [".github/actions/rust-workspace/action.yml"], "yes", "no", "yes")
     for script in ("linker.sh", "cc-wrapper.sh", "rustc-wrapper.sh", "headless-runner.sh",
                    "install-shims.sh", "install-nextest.sh", "jobserver.sh",
-                   "lib/drop-workspace-artifacts.sh"):
+                   "ci-drop-workspace-artifacts.sh", "lib/drop-workspace-artifacts.sh"):
         case(f"a build-affecting script: {script}", "pull_request", [f"scripts/{script}"], "yes", "no", "yes")
     case("a corpus fixture", "pull_request", ["crates/postio-model/tests/corpus/x.eml"], "yes", "no", "yes")
 
@@ -99,13 +94,9 @@ def main() -> int:
     case("an ADR", "pull_request", ["docs/decisions/0026-x.md"], "no", "yes", "no")
     case("the book", "pull_request", ["docs/book/src/index.md"], "no", "yes", "no")
     case("a design canvas", "pull_request", ["Design/Mail Client.dc.html"], "no", "no", "no")
-    case("another pipeline", "pull_request", [".woodpecker/hooks.yaml"], "no", "no", "no")
-    case("the full-suite-on-request pipeline", "pull_request",
-         [".woodpecker/full-suite.yaml", "scripts/woodpecker/jobs/full-suite.sh"], "no", "no", "no")
-    case("the release pipelines", "pull_request",
-         [".woodpecker/release.yaml", ".woodpecker/release-publish.yaml"], "no", "no", "no")
-    case("the scheduled jobs' shared helper", "pull_request",
-         ["scripts/woodpecker/scheduled.sh", "scripts/woodpecker/jobs/nightly.sh"], "no", "no", "no")
+    case("another workflow", "pull_request", [".github/workflows/hooks.yml"], "no", "no", "no")
+    case("the full-suite-on-request workflow", "pull_request",
+         [".github/workflows/full-suite.yml"], "no", "no", "no")
     case("mise pins", "pull_request", ["mise.toml"], "no", "no", "no")
 
     case("Swift source", "pull_request", ["macos/Sources/Postio/Shell.swift"], "no", "no", "yes")

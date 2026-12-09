@@ -9,7 +9,7 @@
 - `config_doc.rs` owns a `(path, type, default, description)` table and asserts its paths equal the keys `Config::default()` serialises to; an undocumented field fails with its name. No `schemars`, no `syn`. `[keys]` renders from `registry::all()` and points at `keybindings.md`.
 - `PRODUCT.md` keeps `spec.md`'s section numbers, because about eighty comments and tests cite them. A section whose content moved becomes a one-paragraph pointer. The site draws narrative from `PRODUCT.md`; second-person prose (install, FAQ) is written once, on the site.
 - The site obeys the product's privacy rules (constitution): no analytics, no CDN, fonts self-hosted, no embedded video, no third-party search or comments. The privacy page says so.
-- Deployment is its own pipeline (`.woodpecker/pages.yaml`, on push to `main`), publishing to `gh-pages`. The `docs` pipeline's `mdbook build` catches broken links and missing `SUMMARY.md` entries in review.
+- Deployment is a workflow of its own (`pages.yml`), on push to `main` and `workflow_dispatch`. `ci.yml` runs `mdbook build` to catch broken links and missing `SUMMARY.md` entries in review.
 
 ## Why
 - Jekyll adds Ruby to a Rust toolchain; Hugo and Zola's theming serves the landing page, not forty reference pages.
