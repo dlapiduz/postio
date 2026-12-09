@@ -189,3 +189,34 @@ wp_need_gh() {
     : "${GITHUB_TOKEN:?this workflow needs the github_token secret}"
     export GH_TOKEN=$GITHUB_TOKEN
 }
+
+# Focus's storyboard passes. Each case plays its share of the catalogue on one core, so one process
+# for the whole catalogue leaves the agent idle for an hour: build once, then play
+# WP_STORYBOARD_SHARDS shards at once, each on its own compositor (POSTIO_STORYBOARD_SHARD=k/n).
+# Arguments: the command each shard runs, which reads the shard from the environment.
+wp_storyboards() {
+    local shards=${WP_STORYBOARD_SHARDS:-$(( $(wp_cpus) / 4 > 2 ? $(wp_cpus) / 4 : 2 ))}
+    local k pid pids="" rc=0
+    cargo nextest run -p postio-gtk --test focus_suite --profile ci-storyboards --no-run
+    # The attachment text helper must be built, or a PDF's words are found nowhere (#2178).
+    cargo build -p postio-extract-helper --bin postio-extract-helper
+    for k in $(seq 1 "$shards"); do
+        POSTIO_STORYBOARD_SHARD="$k/$shards" POSTIO_TEST_DISPLAY="postio-storyboards-$k" \
+            dbus-run-session -- "$@" > "$WP_TREE/target/storyboards-$k.log" 2>&1 &
+        pids="$pids $!"
+    done
+    k=0
+    for pid in $pids; do
+        k=$((k + 1))
+        if wait "$pid"; then
+            section "storyboard shard $k/$shards: passed"
+            tail -n 5 "$WP_TREE/target/storyboards-$k.log"
+        else
+            section "storyboard shard $k/$shards: FAILED"
+            cat "$WP_TREE/target/storyboards-$k.log"
+            rc=1
+        fi
+    done
+    return "$rc"
+}
+

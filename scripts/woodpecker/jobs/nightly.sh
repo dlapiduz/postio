@@ -47,10 +47,8 @@ nightly_doctests() {
     dbus-run-session -- cargo test --workspace --doc
 }
 
-# The attachment text helper must be built, or a PDF's words are found nowhere (#2178).
 nightly_storyboards() {
-    cargo build -p postio-extract-helper --bin postio-extract-helper
-    dbus-run-session -- scripts/test-with-flake-retry.sh ci-storyboards postio-gtk --test focus_suite
+    wp_storyboards scripts/test-with-flake-retry.sh ci-storyboards postio-gtk --test focus_suite
 }
 
 # `cargo bloat` reads the symbol table the linker shim strips; sizes stay comparable with history.

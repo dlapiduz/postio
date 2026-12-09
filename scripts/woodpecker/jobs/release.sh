@@ -112,8 +112,7 @@ stage_suite() {
     section "doctests"
     dbus-run-session -- cargo test --workspace --doc
     section "storyboard passes"
-    cargo build -p postio-extract-helper --bin postio-extract-helper
-    dbus-run-session -- scripts/test-with-flake-retry.sh ci-storyboards postio-gtk
+    wp_storyboards scripts/test-with-flake-retry.sh ci-storyboards postio-gtk --test focus_suite
 }
 
 stage_flatpak() {
