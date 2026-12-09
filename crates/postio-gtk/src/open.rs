@@ -29,7 +29,20 @@ use crate::open_header::HeaderCard;
 const WINDOW: (i32, i32) = (1440, 900);
 
 fn toolbar() -> &'static [Action] {
-    crate::verbs::actions("focus-open-", focus_dialog::open_toolbar(true))
+    static VERBS: std::sync::OnceLock<&'static [focus_dialog::Verb]> = std::sync::OnceLock::new();
+    let verbs = VERBS.get_or_init(|| {
+        let (more, rest): (Vec<_>, Vec<_>) = focus_dialog::open_toolbar(true)
+            .iter()
+            .partition(|verb| verb.command == CommandId::MoreActions);
+        let all: Vec<focus_dialog::Verb> = rest
+            .into_iter()
+            .chain(focus_dialog::MODEL_VERBS)
+            .chain(more)
+            .copied()
+            .collect();
+        Box::leak(all.into_boxed_slice())
+    });
+    crate::verbs::actions("focus-open-", verbs)
 }
 
 fn send_toolbar() -> &'static [Action] {
@@ -62,6 +75,7 @@ pub struct OpenMessage {
     /// A draft another client wrote: the received row stands without the verbs that answer a
     /// correspondent (#1212).
     foreign_draft: Cell<bool>,
+    model_verbs: RefCell<postio_config::FocusConfig>,
     thread_chip: gtk::Box,
     kicker: gtk::Label,
     kicker_said: RefCell<String>,
@@ -71,6 +85,7 @@ pub struct OpenMessage {
     reference: RefCell<Option<(MessageId, String)>>,
     reference_marked: Cell<bool>,
     new_reply: Rc<crate::thread_bar::OlderBanner>,
+    offer: Rc<crate::thread_bar::OlderBanner>,
     match_banner: Rc<crate::thread_bar::MatchBanner>,
     subject: gtk::Label,
     labels: gtk::Box,
@@ -279,6 +294,9 @@ impl OpenMessage {
             .widget()
             .set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
         banner.widget().set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
+        let offer = crate::thread_bar::OlderBanner::with_class("focus-offer-banner");
+        offer.widget().set_margin_top(rhythm::MARKER_TO_SUBJECT);
+        offer.widget().set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
         let subject = gtk::Label::new(None);
         subject.add_css_class("focus-open-subject");
         subject.set_xalign(0.0);
@@ -314,6 +332,7 @@ impl OpenMessage {
         column.append(&subject);
         column.append(&labels);
         column.append(&header_widget);
+        column.append(offer.widget());
         column.append(&reader_widget);
         column.append(&fold_line);
         // One column for everything inside the message: width from the dialog's and the body's
@@ -404,6 +423,7 @@ impl OpenMessage {
             send_bar,
             send_state: Cell::new(None),
             foreign_draft: Cell::new(false),
+            model_verbs: RefCell::default(),
             thread_chip,
             kicker,
             kicker_said: RefCell::default(),
@@ -413,6 +433,7 @@ impl OpenMessage {
             reference: RefCell::default(),
             reference_marked: Cell::new(false),
             new_reply,
+            offer,
             match_banner,
             subject,
             labels,
@@ -492,6 +513,14 @@ impl OpenMessage {
             move || {
                 if let Some(page) = weak.upgrade() {
                     page.run(CommandId::LatestInConversation);
+                }
+            }
+        });
+        page.offer.connect_press({
+            let weak = weak.clone();
+            move || {
+                if let Some(page) = weak.upgrade() {
+                    page.run(CommandId::AcceptOffer);
                 }
             }
         });
@@ -1238,13 +1267,18 @@ impl OpenMessage {
     /// Reply, Reply all and Forward answer a correspondent a draft does not have.
     fn set_foreign_draft(&self, foreign: bool) {
         self.foreign_draft.set(foreign);
-        self.offer_verbs();
+        self.show_offered_verbs();
+    }
+
+    pub fn set_model_verbs(&self, focus: &postio_config::FocusConfig) {
+        self.model_verbs.replace(focus.clone());
+        self.show_offered_verbs();
     }
 
     /// The row is built with Translate, and shows it only once the host has a translator.
     pub fn set_can_translate(&self, can_translate: bool) {
         self.can_translate.set(can_translate);
-        self.offer_verbs();
+        self.show_offered_verbs();
         self.row_width.set(None);
         if self.toolbar.widget().is_mapped() {
             let (width, height) = self.window.get();
@@ -1252,13 +1286,17 @@ impl OpenMessage {
         }
     }
 
-    fn offer_verbs(&self) {
+    fn show_offered_verbs(&self) {
         let foreign = self.foreign_draft.get();
+        let focus = self.model_verbs.borrow();
         for action in toolbar() {
             if let Some(button) = self.toolbar.button(action.command) {
-                let offered = focus_dialog::received_offers(action.command, foreign)
-                    && (action.command != CommandId::TranslateMessage || self.can_translate.get());
-                button.widget().set_visible(offered);
+                button.widget().set_visible(
+                    focus_dialog::received_offers(action.command, foreign)
+                        && focus_dialog::model_offers(action.command, &focus)
+                        && (action.command != CommandId::TranslateMessage
+                            || self.can_translate.get()),
+                );
             }
         }
     }
@@ -1371,6 +1409,7 @@ impl OpenMessage {
         self.banner.set(None);
         self.summary.set(None);
         self.new_reply.set(None);
+        self.offer.set(None);
         self.match_banner.set(None);
         self.header_card.set_reply_to(None);
     }
@@ -1399,6 +1438,14 @@ impl OpenMessage {
 
     pub fn set_older_banner(&self, banner: Option<&postio_ui::thread_bar::BannerView>) {
         self.banner.set(banner);
+    }
+
+    pub fn offer_said(&self) -> Option<String> {
+        self.offer.said()
+    }
+
+    pub fn set_offer(&self, banner: Option<&postio_ui::thread_bar::BannerView>) {
+        self.offer.set(banner);
     }
 
     pub fn set_thread_summary(&self, view: Option<&postio_focus::ThreadSummaryView>) {

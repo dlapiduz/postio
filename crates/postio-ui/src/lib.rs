@@ -51,6 +51,7 @@ pub mod model_settings;
 pub mod names;
 pub mod notify;
 pub mod observe;
+pub mod offer;
 pub mod onboarding;
 pub mod paging;
 pub mod palette;

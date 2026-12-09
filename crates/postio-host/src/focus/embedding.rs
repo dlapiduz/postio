@@ -37,7 +37,12 @@ pub(crate) fn embed_in_background(
     inner.runtime().clone().spawn(async move {
         match embed_owed(&inner.wiring.database, &models, &config).await {
             Ok(0) => {}
-            Ok(written) => tracing::debug!(written, "Focus embedded messages"),
+            Ok(written) => {
+                tracing::debug!(written, "Focus embedded messages");
+                if let Some(focus) = inner.focus.lock().expect("never poisoned").as_ref() {
+                    focus.meanings.forget_scans();
+                }
+            }
             Err(error) => {
                 tracing::warn!(%error, "Focus could not embed messages: {error}");
             }
@@ -218,6 +223,14 @@ pub(crate) async fn earlier_about(
     inner: &Inner,
     message: MessageId,
 ) -> Result<Vec<MessageId>, StoreError> {
+    earlier_within(inner, message, postio_index::EARLIER_SCAN_CAP).await
+}
+
+pub(crate) async fn earlier_within(
+    inner: &Inner,
+    message: MessageId,
+    cap: u64,
+) -> Result<Vec<MessageId>, StoreError> {
     let switched_on = {
         let focus = inner.focus.lock().expect("never poisoned");
         let Some(focus) = focus.as_ref() else {
@@ -234,7 +247,7 @@ pub(crate) async fn earlier_about(
     let Some(model) = store.model_of(message).await? else {
         return Ok(Vec::new());
     };
-    if !store.holds_at_most(&model, postio_index::SCAN_CAP).await? {
+    if !store.holds_at_most(&model, cap).await? {
         return Ok(Vec::new());
     }
     Ok(store.nearest_threads(message, EARLIER).await?)
@@ -250,17 +263,97 @@ pub(crate) struct Meaning {
 pub(crate) struct QueryVectors {
     known: std::sync::Mutex<std::collections::HashMap<(String, String), Meaning>>,
     asking: std::sync::Mutex<std::collections::HashSet<(String, String)>>,
+    nearest: std::sync::Mutex<std::collections::HashMap<(String, String), Vec<MessageId>>>,
+    scanning: std::sync::Mutex<std::collections::HashSet<(String, String)>>,
+    #[cfg(test)]
+    held: tokio::sync::Mutex<()>,
+}
+
+impl QueryVectors {
+    fn forget_scans(&self) {
+        self.nearest.lock().expect("never poisoned").clear();
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn hold_scans(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.held.lock().await
+    }
 }
 
 const REMEMBERED: usize = 64;
 
-pub(crate) fn meaning_of(inner: &Inner, query: &postio_search::ParsedQuery) -> Option<Meaning> {
-    let text = query
+fn meaning_text(query: &postio_search::ParsedQuery) -> String {
+    query
         .searchable_terms()
         .filter(|term| !term.negated)
         .map(|term| term.value.as_str())
         .collect::<Vec<_>>()
-        .join(" ");
+        .join(" ")
+}
+
+pub(crate) fn nearest_of(
+    inner: &Inner,
+    query: &postio_search::ParsedQuery,
+    meaning: &Meaning,
+) -> Option<Vec<MessageId>> {
+    let meanings = {
+        let focus = inner.focus.lock().expect("never poisoned");
+        Arc::clone(&focus.as_ref()?.meanings)
+    };
+    let key = (meaning.model.clone(), meaning_text(query));
+    if let Some(found) = meanings.nearest.lock().expect("never poisoned").get(&key) {
+        return Some(found.clone());
+    }
+    if !meanings
+        .scanning
+        .lock()
+        .expect("never poisoned")
+        .insert(key.clone())
+    {
+        return None;
+    }
+    let (database, hub, meaning, input) = (
+        inner.wiring.database.clone(),
+        inner.hub.clone(),
+        meaning.clone(),
+        query.input().to_owned(),
+    );
+    inner.runtime().clone().spawn(async move {
+        #[cfg(test)]
+        let _held = meanings.held.lock().await;
+        let scanned = async {
+            let reader = database.read().await.ok()?;
+            let semantic = postio_index::Semantic {
+                vector: &meaning.vector,
+                model: &meaning.model,
+                scan_cap: postio_index::SCAN_CAP,
+                known: None,
+            };
+            postio_index::nearest(&reader, &semantic).await.ok()
+        }
+        .await;
+        meanings
+            .scanning
+            .lock()
+            .expect("never poisoned")
+            .remove(&key);
+        let Some(Some(found)) = scanned else {
+            return;
+        };
+        {
+            let mut known = meanings.nearest.lock().expect("never poisoned");
+            if known.len() >= REMEMBERED {
+                known.clear();
+            }
+            known.insert(key, found);
+        }
+        hub.emit(postio_core::Event::SearchRefined { query: input });
+    });
+    None
+}
+
+pub(crate) fn meaning_of(inner: &Inner, query: &postio_search::ParsedQuery) -> Option<Meaning> {
+    let text = meaning_text(query);
     if text.is_empty() {
         return None;
     }

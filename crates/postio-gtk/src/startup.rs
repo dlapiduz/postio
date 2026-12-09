@@ -158,14 +158,23 @@ fn app_setup(
         None => setup,
     };
     #[cfg(feature = "demo")]
-    if CANNED_TRANSLATOR.get() {
-        return setup.with_canned_translator();
-    }
+    let setup = if CANNED_MODEL.get() {
+        setup.with_canned_model()
+    } else {
+        setup
+    };
+    #[cfg(feature = "demo")]
+    let setup = if CANNED_TRANSLATOR.get() {
+        setup.with_canned_translator()
+    } else {
+        setup
+    };
     setup
 }
 
 #[cfg(feature = "demo")]
 thread_local! {
+    pub static CANNED_MODEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub static CANNED_TRANSLATOR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
