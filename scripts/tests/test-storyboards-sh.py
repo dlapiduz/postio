@@ -69,7 +69,16 @@ FAKE_RUNNER = """#!/usr/bin/env bash
 echo "runner $*" >> "$FAKE_LOG"
 echo "display ${POSTIO_TEST_DISPLAY:-}" >> "$FAKE_LOG"
 echo "start $$" >> "$FAKE_LOG"
-sleep "${RUNNER_SLEEP:-0}"
+if [ -n "${RUNNER_BARRIER:-}" ]; then
+    : > "$RUNNER_BARRIER/$$"
+    waited=0
+    while [ "$(ls -1 "$RUNNER_BARRIER" | wc -l | tr -d ' ')" -lt 2 ] && [ "$waited" -lt 200 ]; do
+        sleep 0.01
+        waited=$((waited + 1))
+    done
+elif [ "${RUNNER_SLEEP:-0}" != "0" ]; then
+    sleep "$RUNNER_SLEEP"
+fi
 echo "end $$" >> "$FAKE_LOG"
 exit "${RUNNER_EXIT:-0}"
 """
@@ -207,7 +216,9 @@ def main() -> int:
             expect("exit", result.returncode == int(code), f"runner {code} -> {result.returncode}")
 
         print("case: --jobs splits the storyboards across runners on their own displays")
-        result = run(ctx, "run", "--all", "--jobs", "2", RUNNER_SLEEP="0.5")
+        barrier = Path(tmp_name) / "barrier"
+        barrier.mkdir()
+        result = run(ctx, "run", "--all", "--jobs", "2", RUNNER_BARRIER=str(barrier))
         lines = log_lines(ctx)
         calls = [l for l in lines if l.startswith("runner run")]
         expect("jobs", result.returncode == 0, f"exit {result.returncode}: {result.stderr.strip()}")
@@ -242,7 +253,7 @@ def main() -> int:
             end = time.monotonic() + 20 * patience.patience()
             while time.monotonic() < end and len(started) < 2:
                 started = [int(l.split()[1]) for l in log_lines(ctx) if l.startswith("start ")]
-                time.sleep(0.05)
+                time.sleep(0.01)
             expect("stopped", len(started) == 2, f"two runners started: {started}")
             child.send_signal(getattr(signal, signame))
             try:
@@ -253,7 +264,7 @@ def main() -> int:
             expect("stopped", status == code, f"exit {status}, wanted {code}")
             end = time.monotonic() + 10 * patience.patience()
             while time.monotonic() < end and any(alive(pid) for pid in started):
-                time.sleep(0.05)
+                time.sleep(0.01)
             left = [pid for pid in started if alive(pid)]
             expect("stopped", not left, f"runners outlived storyboards.sh: {left}")
             for pid in left:

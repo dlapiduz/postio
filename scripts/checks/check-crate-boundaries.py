@@ -110,10 +110,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
 from collections import deque
+from pathlib import Path
 
 # The workspace-hack (ADR 0047) has no code and re-exports nothing, so the walk does not enter it; a
 # banned crate it names is found when a real dependency reaches it.
@@ -952,6 +954,20 @@ class CheckError(Exception):
 
 
 def load_metadata(manifest_path: str | None, offline: bool) -> dict:
+    cached = os.environ.get("POSTIO_CARGO_METADATA")
+    cached_root = os.environ.get("POSTIO_CARGO_METADATA_ROOT")
+    if (
+        manifest_path is None
+        and not offline
+        and cached
+        and Path(cached).is_file()
+        and (not cached_root or Path(cached_root).resolve() == Path.cwd().resolve())
+    ):
+        try:
+            return json.loads(Path(cached).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise CheckError(f"could not parse POSTIO_CARGO_METADATA ({cached}): {exc}") from exc
+
     cargo = shutil.which("cargo")
     if cargo is None:
         raise CheckError("cargo was not found on PATH")

@@ -26,10 +26,12 @@ Exit status: 0 clean, 1 violation, 2 the check could not run.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tomllib
+from collections import deque
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -72,15 +74,57 @@ def graph() -> dict[str, set[str]]:
     return packages
 
 
-def links() -> dict[str, str]:
-    meta = json.loads(subprocess.run(
+def load_metadata() -> dict:
+    cached = os.environ.get("POSTIO_CARGO_METADATA")
+    cached_root = os.environ.get("POSTIO_CARGO_METADATA_ROOT")
+    if (
+        cached
+        and Path(cached).is_file()
+        and (not cached_root or Path(cached_root).resolve() == ROOT.resolve())
+    ):
+        return json.loads(Path(cached).read_text(encoding="utf-8"))
+    return json.loads(subprocess.run(
         ["cargo", "metadata", "--format-version", "1"],
         cwd=ROOT, capture_output=True, text=True, check=True,
     ).stdout)
+
+
+def links(meta: dict) -> dict[str, str]:
     return {p["name"]: p["links"] for p in meta["packages"] if p.get("links")}
 
 
-def links_renderer(package: str) -> bool:
+def reaches_in_metadata(meta: dict, package: str, target: str) -> bool:
+    """Upper bound across all targets: false here guarantees `cargo tree --target` is false too."""
+    packages = {p["id"]: p["name"] for p in meta["packages"]}
+    nodes = {n["id"]: n for n in (meta.get("resolve") or {}).get("nodes", [])}
+    roots = [
+        pid for pid in meta.get("workspace_members", [])
+        if packages.get(pid) == package
+    ]
+    if not roots:
+        return True
+    seen = {roots[0]}
+    queue: deque[str] = deque([roots[0]])
+    while queue:
+        node = nodes.get(queue.popleft())
+        if node is None:
+            continue
+        for dep in node.get("deps", []):
+            kinds = {k.get("kind") for k in (dep.get("dep_kinds") or [{"kind": None}])}
+            if not (kinds & {None, "build"}):
+                continue
+            pkg_id = dep["pkg"]
+            if packages.get(pkg_id) == target:
+                return True
+            if pkg_id not in seen:
+                seen.add(pkg_id)
+                queue.append(pkg_id)
+    return False
+
+
+def links_renderer(package: str, meta: dict) -> bool:
+    if not reaches_in_metadata(meta, package, CRATE):
+        return False
     out = subprocess.run(
         ["cargo", "tree", "-q", "-p", package, "-e", "normal,build",
          "--target", TARGET,
@@ -92,7 +136,8 @@ def links_renderer(package: str) -> bool:
 
 def violations() -> list[str]:
     packages = graph()
-    linked = links()
+    meta = load_metadata()
+    linked = links(meta)
     found = []
     for name in sorted(packages):
         if name in linked and linked[name] not in LINKS_ALLOWED:
@@ -121,7 +166,7 @@ def violations() -> list[str]:
     profiles = tomllib.loads((ROOT / "Cargo.toml").read_text()).get("profile", {})
     for profile, settings in sorted(profiles.items()):
         builds = ABORT_PROFILES.get(profile)
-        if settings.get("panic") == "abort" and (builds is None or links_renderer(builds)):
+        if settings.get("panic") == "abort" and (builds is None or links_renderer(builds, meta)):
             found.append(f"profile.{profile} sets panic = \"abort\", so a caught render panic "
                          "would crash the app: keep unwind (research R6)")
     return found

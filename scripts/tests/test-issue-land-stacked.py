@@ -178,7 +178,7 @@ def run_case(base: Path, channel: str, *, recorded: str, base_merged: bool, pr_o
     environment["CARGO_TARGET_DIR"] = str(base / "target")
     environment["GIT_CONFIG_GLOBAL"] = "/dev/null"
     environment["GIT_CONFIG_SYSTEM"] = "/dev/null"
-    environment["POSTIO_CHECKS_GRACE"] = "1"
+    environment["POSTIO_CHECKS_GRACE"] = "0"
     environment["POSTIO_CHECKS_POLL"] = "1"
     result = patience.run(
         ["bash", "scripts/issue-land.sh", "--no-merge", "--title", "feat(dummy): stacked"],

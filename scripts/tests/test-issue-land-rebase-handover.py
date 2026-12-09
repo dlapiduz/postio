@@ -224,7 +224,7 @@ def land(
     environment["PATH"] = f"{stub_dir / 'bin'}:{environment['PATH']}"
     environment["STUB_DIR"] = str(stub_dir)
     environment["ORIGIN"] = str(origin)
-    environment["POSTIO_CHECKS_GRACE"] = "1"
+    environment["POSTIO_CHECKS_GRACE"] = "0"
     environment["POSTIO_CHECKS_POLL"] = "1"
     environment.update(extra_env or {})
     return patience.run(

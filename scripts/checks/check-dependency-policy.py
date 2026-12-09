@@ -50,6 +50,7 @@ the trade-off above is ever revisited).
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -75,7 +76,8 @@ def main() -> int:
         )
         return 1
 
-    if shutil.which("cargo-deny") is None:
+    cargo_deny = shutil.which("cargo-deny")
+    if cargo_deny is None:
         print(
             "dependency-policy check SKIPPED: cargo-deny is not installed, so "
             "deny.toml went unread.\n"
@@ -86,9 +88,22 @@ def main() -> int:
         )
         return 0
 
+    # `-L error` skips formatting ~1 MB of warning inclusion graphs that a passing run discards;
+    # failing runs still print full error diagnostics.
+    cmd = [cargo_deny, "-L", "error"]
+    cached = os.environ.get("POSTIO_CARGO_METADATA")
+    cached_root = os.environ.get("POSTIO_CARGO_METADATA_ROOT")
+    if (
+        cached
+        and Path(cached).is_file()
+        and (not cached_root or Path(cached_root).resolve() == root.resolve())
+    ):
+        cmd += ["--metadata-path", cached]
+    cmd += ["check", *CHECKS]
+
     try:
         result = subprocess.run(
-            ["cargo", "deny", "check", *CHECKS],
+            cmd,
             cwd=root,
             capture_output=True,
             text=True,

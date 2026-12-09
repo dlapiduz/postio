@@ -19,6 +19,15 @@ fi
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
+# One `cargo metadata` shared by the graph and policy checks instead of each invoking cargo.
+# Guarded on `Cargo.lock`: invoking `cargo metadata` in a sandbox without one creates an untracked
+# lockfile mid-landing.
+if [ -f Cargo.toml ] && [ -f Cargo.lock ] && command -v cargo >/dev/null 2>&1 \
+    && cargo metadata --format-version 1 > "$OUT/cargo-metadata.json" 2>/dev/null; then
+    export POSTIO_CARGO_METADATA="$OUT/cargo-metadata.json"
+    export POSTIO_CARGO_METADATA_ROOT="$PWD"
+fi
+
 ls scripts/checks/check-*.py | xargs -P "$JOBS" -I{} sh -c '
     log="$2/$(basename "$1")"
     python3 "$1" > "$log.out" 2> "$log.err" || : > "$log.failed"' _ {} "$OUT"
