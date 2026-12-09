@@ -79,6 +79,16 @@ impl SystemModelState {
     }
 }
 
+pub const FILING_LABEL: &str = "Filing";
+
+pub const FILING_DETAIL: &str =
+    "The model files what no rule decides into Filtered. What it is unsure of stays in the inbox.";
+
+pub fn filing_line(on: bool, key: &str) -> String {
+    let (state, turns) = if on { ("on", "off") } else { ("off", "on") };
+    format!("{FILING_LABEL}: {state} \u{b7} {key} turns it {turns}")
+}
+
 /// `switch_on` is the `filing` switch in `[focus.model]`; `stopped` is the host's
 /// `model_filing_stopped`.
 pub fn filing_stopped_notice(switch_on: bool, stopped: bool) -> Option<&'static str> {

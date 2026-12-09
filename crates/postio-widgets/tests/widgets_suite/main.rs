@@ -511,6 +511,14 @@ const CASES: &[(&str, fn())] = &[
         storyboard_chain_delivery::return_in_a_text_field_activates_it as fn(),
     ),
     (
+        "storyboard_chain_delivery::tab_moves_the_keyboard_to_the_next_control_and_shift_tab_back",
+        storyboard_chain_delivery::tab_moves_the_keyboard_to_the_next_control_and_shift_tab_back as fn(),
+    ),
+    (
+        "storyboard_chain_delivery::space_on_a_switch_flips_it",
+        storyboard_chain_delivery::space_on_a_switch_flips_it as fn(),
+    ),
+    (
         "storyboard_chain_delivery::return_or_space_on_a_button_presses_it",
         storyboard_chain_delivery::return_or_space_on_a_button_presses_it as fn(),
     ),
@@ -1068,6 +1076,18 @@ const CASES: &[(&str, fn())] = &[
     (
         "settings_model::the_model_pane_says_why_filing_stopped_while_the_switch_is_on",
         settings_model::the_model_pane_says_why_filing_stopped_while_the_switch_is_on as fn(),
+    ),
+    (
+        "settings_model::the_filing_switch_writes_its_line_and_turns_the_notice_off_and_keeps_it_off",
+        settings_model::the_filing_switch_writes_its_line_and_turns_the_notice_off_and_keeps_it_off as fn(),
+    ),
+    (
+        "settings_model::turning_filing_off_leaves_the_keyboard_on_the_switch",
+        settings_model::turning_filing_off_leaves_the_keyboard_on_the_switch as fn(),
+    ),
+    (
+        "settings_model::without_a_model_there_is_no_filing_switch",
+        settings_model::without_a_model_there_is_no_filing_switch as fn(),
     ),
     (
         "settings_model::the_model_pane_says_how_far_the_meaning_index_has_read_while_semantic_search_is_on",

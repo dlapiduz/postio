@@ -184,6 +184,19 @@ fn model(pane: &mut Vec<Line>, app: &App, columns: usize, theme: &Theme) {
         )),
         postio_config::ModelChoice::None => {}
     }
+    if let Some(on) = app.model_filing() {
+        pane.push(Line::styled(
+            fit(&words::filing_line(on, "Space"), columns),
+            theme.style(Role::Text),
+        ));
+        pane.extend(super::wrap::wrap(
+            &Line::styled(
+                format!("  {}", words::FILING_DETAIL),
+                theme.style(Role::Dim),
+            ),
+            columns,
+        ));
+    }
     if let Some(stopped) = app.model_filing_notice() {
         pane.extend(super::wrap::wrap(
             &Line::styled(stopped.to_owned(), theme.style(Role::Warning)),

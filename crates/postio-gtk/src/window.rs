@@ -7975,6 +7975,14 @@ impl FocusWindow {
                 );
             }
             app.insert(
+                "focus.settings.model.filing".to_owned(),
+                serde_json::json!(panel.model_filing()),
+            );
+            app.insert(
+                "focus.settings.model.notice".to_owned(),
+                serde_json::json!(panel.model_notice()),
+            );
+            app.insert(
                 "focus.settings.listed".to_owned(),
                 serde_json::json!(
                     panel

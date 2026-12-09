@@ -163,6 +163,37 @@ pub enum ModelFeature {
 }
 
 impl ModelFeature {
+    /// Its name in `[focus.model]`.
+    pub fn key(self) -> &'static str {
+        match self {
+            ModelFeature::NeedsAction => "needs_action",
+            ModelFeature::DigestSummary => "digest_summary",
+            ModelFeature::LikeThis => "like_this",
+            ModelFeature::RulesFromWords => "rules_from_words",
+            ModelFeature::EventFromProse => "event_from_prose",
+            ModelFeature::ContactFromSignature => "contact_from_signature",
+            ModelFeature::AttachmentSummary => "attachment_summary",
+            ModelFeature::Filing => "filing",
+            ModelFeature::ThreadSummary => "thread_summary",
+            ModelFeature::QuerySuggestion => "query_suggestion",
+            ModelFeature::AskMail => "ask_mail",
+            ModelFeature::CatchUp => "catch_up",
+            ModelFeature::FollowUps => "follow_ups",
+            ModelFeature::ScamWarnings => "scam_warnings",
+            ModelFeature::Gist => "gist",
+            ModelFeature::TodayWhy => "today_why",
+            ModelFeature::TodayOrder => "today_order",
+            ModelFeature::Orders => "orders",
+            ModelFeature::ImageDescription => "image_description",
+            ModelFeature::CommandsFromWords => "commands_from_words",
+            ModelFeature::ReplySuggestion => "reply_suggestion",
+            ModelFeature::Rewrite => "rewrite",
+            ModelFeature::ShortReplies => "short_replies",
+            ModelFeature::ComposeSubject => "compose_subject",
+            ModelFeature::ComposeChecks => "compose_checks",
+        }
+    }
+
     pub const ALL: [ModelFeature; 20] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
@@ -540,9 +571,78 @@ pub fn patch_model(text: &str, choice: &ModelChoice) -> crate::Result<String> {
     Ok(doc.to_string())
 }
 
+/// Rewrites one switch of `[focus.model]` and nothing else. With no model chosen there is no
+/// section to switch, and it is an error that writes nothing.
+pub fn patch_model_switch(text: &str, feature: ModelFeature, on: bool) -> crate::Result<String> {
+    use toml_edit::{DocumentMut, Item};
+    let mut doc = text
+        .parse::<DocumentMut>()
+        .map_err(|err| crate::ConfigError::parse(None, &err))?;
+    let table = doc
+        .get_mut("focus")
+        .and_then(Item::as_table_mut)
+        .and_then(|focus| focus.get_mut("model"))
+        .and_then(Item::as_table_mut)
+        .ok_or_else(|| crate::ConfigError::Refused("choose a model first".to_owned()))?;
+    table.insert(feature.key(), toml_edit::value(on));
+    Ok(doc.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_switch_is_written_into_the_model_section_and_leaves_the_rest() {
+        let text = "# mine\n[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\" # local\nmodel = \"demo\"\n";
+        let on = patch_model_switch(text, ModelFeature::Filing, true).expect("written");
+        assert!(
+            on.starts_with(
+                "# mine\n[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\" # local\n"
+            ),
+            "{on}"
+        );
+        let model = crate::Config::from_toml_str(&on)
+            .unwrap()
+            .focus
+            .model
+            .unwrap();
+        assert!(model.switched_on(ModelFeature::Filing));
+        let off = patch_model_switch(&on, ModelFeature::Filing, false).expect("written");
+        let model = crate::Config::from_toml_str(&off)
+            .unwrap()
+            .focus
+            .model
+            .unwrap();
+        assert!(!model.switched_on(ModelFeature::Filing));
+        assert_eq!(model.model, "demo");
+    }
+
+    #[test]
+    fn every_switch_is_written_under_the_name_it_is_read_by() {
+        let text = "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"demo\"\n";
+        for feature in ModelFeature::ALL.into_iter().chain(ModelFeature::WATCHING) {
+            for on in [true, false] {
+                let patched = patch_model_switch(text, feature, on).expect("written");
+                let model = crate::Config::from_toml_str(&patched)
+                    .unwrap()
+                    .focus
+                    .model
+                    .unwrap();
+                assert_eq!(
+                    model.switched_on(feature),
+                    on,
+                    "{feature:?} {on}: {patched}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn without_a_model_there_is_no_switch_to_write() {
+        assert!(patch_model_switch("", ModelFeature::Filing, true).is_err());
+        assert!(patch_model_switch("[focus]\n", ModelFeature::Filing, true).is_err());
+    }
 
     fn section(text: &str) -> FocusModel {
         toml::from_str(text).expect("a model section")

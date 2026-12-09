@@ -152,3 +152,71 @@ pub fn return_or_space_on_a_button_presses_it() {
     let _ = press(&window, &chord("j")).expect("a key");
     assert_eq!(clicked.get(), 2, "no other key presses it");
 }
+
+fn in_entry(dialog: &adw::Dialog, entry: &gtk::Entry) -> bool {
+    adw::prelude::AdwDialogExt::focus(dialog).is_some_and(|focus| focus.is_ancestor(entry))
+}
+
+fn on_switch(dialog: &adw::Dialog, switch: &gtk::Switch) -> bool {
+    adw::prelude::AdwDialogExt::focus(dialog).as_ref() == Some(switch.upcast_ref())
+}
+
+fn dialog_with_a_switch() -> (gtk::Window, adw::Dialog, gtk::Entry, gtk::Switch) {
+    let (window, _list, _seen) = window_with_list();
+    show(&window);
+    let dialog = adw::Dialog::new();
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let entry = gtk::Entry::new();
+    let switch = gtk::Switch::new();
+    switch.set_halign(gtk::Align::Start);
+    column.append(&entry);
+    column.append(&switch);
+    dialog.set_child(Some(&column));
+    dialog.present(Some(&window));
+    assert!(until(|| switch.is_mapped()), "the dialog never opened");
+    entry.grab_focus();
+    assert!(
+        until(|| in_entry(&dialog, &entry)),
+        "the field never took the keyboard"
+    );
+    (window, dialog, entry, switch)
+}
+
+pub fn tab_moves_the_keyboard_to_the_next_control_and_shift_tab_back() {
+    let (window, dialog, entry, switch) = dialog_with_a_switch();
+
+    let delivery = press(&window, &chord("Tab")).expect("a key");
+
+    assert!(
+        matches!(delivery, Delivery::Delivered { .. }),
+        "Tab was reported as {delivery:?}"
+    );
+    assert!(
+        on_switch(&dialog, &switch),
+        "Tab left the keyboard where it was"
+    );
+    let _ = press(&window, &chord("shift+Tab")).expect("a key");
+    assert!(
+        in_entry(&dialog, &entry),
+        "shift+Tab did not go back to the field"
+    );
+}
+
+pub fn space_on_a_switch_flips_it() {
+    let (window, dialog, _entry, switch) = dialog_with_a_switch();
+    switch.grab_focus();
+    assert!(until(|| on_switch(&dialog, &switch)));
+
+    let delivery = press(&window, &chord("space")).expect("a key");
+
+    assert!(
+        matches!(delivery, Delivery::Delivered { .. }),
+        "Space was reported as {delivery:?}"
+    );
+    assert!(
+        switch.is_active(),
+        "Space did not turn the switch on: {delivery:?}"
+    );
+    let _ = press(&window, &chord("space")).expect("a key");
+    assert!(!switch.is_active(), "a second Space did not turn it off");
+}
