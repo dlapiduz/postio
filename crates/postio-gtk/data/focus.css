@@ -3239,6 +3239,36 @@ button.focus-open-mark {
   color: var(--postio-ink-secondary);
 }
 
+.focus-today {
+  padding: var(--postio-space-4);
+}
+
+.focus-today-heading {
+  font-weight: 700;
+  padding: var(--postio-space-4) 0 var(--postio-space-2) 0;
+}
+
+.focus-today-empty,
+.focus-today-why,
+.focus-today-detail {
+  color: var(--postio-ink-secondary);
+}
+
+.focus-today-row {
+  padding: var(--postio-space-2) var(--postio-space-3);
+  border-radius: var(--postio-radius-md);
+}
+
+.focus-today-row.focus-today-cursor {
+  background-color: var(--postio-selected-bg);
+  outline: 2px solid var(--postio-accent);
+  outline-offset: -2px;
+}
+
+.focus-keyboard-away .focus-today-row.focus-today-cursor {
+  outline-color: var(--postio-hairline-strong);
+}
+
 .focus-earlier {
   margin-top: var(--postio-space-6);
   padding-top: var(--postio-space-3);

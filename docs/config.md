@@ -168,6 +168,9 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `ask_mail` | boolean | `true` | Ask your mail. |
 | `catch_up` | boolean | `true` | Catch me up. |
 | `accounts` | table | `none` | Per-address, off only. |
+| `today_why` | boolean | `true` | Say why a row waits. |
+| `today_order` | boolean | `false` | Order Needs you. |
+| `orders` | boolean | `false` | Read orders' arrival. |
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
 | `attachment_summary` | boolean | `true` | Offer "What's in this attachment", a summary with page references. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
@@ -181,7 +184,7 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `scam_warnings` | boolean | `false` | Warn when a stranger asks for a password or payment. |
 | `gist` | boolean | `false` | A one-line gist under a long message's subject. |
 
-**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app. A section that names no usable model is reported and used for nothing.
+**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. It uses the model you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app.
 
 ## `[focus.vault]`
 
@@ -191,7 +194,7 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `tasks_note` | string | `"Tasks.md"` | Where a task goes when no project is chosen, inside the vault. |
 | `projects` | string | `unset` | A folder of project notes, relative to the vault and inside it, besides the notes whose frontmatter says `type: project`. |
 
-Where Focus captures a message as a task or a note. A task is one Obsidian Tasks line whose link opens the message in Focus, as `postio://message/<id>`. A vault that is not a folder on this computer, or a note or folder named outside it, is reported, and nothing is captured until it is fixed.
+Where messages become tasks or notes. A task is one Obsidian Tasks line whose link opens the message in Focus, as `postio://message/<id>`. A vault that is not a folder here, or a note named outside it, is reported.
 
 ## `[signatures]`
 

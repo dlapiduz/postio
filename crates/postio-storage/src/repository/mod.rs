@@ -9,6 +9,7 @@
 mod settings;
 
 mod accounts;
+mod bills;
 mod calendar;
 mod contact_groups;
 mod contact_settings;
@@ -40,9 +41,12 @@ mod sync_state;
 mod thread_summaries;
 mod threading;
 mod threads;
+mod today_cache;
+mod today_why;
 mod unsubscribe;
 
 pub use accounts::{AccountRepository, IdentityRepository, SignatureRepository};
+pub use bills::BillRepository;
 pub use calendar::{
     CalendarRepository, ChangeKind, ChangeState, DueReminder, EventChange, HeldEvent,
     PlannedReminder, ReminderState, RemoteCalendar, StandingConflict, StoredEvent,
@@ -82,6 +86,7 @@ pub use mailboxes::{DraftCounts, MailboxRepository};
 pub use markers::{InviteIdentity, InviteState, Marker, MarkerRepository, MarkerSource};
 pub use operations::{OperationQueueRepository, QueuedOperation};
 pub use orders::OrderRepository;
+pub use postio_model::today::WhyLine;
 pub use proposals::ProposalRepository;
 pub use reminders::{Reminder, ReminderRepository};
 pub use settings::SettingsRepository;
@@ -90,9 +95,11 @@ pub use sync_state::SyncStateRepository;
 pub use thread_summaries::{StoredThreadSummary, ThreadSummaryRepository};
 pub use threading::{Threaded, ThreadingRepository};
 pub use threads::{
-    DEFAULT_THREAD_PAGE_SIZE, FocusListQuery, Marked, ThreadCursor, ThreadGroup, ThreadListQuery,
-    ThreadListRow, ThreadOrder, ThreadRepository, UnifiedThreadListQuery,
+    DEFAULT_THREAD_PAGE_SIZE, FocusListQuery, Marked, NeedsYou, ThreadCursor, ThreadGroup,
+    ThreadListQuery, ThreadListRow, ThreadOrder, ThreadRepository, UnifiedThreadListQuery,
 };
+pub use today_cache::{OrderWords, TodayCacheRepository};
+pub use today_why::TodayWhyRepository;
 pub use unsubscribe::UnsubscribeRepository;
 
 pub use messages::{

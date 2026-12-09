@@ -135,6 +135,8 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::RetrySend
         | C::CancelSend
         | C::DismissMarker
+        | C::DismissOrder
+        | C::DismissBill
         | C::MoreActions
         | C::PickerChoose0
         | C::PickerChoose1
@@ -186,6 +188,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CloseWindow
         | C::GoToCalendar
         | C::GoToMail
+        | C::GoToToday
         | C::GoToProposals => Some(G::GoAndFind),
 
         C::SaveSearch

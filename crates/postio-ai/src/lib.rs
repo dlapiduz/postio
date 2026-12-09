@@ -19,6 +19,8 @@ mod follow_up;
 mod gist;
 mod like_this;
 mod needs_action;
+mod order_reader;
+mod pressing;
 mod query_suggestion;
 mod reply_suggester;
 mod rules_from_words;
@@ -40,6 +42,8 @@ pub use follow_up::{FollowUps, WAIT as FOLLOW_UP_WAIT, is_due as follow_up_is_du
 pub use gist::{Gist, Gists, LONG as GIST_LONG, MAX_CHARS as GIST_MAX_CHARS};
 pub use like_this::{Candidate, Example, LikeThis, MAX_CANDIDATES};
 pub use needs_action::NeedsActionModel;
+pub use order_reader::{OrderMail, OrderReader, OrderReading, Said};
+pub use pressing::{Pressed, Pressing, Ranked, Why};
 pub use query_suggestion::{QuerySuggester, Vocabulary};
 pub use reply_suggester::{MAX_PARAGRAPHS, ReplySuggester, Thread};
 pub use rules_from_words::{MAX_RULES, Proposed, RulesFromWords};

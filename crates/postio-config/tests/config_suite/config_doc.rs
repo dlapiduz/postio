@@ -327,6 +327,24 @@ const ENTRIES: &[Entry] = &[
         description: "Per-address, off only.",
     },
     Entry {
+        path: "focus.model.today_why",
+        kind: "boolean",
+        default: "true",
+        description: "Say why a row waits.",
+    },
+    Entry {
+        path: "focus.model.today_order",
+        kind: "boolean",
+        default: "false",
+        description: "Order Needs you.",
+    },
+    Entry {
+        path: "focus.model.orders",
+        kind: "boolean",
+        default: "false",
+        description: "Read orders' arrival.",
+    },
+    Entry {
         path: "focus.model.semantic_search",
         kind: "boolean",
         default: "false",
@@ -542,18 +560,16 @@ const PROSE: &[(&str, &str)] = &[
     (
         "focus.model",
         "**Absent means off.** Without this section nothing connects to a \
-         model: the built-in detector marks questions and to-dos. Postio ships no model. It uses \
-         the one you run, through the OpenAI-compatible `/chat/completions`, \
-         or with `system` Apple Intelligence in the Mac app. A section that names no \
-         usable model is reported and used for nothing.\n",
+         model: the built-in detector marks questions and to-dos. It uses the model you \
+         run, through the OpenAI-compatible `/chat/completions`, or with \
+         `system` Apple Intelligence in the Mac app.\n",
     ),
     (
         "focus.vault",
-        "Where Focus captures a message as a task or a note. A task is one \
+        "Where messages become tasks or notes. A task is one \
          Obsidian Tasks line whose link opens the message in Focus, as \
-         `postio://message/<id>`. A vault that is not a folder on this \
-         computer, or a note or folder named outside it, is reported, and \
-         nothing is captured until it is fixed.\n",
+         `postio://message/<id>`. A vault that is not a folder here, or a \
+         note named outside it, is reported.\n",
     ),
 ];
 

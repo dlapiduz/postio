@@ -114,6 +114,20 @@ private func json(_ schema: GenerationSchema) throws -> [String: Any] {
     }
 
     @Test(.enabled(if: appleIntelligenceIsOn()))
+    func theMacsModelIsMeasuredAgainstTheRuleOrderOnNeedsYou() throws {
+        guard #available(macOS 26.0, *) else { return }
+        let model = try #require(SystemModels.provided())
+        let measured = evaluatePressing(model: model)
+        print(
+            "E1 today_order on \(model.identity()): \(measured.messages) pairs; model right",
+            "\(measured.model.right), wrong \(measured.model.wrongMarks), missed",
+            "\(measured.model.missed), fell back \(measured.fellBack); rule order right",
+            "\(measured.withoutModel.right), wrong \(measured.withoutModel.wrongMarks), missed",
+            "\(measured.withoutModel.missed); passes \(measured.passes)")
+        #expect(measured.messages > 0)
+    }
+
+    @Test(.enabled(if: appleIntelligenceIsOn()))
     func theMacsModelIsMeasuredOnFollowUpsAndScamWarnings() throws {
         guard #available(macOS 26.0, *) else { return }
         let model = try #require(SystemModels.provided())

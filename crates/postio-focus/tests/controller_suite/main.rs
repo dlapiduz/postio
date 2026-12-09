@@ -46,4 +46,5 @@ mod thread_menu;
 mod thread_summary;
 mod threads;
 mod times;
+mod today;
 mod verbs;

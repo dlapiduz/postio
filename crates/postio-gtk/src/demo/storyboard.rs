@@ -112,6 +112,7 @@ pub fn runner_info() -> RunnerInfo {
         ("text", &["100", "200"][..]),
         ("meaning", &["off", "on"][..]),
         ("summaries", &["off", "on"][..]),
+        ("bills", &["off", "on"][..]),
     ]
     .into_iter()
     .map(|(axis, values)| {
@@ -506,6 +507,38 @@ fn config_path(name: &str) -> PathBuf {
 
 /// `hold_body` takes one seeded body away before the window opens, for a `body_arrived` step to
 /// bring back.
+async fn record_a_bill(
+    database: &postio_storage::Store,
+    account: postio_model::AccountId,
+) -> Result<(), String> {
+    let connection = database
+        .connect()
+        .await
+        .map_err(|error| error.to_string())?;
+    let message = postio_storage::sql::scalar(
+        &connection,
+        "SELECT id FROM messages WHERE account_id = ?1 ORDER BY id LIMIT 1",
+        [account.get()],
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+    postio_storage::repository::BillRepository::new(&connection)
+        .record(&postio_model::BillEvent {
+            account,
+            message: postio_model::MessageId::new(message),
+            domain: "power.example.test".to_owned(),
+            sent_at: jiff::Timestamp::now(),
+            kind: postio_model::BillKind::Due,
+            due: Some(jiff::civil::date(2026, 6, 24)),
+            at: postio_model::Found {
+                part: postio_model::Part::Text,
+                span: 0..10,
+            },
+        })
+        .await
+        .map_err(|error| error.to_string())
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 struct Flags {
     hold_body: bool,
@@ -514,6 +547,7 @@ struct Flags {
     reuse_seed: bool,
     meaning: bool,
     summaries: bool,
+    bills: bool,
 }
 
 async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Result<Started, String> {
@@ -524,6 +558,7 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
         reuse_seed,
         meaning,
         summaries,
+        bills,
     } = flags;
     crate::startup::CANNED_MODEL.set(model);
     let (database, account) = if reuse_seed {
@@ -556,6 +591,9 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
     } else {
         config
     };
+    if bills {
+        record_a_bill(&database, account).await?;
+    }
     let config = if seed == Seed::Proposal {
         format!("{config}\n{}", proposal_sharing(&database, account).await?)
     } else {
@@ -1275,6 +1313,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .variant
         .get("summaries")
         .is_some_and(|on| on == "on");
+    let bills = options.variant.get("bills").is_some_and(|on| on == "on");
     let started = match acting(
         base,
         size,
@@ -1285,6 +1324,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
             model,
             meaning,
             summaries,
+            bills,
             ..Flags::default()
         },
     )

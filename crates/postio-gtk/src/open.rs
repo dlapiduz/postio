@@ -136,6 +136,7 @@ pub struct OpenMessage {
     messages: Cell<u32>,
     parts: Rc<RefCell<Vec<Attachment>>>,
     marker: RefCell<Option<(MessageId, postio_model::listing::MarkerSummary)>>,
+    passage: RefCell<Option<(MessageId, String)>>,
     dots: RefCell<Vec<(String, String)>>,
     card: RefCell<Option<gtk::Box>>,
     body: Rc<RefCell<Option<MessageBody>>>,
@@ -472,6 +473,7 @@ impl OpenMessage {
             messages: Cell::new(1),
             parts: Rc::default(),
             marker: RefCell::default(),
+            passage: RefCell::default(),
             dots: RefCell::default(),
             card: RefCell::default(),
             body: Rc::default(),
@@ -2008,6 +2010,14 @@ impl OpenMessage {
         card
     }
 
+    pub fn show_passage(&self, message: MessageId, quote: String) {
+        self.passage.replace(Some((message, quote)));
+        if self.shown.get() == Some(message) {
+            self.revealed.set(None);
+            self.highlight_marker();
+        }
+    }
+
     pub fn clear_marker(&self) {
         self.marker.replace(None);
         if let Some(shown) = self.shown.get() {
@@ -2022,12 +2032,19 @@ impl OpenMessage {
         let Some(shown) = self.shown.get() else {
             return;
         };
-        let excerpt = self
-            .marker
+        let quoted = self
+            .passage
             .borrow()
             .as_ref()
-            .filter(|(marked, _)| *marked == shown)
-            .and_then(|(_, marker)| marker.excerpt.clone());
+            .filter(|(of, _)| *of == shown)
+            .map(|(_, quote)| quote.clone());
+        let excerpt = quoted.or_else(|| {
+            self.marker
+                .borrow()
+                .as_ref()
+                .filter(|(marked, _)| *marked == shown)
+                .and_then(|(_, marker)| marker.excerpt.clone())
+        });
         let (Some(excerpt), Some(body), Some(document)) = (
             excerpt,
             self.body.borrow().clone(),

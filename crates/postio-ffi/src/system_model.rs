@@ -133,6 +133,13 @@ pub fn evaluate_needs_action(model: Arc<dyn SystemModelFfi>) -> EvaluationFfi {
     measured(postio_ai::evaluation::needs_action(system(model)))
 }
 
+/// E1 for the order of Needs you: `model` against the rule order on the labelled lists.
+#[cfg(feature = "testing")]
+#[uniffi::export]
+pub fn evaluate_pressing(model: Arc<dyn SystemModelFfi>) -> EvaluationFfi {
+    measured(postio_ai::evaluation::pressing(system(model)))
+}
+
 /// E1 for the follow-up question: `model` against bringing nothing back, on the labelled set.
 #[cfg(feature = "testing")]
 #[uniffi::export]

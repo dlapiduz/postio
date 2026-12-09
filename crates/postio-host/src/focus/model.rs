@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use postio_ai::{
-    Client, Embedder, FilingModel, Model, NeedsActionModel, System, SystemEmbedder,
+    Client, Embedder, FilingModel, Model, NeedsActionModel, OrderReader, System, SystemEmbedder,
     SystemEmbedding, SystemModel, Transport,
 };
 use postio_config::{FocusConfig, ModelEndpoint, ModelFeature, ModelSource};
@@ -14,6 +14,7 @@ pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
     match feature {
         ModelFeature::NeedsAction => Some("needs_action"),
         ModelFeature::Filing => Some("filing"),
+        ModelFeature::TodayOrder => Some("today_order"),
         ModelFeature::FollowUps => Some("follow_ups"),
         ModelFeature::ScamWarnings => Some("scam_warnings"),
         ModelFeature::DigestSummary
@@ -26,6 +27,8 @@ pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
         | ModelFeature::QuerySuggestion
         | ModelFeature::AskMail
         | ModelFeature::CatchUp
+        | ModelFeature::TodayWhy
+        | ModelFeature::Orders
         | ModelFeature::Gist => None,
     }
 }
@@ -148,6 +151,11 @@ impl Models {
         Some(Arc::clone(system) as Arc<dyn Model>)
     }
 
+    pub(crate) fn order_reader(&self, config: &FocusConfig) -> Option<Arc<OrderReader>> {
+        self.client(config, ModelFeature::Orders)
+            .map(|client| Arc::new(OrderReader::new(client)))
+    }
+
     pub(crate) fn filing(&self, config: &FocusConfig) -> Option<Arc<FilingModel>> {
         self.client(config, ModelFeature::Filing)
             .map(|model| Arc::new(FilingModel::new(model)))
@@ -173,5 +181,52 @@ impl Model for Recording {
         *self.last_sent.lock().expect("never poisoned") =
             Some(format!("{}\n\n{}", question.instructions, question.data));
         self.inner.ask(question)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use postio_ai::fake::FakeSystemModel;
+    use postio_model::egress::EgressEvent;
+
+    use super::*;
+
+    struct Nowhere;
+
+    impl EgressSink for Nowhere {
+        fn record(&self, _: EgressEvent) {}
+    }
+
+    fn config(endpoint: &str) -> FocusConfig {
+        postio_config::Config::from_toml_str(&format!(
+            "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n\
+             today_order = true\n"
+        ))
+        .expect("a config")
+        .focus
+    }
+
+    #[test]
+    fn only_the_system_model_needs_a_passing_record_to_order_needs_you() {
+        let system: Arc<dyn SystemModel> = Arc::new(FakeSystemModel::always(Ok(String::new())));
+        let models = Models::new(None, Arc::new(Nowhere), Some(system), None);
+
+        let on_system = config("system");
+        assert!(models.client(&on_system, ModelFeature::TodayWhy).is_some());
+        assert!(
+            models
+                .client(&on_system, ModelFeature::TodayOrder)
+                .is_none(),
+            "no record for this system model"
+        );
+        assert!(
+            models
+                .client(
+                    &config("http://127.0.0.1:11434/v1"),
+                    ModelFeature::TodayOrder
+                )
+                .is_some(),
+            "the person's own runtime is not gated by a record"
+        );
     }
 }

@@ -47,6 +47,8 @@ catch_me_up	g h
 show_model_input	g m
 open_attachment_or_link	A
 dismiss_marker	-
+dismiss_order	=
+dismiss_bill	plus
 more_actions	.
 toggle_reading_pane	F8
 search	/ | alt+ctrl+f
@@ -268,6 +270,7 @@ calendar_previous	[
 calendar_next	]
 calendar_today	.
 go_to_mail	ctrl+1
+go_to_today	g y | ctrl+3
 calendar_day	1
 calendar_plan	2
 calendar_week	3

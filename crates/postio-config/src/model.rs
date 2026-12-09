@@ -27,6 +27,12 @@ pub struct FocusModel {
     #[serde(default = "crate::yes")]
     pub like_this: bool,
     #[serde(default = "crate::yes")]
+    pub today_why: bool,
+    #[serde(default)]
+    pub today_order: bool,
+    #[serde(default)]
+    pub orders: bool,
+    #[serde(default = "crate::yes")]
     pub thread_summary: bool,
     #[serde(default = "crate::yes")]
     pub query_suggestion: bool,
@@ -89,6 +95,9 @@ impl AccountSwitches {
             ModelFeature::QuerySuggestion
             | ModelFeature::AskMail
             | ModelFeature::CatchUp
+            | ModelFeature::TodayWhy
+            | ModelFeature::TodayOrder
+            | ModelFeature::Orders
             | ModelFeature::AttachmentSummary
             | ModelFeature::RulesFromWords
             | ModelFeature::EventFromProse
@@ -106,6 +115,9 @@ pub enum ModelFeature {
     NeedsAction,
     DigestSummary,
     LikeThis,
+    TodayWhy,
+    TodayOrder,
+    Orders,
     RulesFromWords,
     EventFromProse,
     ContactFromSignature,
@@ -121,13 +133,14 @@ pub enum ModelFeature {
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 12] = [
+    pub const ALL: [ModelFeature; 13] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
         ModelFeature::RulesFromWords,
         ModelFeature::EventFromProse,
         ModelFeature::ContactFromSignature,
+        ModelFeature::TodayWhy,
         ModelFeature::AttachmentSummary,
         ModelFeature::Filing,
         ModelFeature::ThreadSummary,
@@ -157,6 +170,9 @@ impl FocusModel {
             ModelFeature::NeedsAction => self.needs_action,
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
+            ModelFeature::TodayWhy => self.today_why,
+            ModelFeature::TodayOrder => self.today_order,
+            ModelFeature::Orders => self.orders,
             ModelFeature::RulesFromWords => self.rules_from_words,
             ModelFeature::EventFromProse => self.event_from_prose,
             ModelFeature::ContactFromSignature => self.contact_from_signature,

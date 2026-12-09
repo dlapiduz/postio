@@ -212,6 +212,7 @@ impl FocusController {
                 | CommandId::LastMessage
                 | CommandId::OpenMessage
                 | CommandId::GoToMail
+                | CommandId::GoToToday
                 | CommandId::CalendarDay
                 | CommandId::CalendarPlan
                 | CommandId::CalendarWeek
@@ -300,6 +301,11 @@ impl FocusController {
                 Some(self.calendar_go_to(shown_day - jiff::SignedDuration::from_hours(24 * 7)))
             }
             CommandId::GoToCalendar => Some(Vec::new()),
+            CommandId::GoToToday => {
+                let mut steps = self.close_calendar();
+                steps.extend(self.open_today());
+                Some(steps)
+            }
             CommandId::CheatSheet => None,
             id if crate::bar::goes(id) || is_destination(id) => {
                 let mut steps = self.close_calendar();

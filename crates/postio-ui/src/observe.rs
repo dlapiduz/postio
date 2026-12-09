@@ -29,6 +29,7 @@ pub enum View {
     Digest,
     Filtered,
     Calendar,
+    Today,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
