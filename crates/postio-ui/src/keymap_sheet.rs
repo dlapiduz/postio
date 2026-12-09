@@ -137,6 +137,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::DismissMarker
         | C::DismissOrder
         | C::DismissBill
+        | C::DismissWarning
         | C::MoreActions
         | C::PickerChoose0
         | C::PickerChoose1

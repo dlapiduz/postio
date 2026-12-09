@@ -49,6 +49,7 @@ open_attachment_or_link	A
 dismiss_marker	-
 dismiss_order	=
 dismiss_bill	plus
+dismiss_warning	_
 more_actions	.
 toggle_reading_pane	F8
 search	/ | alt+ctrl+f

@@ -1984,6 +1984,12 @@ impl Inner {
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestSummary),
             Req::EarlierAbout(message) => self.earlier_about(message).await,
+            Req::Watched(message) => focus::watched(self, message)
+                .await
+                .map_or_else(Resp::Failed, Resp::Watched),
+            Req::DismissWarning(message) => focus::dismiss_warning(self, message)
+                .await
+                .map_or_else(Resp::Failed, |()| Resp::Done),
             Req::EmbeddingProgress => focus::embedding_progress(self)
                 .await
                 .map_or_else(Resp::Failed, Resp::EmbeddingProgress),

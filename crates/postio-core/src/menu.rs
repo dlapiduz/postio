@@ -221,6 +221,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::DismissMarker
         | C::DismissOrder
         | C::DismissBill
+        | C::DismissWarning
         | C::MoreActions
         | C::ToggleReadingPane
         | C::BackToWords

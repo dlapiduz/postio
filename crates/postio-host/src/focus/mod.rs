@@ -22,6 +22,7 @@ mod summary;
 mod surfaced;
 mod thread_summary;
 pub(crate) mod vault;
+mod watching;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
@@ -39,6 +40,7 @@ pub(crate) use rules::{like_this, order_reading, today_order, today_why};
 pub(crate) use summary::{attachment_summary, digest_summary};
 pub(crate) use surfaced::surfaced;
 pub(crate) use thread_summary::{last_model_input, thread_summary};
+pub(crate) use watching::{dismiss_warning, watched};
 
 use postio_config::FocusConfig;
 use postio_sync::{FilingPass, FocusFiling};
@@ -353,6 +355,7 @@ fn due_timer(
     let summarising = Arc::new(AtomicBool::new(false));
     let filing_by_model = Arc::new(AtomicBool::new(false));
     let embedding = Arc::new(AtomicBool::new(false));
+    let watching = Arc::new(AtomicBool::new(false));
     let runtime = inner.runtime().clone();
     runtime
         .spawn(async move {
@@ -484,6 +487,7 @@ fn due_timer(
                 // Written in the background so the row never waits for the model.
                 summary::summarise_in_background(&inner, &models, &config, &summarising);
                 embedding::embed_in_background(&inner, &models, &config, &embedding);
+                watching::watch_in_background(&inner, &models, &config, &watching);
                 match settle_answers(&database, jiff::Timestamp::now()).await {
                     Ok(settled) => {
                         for (account, message) in settled {

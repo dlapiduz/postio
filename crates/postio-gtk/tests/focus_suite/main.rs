@@ -122,6 +122,7 @@ mod treatments;
 mod unsubscribe;
 mod view_source;
 mod visible_window;
+mod watching;
 mod window_controls;
 mod window_state;
 mod window_teardown;
@@ -989,6 +990,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "open_choice::o_offers_the_links_and_parts_and_opens_only_what_is_chosen",
         open_choice::o_offers_the_links_and_parts_and_opens_only_what_is_chosen as fn(),
+    ),
+    (
+        "watching::a_warning_stands_over_the_message_and_dismissing_it_takes_it_away",
+        watching::a_warning_stands_over_the_message_and_dismissing_it_takes_it_away as fn(),
     ),
     (
         "view_source::v_opens_the_source_on_verification_and_the_digits_pick_its_tabs",

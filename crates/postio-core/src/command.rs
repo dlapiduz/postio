@@ -223,6 +223,7 @@ commands! {
         message: MessageId = MessageId::new(0),
         dismissed: bool = true,
     } => "dismiss_bill",
+    DismissWarning => "dismiss_warning",
     MoreActions => "more_actions",
     ToggleReadingPane => "toggle_reading_pane",
 

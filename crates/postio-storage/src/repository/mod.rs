@@ -44,6 +44,7 @@ mod threads;
 mod today_cache;
 mod today_why;
 mod unsubscribe;
+mod watching;
 
 pub use accounts::{AccountRepository, IdentityRepository, SignatureRepository};
 pub use bills::BillRepository;
@@ -101,6 +102,7 @@ pub use threads::{
 pub use today_cache::{OrderWords, TodayCacheRepository};
 pub use today_why::TodayWhyRepository;
 pub use unsubscribe::UnsubscribeRepository;
+pub use watching::{Watch, WatchRepository};
 
 pub use messages::{
     BackfillCandidate, ColumnFlag, DEFAULT_PAGE_SIZE, FlagSource, ListCursor, ListQuery, ListScope,

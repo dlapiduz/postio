@@ -86,6 +86,10 @@ pub enum Input {
         warning: Option<String>,
         mark: Option<postio_ui::reader::authenticity::Mark>,
     },
+    Watched {
+        message: postio_model::MessageId,
+        warning: Option<String>,
+    },
     Body {
         message: postio_model::MessageId,
         answer: Result<postio_client::protocol::Body, String>,
@@ -3019,6 +3023,15 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             warning,
             mark,
         } => app.addressed(message, &row, warning.as_deref(), mark),
+        Input::Watched { message, warning } => {
+            match app.reading.as_mut().map(|reading| &mut reading.shown) {
+                Some(shown) if shown.id == message => {
+                    shown.asked = warning.as_deref().map(postio_ui::terminal::SafeText::new);
+                    vec![Effect::Redraw]
+                }
+                _ => Vec::new(),
+            }
+        }
         Input::Body { message, answer } => {
             if app
                 .reading

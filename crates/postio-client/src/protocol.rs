@@ -494,6 +494,8 @@ pub enum Req {
     AttachmentSummary(postio_model::ids::AttachmentId),
     EmbeddingProgress,
     EarlierAbout(MessageId),
+    Watched(MessageId),
+    DismissWarning(MessageId),
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
     RulesFromWords(String),
@@ -686,6 +688,14 @@ pub enum AskedMail {
     Nothing,
 }
 
+/// What the person's model noticed about one message, each only when its switch is on and it
+/// found something; the warning is a sentence of the message itself, never a verdict of safety.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Watched {
+    pub warning: Option<String>,
+    pub gist: Option<String>,
+}
+
 /// Queries in the one language, never text a model wrote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LikeThisRule {
@@ -837,6 +847,7 @@ pub enum Resp {
     EventFromProse(Option<EventProposal>),
     ContactFromSignature(Option<ContactProposal>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
+    Watched(Watched),
     ThreadSummary(ThreadSummaryReply),
     ModelInput(Option<String>),
     SuggestedQuery(Option<String>),

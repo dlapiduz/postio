@@ -13,6 +13,7 @@ use postio_core::{
 use crate::support;
 
 const NOT_YET: &[&str] = &[
+    "dismiss_warning",
     "summarise_thread",
     "catch_me_up",
     "show_model_input",
