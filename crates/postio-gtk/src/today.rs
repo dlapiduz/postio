@@ -22,6 +22,7 @@ impl TodayView {
         content.add_css_class("focus-today");
         content.set_halign(gtk::Align::Center);
         content.set_width_request(640);
+        content.set_margin_bottom(postio_widgets::widgets::space::S8 * 3);
         let scroller = gtk::ScrolledWindow::new();
         scroller.set_child(Some(&content));
         scroller.set_hexpand(true);
@@ -68,6 +69,26 @@ impl TodayView {
         self.footer.set(footer);
     }
 
+    fn extent_of(&self, widget: &gtk::Widget) -> Option<(f64, f64)> {
+        let bounds = widget.compute_bounds(&self.scroller)?;
+        let top = f64::from(bounds.y()) + self.scroller.vadjustment().value();
+        Some((top, f64::from(bounds.height())))
+    }
+
+    fn next_edge_from(&self, from: f64, limit: f64) -> f64 {
+        let mut best = limit;
+        let mut child = self.content.first_child();
+        while let Some(widget) = child {
+            if let Some((top, _)) = self.extent_of(&widget) {
+                if top >= from - 0.5 && top < best {
+                    best = top;
+                }
+            }
+            child = widget.next_sibling();
+        }
+        best
+    }
+
     fn keep_cursor_in_view(self: &Rc<Self>) {
         let view = Rc::clone(self);
         glib::idle_add_local_once(move || {
@@ -81,23 +102,38 @@ impl TodayView {
             ) else {
                 return;
             };
-            let (Some(row), Some(next)) = (
-                row.compute_bounds(&view.content),
-                next.compute_bounds(&view.content),
-            ) else {
+            let (Some((top, _)), Some((next_top, next_height))) =
+                (view.extent_of(row), view.extent_of(next))
+            else {
                 return;
             };
             let adjustment = view.scroller.vadjustment();
-            let (top, bottom) = (
-                f64::from(row.y()),
-                f64::from(next.y() + next.height()) + f64::from(postio_widgets::widgets::space::S6),
-            );
+            let bottom = next_top + next_height + f64::from(postio_widgets::widgets::space::S2);
             if bottom > adjustment.value() + adjustment.page_size() {
-                adjustment.set_value(bottom - adjustment.page_size());
+                let from = bottom - adjustment.page_size();
+                let edge = view.next_edge_from(from, top);
+                let reach = adjustment.upper() - adjustment.page_size();
+                adjustment.set_value(if edge <= reach { edge } else { from });
             } else if top < adjustment.value() {
                 adjustment.set_value(top);
             }
         });
+    }
+
+    /// Whether no heading or row is cut by the top edge of the view.
+    pub fn nothing_cut_at_the_top(&self) -> bool {
+        let value = self.scroller.vadjustment().value();
+        let mut child = self.content.first_child();
+        while let Some(widget) = child {
+            if let Some((top, height)) = self.extent_of(&widget) {
+                let bottom = top + height;
+                if top + 0.5 < value && value + 0.5 < bottom {
+                    return false;
+                }
+            }
+            child = widget.next_sibling();
+        }
+        true
     }
 
     /// Whether the row after the one under the cursor is wholly in view, or the cursor row is the
@@ -110,11 +146,19 @@ impl TodayView {
         let Some(row) = rows.get((at + 1).min(rows.len().saturating_sub(1))) else {
             return true;
         };
-        let Some(bounds) = row.compute_bounds(&self.content) else {
+        let Some((top, height)) = self.extent_of(row) else {
             return false;
         };
         let adjustment = self.scroller.vadjustment();
-        f64::from(bounds.y() + bounds.height()) <= adjustment.value() + adjustment.page_size()
+        top + height <= adjustment.value() + adjustment.page_size()
+    }
+
+    pub fn footer_title(&self) -> String {
+        self.footer.title()
+    }
+
+    pub fn footer_labels(&self) -> String {
+        self.footer.labels()
     }
 
     pub fn has_keyboard(&self) -> bool {

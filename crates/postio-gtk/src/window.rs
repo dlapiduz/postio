@@ -7915,7 +7915,16 @@ impl FocusWindow {
             (None, Some(results)) => results.window_footer(),
             (None, None) => self.imp().scope_footer.borrow().clone(),
         };
-        if let Some(footer) = footer.filter(|footer| footer.widget().is_visible()) {
+        if let Some(today) = self.today() {
+            app.insert(
+                "focus.footer.title".to_owned(),
+                serde_json::json!(today.footer_title()),
+            );
+            app.insert(
+                "focus.footer.labels".to_owned(),
+                serde_json::json!(today.footer_labels()),
+            );
+        } else if let Some(footer) = footer.filter(|footer| footer.widget().is_visible()) {
             app.insert(
                 "focus.footer.title".to_owned(),
                 serde_json::json!(footer.title()),

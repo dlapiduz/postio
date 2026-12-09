@@ -179,6 +179,21 @@ mod tests {
     }
 
     #[test]
+    fn only_the_current_section_button_has_a_ground() {
+        let sheets = [SHARED, COLOURS, SURFACES];
+        assert_eq!(
+            winning(
+                &sheets,
+                ".focus-sections button.focus-section:not(.focus-section-active)",
+                "background-color"
+            )
+            .as_deref(),
+            Some("transparent"),
+            "Mail and Calendar keep the linked buttons' grey, so Today reads no more selected than they do"
+        );
+    }
+
+    #[test]
     fn the_places_list_marks_its_highlighted_row_in_the_bar_s_neutral_ground() {
         let sheets = [SHARED, COLOURS, SURFACES];
         let bar = winning(

@@ -97,9 +97,10 @@ pub struct TodayScreen {
     pub footer: Vec<crate::hints::Hint>,
 }
 
-pub fn footer(keymap: &postio_core::Keymap) -> Vec<crate::hints::Hint> {
+pub fn footer(keymap: &postio_core::Keymap, on: Option<&RowKey>) -> Vec<crate::hints::Hint> {
     use crate::hints::{hint, pair};
     use postio_core::CommandId;
+    let message_verbs = !matches!(on, Some(RowKey::Event(..)));
     [
         pair(
             keymap,
@@ -108,9 +109,9 @@ pub fn footer(keymap: &postio_core::Keymap) -> Vec<crate::hints::Hint> {
             "move",
         ),
         hint(keymap, CommandId::OpenMessage, "open"),
-        hint(keymap, CommandId::Reply, "reply"),
-        hint(keymap, CommandId::Archive, "archive"),
-        hint(keymap, CommandId::Snooze, "snooze"),
+        hint(keymap, CommandId::Reply, "reply").filter(|_| message_verbs),
+        hint(keymap, CommandId::Archive, "archive").filter(|_| message_verbs),
+        hint(keymap, CommandId::Snooze, "snooze").filter(|_| message_verbs),
         hint(keymap, CommandId::Back, "back"),
     ]
     .into_iter()

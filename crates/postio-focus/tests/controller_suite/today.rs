@@ -1222,3 +1222,61 @@ fn return_on_a_follow_up_opens_the_thread_it_waits_in() {
         "the message the question was sent in opens: {opened:?}"
     );
 }
+
+#[test]
+fn on_an_event_the_footer_offers_only_what_acts_on_an_event() {
+    let mut focus = linux();
+    set_clock(&mut focus, 7, 9);
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&asked).expect("asked");
+    let start = jiff::civil::date(2026, 12, 7)
+        .at(15, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .expect("local")
+        .timestamp();
+    let event = postio_model::calendar::AgendaEntry {
+        event: postio_model::ids::EventId::new(1),
+        calendar: postio_model::ids::CalendarId::new(1),
+        calendar_name: "Work".to_owned(),
+        colour: None,
+        title: "Vendor call".to_owned(),
+        location: String::new(),
+        start,
+        end: start + jiff::SignedDuration::from_mins(45),
+        all_day: false,
+        floating: false,
+        recurrence_id: None,
+        status: postio_model::calendar::EventStatus::Confirmed,
+        my_partstat: None,
+        queued: false,
+        conflict: false,
+    };
+    let _ = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(vec![mail(1, MarkerKind::Question, 0)]),
+                events: Ok(vec![event]),
+                orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
+            },
+        ),
+        &NoRows,
+    );
+    let labels = |screen: &TodayScreen| -> Vec<String> {
+        screen
+            .footer
+            .iter()
+            .map(|hint| hint.label.clone())
+            .collect()
+    };
+    let on_mail = drawn(&press(&mut focus, CommandId::FirstMessage)).expect("drawn");
+    assert!(
+        labels(&on_mail).contains(&"reply".to_owned()),
+        "{on_mail:?}"
+    );
+    let on_event = drawn(&press(&mut focus, CommandId::LastMessage)).expect("drawn");
+    assert_eq!(labels(&on_event), ["move", "open", "back"]);
+}

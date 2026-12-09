@@ -2975,6 +2975,16 @@ button.focus-open-mark {
   font-family: inherit;
 }
 
+.focus-sections button.focus-section:not(.focus-section-active) {
+  background-image: none;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.focus-sections button.focus-section:not(.focus-section-active):hover {
+  background-color: var(--postio-hover-bg);
+}
+
 .focus-sections button.focus-section-active {
   background-color: var(--postio-selected-bg);
   color: var(--postio-ink);
