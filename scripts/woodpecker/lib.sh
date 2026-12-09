@@ -196,6 +196,10 @@ wp_toolchain() {
     CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$(wp_cpus)}
     export CARGO_BUILD_JOBS CARGO_TERM_COLOR=always CARGO_INCREMENTAL=0 RUST_BACKTRACE=1
     export POSTIO_TEST_PATIENCE=3
+    # Mesa's software renderer starts a thread per core in every GTK process and compositor: eight
+    # GTK cases at once ran 130 render threads on 16 cores, and a 6 s case took 28 s. Two each cut
+    # the suite from 213 s to 126 s, every case inside its budget; the pixels don't change.
+    export LP_NUM_THREADS=${LP_NUM_THREADS:-2}
     # One token pool for every cargo on the agent (#1104): two workflows share its cores instead of
     # each claiming all of them, which is what runs the box out of memory.
     if [ "$(uname -s)" = Linux ]; then
