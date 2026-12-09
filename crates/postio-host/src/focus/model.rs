@@ -22,6 +22,9 @@ pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
         | ModelFeature::TodayWhy
         | ModelFeature::Orders
         | ModelFeature::AttachmentSummary
+        | ModelFeature::RulesFromWords
+        | ModelFeature::EventFromProse
+        | ModelFeature::ContactFromSignature
         | ModelFeature::ThreadSummary
         | ModelFeature::QuerySuggestion
         | ModelFeature::AskMail

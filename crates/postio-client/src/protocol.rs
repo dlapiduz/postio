@@ -499,6 +499,11 @@ pub enum Req {
     EarlierAbout(MessageId),
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
+    RulesFromWords(String),
+    EventFromProse(MessageId),
+    ContactFromSignature(MessageId),
+    SaveFilterRules(Vec<ProposedRule>),
+    UnsaveFilterRules(Vec<ProposedRule>),
     DigestPreview {
         queries: Vec<String>,
         since: jiff::Timestamp,
@@ -540,6 +545,33 @@ pub enum RuleDay {
 }
 
 impl DigestRuleDraft {
+    /// A schedule that names no time is an `Err` sentence.
+    pub fn due(&self) -> Result<postio_config::Due, String> {
+        let at = self
+            .at
+            .with()
+            .second(0)
+            .subsec_nanosecond(0)
+            .build()
+            .unwrap_or(self.at);
+        use postio_config::Due;
+        use postio_model::listing::Cadence;
+        Ok(match (self.cadence, self.day) {
+            (Cadence::Daily, None) => Due::Daily { at },
+            (Cadence::Weekly, Some(RuleDay::Weekday(day))) => Due::Weekly { day, at },
+            (Cadence::Monthly, Some(RuleDay::OfMonth(day))) if (1..=28).contains(&day) => {
+                Due::Monthly { day, at }
+            }
+            (Cadence::Daily, Some(_)) => {
+                return Err("A daily digest comes every day, so it takes no day".to_owned());
+            }
+            (Cadence::Weekly, _) => return Err("A weekly digest needs a weekday".to_owned()),
+            (Cadence::Monthly, _) => {
+                return Err("A monthly digest needs a day from 1 to 28".to_owned());
+            }
+        })
+    }
+
     /// The one place a schedule becomes a cadence, a day and a time. `Err` is a sentence for the
     /// person.
     pub fn from_form(
@@ -562,6 +594,39 @@ impl DigestRuleDraft {
             at,
         })
     }
+}
+
+/// Details of the sender's signature, each quoted from the message and saved only on Return.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContactProposal {
+    pub sender: String,
+    pub details: postio_model::contact_form::SignatureDetails,
+    pub quotes: Vec<String>,
+}
+
+/// What a message's prose proposes, to be saved only on Return; `quote` is the message's own words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventProposal {
+    pub title: String,
+    pub day: jiff::civil::Date,
+    pub start: jiff::civil::Time,
+    pub end: Option<jiff::civil::Time>,
+    pub location: String,
+    pub quote: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProposedRule {
+    Keep(String),
+    Digest(DigestRuleDraft),
+}
+
+/// Rules the config's own reading accepted, never text a model wrote; `matches` is, per rule, how
+/// much recent mail a digest would hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RulesProposal {
+    pub rules: Vec<ProposedRule>,
+    pub matches: Vec<Option<u32>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -771,6 +836,9 @@ pub enum Resp {
     Surfaced(Vec<postio_model::listing::Surfaced>),
     DigestPreview(DigestPreview),
     DigestLikeThis(Option<LikeThisRule>),
+    RulesFromWords(Option<RulesProposal>),
+    EventFromProse(Option<EventProposal>),
+    ContactFromSignature(Option<ContactProposal>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     ThreadSummary(ThreadSummaryReply),
     ModelInput(Option<String>),

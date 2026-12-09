@@ -182,3 +182,18 @@ pub fn the_model_pane_says_why_filing_stopped_while_the_switch_is_on() {
     assert!(shown(&panel, class).is_empty(), "the switch is off");
     window.destroy();
 }
+
+pub fn the_model_pane_says_how_far_the_meaning_index_has_read_while_semantic_search_is_on() {
+    let on = SAMPLE.replace("needs_action = false", "semantic_search = true");
+    let Some((window, panel)) = panel_with_text(&on) else {
+        return;
+    };
+    let class = "postio-settings-model-embedding";
+    panel.set_embedding_progress(Some((12_400, 81_700)));
+    pump();
+    assert_eq!(shown(&panel, class), ["12,400 of 81,700 messages"]);
+    panel.set_text(SAMPLE);
+    pump();
+    assert!(shown(&panel, class).is_empty(), "the switch is off");
+    window.destroy();
+}
