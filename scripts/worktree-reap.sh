@@ -114,8 +114,13 @@ base_is_on_origin() {
 if [ -n "${POSTIO_MERGED_BRANCHES+set}" ]; then
     MERGED=$(printf '%b' "$POSTIO_MERGED_BRANCHES")
 else
-    MERGED=$(gh pr list --repo "$(git -C "$REPO_ROOT" remote get-url origin)" \
+    ORIGIN_URL=$(git -C "$REPO_ROOT" remote get-url origin)
+    MERGED=$(gh pr list --repo "$ORIGIN_URL" \
         --state merged --limit 300 --json headRefName --jq '.[].headRefName' 2>/dev/null || true)
+    # A PR that landed inside a batch is closed, not merged: `batch-land.sh --finish` labels it.
+    BATCHED=$(gh pr list --repo "$ORIGIN_URL" --state closed --label batched \
+        --limit 300 --json headRefName --jq '.[].headRefName' 2>/dev/null || true)
+    MERGED=$(printf '%s\n%s\n' "$MERGED" "$BATCHED")
 fi
 is_merged() {
     printf '%s\n' "$MERGED" | grep -qxF -- "$1"
