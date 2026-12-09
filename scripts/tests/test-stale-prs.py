@@ -77,6 +77,25 @@ def main() -> int:
         "a running check is not a failure",
         stale.reasons(pr(statusCheckRollup=[{"conclusion": None, "status": "IN_PROGRESS"}]), NOW) == [],
     )
+    wp_red = pr(statusCheckRollup=[
+        {"__typename": "StatusContext", "context": "ci/woodpecker/rust", "state": "FAILURE"}
+    ])
+    case(
+        "a red Woodpecker status names its context",
+        any("ci/woodpecker/rust" in r for r in stale.reasons(wp_red, NOW)),
+        stale.reasons(wp_red, NOW),
+    )
+    wp_pending = pr(
+        autoMergeRequest=None,
+        statusCheckRollup=[
+            {"__typename": "StatusContext", "context": "ci/woodpecker/rust", "state": "PENDING"}
+        ],
+    )
+    case(
+        "a pending Woodpecker status is running, not green and waiting",
+        stale.reasons(wp_pending, NOW) == [],
+        stale.reasons(wp_pending, NOW),
+    )
     case("a draft is left alone", stale.reasons(pr(isDraft=True, mergeable="CONFLICTING"), NOW) == [])
 
     if FAILURES:

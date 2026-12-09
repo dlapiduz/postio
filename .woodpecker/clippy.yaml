@@ -1,0 +1,29 @@
+# Runs on the homelab's Woodpecker agent, in a container from its postio-ci image (Docker backend).
+# The job is scripts/woodpecker/jobs/clippy.sh
+# (via run.sh), in a persistent checkout that keeps target/ warm.
+when:
+  # Pull requests: only a batch (label `batch`) runs the full checks; lane PRs get checks + pr-title.
+  - event: pull_request
+    evaluate: '"batch" in split(CI_COMMIT_PULL_REQUEST_LABELS, ",")'
+  - event: push
+    branch: "gh-readonly-queue/**"
+  # A manual run names what it runs: WORKFLOW=ci for these three.
+  - event: manual
+    evaluate: 'WORKFLOW == "ci"'
+
+labels:
+  platform: linux/amd64
+
+# Jobs build in a persistent checkout (scripts/woodpecker/lib.sh); this one only needs the scripts.
+clone:
+  - name: clone
+    image: woodpeckerci/plugin-git
+    settings:
+      depth: 1
+      lfs: false
+
+steps:
+  - name: clippy
+    image: postio-ci:latest
+    commands:
+      - scripts/woodpecker/run.sh clippy

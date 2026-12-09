@@ -1,0 +1,33 @@
+# Is this push a release (scripts/release-plan.sh)? If it publishes, open the draft every other
+# release workflow fills. A manual run builds everything as <version>-dev.<sha>, publishes nothing,
+# and takes RELEASE_SKIP_SUITE=true as a variable. Jobs: scripts/woodpecker/jobs/release.sh.
+when:
+  - event: push
+    branch: main
+    path:
+      include:
+        - "Cargo.toml"
+        - "docs/releases/**"
+  - event: manual
+    evaluate: 'WORKFLOW == "release"'
+
+labels:
+  platform: linux/amd64
+
+# Jobs build in a persistent checkout (scripts/woodpecker/lib.sh); this one only needs the scripts.
+clone:
+  - name: clone
+    image: woodpeckerci/plugin-git
+    settings:
+      depth: 1
+      lfs: false
+
+steps:
+  - name: plan
+    image: postio-ci:latest
+    environment:
+      RELEASE_STAGE: plan
+      GITHUB_TOKEN:
+        from_secret: github_token
+    commands:
+      - scripts/woodpecker/run.sh release --light
