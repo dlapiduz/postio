@@ -15,7 +15,9 @@ wp_try_lock() {
     local dir=$1 holder
     if ! mkdir "$dir" 2>/dev/null; then
         holder=$(cat "$dir/pid" 2>/dev/null || true)
-        [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null && return 1
+        # A zombie answers kill -0: the agent never reaps a cancelled step's shell.
+        [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null &&
+            [ "$(ps -o stat= -p "$holder" 2>/dev/null | cut -c1)" != Z ] && return 1
         rm -rf "$dir"
         mkdir "$dir" 2>/dev/null || return 1
     fi
@@ -97,6 +99,7 @@ wp_checkout() {
     # The warm builds this checkout exists for: cargo's and SwiftPM's.
     git clean -ffdxq -e /target/ -e /macos/.build/
     mkdir -p target
+    wp_scratch
     wp_changed_files > target/ci-changed-files
     WP_CHANGED="$WP_TREE/target/ci-changed-files"
     echo "event $WP_EVENT, $(wc -l < "$WP_CHANGED" | tr -d ' ') changed files"
@@ -104,6 +107,22 @@ wp_checkout() {
 
 # A light job's checkout is Woodpecker's shallow one, without origin/main: no base is found and the
 # list is empty, which every reader takes as "everything".
+# Tests' scratch on the agent's RAM disk (HOMELAB_CI_TMP): their SQLite stores and demo seeds on a
+# spinning disk took 27 s instead of 0.9 s, past the merge path's 10 s budget. target/tmp (TMPDIR,
+# .cargo/config.toml) and target/test-home (scripts/test-home.sh) point there, emptied each job.
+wp_scratch() {
+    local scratch d
+    [ -n "${HOMELAB_CI_TMP:-}" ] || return 0
+    scratch="$HOMELAB_CI_TMP/$(basename "$WP_TREE")"
+    rm -rf "$scratch"
+    for d in tmp test-home; do
+        mkdir -p "$scratch/$d"
+        rm -rf "target/$d"
+        ln -s "$scratch/$d" "target/$d"
+    done
+    export TMPDIR="$scratch/tmp"
+}
+
 # The event as postio's scripts name it (`pull_request`, `merge_group`, `push`, `schedule`,
 # `workflow_dispatch`), and the diff it obliges CI to check. An empty list checks everything.
 wp_changed_files() {
