@@ -14,18 +14,6 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
     ),
     (CommandId::DigestLikeThis, "specs/009-focus-macos T115"),
     (
-        CommandId::EventFromMessage,
-        "specs/018-ai-assistance T045 (the Mac's notice)",
-    ),
-    (
-        CommandId::ContactFromSignature,
-        "specs/018-ai-assistance T046 (the Mac's notice)",
-    ),
-    (
-        CommandId::AcceptOffer,
-        "specs/018-ai-assistance T045 (the Mac's notice)",
-    ),
-    (
         CommandId::ContactsToggleEveryone,
         "specs/011-focus-contacts",
     ),

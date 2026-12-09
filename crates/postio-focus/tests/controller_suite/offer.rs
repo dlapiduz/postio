@@ -243,3 +243,18 @@ fn a_signature_is_offered_and_return_adds_the_sender_with_its_details() {
     assert_eq!(added.1, signed().details);
     assert_eq!(offer_of(&effects), Some(None));
 }
+
+#[test]
+fn the_offer_s_commands_are_the_controller_s_only_over_an_open_message() {
+    let (reading, _) = with_a_message_open(true);
+    let (mut listing, rows, _) = window_on_harbor(2);
+    let _ = run(&mut listing, CommandId::Back, &rows);
+    for id in [
+        CommandId::EventFromMessage,
+        CommandId::ContactFromSignature,
+        CommandId::AcceptOffer,
+    ] {
+        assert!(reading.answers(id), "{id:?} over the open message");
+        assert!(!listing.answers(id), "{id:?} over the list");
+    }
+}

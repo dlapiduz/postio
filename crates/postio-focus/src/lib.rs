@@ -2866,6 +2866,12 @@ impl FocusController {
         if id == CommandId::TranslateMessage {
             return self.policy.caps.translate && self.surfaces.top() == Some(SurfaceKind::Message);
         }
+        if matches!(
+            id,
+            CommandId::EventFromMessage | CommandId::ContactFromSignature | CommandId::AcceptOffer
+        ) {
+            return self.surfaces.top() == Some(SurfaceKind::Message);
+        }
         if id == CommandId::TranslateReply {
             return self.policy.caps.translate
                 && self.surfaces.top() == Some(SurfaceKind::Composer);

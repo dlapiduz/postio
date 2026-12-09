@@ -85,6 +85,7 @@ public final class MessageWindowModel {
     public private(set) var olderBanner: ThreadBannerFfi?
     /// Overlays the foot; the window never moves by itself.
     public private(set) var newReply: ThreadBannerFfi?
+    public private(set) var offer: ThreadBannerFfi?
     public private(set) var replyTo: String?
     public private(set) var matchBanner: MatchBannerFfi?
     public var searchWords = ""
@@ -204,6 +205,7 @@ public final class MessageWindowModel {
         case let .kicker(text): kicker = text
         case let .olderBanner(banner): olderBanner = banner
         case let .newReply(banner): newReply = banner
+        case let .offer(banner): offer = banner
         case let .replyTo(text): replyTo = text
         case let .matchBanner(banner): matchBanner = banner
         }
@@ -214,6 +216,7 @@ public final class MessageWindowModel {
         kicker = ""
         olderBanner = nil
         newReply = nil
+        offer = nil
         replyTo = nil
         matchBanner = nil
         arriving = nil

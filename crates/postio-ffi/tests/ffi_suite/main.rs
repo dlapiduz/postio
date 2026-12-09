@@ -47,6 +47,7 @@ mod keys;
 mod mailboxes;
 mod markdown_source;
 mod notice;
+mod offers;
 mod palette;
 mod parts;
 mod provisioned_account;
