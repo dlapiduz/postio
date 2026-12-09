@@ -196,9 +196,9 @@ wp_toolchain() {
     CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$(wp_cpus)}
     export CARGO_BUILD_JOBS CARGO_TERM_COLOR=always CARGO_INCREMENTAL=0 RUST_BACKTRACE=1
     export POSTIO_TEST_PATIENCE=3
-    # Mesa's software renderer starts a thread per core in every GTK process and compositor: eight
-    # GTK cases at once ran 130 render threads on 16 cores, and a 6 s case took 28 s. Two each cut
-    # the suite from 213 s to 126 s, every case inside its budget; the pixels don't change.
+    # Mesa's software renderer starts a thread per core in every GTK process and compositor; eight
+    # GTK cases at once ran over a hundred. Two each: the postio-gtk suite 163 s -> 155 s, slowest
+    # case 16.0 s -> 13.5 s, same load; the pixels don't change.
     export LP_NUM_THREADS=${LP_NUM_THREADS:-2}
     # One token pool for every cargo on the agent (#1104): two workflows share its cores instead of
     # each claiming all of them, which is what runs the box out of memory.
@@ -296,4 +296,26 @@ wp_deny() {
         find "${CARGO_HOME:-$HOME/.cargo}/advisory-dbs" -maxdepth 3 -name index.lock -delete 2>/dev/null
         cargo deny "$@"
     ) 9>"$lock"
+}
+
+# The merge path's wall-clock budget (scripts/ci-test-budget.py on <junit>, <seconds>), with a
+# case over it timed again alone, on the timed lock, before it fails the run: on a shared agent the
+# suite's own parallel cases and other workflows' work slow cases that take seconds alone
+# (open_message's hundredth open: 6 s alone, 35 s in the suite). One still over budget alone fails,
+# as a failure still failing alone does in scripts/test-with-flake-retry.sh (#886).
+wp_budget() {
+    local junit=$1 limit=$2 out secs binary name rc=0
+    if out=$(scripts/ci-test-budget.py "$junit" "$limit" 2>&1); then
+        printf '%s\n' "$out"
+        return 0
+    fi
+    printf '%s\n' "$out"
+    while read -r secs binary name; do
+        [ -n "$name" ] || continue
+        echo "timing again alone: $binary $name (${secs} s in the suite)"
+        wp_timed dbus-run-session -- cargo nextest run --profile ci -p "${binary%%::*}" \
+            -E "binary_id($binary) & test(=$name)" >/dev/null 2>&1 || { rc=1; continue; }
+        scripts/ci-test-budget.py "${CARGO_TARGET_DIR:-target}/nextest/ci/junit.xml" "$limit" || rc=1
+    done < <(printf '%s\n' "$out" | sed -n 's/^ *\([0-9.]*\) s  \([^ ]*\) \(.*\)$/\1 \2 \3/p')
+    return "$rc"
 }

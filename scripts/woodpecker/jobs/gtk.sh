@@ -19,7 +19,7 @@ for package in $(wp_out gtk_packages); do
     section "GTK suites: $package"
     POSTIO_NEXTEST_FILTER="$(wp_out filter)" \
         wp_timed dbus-run-session -- scripts/test-with-flake-retry.sh ci "$package"
-    scripts/ci-test-budget.py target/nextest/ci/junit-run.xml 20
+    wp_budget target/nextest/ci/junit-run.xml 20
 done
 case " $(wp_out gtk_packages) " in
     *" postio-gtk "*)

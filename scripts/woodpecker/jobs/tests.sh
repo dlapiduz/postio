@@ -20,7 +20,7 @@ if [ -n "$test_args" ]; then
     # shellcheck disable=SC2086
     wp_timed dbus-run-session -- cargo nextest run --profile ci --no-tests=pass --lib $test_args \
         -E "$filter"
-    scripts/ci-test-budget.py target/nextest/ci/junit.xml 10
+    wp_budget target/nextest/ci/junit.xml 10
 fi
 
 doc_args=$(wp_out doc_args)
