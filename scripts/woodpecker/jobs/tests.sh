@@ -19,12 +19,14 @@ if [ -n "$test_args" ]; then
 
     section "unit tests of the affected crates"
     # shellcheck disable=SC2086
-    dbus-run-session -- cargo nextest run --profile ci --no-tests=pass --lib $test_args -E "$filter"
+    wp_timed dbus-run-session -- cargo nextest run --profile ci --no-tests=pass --lib $test_args \
+        -E "$filter"
     scripts/ci-test-budget.py target/nextest/ci/junit.xml 10
 
     section "integration suites of the affected crates"
     # shellcheck disable=SC2086
-    dbus-run-session -- cargo nextest run --profile ci --no-tests=pass $test_args \
+    # Unbudgeted: niced, so the agent's timed runs come first.
+    nice -n 10 dbus-run-session -- cargo nextest run --profile ci --no-tests=pass $test_args \
         -E "($filter) & not kind(lib)"
 fi
 
@@ -33,7 +35,7 @@ if [ -n "$doc_args" ]; then
     # nextest does not run doctests, and does not say so.
     section "doctests"
     # shellcheck disable=SC2086
-    dbus-run-session -- cargo test --doc $doc_args
+    nice -n 10 dbus-run-session -- cargo test --doc $doc_args
 fi
 
 section "review bundle self-test"

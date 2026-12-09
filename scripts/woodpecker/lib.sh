@@ -258,3 +258,18 @@ wp_storyboards() {
     return "$rc"
 }
 
+# Runs a test run whose report a wall-clock budget reads, alone on the agent: two at once (the tests
+# and gtk workflows of one pipeline) pushed cases a second or two past their budget.
+wp_timed() {
+    local lock=${HOMELAB_CI_CACHE:-/tmp}/postio/timed.lock started
+    if ! command -v flock >/dev/null 2>&1; then
+        "$@"
+        return
+    fi
+    started=$(date +%s)
+    (
+        flock 9
+        echo "(waited $(( $(date +%s) - started ))s for the agent's other timed run)"
+        "$@"
+    ) 9>"$lock"
+}
