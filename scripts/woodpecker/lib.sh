@@ -68,7 +68,16 @@ wp_checkout() {
     while :; do
         slot=1
         while [ "$slot" -le "$trees" ]; do
-            wp_try_lock "$cache/$pool-$slot.lock" && break 2
+            if wp_try_lock "$cache/$pool-$slot.lock"; then
+                # Handed to a pipeline's tests (wp_handoff): its binaries run in place, so it is
+                # not checked out again until they finish, or the reservation is an hour stale.
+                if [ -n "$(find "$cache/$pool-$slot.reserved" -mmin -60 2>/dev/null)" ]; then
+                    exec 9>&-
+                else
+                    rm -f "$cache/$pool-$slot.reserved"
+                    break 2
+                fi
+            fi
             slot=$((slot + 1))
         done
         sleep 5
@@ -265,24 +274,41 @@ wp_storyboards() {
     return "$rc"
 }
 
-# Runs a test run whose report a wall-clock budget reads, alone on the agent: two at once (the tests
-# and gtk workflows of one pipeline) pushed cases a second or two past their budget.
+# Runs a test run whose report a wall-clock budget reads on one of the agent's WP_TIMED_SLOTS timed
+# slots (two), each on half the cores. One slot was the rule while every workflow compiled beside
+# them (two timed runs and the compiles pushed cases past their budget); with the batch's binaries
+# built once before its tests start (wp_handoff), a batch's two GTK partitions share the cores
+# between them, and a case pushed over by a neighbour is timed again alone (wp_budget).
 wp_timed() {
-    local lock=${HOMELAB_CI_CACHE:-/tmp}/postio/timed.lock started
+    local dir=${HOMELAB_CI_CACHE:-/tmp}/postio slots=${WP_TIMED_SLOTS:-2} started slot lock rc
     if ! command -v flock >/dev/null 2>&1; then
         "$@"
         return
     fi
     started=$(date +%s)
+    while :; do
+        slot=1
+        while [ "$slot" -le "$slots" ]; do
+            lock=$dir/timed.lock
+            [ "$slot" -gt 1 ] && lock=$dir/timed-$slot.lock
+            exec 7>"$lock"
+            flock -n 7 && break 2
+            exec 7>&-
+            slot=$((slot + 1))
+        done
+        sleep 2
+    done
+    echo "(waited $(( $(date +%s) - started ))s for a timed slot; slot $slot of $slots)"
+    rc=0
     (
-        flock 9
-        echo "(waited $(( $(date +%s) - started ))s for the agent's other timed run)"
-        # Half the cores even alone: a GTK case brings up its own compositor, and sixteen at once
-        # put 34 of them past their budget.
+        # Half the cores: a GTK case brings up its own compositor, and sixteen at once put 34 of
+        # them past their budget.
         NEXTEST_TEST_THREADS=$(( $(wp_cpus) / 2 ))
         export NEXTEST_TEST_THREADS
         "$@"
-    ) 9>"$lock"
+    ) || rc=$?
+    exec 7>&-
+    return "$rc"
 }
 
 # cargo deny, one at a time on the agent: its advisory database in the shared cargo home is a git
@@ -316,9 +342,92 @@ wp_budget() {
     while read -r secs binary name; do
         [ -n "$name" ] || continue
         echo "timing again alone: $binary $name (${secs} s in the suite)"
-        wp_timed dbus-run-session -- cargo nextest run --profile ci -p "${binary%%::*}" \
+        # shellcheck disable=SC2086
+        wp_timed dbus-run-session -- cargo nextest run --profile ci ${POSTIO_NEXTEST_RUN_ARGS:-} \
+            $([ -n "${POSTIO_NEXTEST_RUN_ARGS:-}" ] || echo "-p ${binary%%::*}") \
             -E "binary_id($binary) & test(=$name)" >/dev/null 2>&1 || { rc=1; continue; }
-        scripts/ci-test-budget.py "${CARGO_TARGET_DIR:-target}/nextest/ci/junit.xml" "$limit" || rc=1
+        scripts/ci-test-budget.py "$(wp_store)/ci/junit.xml" "$limit" || rc=1
     done < <(printf '%s\n' "$out" | sed -n 's/^ *\([0-9.]*\) s  \([^ ]*\) \(.*\)$/\1 \2 \3/p')
     return "$rc"
+}
+
+# Where nextest keeps a run's reports: a consumer of a handed-off build has its own (wp_attach).
+wp_store() { echo "${POSTIO_NEXTEST_STORE:-${CARGO_TARGET_DIR:-target}/nextest}"; }
+
+# Build once, test in parallel. The build workflow (jobs/build.sh) compiles every test binary a
+# batch's diff reaches in one tree with the whole agent, lists them for nextest, and hands the tree
+# to its pipeline; tests, gtk and integration (wp_attach) run those binaries where they were built,
+# compiling nothing. In place, not copied: tests read paths compiled into them
+# (env!("CARGO_MANIFEST_DIR"), CARGO_BIN_EXE_*), which name this tree. The tree is reserved until
+# every consumer (WP_CONSUMERS, the steps of .woodpecker/{tests,gtk,integration}.yaml) has finished,
+# or for an hour after the last of them started, if one never says so.
+WP_CONSUMERS="tests gtk-1 gtk-2 integration-1 integration-2"
+
+wp_handoff_dir() { echo "${HOMELAB_CI_CACHE:?}/postio/handoff/${CI_PIPELINE_NUMBER:?}"; }
+
+# In the build workflow, after wp_affected: what a consumer reads instead of checking out.
+wp_handoff() {
+    local dir
+    dir=$(wp_handoff_dir)
+    # Handoffs older than a day belong to pipelines long finished.
+    find "$(dirname "$dir")" -mindepth 1 -maxdepth 1 -mmin +1440 -exec rm -rf {} + 2>/dev/null ||
+        true
+    rm -rf "$dir"
+    mkdir -p "$dir/done"
+    cp "$WP_AFFECTED" "$dir/ci-affected"
+    cp "$WP_CHANGED" "$dir/ci-changed-files"
+    echo "$WP_EVENT" > "$dir/event"
+    echo "$WP_TREE" > "$dir/tree"
+    WP_HANDOFF=$dir
+}
+
+# The reservation, written while the build still holds the tree's lock: no other job takes it in
+# between.
+wp_reserve() { echo "${CI_PIPELINE_NUMBER:?}" > "$WP_TREE.reserved"; }
+
+# A consumer's checkout: the build's tree, read where it is, with a runtime dir, scratch and nextest
+# store of its own. Arguments: the job, and its partition (k/n) if any.
+wp_attach() {
+    local job=$1 part=${2:-} own
+    WP_HANDOFF=$(wp_handoff_dir)
+    [ -f "$WP_HANDOFF/tree" ] ||
+        die "no build handed pipeline $CI_PIPELINE_NUMBER a tree ($WP_HANDOFF)"
+    WP_TREE=$(cat "$WP_HANDOFF/tree")
+    WP_CONSUMER=$job${part:+-${part%/*}}
+    [ -f "$WP_TREE.reserved" ] && touch "$WP_TREE.reserved"
+    trap wp_release EXIT
+    cd "$WP_TREE"
+    echo "job $WP_CONSUMER runs the binaries built in $WP_TREE"
+    own="${HOMELAB_CI_TMP:-${TMPDIR:-/tmp}}/$(basename "$WP_TREE")-$WP_CONSUMER"
+    rm -rf "$own"
+    mkdir -p "$own/tmp" "$own/nextest"
+    export TMPDIR="$own/tmp"
+    if [ "$(uname -s)" = Linux ]; then
+        export XDG_RUNTIME_DIR="/tmp/postio-run-$WP_CONSUMER"
+        rm -rf "$XDG_RUNTIME_DIR"
+        mkdir -m 700 "$XDG_RUNTIME_DIR"
+    fi
+    WP_CHANGED="$WP_HANDOFF/ci-changed-files"
+    WP_AFFECTED="$WP_HANDOFF/ci-affected"
+    WP_EVENT=$(cat "$WP_HANDOFF/event")
+    export WP_EVENT
+    # The repository's nextest config, with this consumer's store: two consumers' reports in the
+    # tree's target/nextest overwrote each other.
+    { cat .config/nextest.toml; printf '\n[store]\ndir = "%s"\n' "$own/nextest/store"; } \
+        > "$own/nextest/nextest.toml"
+    export POSTIO_NEXTEST_STORE="$own/nextest/store"
+    export POSTIO_NEXTEST_RUN_ARGS="--config-file $own/nextest/nextest.toml \
+--binaries-metadata $WP_HANDOFF/binaries.json --cargo-metadata $WP_HANDOFF/cargo-metadata.json"
+    WP_PARTITION=${part:+--partition hash:$part}
+}
+
+# On a consumer's exit: the tree goes back to the pool once every consumer has finished.
+wp_release() {
+    local name
+    touch "$WP_HANDOFF/done/$WP_CONSUMER" 2>/dev/null || return 0
+    for name in $WP_CONSUMERS; do
+        [ -f "$WP_HANDOFF/done/$name" ] || return 0
+    done
+    rm -f "$WP_TREE.reserved"
+    echo "every consumer of $WP_TREE has finished; it is free"
 }

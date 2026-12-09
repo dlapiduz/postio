@@ -3,10 +3,13 @@
 # sets up the pinned tools, and runs scripts/woodpecker/jobs/<job>.sh from that tree. Light jobs
 # that build nothing run in Woodpecker's own checkout.
 #
-# Usage: scripts/woodpecker/run.sh <job> [--light]
+# Usage: scripts/woodpecker/run.sh <job> [--light | <k>/<n>]
+#
+# tests, gtk and integration run the binaries the pipeline's build workflow made, in its tree
+# (wp_attach in lib.sh); a <k>/<n> runs the k-th of n partitions of the job's tests.
 set -euo pipefail
 
-job=${1:?usage: scripts/woodpecker/run.sh <job> [--light]}
+job=${1:?usage: scripts/woodpecker/run.sh <job> [--light | <k>/<n>]}
 : "${CI_COMMIT_SHA:?not under Woodpecker}" "${CI_REPO_CLONE_URL:?}"
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/lib.sh"
@@ -32,12 +35,16 @@ if [ "${2:-}" = --light ]; then
 else
     case "$job" in
         checks | docs | supply-chain | flatpak) wp_checkout "$job" aux ;;
+        tests | gtk | integration) wp_attach "$job" "${2:-}" ;;
         *) wp_checkout "$job" ;;
     esac
     # The library this tree's job scripts were written against: the checkout can be newer than the
     # pull request branch this script was loaded from (a merge ref carries main's job scripts).
     . scripts/woodpecker/lib.sh
     wp_toolchain
-    wp_affected
+    case "$job" in
+        tests | gtk | integration) ;; # the build's, in the handoff
+        *) wp_affected ;;
+    esac
 fi
 . "scripts/woodpecker/jobs/$job.sh"

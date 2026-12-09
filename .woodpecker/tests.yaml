@@ -1,6 +1,6 @@
 # Runs on the homelab's Woodpecker agent, in a container from its postio-ci image (Docker backend).
-# The job is scripts/woodpecker/jobs/tests.sh
-# (via run.sh), in a persistent checkout that keeps target/ warm.
+# The job is scripts/woodpecker/jobs/tests.sh (via run.sh): the unit tests and doctests,
+# from the build workflow's binaries.
 when:
   # Pull requests: only a batch (label `batch`) runs the full checks; lane PRs get checks + pr-title.
   - event: pull_request
@@ -10,14 +10,19 @@ when:
   # after it opened gets its full run by being closed and reopened.
   - event: push
     branch: "gh-readonly-queue/**"
-  # A manual run names what it runs: WORKFLOW=ci for these three.
+  # A manual run names what it runs: WORKFLOW=ci for these.
   - event: manual
     evaluate: 'WORKFLOW == "ci"'
 
 labels:
   platform: linux/amd64
 
-# Jobs build in a persistent checkout (scripts/woodpecker/lib.sh); this one only needs the scripts.
+# Runs the binaries the build workflow made; never before it.
+depends_on:
+  - build
+
+# The job runs in the build's checkout (wp_attach in scripts/woodpecker/lib.sh); this one only
+# needs the scripts.
 clone:
   - name: clone
     image: woodpeckerci/plugin-git

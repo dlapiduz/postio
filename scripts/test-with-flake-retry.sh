@@ -17,6 +17,10 @@
 # (`scripts/ci-nightly-rerun.py`). `POSTIO_FAILED_TESTS_FILE`, when set, receives the tests that
 # failed twice, one `<binary_id> <test name>` per line.
 #
+# `POSTIO_NEXTEST_RUN_ARGS`, when set, are nextest arguments that run binaries built elsewhere
+# (`--binaries-metadata ...`, as the agent's gtk workflow does): nothing is built, so a `package`
+# narrows by filter instead of `-p`. `POSTIO_NEXTEST_STORE` is then where the reports are.
+#
 # Exit status: 0 if the suite passed, or every failure was confirmed a
 # flake by an isolated rerun. 1 if any test failed twice.
 set -uo pipefail
@@ -27,7 +31,13 @@ if [ "$#" -ge 2 ]; then shift 2; else shift "$#"; fi
 # `${a[@]+"${a[@]}"}` throughout: bash 3.2 calls an empty array unbound
 # under `set -u`.
 SELECT=("$@")
-if [ -n "$PACKAGE" ]; then
+RUN=()
+[ -n "${POSTIO_NEXTEST_RUN_ARGS:-}" ] && read -r -a RUN <<< "$POSTIO_NEXTEST_RUN_ARGS"
+EXPR=${POSTIO_NEXTEST_FILTER:-}
+if [ "${#RUN[@]}" -gt 0 ]; then
+    SCOPE=()
+    [ -n "$PACKAGE" ] && EXPR="${EXPR:+($EXPR) & }package($PACKAGE)"
+elif [ -n "$PACKAGE" ]; then
     SCOPE=(-p "$PACKAGE")
 elif [ "${#SELECT[@]}" -gt 0 ]; then
     SCOPE=()
@@ -35,19 +45,19 @@ else
     SCOPE=(--workspace)
 fi
 FILTER=()
-if [ -n "${POSTIO_NEXTEST_FILTER:-}" ]; then
-    FILTER=(--no-tests=warn -E "$POSTIO_NEXTEST_FILTER")
+if [ -n "$EXPR" ]; then
+    FILTER=(--no-tests=warn -E "$EXPR")
 fi
 
 LOG="$(mktemp)"
 trap 'rm -f "$LOG"' EXIT
 
-cargo nextest run ${SCOPE[@]+"${SCOPE[@]}"} ${SELECT[@]+"${SELECT[@]}"} \
+cargo nextest run ${SCOPE[@]+"${SCOPE[@]}"} ${SELECT[@]+"${SELECT[@]}"} ${RUN[@]+"${RUN[@]}"} \
     --profile "$PROFILE" --no-fail-fast ${FILTER[@]+"${FILTER[@]}"} 2>&1 | tee "$LOG"
 STATUS="${PIPESTATUS[0]}"
 
 # Each retry below rewrites the profile's report; the budget step reads the whole run's.
-REPORT="${CARGO_TARGET_DIR:-target}/nextest/$PROFILE/junit.xml"
+REPORT="${POSTIO_NEXTEST_STORE:-${CARGO_TARGET_DIR:-target}/nextest}/$PROFILE/junit.xml"
 [ -f "$REPORT" ] && cp "$REPORT" "${REPORT%.xml}-run.xml"
 
 if [ "$STATUS" -eq 0 ]; then
@@ -87,7 +97,8 @@ for spec in "${FAILURES[@]}"; do
     binary_id="${spec%% *}"
     test_name="${spec#* }"
     echo "release gate: retrying isolated: $spec" >&2
-    if cargo nextest run ${SCOPE[@]+"${SCOPE[@]}"} ${SELECT[@]+"${SELECT[@]}"} --profile "$PROFILE" -E "binary_id($binary_id) & test(=$test_name)"; then
+    if cargo nextest run ${SCOPE[@]+"${SCOPE[@]}"} ${SELECT[@]+"${SELECT[@]}"} ${RUN[@]+"${RUN[@]}"} \
+        --profile "$PROFILE" -E "binary_id($binary_id) & test(=$test_name)"; then
         echo "release gate: confirmed a flake: $spec" >&2
         if [ -n "${GITHUB_ACTIONS:-}" ]; then
             echo "::warning title=Flaky test::failed with the suite, passed alone: $spec"

@@ -195,6 +195,43 @@ def main() -> int:
         )
 
     with tempfile.TemporaryDirectory() as directory:
+        # Binaries built elsewhere (the agent's handed-off build): nothing is built, so the package
+        # narrows by filter, every call carries the run arguments, and the report is in the store.
+        stub_dir = stub(Path(directory))
+        store = Path(directory) / "store"
+        report = store / "ci" / "junit.xml"
+        run_args = "--binaries-metadata /handoff/binaries.json --cargo-metadata /handoff/meta.json"
+        run(stub_dir, "ci", "postio-widgets", env={
+            "POSTIO_NEXTEST_RUN_ARGS": run_args,
+            "POSTIO_NEXTEST_STORE": str(store),
+            "POSTIO_NEXTEST_FILTER": "rdeps(=postio-ui)",
+            "STUB_REPORT": str(report),
+        })
+        calls = (stub_dir / "calls").read_text(encoding="utf-8")
+        lines = [line for line in calls.splitlines() if line.strip()]
+        case(
+            "built elsewhere, no call asks cargo for a package",
+            lines and all("-p postio-widgets" not in line for line in lines),
+            f"a call named the package:\n{calls}",
+        )
+        case(
+            "built elsewhere, every call carries the run arguments",
+            lines and all(run_args in line for line in lines),
+            f"a call lacked them:\n{calls}",
+        )
+        case(
+            "built elsewhere, the package narrows the first run by filter",
+            "(rdeps(=postio-ui)) & package(postio-widgets)" in lines[0] if lines else False,
+            f"first call:\n{lines[0] if lines else calls}",
+        )
+        kept = report.with_name("junit-run.xml")
+        case(
+            "built elsewhere, the whole run's report is kept in the store",
+            kept.exists(),
+            f"{kept} missing",
+        )
+
+    with tempfile.TemporaryDirectory() as directory:
         stub_dir = stub(Path(directory))
         target = Path(directory) / "target"
         report = target / "nextest" / "ci" / "junit.xml"

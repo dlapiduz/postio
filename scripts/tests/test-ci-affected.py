@@ -83,7 +83,8 @@ def empty_selection_is_not_a_failure() -> None:
         line + (" " + lines[n + 1] if line.rstrip().endswith("\\") and n + 1 < len(lines) else "")
         for n, line in enumerate(lines)
     ]
-    runs = [line for line in commands if "cargo nextest run" in line and "$test_args" in line]
+    # Every run in the job: it selects by filter over the build's binaries, not by `$test_args`.
+    runs = [line for line in commands if "cargo nextest run" in line]
     name = "the tests job's nextest lines pass on an empty selection"
     bad = [line.strip() for line in runs if "--no-tests=pass" not in line]
     print(f"{'ok   ' if runs and not bad else 'FAIL '} {name}")
