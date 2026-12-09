@@ -3,10 +3,9 @@ when:
   # Pull requests: only a batch (label `batch`) runs the full checks; lane PRs get checks + pr-title.
   - event: pull_request
     evaluate: '"batch" in split(CI_COMMIT_PULL_REQUEST_LABELS, ",")'
-  # The label usually arrives a moment after the pull request opens (gh pr create --label):
-  # adding it starts the full checks too.
-  - event: pull_request_metadata
-    evaluate: 'CI_PIPELINE_EVENT_REASON contains "label" && "batch" in split(CI_COMMIT_PULL_REQUEST_LABELS, ",")'
+  # Not on pull_request_metadata: a label edit on a batch would start a second full run, and one
+  # cancelled before it starts posts an error over every check (#2668). A batch whose label came
+  # after it opened gets its full run by being closed and reopened.
   - event: push
     branch: "gh-readonly-queue/**"
   - event: manual
