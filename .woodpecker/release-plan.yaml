@@ -9,6 +9,7 @@ when:
         - "Cargo.toml"
         - "docs/releases/**"
   - event: manual
+    evaluate: 'WORKFLOW == "release"'
 
 labels:
   platform: linux/amd64

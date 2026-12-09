@@ -13,6 +13,7 @@ when:
         - ".woodpecker/pages.yaml"
         - "scripts/woodpecker/jobs/pages.sh"
   - event: manual
+    evaluate: 'WORKFLOW == "pages"'
 
 labels:
   platform: linux/amd64

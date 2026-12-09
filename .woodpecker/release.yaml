@@ -9,6 +9,7 @@ when:
         - "Cargo.toml"
         - "docs/releases/**"
   - event: manual
+    evaluate: 'WORKFLOW == "release"'
 
 depends_on:
   - release-plan
