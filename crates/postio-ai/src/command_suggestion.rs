@@ -17,7 +17,7 @@ pub enum Verb {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Proposed {
+pub struct ProposedCommand {
     pub query: String,
     pub verb: Option<Verb>,
 }
@@ -37,7 +37,7 @@ impl CommandSuggester {
         words: &str,
         vocabulary: Vocabulary<'_>,
         today: jiff::civil::Date,
-    ) -> Result<Option<Proposed>, AiError> {
+    ) -> Result<Option<ProposedCommand>, AiError> {
         let data = format!(
             "Words: {}\nFolders: {}\nLabels: {}\nSaved searches: {}",
             one_line(words),
@@ -93,7 +93,7 @@ const ASKED: &str = "You turn what a person typed into a search query for their 
     archive, delete, mark_read, mark_unread, flag, or none when they only want to find mail. \
     Answer with the query and the command alone.";
 
-fn readable(answer: &Map<String, Value>, today: jiff::civil::Date) -> Option<Proposed> {
+fn readable(answer: &Map<String, Value>, today: jiff::civil::Date) -> Option<ProposedCommand> {
     let query = crate::query_suggestion::readable(answer, today)?;
     let verb = match answer.get("command")?.as_str()? {
         "archive" => Some(Verb::Archive),
@@ -103,7 +103,7 @@ fn readable(answer: &Map<String, Value>, today: jiff::civil::Date) -> Option<Pro
         "flag" => Some(Verb::Flag),
         _ => None,
     };
-    Some(Proposed { query, verb })
+    Some(ProposedCommand { query, verb })
 }
 
 #[cfg(test)]
@@ -119,7 +119,7 @@ mod tests {
         jiff::civil::date(2026, 12, 6)
     }
 
-    fn proposing(answer: serde_json::Value) -> (Option<Proposed>, FakeRuntime) {
+    fn proposing(answer: serde_json::Value) -> (Option<ProposedCommand>, FakeRuntime) {
         let runtime = FakeRuntime::always(Reply::content(answer.to_string()));
         let suggester = CommandSuggester::new(Arc::new(
             Client::new(
@@ -144,7 +144,7 @@ mod tests {
             proposing(json!({ "query": "from:airline before:2026-11-06", "command": "archive" }));
         assert_eq!(
             proposed,
-            Some(Proposed {
+            Some(ProposedCommand {
                 query: "from:airline before:2026-11-06".to_owned(),
                 verb: Some(Verb::Archive),
             })
@@ -169,7 +169,7 @@ mod tests {
         let (proposed, _) = proposing(json!({ "query": "from:ada", "command": "none" }));
         assert_eq!(
             proposed,
-            Some(Proposed {
+            Some(ProposedCommand {
                 query: "from:ada".to_owned(),
                 verb: None,
             })

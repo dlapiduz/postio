@@ -16,6 +16,7 @@ pub(crate) struct ContactPopover {
     /// Which asking this is; an answer to an earlier one is dropped.
     stamp: u64,
     glance: Option<ContactGlance>,
+    arrival_not_yet_read_back: Option<Option<ContactArrival>>,
 }
 
 impl FocusController {
@@ -35,6 +36,7 @@ impl FocusController {
             address: address.clone(),
             stamp,
             glance: None,
+            arrival_not_yet_read_back: None,
         });
         let mut steps = steps;
         steps.push(Step::Ask(Request::ContactGlance { address, stamp }));
@@ -102,7 +104,12 @@ impl FocusController {
             };
         };
         match id {
-            CommandId::Undo => None,
+            CommandId::Undo => {
+                if let Some(popover) = self.contact_popover.as_mut() {
+                    popover.arrival_not_yet_read_back = None;
+                }
+                None
+            }
             CommandId::Back => Some(self.close_contact_popover()),
             CommandId::ContactArrivalPrev | CommandId::ContactArrivalNext => {
                 let by = if id == CommandId::ContactArrivalNext {
@@ -197,6 +204,7 @@ impl FocusController {
             return Vec::new();
         }
         glance.arrival = arrival;
+        popover.arrival_not_yet_read_back = Some(arrival);
         popover.stamp = stamp;
         let address = popover.address.clone();
         let command = Command::ContactSetArrival {
@@ -250,7 +258,14 @@ impl FocusController {
             return Vec::new();
         }
         match glance {
-            Ok(Some(glance)) => {
+            Ok(Some(mut glance)) => {
+                match popover.arrival_not_yet_read_back {
+                    Some(chosen) if chosen == glance.arrival => {
+                        popover.arrival_not_yet_read_back = None
+                    }
+                    Some(chosen) => glance.arrival = chosen,
+                    None => {}
+                }
                 popover.glance = Some(*glance);
                 self.draw_contact_popover()
             }

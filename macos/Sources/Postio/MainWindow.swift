@@ -137,6 +137,9 @@ struct MainWindow: View {
                 BannerStrip(words: BannerStripWords(banner)) { engine.run($0) }
                     .transition(.opacity)
             }
+            if let brief = engine.brief {
+                SummaryCard(view: brief)
+            }
             list
             if let words = engine.actionBarWords {
                 ActionBar(words: words) { engine.run($0) }

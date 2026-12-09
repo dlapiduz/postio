@@ -1634,6 +1634,51 @@ mod dropdown {
     }
 
     #[test]
+    fn when_meaning_joins_late_the_highlight_stays_on_the_hit_it_was_on() {
+        let rows = List::of(3);
+        let mut focus = mac_search();
+        let _ = opened(&mut focus, &rows);
+        let effects = searched(&mut focus, "atlas budget", atlas_budget(), &rows);
+        let hits = dropdown(&effects).sections[0].rows.clone();
+        let ringed = text(&hits[1].title);
+        let _ = focus.handle(Input::SearchHighlighted(hits[1].token));
+
+        let query = postio_search::parse("atlas budget", jiff::civil::date(2026, 12, 6));
+        let again = focus.handle(Input::Event(postio_core::Event::SearchRefined {
+            query: query.input().to_owned(),
+        }));
+        let mut late = atlas_budget();
+        late.hits.rotate_right(1);
+        let landed = answer(
+            &mut focus,
+            &again,
+            is_conversations,
+            |request| {
+                let Request::Conversations { stamp, .. } = request else {
+                    unreachable!()
+                };
+                Reply::Conversations {
+                    stamp: *stamp,
+                    answer: Ok(Box::new(late)),
+                }
+            },
+            &rows,
+        );
+
+        let view = dropdown(&landed);
+        let selected = view.sections[0]
+            .rows
+            .iter()
+            .find(|row| Some(row.token) == view.select)
+            .map(|row| text(&row.title));
+        assert_eq!(
+            selected,
+            Some(ringed),
+            "meaning moved the hit, the highlight followed"
+        );
+    }
+
+    #[test]
     fn narrow_to_pills_over_a_capped_search_are_floors() {
         let rows = List::of(3);
         let mut focus = mac_search();
