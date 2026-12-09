@@ -1,5 +1,6 @@
 import Foundation
 import NaturalLanguage
+import PostioFFI
 
 #if canImport(Translation)
 import Translation
@@ -49,4 +50,43 @@ public enum SystemTranslation {
         #endif
         return false
     }
+}
+
+/// Translation behind the engine's "Translate". The engine calls on a thread of its own, so each
+/// answer is waited for here.
+public final class AppleTranslator: TranslatorFfi {
+    public init() {}
+
+    public func languageOf(text: String) -> String? {
+        SystemTranslation.language(of: text)?.minimalIdentifier
+    }
+
+    public func installed(from: String, to: String) -> Bool {
+        waited {
+            await SystemTranslation.isInstalled(
+                from: .init(identifier: from), to: .init(identifier: to))
+        }
+    }
+
+    public func translate(text: String, from: String, to: String) -> String? {
+        waited {
+            await SystemTranslation.translate(
+                text, from: .init(identifier: from), to: .init(identifier: to))
+        }
+    }
+
+    private func waited<T: Sendable>(_ work: @escaping @Sendable () async -> T) -> T {
+        let answer = Answer<T>()
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            answer.value = await work()
+            done.signal()
+        }
+        done.wait()
+        return answer.value!
+    }
+}
+
+private final class Answer<T>: @unchecked Sendable {
+    var value: T?
 }

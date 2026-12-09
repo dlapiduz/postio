@@ -615,3 +615,54 @@ pub fn a_reply_keeps_its_frame_as_the_has_action_toggle_comes_and_goes() {
         }
     });
 }
+
+pub fn a_long_body_scrolls_under_the_bars_with_the_caret_in_view() {
+    crate::gtk_case(async {
+        let (window, dialog) = composing(Some((1024, 700))).await;
+        let tall = focus_dialog::dialog_height(window.height());
+        let content = dialog.child().expect("content");
+        let composer = window.composer().expect("the composer");
+        composer.test_body_widget().grab_focus();
+        crate::settle();
+        let lines: Vec<String> = (1..=120).map(|n| format!("Line {n}")).collect();
+        composer.test_set_body(&lines.join("\n"));
+        composer.test_caret_to_end();
+        crate::settle();
+
+        assert!(
+            crate::settle_until(async || content.height() == tall).await,
+            "a long body grew the composer to {}px in a {}px window, past its {tall}px",
+            content.height(),
+            window.height()
+        );
+        let actions = shown(&dialog, "focus-compose-actions");
+        assert!(
+            bounds(&actions, &content).y() >= 0.0,
+            "the verbs scrolled away with the body"
+        );
+        let body = composer
+            .test_body_widget()
+            .downcast::<gtk::TextView>()
+            .expect("the native body");
+        let buffer = body.buffer();
+        let caret = body.iter_location(&buffer.iter_at_mark(&buffer.get_insert()));
+        let (x, y) =
+            body.buffer_to_window_coords(gtk::TextWindowType::Widget, caret.x(), caret.y());
+        let shown_at = content.height() as f32;
+        let caret_top = || {
+            body.compute_point(&content, &gtk::graphene::Point::new(x as f32, y as f32))
+                .map_or(-1.0, |point| point.y())
+        };
+        let in_view = crate::settle_until(async || {
+            let top = caret_top();
+            top >= 0.0 && top + caret.height() as f32 <= shown_at
+        })
+        .await;
+        assert!(
+            in_view,
+            "the caret's line is at {}px to {}px, outside the {shown_at}px the dialog shows",
+            caret_top(),
+            caret_top() + caret.height() as f32
+        );
+    });
+}

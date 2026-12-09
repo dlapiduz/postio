@@ -1800,6 +1800,7 @@ impl FocusWindow {
 
     fn expand_quoted_cap(&self) -> Option<String> {
         postio_ui::hints::key(&self.keymap(), CommandId::ExpandQuoted)
+            .map(|key| postio_ui::hints::short(&key))
     }
 
     pub fn open_thread_draft(&self, draft: postio_model::DraftId) {
@@ -2053,6 +2054,9 @@ impl FocusWindow {
             | CommandId::PrevInConversation
             | CommandId::FirstInConversation
             | CommandId::LatestInConversation
+            | CommandId::EventFromMessage
+            | CommandId::ContactFromSignature
+            | CommandId::AcceptOffer
             | CommandId::FirstUnreadInConversation
             | CommandId::OutlineFirstUnread
             | CommandId::MoveThisMessage
@@ -2291,6 +2295,11 @@ impl FocusWindow {
             Intent::ReplyTo(text) => {
                 if let Some(reading) = self.reading() {
                     reading.set_reply_to(text.as_deref());
+                }
+            }
+            Intent::Offer(banner) => {
+                if let Some(reading) = self.reading() {
+                    reading.set_offer(banner.as_ref());
                 }
             }
             Intent::NewReply(banner) => {
@@ -3451,6 +3460,7 @@ impl FocusWindow {
         }
         if let Some(reading) = self.reading() {
             reading.set_capture(capture);
+            reading.set_model_verbs(&self.imp().focus_config.borrow());
         }
     }
 
@@ -5224,6 +5234,7 @@ impl FocusWindow {
                     move |_| window.focus_cursor_soon()
                 ));
                 reading.set_capture(self.imp().focus_config.borrow().vault.is_some());
+                reading.set_model_verbs(&self.imp().focus_config.borrow());
                 reading.set_window_active(self.imp().last_heard_active.get());
                 reading.set_can_translate(self.imp().can_translate.get());
                 reading.set_accounts(
@@ -7311,6 +7322,14 @@ impl FocusWindow {
                 serde_json::json!(composer.draft().body.text.is_some()),
             );
             app.insert(
+                "focus.composer.quote_notice".to_owned(),
+                serde_json::json!(composer.quote_fold_notice()),
+            );
+            app.insert(
+                "focus.composer.subtitle".to_owned(),
+                serde_json::json!(compose.subtitle_text()),
+            );
+            app.insert(
                 "focus.composer.reads_as".to_owned(),
                 serde_json::json!(composer.body_reads_as()),
             );
@@ -7435,6 +7454,10 @@ impl FocusWindow {
         if let Some(reading) = reading.as_ref()
             && view == View::Reader
         {
+            app.insert(
+                "focus.reader.offer".to_owned(),
+                serde_json::json!(reading.offer_said().unwrap_or_default()),
+            );
             let (chip, chips) = reading.thread_bar_state();
             app.insert("focus.reading.chip".to_owned(), serde_json::json!(chip));
             app.insert("focus.reading.chips".to_owned(), serde_json::json!(chips));
@@ -7553,6 +7576,18 @@ impl FocusWindow {
             app.insert(
                 "focus.compose.quoted_expanded".to_owned(),
                 serde_json::json!(parts.quoted_expanded()),
+            );
+            let within_window = self
+                .compose_dialog()
+                .filter(|dialog| dialog.is_mapped())
+                .and_then(|dialog| dialog.child())
+                .and_then(|content| content.compute_bounds(self))
+                .map(|drawn| {
+                    drawn.y() >= 0.0 && drawn.y() + drawn.height() <= self.height() as f32
+                });
+            app.insert(
+                "focus.compose.within_window".to_owned(),
+                serde_json::json!(within_window),
             );
             app.insert(
                 "focus.compose.replying_to".to_owned(),
@@ -7729,6 +7764,14 @@ impl FocusWindow {
                 "focus.settings.section".to_owned(),
                 serde_json::json!(panel.current_section().label()),
             );
+            if panel.current_section() == postio_ui::settings::Section::Filtering {
+                let (typed, says) = panel.words_shown();
+                app.insert("focus.settings.words".to_owned(), serde_json::json!(typed));
+                app.insert(
+                    "focus.settings.words_says".to_owned(),
+                    serde_json::json!(says),
+                );
+            }
             app.insert(
                 "focus.settings.listed".to_owned(),
                 serde_json::json!(
@@ -7773,15 +7816,22 @@ impl FocusWindow {
                     || (focus.is_none() && dialog.is_none() && self.is_visible()),
                 widget: path.join("/"),
             },
-            cursor: Cursor {
-                index: at,
-                id: row.as_ref().map(|row| row.id().get().to_string()),
-                subject: row.as_ref().and_then(|row| match row {
-                    crate::list::FocusRow::Digest(digest) => Some(digest.rule.clone()),
-                    other => other
-                        .as_conversation()
-                        .and_then(|row| row.summary.subject.clone()),
-                }),
+            cursor: match self.filtered() {
+                Some(view) => Cursor {
+                    index: view.focused_position(),
+                    id: view.focused().map(|id| id.get().to_string()),
+                    subject: view.focused_subject(),
+                },
+                None => Cursor {
+                    index: at,
+                    id: row.as_ref().map(|row| row.id().get().to_string()),
+                    subject: row.as_ref().and_then(|row| match row {
+                        crate::list::FocusRow::Digest(digest) => Some(digest.rule.clone()),
+                        other => other
+                            .as_conversation()
+                            .and_then(|row| row.summary.subject.clone()),
+                    }),
+                },
             },
             rows: Rows {
                 first_visible: None,

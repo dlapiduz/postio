@@ -9,9 +9,13 @@ use postio_storage::repository::EmbeddingRepository;
 use super::{Plan, SearchRequest, search};
 use crate::error::Result;
 
-/// The brute-force scan costs about 90 ms at this many embedded messages and 180 ms at twice it
-/// (plan R3, S1), so past it the answer stays full text.
-pub const SCAN_CAP: u64 = 50_000;
+/// The brute-force scan costs about 90 ms per 50,000 embedded messages (plan R3, S1), so it runs
+/// off the answer's path up to this many; past it the answer stays full text.
+pub const SCAN_CAP: u64 = 250_000;
+
+/// "Earlier about this" scans on every message opened, in the request itself, so it keeps the
+/// old bound until spec 021's index.
+pub const EARLIER_SCAN_CAP: u64 = 50_000;
 
 const NEAREST: u32 = 50;
 
@@ -25,6 +29,36 @@ pub struct Semantic<'a> {
     /// Only vectors of this model are compared; another model's are another space.
     pub model: &'a str,
     pub scan_cap: u64,
+    /// What [`nearest`] already found for this vector; the merge then scans nothing.
+    pub known: Option<&'a [MessageId]>,
+}
+
+/// The scan alone: the messages nearest the vector, `None` past the cap or when nothing is near.
+pub async fn nearest(
+    connection: &Connection,
+    semantic: &Semantic<'_>,
+) -> Result<Option<Vec<MessageId>>> {
+    let store = EmbeddingRepository::new(connection);
+    if !store
+        .holds_at_most(semantic.model, semantic.scan_cap)
+        .await?
+    {
+        return Ok(None);
+    }
+    let found = store
+        .nearest(semantic.vector, semantic.model, NEAREST)
+        .await?;
+    Ok((!found.is_empty()).then_some(found))
+}
+
+async fn resolve(
+    connection: &Connection,
+    semantic: &Semantic<'_>,
+) -> Result<Option<Vec<MessageId>>> {
+    match semantic.known {
+        Some(known) => Ok((!known.is_empty()).then(|| known.to_vec())),
+        None => nearest(connection, semantic).await,
+    }
 }
 
 /// Every full-text hit stays. Meaning adds the nearest messages that satisfy the query's filters,
@@ -42,19 +76,9 @@ pub async fn search_semantic(
         return Ok(results);
     }
     let start = Instant::now();
-    let store = EmbeddingRepository::new(connection);
-    if !store
-        .holds_at_most(semantic.model, semantic.scan_cap)
-        .await?
-    {
+    let Some(nearest) = resolve(connection, semantic).await? else {
         return Ok(results);
-    }
-    let nearest = store
-        .nearest(semantic.vector, semantic.model, NEAREST)
-        .await?;
-    if nearest.is_empty() {
-        return Ok(results);
-    }
+    };
 
     let predicates = request.query.predicates();
     let obeying = SearchRequest {
@@ -118,17 +142,7 @@ pub(super) async fn neighbours(
     {
         return Ok(None);
     }
-    let store = EmbeddingRepository::new(connection);
-    if !store
-        .holds_at_most(semantic.model, semantic.scan_cap)
-        .await?
-    {
-        return Ok(None);
-    }
-    let nearest = store
-        .nearest(semantic.vector, semantic.model, NEAREST)
-        .await?;
-    Ok((!nearest.is_empty()).then_some(nearest))
+    resolve(connection, semantic).await
 }
 
 pub(super) fn restrict_to(plan: &mut Plan, ids: &[MessageId]) {

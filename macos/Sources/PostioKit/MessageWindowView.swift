@@ -294,6 +294,9 @@ public struct MessageWindowView<BodyView: View>: View {
                     close: { model.apply(.closeFind) })
                     .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
             }
+            if let summary = model.summary {
+                SummaryCard(view: summary).background(MessageSurface.content)
+            }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(MessageSurface.content)

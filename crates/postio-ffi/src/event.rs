@@ -541,6 +541,12 @@ pub enum UiEvent {
     FocusCalendar {
         screen: crate::focus_calendar::CalendarScreenFfi,
     },
+    FocusThreadSummary {
+        view: Option<crate::focus_summary::ThreadSummaryFfi>,
+    },
+    FocusCatchUp {
+        view: Option<crate::focus_summary::ThreadSummaryFfi>,
+    },
     FocusOpenInBrowser {
         url: String,
     },

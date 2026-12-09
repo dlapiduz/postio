@@ -499,6 +499,171 @@ fn needs_action_markers_stay_with_the_detector_on_the_mac_s_model() {
     assert!(system.asks().is_empty(), "the Mac's model was not asked");
 }
 
+const WORDS: &str = "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\n\
+                     model = \"a-small-model\"\nneeds_action = false\ndigest_summary = false\n\
+                     like_this = false\n";
+
+const SHOP_RULES: &str = r#"{"rules":[
+    {"kind":"keep","sender":"@shop.example.com","name":"","query":"","cadence":"","day":"","at":""},
+    {"kind":"digest","sender":"","name":"Shop news","query":"from:news@shop.example.com",
+     "cadence":"weekly","day":"saturday","at":"09:00"}]}"#;
+
+fn rules_world(
+    reply: &str,
+    config: &str,
+) -> (World, FakeRuntime, tempfile::TempDir, postio_client::Client) {
+    let world = World::new();
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("config.toml");
+    std::fs::write(&path, config).expect("the file");
+    let runtime = FakeRuntime::always(Reply::content(reply));
+    let focus = world.host().enable_focus(
+        crate::FocusSetup::default()
+            .with_config(
+                postio_config::Config::from_toml_str(config)
+                    .expect("a config")
+                    .focus,
+            )
+            .with_config_path(path)
+            .with_model_transport(Arc::new(runtime.clone())),
+    );
+    eventually(&world, || focus.caught_up().then_some(()));
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    (world, runtime, directory, client)
+}
+
+fn filter_rules(world: &World) -> (Vec<String>, Vec<String>) {
+    let config = world
+        .host()
+        .inner
+        .wiring
+        .focus
+        .config()
+        .expect("Focus mode is on");
+    (
+        config.filter.never,
+        config.digests.into_iter().map(|rule| rule.name).collect(),
+    )
+}
+
+#[test]
+fn a_sentence_proposes_rules_that_are_saved_only_on_return_and_undone_as_one() {
+    let (world, runtime, _directory, client) = rules_world(SHOP_RULES, WORDS);
+    let _ = issues(&world);
+
+    let proposal = world
+        .rt
+        .block_on(
+            client
+                .rules_from_words("keep order confirmations from the shop, digest its newsletters"),
+        )
+        .expect("a read")
+        .expect("a proposal");
+
+    assert_eq!(proposal.rules.len(), 2);
+    assert!(matches!(
+        &proposal.rules[0],
+        postio_client::protocol::ProposedRule::Keep(entry) if entry == "@shop.example.com"
+    ));
+    assert_eq!(proposal.matches, [None, Some(0)]);
+    assert_eq!(
+        filter_rules(&world),
+        (Vec::new(), Vec::new()),
+        "nothing is saved until Return"
+    );
+    let data = runtime.requests()[0].data().to_owned();
+    assert!(data.contains("digest its newsletters"), "{data}");
+    assert!(!data.contains("Issue 110"), "no mail is sent: {data}");
+
+    world
+        .rt
+        .block_on(client.save_filter_rules(proposal.rules.clone()))
+        .expect("saved");
+    assert_eq!(
+        filter_rules(&world),
+        (
+            vec!["@shop.example.com".to_owned()],
+            vec!["Shop news".to_owned()]
+        )
+    );
+
+    world
+        .rt
+        .block_on(client.unsave_filter_rules(proposal.rules))
+        .expect("undone");
+    assert_eq!(
+        filter_rules(&world),
+        (Vec::new(), Vec::new()),
+        "one undo takes back both"
+    );
+}
+
+#[test]
+fn what_the_loader_refuses_is_discarded_and_the_rules_stay_as_they_were() {
+    for refused in [
+        r#"{"rules":[{"kind":"keep","sender":"not an address","name":"","query":"","cadence":"","day":"","at":""}]}"#,
+        r#"{"rules":[{"kind":"digest","sender":"","name":"Bodies","query":"has:attachment invoice","cadence":"daily","day":"","at":"09:00"}]}"#,
+        r#"{"rules":[{"kind":"digest","sender":"","name":"Ledger","query":"from:a@example.com","cadence":"daily","day":"","at":"09:00"}]}"#,
+        r#"{"rules":[]}"#,
+    ] {
+        let (world, _, _directory, client) = rules_world(
+            refused,
+            &format!(
+                "{WORDS}\n[[focus.digests]]\nname = \"Ledger\"\nmatch = [\"from:l@example.com\"]\n\
+                 cadence = \"daily\"\nat = \"08:00\"\n"
+            ),
+        );
+
+        let proposal = world
+            .rt
+            .block_on(client.rules_from_words("anything"))
+            .expect("a read");
+
+        assert_eq!(proposal, None, "{refused}");
+        assert_eq!(
+            filter_rules(&world),
+            (Vec::new(), vec!["Ledger".to_owned()])
+        );
+    }
+}
+
+#[test]
+fn saving_a_proposal_the_loader_would_refuse_writes_none_of_it() {
+    let (world, _, _directory, client) = rules_world(SHOP_RULES, WORDS);
+    let digest = postio_client::protocol::DigestRuleDraft {
+        name: "Bodies".to_owned(),
+        queries: vec!["has:attachment invoice".to_owned()],
+        cadence: postio_model::listing::Cadence::Daily,
+        day: None,
+        at: jiff::civil::Time::new(9, 0, 0, 0).expect("a time"),
+    };
+
+    let refused = world.rt.block_on(client.save_filter_rules(vec![
+        postio_client::protocol::ProposedRule::Keep("@shop.example.com".to_owned()),
+        postio_client::protocol::ProposedRule::Digest(digest),
+    ]));
+
+    assert!(refused.is_err());
+    assert_eq!(filter_rules(&world), (Vec::new(), Vec::new()));
+}
+
+#[test]
+fn without_the_switch_or_a_model_rules_from_words_is_absent_and_nothing_connects() {
+    for config in ["", &format!("{WORDS}rules_from_words = false\n")] {
+        let (world, runtime, _directory, client) = rules_world(SHOP_RULES, config);
+
+        let refused = world
+            .rt
+            .block_on(client.rules_from_words("keep my shop"))
+            .expect_err("no model to ask");
+
+        assert!(refused.to_string().contains("needs a model"), "{refused}");
+        assert_eq!(runtime.connections(), 0);
+    }
+}
+
 struct Silent;
 
 impl postio_model::egress::EgressSink for Silent {
@@ -857,6 +1022,37 @@ fn earlier_about_this_lists_the_nearest_other_threads_and_is_empty_without_seman
 }
 
 #[test]
+fn earlier_about_this_scans_no_more_than_its_own_cap_which_is_not_the_searchs() {
+    assert_eq!(postio_index::EARLIER_SCAN_CAP, 50_000);
+
+    let world = World::new();
+    let open = letter_from_tove(&world, saturday_noon(), "the lease", |_| {});
+    let near = letter_from_tove(&world, saturday_noon(), "the contract", |_| {});
+    in_threads(
+        &world,
+        &[
+            (open, 1, "an-embedder", [1.0, 0.0]),
+            (near, 2, "an-embedder", [0.9, 0.2]),
+        ],
+    );
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    let inner = &world.host().inner;
+    let within = |cap| {
+        world
+            .rt
+            .block_on(crate::focus::earlier_within(inner, open, cap))
+            .expect("a read")
+    };
+
+    assert!(
+        within(1).is_empty(),
+        "two embedded messages are past a cap of one"
+    );
+    assert!(!within(2).is_empty(), "and within a cap of two");
+}
+
+#[test]
 fn earlier_about_this_names_each_thread_by_its_newest_message() {
     let world = World::new();
     let open = letter_from_tove(&world, saturday_noon(), "the lease", |_| {});
@@ -910,7 +1106,8 @@ fn found_by(
 }
 
 #[test]
-fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_embedded() {
+fn a_search_answers_with_its_words_at_once_and_meaning_joins_after_the_query_is_embedded_and_the_scan_ran()
+ {
     let world = World::new();
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
@@ -932,7 +1129,13 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_e
         ],
     );
     let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
-    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    let focus = world.host().enable_focus(
+        crate::FocusSetup::default()
+            .with_config(searching(Some(true), "an-embedder"))
+            .with_model_transport(Arc::new(runtime.clone())),
+    );
+    eventually(&world, || focus.caught_up().then_some(()));
+    let held = world.rt.block_on(focus.meanings.hold_scans());
     let (client, events) = world.frontend(postio_client::protocol::ClientKind::Test);
 
     assert_eq!(found_by(&world, &client, "lease"), vec![lease]);
@@ -941,9 +1144,41 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_e
         &events,
         |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
     );
+    assert_eq!(
+        found_by(&world, &client, "lease"),
+        vec![lease],
+        "the vector is known but the scan is held: the words answer alone"
+    );
+    drop(held);
+    world.hear(
+        &events,
+        |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
+    );
     let refined = found_by(&world, &client, "lease");
     assert_eq!(refined[0], lease, "the words stay first: {refined:?}");
     assert!(refined.contains(&contract), "{refined:?}");
+    let page = |order, limit| {
+        let query = postio_search::parse("lease", jiff::civil::date(2026, 12, 6));
+        world
+            .rt
+            .block_on(client.conversations(
+                postio_model::AccountScope::Unified,
+                query,
+                order,
+                0,
+                limit,
+            ))
+            .expect("a read")
+            .expect("a search index")
+    };
+    let top = page(postio_search::results::ConversationOrder::BestMatch, 3);
+    assert_eq!(top.hits.len(), 2, "the top hits take meaning in");
+    let dated = page(postio_search::results::ConversationOrder::Newest, 50);
+    assert_eq!(
+        (dated.total, dated.hits.len()),
+        (2, 2),
+        "the dated list counts what meaning found too"
+    );
     let asked: Vec<_> = runtime
         .requests()
         .into_iter()
@@ -1039,6 +1274,202 @@ fn without_a_translator_nothing_is_offered_or_translated() {
             .block_on(client.translate_message(letter, "en".to_owned())),
         Ok(None)
     );
+}
+
+const MEETING: &str = "Can we meet Thursday at 3 at the harbour cafe?";
+
+fn proposing(day: &str, quote: &str) -> String {
+    format!(
+        r#"{{"kind":"event","title":"Coffee with Tove","day":"{day}","start":"15:00","end":"","location":"the harbour cafe","quote":"{quote}"}}"#
+    )
+}
+
+fn a_meeting() -> (World, postio_model::MessageId, jiff::civil::Date) {
+    let world = World::new();
+    let sent = saturday_noon();
+    let message = letter_from_tove(&world, sent, &format!("Hi,\n\n{MEETING}\n\nTove"), |_| {});
+    let day = sent
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .date()
+        .tomorrow()
+        .expect("a day");
+    (world, message, day)
+}
+
+#[test]
+fn a_meeting_in_the_prose_is_offered_as_an_event_with_the_words_it_came_from() {
+    let (world, message, day) = a_meeting();
+    let runtime = FakeRuntime::always(Reply::content(proposing(&day.to_string(), MEETING)));
+    focus_with(&world, with_model(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let proposal = world
+        .rt
+        .block_on(client.event_from_prose(message))
+        .expect("a read")
+        .expect("an event");
+
+    assert_eq!(proposal.title, "Coffee with Tove");
+    assert_eq!(proposal.day, day);
+    assert_eq!(proposal.start, jiff::civil::time(15, 0, 0, 0));
+    assert_eq!(proposal.quote, MEETING, "the message's own words");
+    assert!(runtime.requests()[0].data().contains(MEETING));
+}
+
+#[test]
+fn a_message_carrying_an_invitation_is_never_the_models_to_read() {
+    let world = World::new();
+    let start = crate::tests::ahead();
+    let message = crate::tests::invitation_mail(
+        &world,
+        jiff::SignedDuration::from_hours(1),
+        &crate::tests::calendar(
+            "REQUEST",
+            "review@example.org",
+            0,
+            jiff::Timestamp::now(),
+            &crate::tests::when(start, 45),
+        ),
+    );
+    let runtime = FakeRuntime::always(Reply::content(proposing("2099-01-01", "You are invited.")));
+    focus_with(&world, with_model(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    assert_eq!(
+        world
+            .rt
+            .block_on(client.event_from_prose(message))
+            .expect("a read"),
+        None
+    );
+    assert_eq!(runtime.connections(), 0, "nothing was asked");
+}
+
+#[test]
+fn a_quote_the_message_never_said_offers_no_event() {
+    let (world, message, day) = a_meeting();
+    let runtime = FakeRuntime::always(Reply::content(proposing(
+        &day.to_string(),
+        "Let us have coffee on Thursday at three",
+    )));
+    focus_with(&world, with_model(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    assert_eq!(
+        world
+            .rt
+            .block_on(client.event_from_prose(message))
+            .expect("a read"),
+        None
+    );
+}
+
+#[test]
+fn without_the_switch_or_a_model_no_event_is_offered_and_nothing_connects() {
+    for config in [
+        FocusConfig::default(),
+        postio_config::Config::from_toml_str(&format!("{WORDS}event_from_prose = false\n"))
+            .expect("a config")
+            .focus,
+    ] {
+        let (world, message, day) = a_meeting();
+        let runtime = FakeRuntime::always(Reply::content(proposing(&day.to_string(), MEETING)));
+        focus_with(&world, config, &runtime);
+        let client = world
+            .host()
+            .connect(postio_client::protocol::ClientKind::Test);
+
+        let refused = world
+            .rt
+            .block_on(client.event_from_prose(message))
+            .expect_err("no model to ask");
+        assert!(refused.to_string().contains("needs a model"), "{refused}");
+        assert_eq!(runtime.connections(), 0);
+    }
+}
+
+const SIGNED: &str = r#"{"details":[
+    {"kind":"name","value":"Tove Lindqvist"},
+    {"kind":"phone","value":"+46 70 123 45 67"}]}"#;
+
+fn a_signed_letter() -> (World, postio_model::MessageId) {
+    let world = World::new();
+    let message = letter_from_tove(
+        &world,
+        saturday_noon(),
+        "Thanks!\n\n--\nTove Lindqvist\n+46 70 123 45 67\n",
+        |_| {},
+    );
+    (world, message)
+}
+
+#[test]
+fn a_signature_is_offered_as_details_each_quoted_from_the_message() {
+    let (world, message) = a_signed_letter();
+    let runtime = FakeRuntime::always(Reply::content(SIGNED));
+    focus_with(&world, with_model(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let proposal = world
+        .rt
+        .block_on(client.contact_from_signature(message))
+        .expect("a read")
+        .expect("details");
+
+    assert_eq!(proposal.details.name.as_deref(), Some("Tove Lindqvist"));
+    assert_eq!(proposal.details.phones, ["+46 70 123 45 67"]);
+    assert_eq!(proposal.quotes, ["Tove Lindqvist", "+46 70 123 45 67"]);
+}
+
+#[test]
+fn a_detail_the_message_never_said_offers_nothing() {
+    let (world, message) = a_signed_letter();
+    let runtime = FakeRuntime::always(Reply::content(
+        r#"{"details":[{"kind":"phone","value":"+46 70 999 99 99"}]}"#,
+    ));
+    focus_with(&world, with_model(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    assert_eq!(
+        world
+            .rt
+            .block_on(client.contact_from_signature(message))
+            .expect("a read"),
+        None
+    );
+}
+
+#[test]
+fn without_the_switch_no_details_are_offered_and_nothing_connects() {
+    let (world, message) = a_signed_letter();
+    let runtime = FakeRuntime::always(Reply::content(SIGNED));
+    focus_with(
+        &world,
+        postio_config::Config::from_toml_str(&format!("{WORDS}contact_from_signature = false\n"))
+            .expect("a config")
+            .focus,
+        &runtime,
+    );
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let refused = world
+        .rt
+        .block_on(client.contact_from_signature(message))
+        .expect_err("no model to ask");
+    assert!(refused.to_string().contains("needs a model"), "{refused}");
+    assert_eq!(runtime.connections(), 0);
 }
 
 const GRACE: &str = "Can we move the launch to May? The venue is free from the 4th.";
@@ -1529,6 +1960,11 @@ fn the_answer_reads_what_meaning_added_to_the_shown_results() {
         &events,
         |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
     );
+    assert_eq!(found_by(&world, &client, "lease"), vec![lease]);
+    world.hear(
+        &events,
+        |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
+    );
     let query = postio_search::parse("lease", jiff::civil::date(2026, 12, 6));
     let _ = world
         .rt
@@ -1743,18 +2179,19 @@ fn the_systems_embedder_embeds_each_language_and_a_message_it_declines_does_not_
 
     focus_with_system_embedding(&world, &system);
 
-    eventually(&world, || {
-        (vectors_of(&world, "macos27-sentence-english") == 1
-            && vectors_of(&world, "macos27-sentence-french") == 1)
-            .then_some(())
-    });
     let client = world
         .host()
         .connect(postio_client::protocol::ClientKind::Test);
-    let progress = world
-        .rt
-        .block_on(client.embedding_progress())
-        .expect("progress");
+    let progress = eventually(&world, || {
+        let progress = world
+            .rt
+            .block_on(client.embedding_progress())
+            .expect("progress");
+        (vectors_of(&world, "macos27-sentence-english") == 1
+            && vectors_of(&world, "macos27-sentence-french") == 1
+            && progress.embedded == 3)
+            .then_some(progress)
+    });
     assert_eq!(
         progress.embedded, 3,
         "the Greek note is done, not owed: {progress:?}"
