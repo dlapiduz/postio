@@ -124,6 +124,7 @@ mod imp {
         pub facts: RefCell<Vec<postio_ui::focus_state::AccountFacts>>,
         pub last_synced: Cell<Option<jiff::Timestamp>>,
         pub state_banner: RefCell<Option<Rc<crate::banner::StateBanner>>>,
+        pub brief: crate::thread_summary::SummaryCard,
         pub focus_config: RefCell<postio_config::FocusConfig>,
         pub list_or_empty: RefCell<Option<gtk::Stack>>,
         pub empty: RefCell<Option<Rc<crate::empty::EmptyInbox>>>,
@@ -231,6 +232,7 @@ mod imp {
                 facts: RefCell::default(),
                 last_synced: Cell::default(),
                 state_banner: RefCell::default(),
+                brief: crate::thread_summary::SummaryCard::new(),
                 focus_config: RefCell::default(),
                 list_or_empty: RefCell::default(),
                 empty: RefCell::default(),
@@ -1467,6 +1469,9 @@ impl FocusWindow {
             return glib::Propagation::Proceed;
         };
         match id.parse::<CommandId>() {
+            Ok(id @ CommandId::OpenMessage) if !reading.thread_summary_said().is_empty() => {
+                self.run_in_controller(id);
+            }
             // Back, find, More, the treatment, the source and the thread's steps are the
             // controller's. A message the window showed itself
             // is no list row of the controller's, so the cursor's row is asked for after.
@@ -1916,12 +1921,19 @@ impl FocusWindow {
                     self.open_draft(message);
                 }
             }
+            CommandId::OpenMessage if self.imp().brief.keys_said().starts_with("Open") => {
+                self.run_in_controller(id);
+            }
             CommandId::OpenMessage => match self.digest_at_cursor() {
                 Some(digest) => self.open_digest(digest),
                 None => self.open_message(),
             },
             CommandId::NextScope => self.next_scope(),
-            CommandId::ViewSource | CommandId::Print => self.run_in_controller(id),
+            CommandId::ViewSource
+            | CommandId::Print
+            | CommandId::SummariseThread
+            | CommandId::CatchMeUp
+            | CommandId::ShowModelInput => self.run_in_controller(id),
             CommandId::OpenContacts
             | CommandId::ContactsSuggestions
             | CommandId::ContactPopover
@@ -2263,6 +2275,12 @@ impl FocusWindow {
             Intent::Kicker(kicker) => {
                 if let Some(reading) = self.reading() {
                     reading.set_kicker(kicker);
+                }
+            }
+            Intent::CatchUp(view) => self.imp().brief.set(view.as_deref()),
+            Intent::ThreadSummary(view) => {
+                if let Some(reading) = self.reading() {
+                    reading.set_thread_summary(view.as_deref());
                 }
             }
             Intent::OlderBanner(banner) => {
@@ -2910,6 +2928,7 @@ impl FocusWindow {
             move |action| window.act(banner_command(action))
         ));
         imp.mail.append(state_banner.widget());
+        imp.mail.append(imp.brief.widget());
         imp.state_banner.replace(Some(state_banner));
         self.show_state();
         self.set_keymap(keymap);
@@ -3314,6 +3333,9 @@ impl FocusWindow {
             }
             if let Some(settings) = imp.settings.borrow().as_ref() {
                 settings.panel().set_filtered_today(filtered);
+                settings
+                    .panel()
+                    .set_model_filing_stopped(counts.model_filing_stopped);
             }
         }
         let has_action = counts.map(|counts| counts.has_action);
@@ -7101,6 +7123,17 @@ impl FocusWindow {
                 reading.body_text().trim().to_owned()
             };
             app.insert("focus.reading.body".to_owned(), serde_json::json!(body));
+            let earlier = reading.reader().below_said();
+            if !earlier.is_empty() {
+                app.insert(
+                    "focus.reading.earlier".to_owned(),
+                    serde_json::json!("shown"),
+                );
+                app.insert(
+                    "focus.reading.earlier_lines".to_owned(),
+                    serde_json::json!(earlier),
+                );
+            }
             if !self.choices_shown().is_empty()
                 && self
                     .imp()
@@ -7381,12 +7414,43 @@ impl FocusWindow {
                 serde_json::json!(conversation.summary.unread_count),
             );
         }
+        if let Some(bar) = self.bar().filter(|bar| bar.is_open()) {
+            app.insert(
+                "focus.dropdown.pills".to_owned(),
+                serde_json::json!(bar.dropdown_pills().join(" | ")),
+            );
+            app.insert(
+                "focus.dropdown.rows".to_owned(),
+                serde_json::json!(bar.dropdown_rows().join(" | ")),
+            );
+        }
+        app.insert(
+            "focus.brief.keys".to_owned(),
+            serde_json::json!(self.imp().brief.keys_said()),
+        );
+        app.insert(
+            "focus.brief.said".to_owned(),
+            serde_json::json!(self.imp().brief.said().join(" | ")),
+        );
         if let Some(reading) = reading.as_ref()
             && view == View::Reader
         {
             let (chip, chips) = reading.thread_bar_state();
             app.insert("focus.reading.chip".to_owned(), serde_json::json!(chip));
             app.insert("focus.reading.chips".to_owned(), serde_json::json!(chips));
+            let said = reading.thread_summary_said();
+            app.insert(
+                "focus.summary.keys".to_owned(),
+                serde_json::json!(reading.thread_summary_keys()),
+            );
+            app.insert(
+                "focus.summary.first".to_owned(),
+                serde_json::json!(said.first().cloned().unwrap_or_default()),
+            );
+            app.insert(
+                "focus.summary.said".to_owned(),
+                serde_json::json!(said.join(" | ")),
+            );
             app.insert(
                 "focus.reading.kicker".to_owned(),
                 serde_json::json!(reading.thread_chip_said()),

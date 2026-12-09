@@ -424,6 +424,14 @@ impl Bar {
         }
     }
 
+    pub fn dropdown_rows(&self) -> Vec<String> {
+        self.dropdown.row_titles()
+    }
+
+    pub fn dropdown_pills(&self) -> Vec<String> {
+        self.dropdown.pills()
+    }
+
     pub fn show_dropdown(&self, view: &postio_focus::DropdownView) {
         self.drop_down(true);
         self.dropdown.show(view);
@@ -698,6 +706,8 @@ impl Bar {
             store_open: true,
             frontend: Frontend::Focus,
             translator: false,
+            thread_summary: false,
+            catch_up: false,
         };
         let keymap = self.keymap.borrow();
         let mut entries = postio_ui::palette::entries(&keymap, Context::List, state, "");

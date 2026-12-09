@@ -213,6 +213,9 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::ViewSource
         | C::Print
         | C::TranslateMessage
+        | C::SummariseThread
+        | C::CatchMeUp
+        | C::ShowModelInput
         | C::OpenAttachmentOrLink
         | C::DismissMarker
         | C::MoreActions
