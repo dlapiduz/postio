@@ -108,18 +108,16 @@ wp_checkout() {
 # A light job's checkout is Woodpecker's shallow one, without origin/main: no base is found and the
 # list is empty, which every reader takes as "everything".
 # Tests' scratch on the agent's RAM disk (HOMELAB_CI_TMP): their SQLite stores and demo seeds on a
-# spinning disk took 27 s instead of 0.9 s, past the merge path's 10 s budget. target/tmp (TMPDIR,
-# .cargo/config.toml) and target/test-home (scripts/test-home.sh) point there, emptied each job.
+# spinning disk took 27 s instead of 0.9 s, past the merge path's 10 s budget. TMPDIR wins over
+# .cargo/config.toml's target/tmp (not forced); target/test-home (scripts/test-home.sh) is a link.
+# target/tmp stays a real directory: git won't answer check-ignore past a symlink.
 wp_scratch() {
-    local scratch d
+    local scratch
     [ -n "${HOMELAB_CI_TMP:-}" ] || return 0
     scratch="$HOMELAB_CI_TMP/$(basename "$WP_TREE")"
-    rm -rf "$scratch"
-    for d in tmp test-home; do
-        mkdir -p "$scratch/$d"
-        rm -rf "target/$d"
-        ln -s "$scratch/$d" "target/$d"
-    done
+    rm -rf "$scratch" target/tmp target/test-home
+    mkdir -p "$scratch/tmp" "$scratch/test-home" target/tmp
+    ln -s "$scratch/test-home" target/test-home
     export TMPDIR="$scratch/tmp"
 }
 
