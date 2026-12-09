@@ -116,7 +116,13 @@ async fn a_slow_account_does_not_hold_up_a_fast_one() {
     });
 
     // Get the slow account genuinely in flight, or finishing first could mean it had not started.
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while slow_backend.calls() == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the slow account never started its pass");
 
     fast_engine
         .sync(fast.1)

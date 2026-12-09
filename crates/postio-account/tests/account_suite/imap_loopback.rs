@@ -956,7 +956,9 @@ async fn idle_returns_the_change_the_server_pushed() {
     let (events, _) = tokio::join!(
         idle(&pool, "INBOX", Duration::from_secs(5), &token),
         async {
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            while !server.commands().iter().any(|c| c.contains("IDLE")) {
+                tokio::task::yield_now().await;
+            }
             server.deliver("INBOX", TestMessage::corpus("list-thread-01-root"))
         }
     );
@@ -1004,7 +1006,9 @@ async fn idle_returns_empty_when_cancelled() {
     let (events, ()) = tokio::join!(
         idle(&pool, "INBOX", Duration::from_secs(30), &token),
         async {
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            while !server.commands().iter().any(|c| c.contains("IDLE")) {
+                tokio::task::yield_now().await;
+            }
             token.cancel();
         }
     );
@@ -1270,7 +1274,9 @@ async fn idle_and_done_work_over_the_compressed_stream_and_the_session_is_reusab
     let (events, ()) = tokio::join!(
         idle(&pool, "INBOX", Duration::from_secs(5), &token),
         async {
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            while !server.commands().iter().any(|c| c.contains("IDLE")) {
+                tokio::task::yield_now().await;
+            }
             server.deliver("INBOX", TestMessage::corpus("list-thread-01-root"));
         }
     );

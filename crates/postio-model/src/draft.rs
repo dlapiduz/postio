@@ -300,9 +300,12 @@ mod tests {
     fn a_new_draft_is_dated_by_the_clock_seam() {
         // The queued reply is dated by the frozen clock, not the real day.
         let _turn = crate::clock::TURN.lock().unwrap_or_else(|e| e.into_inner());
-        let frozen = jiff::ZonedDateTime::now();
+        let frozen = "2001-01-01T00:00:00"
+            .parse::<jiff::civil::DateTime>()
+            .unwrap()
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap();
         crate::clock::freeze(frozen.clone());
-        std::thread::sleep(std::time::Duration::from_millis(5));
         let draft = Draft::new(AccountId::UNASSIGNED);
         crate::clock::thaw();
         assert_eq!(draft.created_at, frozen.timestamp());

@@ -751,7 +751,7 @@ async fn append_reports_no_uid_when_the_server_lacks_uidplus() {
     assert!(backend.append("INBOX", &message).await.unwrap().is_none());
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn idle_returns_the_events_the_server_pushed() {
     let backend = connected().await;
     let cancel = CancelToken::new();
@@ -777,7 +777,7 @@ async fn idle_returns_the_events_the_server_pushed() {
     drop(cancel);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn idle_returns_empty_when_cancelled_rather_than_erroring() {
     let backend = connected().await;
     let cancel = CancelToken::new();
