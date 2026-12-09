@@ -522,8 +522,8 @@ async fn await_a_reply(
         .await
         .map_err(|error| error.to_string())?;
     let (message, thread) = (
-        "SELECT id FROM messages WHERE account_id = ?1 ORDER BY id LIMIT 1",
-        "SELECT coalesce(thread_id, id) FROM messages WHERE account_id = ?1 ORDER BY id LIMIT 1",
+        "SELECT m.id FROM messages m JOIN threads t ON t.id = m.thread_id\n         WHERE m.account_id = ?1 AND m.subject = t.subject ORDER BY m.id LIMIT 1",
+        "SELECT m.thread_id FROM messages m JOIN threads t ON t.id = m.thread_id\n         WHERE m.account_id = ?1 AND m.subject = t.subject ORDER BY m.id LIMIT 1",
     );
     let message = postio_storage::sql::scalar(&connection, message, [account.get()])
         .await

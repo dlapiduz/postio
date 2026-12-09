@@ -48,6 +48,9 @@ key     = "j"
 key     = "j"
 
 [[step]]
+key     = "j"
+
+[[step]]
 id      = "open"
 key     = "Return"
 check   = { view = "reader" }
