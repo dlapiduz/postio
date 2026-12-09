@@ -79,10 +79,11 @@ impl TodayView {
         let mut best = limit;
         let mut child = self.content.first_child();
         while let Some(widget) = child {
-            if let Some((top, _)) = self.extent_of(&widget) {
-                if top >= from - 0.5 && top < best {
-                    best = top;
-                }
+            if let Some((top, _)) = self.extent_of(&widget)
+                && top >= from - 0.5
+                && top < best
+            {
+                best = top;
             }
             child = widget.next_sibling();
         }
