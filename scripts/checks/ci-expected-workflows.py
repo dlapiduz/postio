@@ -315,6 +315,9 @@ def _constraint_runs(constraint: dict[str, object], changed: list[str], base: st
     if include and not any(path_matches(base, [p]) for p in include):
         return False
     include, exclude = _woodpecker_list(constraint.get("path"))
+    # Woodpecker runs a path-gated pipeline on an empty change set (`on_empty` defaults to true).
+    if not changed:
+        return True
     if exclude and all(any(path_matches(f, [p]) for p in exclude) for f in changed):
         return False
     if include and not any(path_matches(f, include) for f in changed):
@@ -325,8 +328,6 @@ def _constraint_runs(constraint: dict[str, object], changed: list[str], base: st
 
 def pipeline_runs(document: dict[str, object], changed: list[str], base: str) -> bool:
     """Would this Woodpecker pipeline report on a pull request touching `changed`?"""
-    if not changed:
-        return False
     when = document.get("when")
     if when is None:
         return True

@@ -15,6 +15,7 @@
 #   POSTIO_CHECKS_REGISTER_TIMEOUT  seconds to wait for a due check   (180)
 #   POSTIO_CHECKS_GRACE             seconds to look anyway when none is due (30)
 #   POSTIO_CHECKS_POLL              seconds between polls              (5)
+#   POSTIO_CHECKS_TIMEOUT           seconds to poll before giving up   (3600)
 # POSTIO_CI_WORKFLOWS_DIR         workflow directory to predict from, in place of this repo's real
 # .github/workflows
 # POSTIO_CI_WOODPECKER_DIR        likewise for .woodpecker (either one alone predicts from it alone)
@@ -28,6 +29,7 @@ HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REGISTER_TIMEOUT="${POSTIO_CHECKS_REGISTER_TIMEOUT:-180}"
 GRACE="${POSTIO_CHECKS_GRACE:-30}"
 POLL="${POSTIO_CHECKS_POLL:-5}"
+TIMEOUT="${POSTIO_CHECKS_TIMEOUT:-3600}"
 
 CI_EXPECTED_ARGS=(--base main)
 if [ -n "${POSTIO_CI_WORKFLOWS_DIR:-}" ]; then
@@ -102,13 +104,20 @@ if [ "$BEST_EFFORT" = "[]" ]; then
     gh pr checks --watch --fail-fast || checks_failed
 else
     # `--watch` cannot leave a check out, and a sleeping Mac's would hold it forever.
+    # Bounded: an agent that dies mid-pipeline leaves a check pending for good.
+    POLLED=0
     while :; do
         BAD=$(not_green)
         if printf '%s' "$BAD" | jq -e 'any(.[]; .bucket != "pending")' >/dev/null; then
             checks_failed
         fi
         [ "$BAD" = "[]" ] && break
+        if [ "$POLLED" -ge "$TIMEOUT" ]; then
+            echo "checks still pending after ${TIMEOUT}s: $(printf '%s' "$BAD" | jq -r '[.[].name] | join(", ")')" >&2
+            checks_failed
+        fi
         sleep "$POLL"
+        POLLED=$((POLLED + POLL))
     done
     echo "not waiting for $(printf '%s' "$BEST_EFFORT" | jq -r 'join(", ")'): it runs on a Mac agent that may be asleep."
 fi

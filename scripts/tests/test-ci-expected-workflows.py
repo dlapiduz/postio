@@ -236,10 +236,10 @@ def woodpecker_cases() -> None:
         expected=["ci/woodpecker/one"],
     )
     wp_case(
-        "an empty diff reports nothing",
+        "an empty diff still reports: Woodpecker runs path-gated pipelines on no changes",
         pipelines=every,
         paths=[],
-        expected=[],
+        expected=["ci/woodpecker/hooks", "ci/woodpecker/rust"],
     )
 
 

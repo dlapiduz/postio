@@ -1,12 +1,12 @@
 # The release (#1714), one stage per Woodpecker step, picked by RELEASE_STAGE. `plan` decides and
 # opens the draft; the Linux stages build into the pipeline's release directory on the agent; the
-# Mac uploads its own package to the draft; `publish` checks every asset, adds SHA256SUMS, publishes.
+# macOS zip is built on the Mac by hand (scripts/release-macos-upload.sh); `publish` checks every
+# asset, adds SHA256SUMS, publishes.
 # A dispatch (manual) builds everything versioned `<version>-dev.<sha>` and publishes nothing.
 # Sourced by run.sh; bash 3.2, since the `macos` stage runs on the Mac.
 
 : "${RELEASE_STAGE:?the step sets RELEASE_STAGE}"
 release_dir="${HOMELAB_CI_CACHE:?}/postio/release/${CI_COMMIT_SHA}-${CI_PIPELINE_NUMBER:-0}"
-syft_version=1.57.2
 
 export GITHUB_EVENT_NAME=$WP_EVENT GITHUB_SHA=$CI_COMMIT_SHA
 export GITHUB_REPOSITORY=${CI_REPO:-dlapiduz/postio}
@@ -27,31 +27,8 @@ release_load_plan() {
     fi
 }
 
-sha256() {
-    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
-}
-
-# anchore/sbom-action is syft; pinned by version and checksum like the repo's other CI tools.
-release_syft() {
-    local os bin sum tmp
-    case "$(uname -s)" in
-        Darwin) os=darwin_arm64; sum=38afbcc03a9d9afac2d7572432fd2c435e051e03930582ea90f4710ffb515224 ;;
-        *) os=linux_amd64; sum=ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b ;;
-    esac
-    bin="$HOME/.local/bin/syft-$syft_version"
-    if [ ! -x "$bin" ]; then
-        tmp=$(mktemp -d)
-        curl -fsSL -o "$tmp/syft.tgz" \
-            "https://github.com/anchore/syft/releases/download/v$syft_version/syft_${syft_version}_$os.tar.gz"
-        echo "$sum  $tmp/syft.tgz" | sha256 -c - >/dev/null
-        tar -xzf "$tmp/syft.tgz" -C "$tmp" syft
-        mkdir -p "$HOME/.local/bin"
-        mv "$tmp/syft" "$bin"
-        rm -rf "$tmp"
-    fi
-    "$bin" scan dir:. --quiet --exclude './target/**' --exclude './macos/build/**' \
-        -o "spdx-json=$1"
-}
+# shellcheck source=scripts/lib/syft.sh
+. scripts/lib/syft.sh
 
 stage_plan() {
     mkdir -p "$release_dir"
@@ -242,7 +219,12 @@ stage_publish() {
     for asset in $(python3 scripts/release-variants.py assets --version "$VERSION"); do
         if [ -f "$assets/$asset" ]; then echo "  have $asset"; else echo "missing $asset" >&2; missing=1; fi
     done
-    [ "$missing" = 0 ] || die "the release is incomplete; the draft stays a draft"
+    if [ "$missing" != 0 ]; then
+        echo "The macOS zip is built on the Mac by hand: on the Mac, at this commit," >&2
+        echo "  scripts/release-macos-upload.sh $TAG" >&2
+        echo "then restart this step in Woodpecker." >&2
+        die "the release is incomplete; the draft stays a draft"
+    fi
 
     (cd "$assets" && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
 
