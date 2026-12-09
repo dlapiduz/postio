@@ -633,6 +633,29 @@ fn without_instants(text: &str) -> String {
     out
 }
 
+fn without_sync_clock(text: &str) -> String {
+    let mut out = text.to_owned();
+    let needle = "Synced ";
+    let mut start = 0;
+    while let Some(pos) = out[start..].find(needle) {
+        let clock = start + pos + needle.len();
+        let bytes = out.as_bytes();
+        if clock + 5 <= bytes.len()
+            && bytes[clock].is_ascii_digit()
+            && bytes[clock + 1].is_ascii_digit()
+            && bytes[clock + 2] == b':'
+            && bytes[clock + 3].is_ascii_digit()
+            && bytes[clock + 4].is_ascii_digit()
+        {
+            out.replace_range(clock..clock + 5, "HH:MM");
+            start = clock + 5;
+        } else {
+            start = clock;
+        }
+    }
+    out
+}
+
 fn outcome(case: &Case, prep: &str, act: impl FnOnce(&mut App) -> Vec<Effect>) -> Outcome {
     let mut app = app_of(case);
     press_keys(&mut app, prep);
@@ -644,7 +667,7 @@ fn outcome(case: &Case, prep: &str, act: impl FnOnce(&mut App) -> Vec<Effect>) -
         .collect();
     Outcome {
         sent: without_instants(&format!("{sent:?}")),
-        screen: screen(case.size.0, case.size.1, &app),
+        screen: without_sync_clock(&screen(case.size.0, case.size.1, &app)),
     }
 }
 
