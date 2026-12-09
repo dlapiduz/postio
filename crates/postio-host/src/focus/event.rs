@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use postio_ai::Model;
-use postio_client::protocol::{ContactProposal, EventProposal};
+use postio_client::protocol::{ComingProposal, ContactProposal, EventProposal};
 use postio_config::ModelFeature;
 use postio_model::MessageId;
 use postio_model::listing::StoreError;
@@ -131,4 +131,73 @@ pub(crate) async fn contact_from_signature(
     })
     .await;
     Ok(asked.ok().and_then(Result::ok).flatten())
+}
+
+pub(crate) const COMING_DAYS: i64 = 7;
+const CANDIDATES_READ: usize = 10;
+const INBOX_WINDOW: u32 = 50;
+
+pub(crate) async fn coming_up(
+    inner: &Inner,
+    now: jiff::Timestamp,
+) -> Result<Vec<ComingProposal>, StoreError> {
+    let end = now + jiff::SignedDuration::from_hours(24 * COMING_DAYS);
+    let zone = jiff::tz::TimeZone::system();
+    let (candidates, held) = {
+        let reader = inner.wiring.database.read().await?;
+        let messages = postio_storage::repository::MessageRepository::new(&reader);
+        let inboxes = postio_storage::repository::ThreadRepository::new(&reader)
+            .unified_inboxes()
+            .await?;
+        let mut candidates = Vec::new();
+        for (_, inbox) in inboxes {
+            for (id, _) in messages
+                .focus_inbox_window(inbox, None, INBOX_WINDOW)
+                .await?
+            {
+                let Some(row) = messages.get(id).await? else {
+                    continue;
+                };
+                let from = row.from.first().map(|from| from.address.as_str());
+                if postio_classify::Coming::shipped().is_candidate(
+                    row.subject.as_deref().unwrap_or_default(),
+                    from.unwrap_or_default(),
+                ) {
+                    candidates.push(id);
+                }
+            }
+        }
+        candidates.truncate(CANDIDATES_READ);
+        let held = postio_storage::repository::CalendarRepository::new(&reader)
+            .agenda(postio_model::calendar::AgendaAnchor::From(now), 200)
+            .await?;
+        (candidates, held)
+    };
+    let mut found = Vec::new();
+    for message in candidates {
+        let Some(event) = from_prose(inner, message).await? else {
+            continue;
+        };
+        let Ok(start) = event
+            .day
+            .at(event.start.hour(), event.start.minute(), 0, 0)
+            .to_zoned_datetime(zone.clone())
+        else {
+            continue;
+        };
+        let start = start.timestamp();
+        let already = held
+            .iter()
+            .any(|entry| entry.start == start && entry.title.eq_ignore_ascii_case(&event.title));
+        if start >= now && start < end && !already {
+            found.push(ComingProposal {
+                message,
+                title: event.title,
+                start,
+                place: event.location,
+            });
+        }
+    }
+    found.sort_by_key(|item| (item.start, item.message));
+    Ok(found)
 }

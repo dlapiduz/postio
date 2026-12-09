@@ -3534,4 +3534,83 @@ fn the_mac_s_model_is_handed_the_picture_only_if_it_says_it_takes_one() {
         assert_eq!(said.as_deref(), expected);
         assert_eq!(system.asks().len(), usize::from(sees));
     }
+fn in_days(days: i64) -> jiff::civil::Date {
+    (jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24 * days))
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .date()
+}
+
+const CHECK_IN: &str = "Check-in for your flight opens Thursday at 9.";
+
+fn a_booking_in(world: &World, subject: &'static str) -> postio_model::MessageId {
+    letter_from_tove(world, saturday_noon(), CHECK_IN, |message| {
+        message.subject = Some(subject.to_owned());
+    })
+}
+
+fn coming_up(world: &World) -> Vec<postio_client::protocol::ComingProposal> {
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world
+        .rt
+        .block_on(client.coming_up(jiff::Timestamp::now()))
+        .expect("a read")
+}
+
+#[test]
+fn a_booking_in_the_week_is_read_from_the_mail_that_looks_like_one() {
+    let world = World::new();
+    let booking = a_booking_in(&world, "Your flight to Lisbon");
+    let day = in_days(2);
+    let runtime = FakeRuntime::always(Reply::content(proposing(&day.to_string(), CHECK_IN)));
+    focus_with(&world, with_model(false), &runtime);
+
+    let found = coming_up(&world);
+
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].message, booking);
+    assert_eq!(found[0].title, "Coffee with Tove");
+}
+
+#[test]
+fn mail_that_does_not_look_like_a_booking_is_never_the_models_to_read() {
+    let world = World::new();
+    a_booking_in(&world, "Lunch on Friday?");
+    let runtime = FakeRuntime::always(Reply::content(proposing("2099-01-01", CHECK_IN)));
+    focus_with(&world, with_model(false), &runtime);
+
+    assert!(coming_up(&world).is_empty());
+    assert!(runtime.requests().is_empty(), "the model was not asked");
+}
+
+#[test]
+fn what_falls_beyond_the_week_is_left_out() {
+    let world = World::new();
+    a_booking_in(&world, "Your flight to Lisbon");
+    let far = in_days(30);
+    let runtime = FakeRuntime::always(Reply::content(proposing(&far.to_string(), CHECK_IN)));
+    focus_with(&world, with_model(false), &runtime);
+
+    assert!(coming_up(&world).is_empty());
+}
+
+#[test]
+fn what_the_calendar_already_holds_is_not_offered_again() {
+    let world = World::new();
+    a_booking_in(&world, "Your flight to Lisbon");
+    let day = in_days(2);
+    crate::calendar_tests::local_event(
+        &world,
+        "Coffee with Tove",
+        day.at(15, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .expect("a time")
+            .timestamp(),
+        60,
+    );
+    let runtime = FakeRuntime::always(Reply::content(proposing(&day.to_string(), CHECK_IN)));
+    focus_with(&world, with_model(false), &runtime);
+
+    assert!(coming_up(&world).is_empty());
 }

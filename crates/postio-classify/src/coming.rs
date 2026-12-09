@@ -65,6 +65,6 @@ impl Coming {
             }
         });
         let local = from.split('@').next().unwrap_or_default().to_lowercase();
-        in_subject || self.sender.iter().any(|word| local == *word)
+        in_subject || self.sender.contains(&local)
     }
 }
