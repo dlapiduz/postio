@@ -178,6 +178,9 @@ pub enum Input {
     SuggestReply {
         draft: String,
     },
+    TranslateReply {
+        draft: String,
+    },
     Rewrite {
         style: postio_ui::compose::RewriteStyle,
         text: String,
@@ -631,6 +634,7 @@ pub enum Intent {
     QuotedExpanded(bool),
     ComposerDraftWanted(DraftEdit),
     SuggestReplyWanted,
+    TranslateReplyWanted,
     RewriteWanted(postio_ui::compose::RewriteStyle),
     Suggestion(Option<postio_ui::compose::Suggested>),
     InsertSuggestion(Vec<String>, postio_ui::compose::Replacing),
@@ -864,6 +868,11 @@ pub enum Request {
         draft: String,
         stamp: u64,
     },
+    TranslateReply {
+        answering: MessageId,
+        draft: String,
+        stamp: u64,
+    },
     Rewrite {
         style: postio_ui::compose::RewriteStyle,
         text: String,
@@ -1069,6 +1078,12 @@ impl Request {
 
 /// A failure is carried as its sentence: the controller decides what to show, not how to
 /// recover.
+/// The host's answer to a reply's translation: `Ok(None)` where nothing could translate.
+pub type TranslatedReply = Result<
+    Option<Result<postio_client::protocol::Translation, postio_client::protocol::Untranslated>>,
+    String,
+>;
+
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Reply {
@@ -1233,6 +1248,10 @@ pub enum Reply {
     ReplySuggested {
         stamp: u64,
         answer: Result<Option<Vec<Vec<String>>>, String>,
+    },
+    ReplyTranslated {
+        stamp: u64,
+        answer: TranslatedReply,
     },
     Rewritten {
         stamp: u64,
@@ -1747,6 +1766,7 @@ impl FocusController {
                 | Reply::EventOffer { .. }
                 | Reply::ContactOffer { .. }
                 | Reply::ReplySuggested { .. }
+                | Reply::ReplyTranslated { .. }
                 | Reply::Rewritten { .. }
                 | Reply::RuleSaved { .. }
                 | Reply::DigestWaiting { .. }
@@ -2034,6 +2054,10 @@ impl FocusController {
             }
             Input::SuggestReply { draft } => {
                 let steps = self.suggestion_asked(draft);
+                self.effects(steps)
+            }
+            Input::TranslateReply { draft } => {
+                let steps = self.translation_asked(draft);
                 self.effects(steps)
             }
             Input::Rewrite {
@@ -2831,6 +2855,10 @@ impl FocusController {
         if id == CommandId::TranslateMessage {
             return self.policy.caps.translate && self.surfaces.top() == Some(SurfaceKind::Message);
         }
+        if id == CommandId::TranslateReply {
+            return self.policy.caps.translate
+                && self.surfaces.top() == Some(SurfaceKind::Composer);
+        }
         if pickers::picker_key(id) {
             return true;
         }
@@ -3190,6 +3218,7 @@ impl FocusController {
                 self.offer_reply(reply)
             }
             Reply::ReplySuggested { stamp, answer } => self.suggestion_reply(stamp, answer),
+            Reply::ReplyTranslated { stamp, answer } => self.translated_reply(stamp, answer),
             Reply::Rewritten { stamp, answer } => self.rewrite_reply(stamp, answer),
             reply @ (Reply::DigestWaiting { .. } | Reply::DigestRuleDeleted { .. }) => {
                 self.rules_reply(reply)

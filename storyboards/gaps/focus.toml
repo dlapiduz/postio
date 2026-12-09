@@ -187,6 +187,10 @@ command = "fix_grammar"
 context = "composer"
 reason  = "the demo has no model, and an empty draft has nothing to rewrite"
 [[gap]]
+command = "translate_reply"
+context = "composer"
+reason  = "a new message answers no letter, so it has no thread's language, and the demo has no translator"
+[[gap]]
 command = "use_suggestion"
 context = "composer"
 reason  = "no suggestion is up until a model has answered"

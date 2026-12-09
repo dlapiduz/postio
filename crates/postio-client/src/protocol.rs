@@ -3,6 +3,7 @@
 //! channel, never encoded.
 //! Nothing here waits on the network: every `Req` is answered from local state; anything remote is
 //! a `Command` whose outcome arrives as events.
+pub use postio_ai::{Translation, Untranslated};
 use postio_core::{Command, InvocationId, StateSnapshot};
 use postio_model::ListScope;
 use postio_model::contact_group::RecipientCandidate;
@@ -505,6 +506,10 @@ pub enum Req {
     TranslateMessage {
         message: MessageId,
         target: String,
+    },
+    TranslateReply {
+        answering: MessageId,
+        draft: String,
     },
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),

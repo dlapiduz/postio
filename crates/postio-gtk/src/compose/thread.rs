@@ -266,6 +266,12 @@ impl ThreadParts {
         self.suggestion_shown.borrow().clone()
     }
 
+    pub fn suggestion_title(&self) -> Option<String> {
+        self.suggestion
+            .is_visible()
+            .then(|| self.suggestion_title.text().to_string())
+    }
+
     pub fn show_older(&self, view: Option<&OlderReplyView>) {
         let Some(view) = view else {
             self.older.set_visible(false);

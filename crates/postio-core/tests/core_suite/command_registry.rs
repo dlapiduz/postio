@@ -986,3 +986,20 @@ fn translate_message_is_offered_only_where_the_app_provides_a_translator() {
         "the keymap is shared by every Focus app; the session says whether one is wired"
     );
 }
+
+#[test]
+fn translate_reply_is_the_composers_and_offered_only_with_a_translator() {
+    let spec = registry::all()
+        .find(|spec| spec.id.as_str() == "translate_reply")
+        .expect("translate_reply is in the registry");
+    assert_eq!(spec.contexts, Context::Composer.as_set());
+    assert_eq!(spec.default_binding, "mod+shift+l");
+    assert_eq!(spec.recovery, Recovery::None);
+    assert!(spec.requires.contains(Requirement::Translator));
+    let without = Availability::open(Scope::Unified);
+    assert!(!spec.requires.met_by(without));
+    assert!(spec.requires.met_by(Availability {
+        translator: true,
+        ..without
+    }));
+}

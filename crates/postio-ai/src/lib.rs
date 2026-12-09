@@ -62,7 +62,7 @@ pub use short_replies::{Message, ShortReplies};
 pub use summary::{MAX_SOURCES, SOURCE_CHARS, Source, Summariser, resolve};
 pub use system::{System, SystemEmbedder, SystemEmbedding, SystemModel, SystemRefusal};
 pub use thread_summary::{THREAD_CHARS, ThreadSource, ThreadSummariser};
-pub use translate::{Translation, Translator, Untranslated, translate};
+pub use translate::{Translation, Translator, Untranslated, translate, translate_reply};
 pub use transport::{LocalTransport, Stream, TIMEOUT, Transport};
 
 #[cfg(test)]

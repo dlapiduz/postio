@@ -156,6 +156,7 @@ const NOT_YET: &[&str] = &[
     "rewrite_friendlier",
     "rewrite_formal",
     "fix_grammar",
+    "translate_reply",
     "use_suggestion",
     "dismiss_suggestion",
     "toggle_markdown_source",

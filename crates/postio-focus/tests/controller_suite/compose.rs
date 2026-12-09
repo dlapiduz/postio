@@ -1513,3 +1513,172 @@ fn a_newer_edit_makes_an_older_check_stale() {
     );
     assert!(noted(&late).is_none());
 }
+
+fn replying_with_a_translator() -> (FocusController, List) {
+    let rows = List::received(2);
+    let mut policy = Policy::for_platform(Platform::Freedesktop);
+    policy.caps.translate = true;
+    let mut focus = FocusController::new(policy);
+    landed(&mut focus, &rows);
+    let _ = run(&mut focus, CommandId::Reply, &rows);
+    (focus, rows)
+}
+
+fn translated(
+    focus: &mut FocusController,
+    rows: &List,
+    draft: &str,
+    answer: postio_focus::TranslatedReply,
+) -> Vec<Effect> {
+    let _ = run(focus, CommandId::TranslateReply, rows);
+    let effects = focus.handle_on(
+        Input::TranslateReply {
+            draft: draft.to_owned(),
+        },
+        rows,
+    );
+    let (ticket, Request::TranslateReply { stamp, .. }) = asked(&effects).remove(0) else {
+        panic!("asked for something else: {effects:?}");
+    };
+    focus.handle_on(
+        Input::Reply(ticket, Reply::ReplyTranslated { stamp, answer }),
+        rows,
+    )
+}
+
+fn into_german(text: &str) -> postio_client::protocol::Translation {
+    postio_client::protocol::Translation {
+        text: text.to_owned(),
+        from: "en".to_owned(),
+        to: "de".to_owned(),
+    }
+}
+
+#[test]
+fn translate_my_reply_wants_the_draft_then_asks_about_the_letter_answered() {
+    let (mut focus, rows) = replying_with_a_translator();
+
+    let wanted = run(&mut focus, CommandId::TranslateReply, &rows);
+    assert!(asked(&wanted).is_empty(), "the draft comes first");
+    assert!(shown(&wanted).contains(&Intent::TranslateReplyWanted));
+
+    let effects = focus.handle_on(
+        Input::TranslateReply {
+            draft: "Thanks, I will sign tomorrow.".to_owned(),
+        },
+        &rows,
+    );
+    assert!(matches!(
+        the_ask(&effects),
+        Request::TranslateReply { answering, draft, .. }
+            if answering == MessageId::new(100) && draft == "Thanks, I will sign tomorrow."
+    ));
+}
+
+#[test]
+fn the_translation_sits_beside_the_draft_and_tab_replaces_the_draft() {
+    let (mut focus, rows) = replying_with_a_translator();
+    let effects = translated(
+        &mut focus,
+        &rows,
+        "Thanks.\n\nSee you soon",
+        Ok(Some(Ok(into_german("Danke.\n\nBis bald")))),
+    );
+    assert_eq!(
+        suggested(&effects),
+        vec![Some(Suggested {
+            title: "Your reply in German \u{b7} translated on this computer".to_owned(),
+            choices: vec![vec!["Danke.".to_owned(), "Bis bald".to_owned()]],
+            replacing: Replacing::Draft,
+        })]
+    );
+    assert_eq!(
+        shown(&run(&mut focus, CommandId::UseSuggestion, &rows)),
+        vec![
+            Intent::InsertSuggestion(
+                vec!["Danke.".to_owned(), "Bis bald".to_owned()],
+                Replacing::Draft
+            ),
+            Intent::Suggestion(None),
+        ]
+    );
+}
+
+#[test]
+fn each_reason_a_reply_is_not_translated_is_said_and_the_draft_is_left_alone() {
+    use postio_client::protocol::Untranslated;
+    for (answer, said) in [
+        (
+            Ok(Some(Err(Untranslated::SameLanguage))),
+            "Your reply is already in the thread's language",
+        ),
+        (
+            Ok(Some(Err(Untranslated::UnknownLanguage))),
+            "Postio cannot tell which language this thread is in",
+        ),
+        (
+            Ok(Some(Err(Untranslated::NotInstalled {
+                from: "en".to_owned(),
+                to: "de".to_owned(),
+            }))),
+            "English to German is not installed on this computer",
+        ),
+        (
+            Ok(Some(Err(Untranslated::Failed))),
+            "Your reply could not be translated",
+        ),
+        (Ok(None), "Your reply could not be translated"),
+        (Err("the store is closed".to_owned()), "the store is closed"),
+    ] {
+        let (mut focus, rows) = replying_with_a_translator();
+        let effects = translated(&mut focus, &rows, "Thanks", answer);
+        assert_eq!(toasts(&effects), vec![(said.to_owned(), ToastKind::Notice)]);
+        assert!(suggested(&effects).is_empty());
+    }
+}
+
+#[test]
+fn nothing_written_has_nothing_to_translate_and_asks_nothing() {
+    let (mut focus, rows) = replying_with_a_translator();
+    let _ = run(&mut focus, CommandId::TranslateReply, &rows);
+    let effects = focus.handle_on(
+        Input::TranslateReply {
+            draft: "  \n".to_owned(),
+        },
+        &rows,
+    );
+    assert!(asked(&effects).is_empty());
+    assert_eq!(
+        toasts(&effects),
+        vec![(words::NOTHING_TO_TRANSLATE.to_owned(), ToastKind::Notice)]
+    );
+}
+
+#[test]
+fn translate_my_reply_is_answered_only_in_a_reply_with_a_translator() {
+    let (focus, _) = replying_with_a_translator();
+    assert!(focus.answers(CommandId::TranslateReply));
+
+    let rows = List::received(2);
+    let mut without = mac();
+    landed(&mut without, &rows);
+    let _ = run(&mut without, CommandId::Reply, &rows);
+    assert!(!without.answers(CommandId::TranslateReply));
+    assert!(
+        run(&mut without, CommandId::TranslateReply, &rows)
+            .iter()
+            .all(|effect| !matches!(effect, Effect::Ask(..)))
+    );
+
+    let mut new_mail = FocusController::new({
+        let mut policy = Policy::for_platform(Platform::Freedesktop);
+        policy.caps.translate = true;
+        policy
+    });
+    let _ = composing(&mut new_mail, &rows);
+    assert!(
+        !shown(&run(&mut new_mail, CommandId::TranslateReply, &rows))
+            .contains(&Intent::TranslateReplyWanted),
+        "a new message answers no letter, so it has no thread's language"
+    );
+}

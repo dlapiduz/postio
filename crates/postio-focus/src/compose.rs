@@ -80,6 +80,7 @@ pub(crate) struct Compose {
     ending: Vec<u64>,
     replying: Option<MessageId>,
     suggesting: Option<u64>,
+    translating: Option<u64>,
     rewriting: Option<(u64, RewriteStyle, bool)>,
     suggestion: Option<Suggested>,
     no_account: bool,
@@ -176,6 +177,7 @@ impl FocusController {
             CommandId::ForwardWhat2 => return self.forward_form_chosen(ForwardForm::Thread),
             CommandId::ForwardWhat3 => return self.forward_form_chosen(ForwardForm::Attachments),
             CommandId::SuggestReply => return self.suggestion_wanted(),
+            CommandId::TranslateReply => return self.translation_wanted(),
             CommandId::RewriteShorter => return self.rewrite_wanted(RewriteStyle::Shorter),
             CommandId::RewriteFriendlier => return self.rewrite_wanted(RewriteStyle::Friendlier),
             CommandId::RewriteFormal => return self.rewrite_wanted(RewriteStyle::MoreFormal),
@@ -202,6 +204,7 @@ impl FocusController {
                     | CommandId::ShowNewer
                     | CommandId::ExpandQuoted
                     | CommandId::SuggestReply
+                    | CommandId::TranslateReply
                     | CommandId::RewriteShorter
                     | CommandId::RewriteFriendlier
                     | CommandId::RewriteFormal
@@ -676,6 +679,7 @@ impl FocusController {
         self.compose.thread = ThreadCompose::default();
         self.compose.replying = None;
         self.compose.suggesting = None;
+        self.compose.translating = None;
         self.compose.rewriting = None;
         self.compose.suggestion = None;
         self.compose.begun += 1;
@@ -690,6 +694,7 @@ impl FocusController {
 
     fn end_composition(&mut self) -> Vec<Step> {
         self.compose.suggesting = None;
+        self.compose.translating = None;
         self.compose.rewriting = None;
         self.compose.suggestion = None;
         let Some(ending) = self.compose.open.take() else {
@@ -965,6 +970,68 @@ impl FocusController {
                 },
             }),
             Ok(None) => Self::notice(words::NOTHING_TO_CHANGE.to_owned()),
+            Err(error) => Self::notice(error),
+        }
+    }
+
+    fn translation_wanted(&mut self) -> Vec<Step> {
+        if self.compose.replying.is_none() || !self.policy.caps.translate {
+            return Vec::new();
+        }
+        vec![Step::Show(Intent::TranslateReplyWanted)]
+    }
+
+    pub(crate) fn translation_asked(&mut self, draft: String) -> Vec<Step> {
+        let Some(answering) = self.compose.replying else {
+            return Vec::new();
+        };
+        if draft.trim().is_empty() {
+            return Self::notice(words::NOTHING_TO_TRANSLATE.to_owned());
+        }
+        let stamp = self.stamp();
+        self.compose.translating = Some(stamp);
+        vec![Step::Ask(Request::TranslateReply {
+            answering,
+            draft,
+            stamp,
+        })]
+    }
+
+    pub(crate) fn translated_reply(
+        &mut self,
+        stamp: u64,
+        answer: crate::TranslatedReply,
+    ) -> Vec<Step> {
+        use postio_client::protocol::Untranslated;
+        if self.compose.translating != Some(stamp) {
+            return Vec::new();
+        }
+        self.compose.translating = None;
+        match answer {
+            Ok(Some(Ok(translation))) => self.suggested(Suggested {
+                title: words::translated_reply_title(&translation.to),
+                choices: vec![
+                    translation
+                        .text
+                        .split("\n\n")
+                        .map(str::to_owned)
+                        .filter(|paragraph| !paragraph.trim().is_empty())
+                        .collect(),
+                ],
+                replacing: Replacing::Draft,
+            }),
+            Ok(Some(Err(Untranslated::SameLanguage))) => {
+                Self::notice(words::ALREADY_IN_THREADS_LANGUAGE.to_owned())
+            }
+            Ok(Some(Err(Untranslated::UnknownLanguage))) => {
+                Self::notice(words::THREADS_LANGUAGE_UNKNOWN.to_owned())
+            }
+            Ok(Some(Err(Untranslated::NotInstalled { from, to }))) => {
+                Self::notice(words::pair_not_installed(&from, &to))
+            }
+            Ok(Some(Err(Untranslated::Failed)) | None) => {
+                Self::notice(words::REPLY_NOT_TRANSLATED.to_owned())
+            }
             Err(error) => Self::notice(error),
         }
     }

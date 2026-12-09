@@ -1172,19 +1172,47 @@ pub async fn give_first_body(
     row: &str,
     text: &str,
 ) -> Result<(), String> {
+    give_body(store, account, row, |_| 0, text).await
+}
+
+/// As [`give_first_body`], for the row's newest message.
+pub async fn give_newest_body(
+    store: &Store,
+    account: AccountId,
+    row: &str,
+    text: &str,
+) -> Result<(), String> {
+    give_body(
+        store,
+        account,
+        row,
+        |messages| messages.saturating_sub(1),
+        text,
+    )
+    .await
+}
+
+async fn give_body(
+    store: &Store,
+    account: AccountId,
+    row: &str,
+    step: impl Fn(usize) -> usize,
+    text: &str,
+) -> Result<(), String> {
     let at = TODAY
         .iter()
         .position(|today| today.name == row)
         .ok_or_else(|| format!("the seed has no row from {row}"))?;
+    let step = step(TODAY[at].messages);
     let connection = store.connect().await.map_err(text_of)?;
-    let rfc = RfcMessageId::new(format!("<demo.{at}.0@example.test>"));
+    let rfc = RfcMessageId::new(format!("<demo.{at}.{step}@example.test>"));
     let id = MessageRepository::new(&connection)
         .ids_by_rfc_message_id(account, &rfc)
         .await
         .map_err(text_of)?
         .into_iter()
         .next()
-        .ok_or_else(|| "the row has no first message".to_owned())?;
+        .ok_or_else(|| format!("the row has no message {step}"))?;
     MessageRepository::new(&connection)
         .set_body(
             id,

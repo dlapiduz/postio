@@ -665,7 +665,7 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
         config
     };
     if translate {
-        postio_demo::give_first_body(
+        postio_demo::give_newest_body(
             &database,
             account,
             "Pim Aldana",

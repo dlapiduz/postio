@@ -178,10 +178,12 @@ maintainer's decision (FR-071).
   `AppleTranslator`; `Translator`, `Session.can_translate` and
   `translate_message`. Done: the `translate_message` command (`t`, offered
   where the session reports a translator), the controller asking for it with
-  Esc back, and `UiEvent::FocusTranslation`. Left: the Mac's drawing of the
-  event, `set_translation_language` with the person's language, a reply in
-  the thread's language, and macOS's download sheet only on the person's
-  gesture (FR-058).
+  Esc back, and `UiEvent::FocusTranslation`. Done: a reply in the thread's
+  language (`translate_reply`, Ctrl+Shift+L in GTK's composer, waiting in the
+  suggestion block until Tab). Left: the Mac's drawing of the event and of
+  the reply's suggestion, `set_translation_language` with the person's
+  language, and macOS's download sheet only on the person's gesture
+  (FR-058).
 - [x] T041 `Transcriber` over Speech: voice messages and audio attachments.
   Done: the Rust half, audio read through the `SystemReader` seam as
   `Transcript` units behind `[focus.model] transcription`; the Mac's reader

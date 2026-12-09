@@ -243,6 +243,7 @@ impl Req {
             Req::DismissWarning(_) => "DismissWarning",
             Req::CanTranslate => "CanTranslate",
             Req::TranslateMessage { .. } => "TranslateMessage",
+            Req::TranslateReply { .. } => "TranslateReply",
             Req::DigestLikeThis(_) => "DigestLikeThis",
             Req::ComposeSubject { .. } => "ComposeSubject",
             Req::ComposeCheck { .. } => "ComposeCheck",
@@ -2485,6 +2486,19 @@ impl Client {
         self.read(
             Req::TranslateMessage { message, target },
             "a message's translation",
+            only!(Resp::Translation),
+        )
+        .await
+    }
+
+    pub async fn translate_reply(
+        &self,
+        answering: MessageId,
+        draft: String,
+    ) -> Result<Option<Result<postio_ai::Translation, postio_ai::Untranslated>>, StoreError> {
+        self.read(
+            Req::TranslateReply { answering, draft },
+            "a reply's translation",
             only!(Resp::Translation),
         )
         .await

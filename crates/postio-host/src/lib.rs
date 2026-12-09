@@ -2017,6 +2017,9 @@ impl Inner {
             Req::TranslateMessage { message, target } => {
                 focus::translate_message(self, message, target).await
             }
+            Req::TranslateReply { answering, draft } => {
+                focus::translate_reply(self, answering, draft).await
+            }
             Req::EmbeddingProgress => focus::embedding_progress(self)
                 .await
                 .map_or_else(Resp::Failed, Resp::EmbeddingProgress),

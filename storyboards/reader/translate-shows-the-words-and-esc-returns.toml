@@ -2,7 +2,7 @@
 # own, as plain text, marked "Translated on this computer"; `Esc` shows the
 # original again and the message stays open (spec 018 US12). The translation
 # is never written back. Without a translator on the computer the key does
-# nothing; the demo's translator knows the one German message in the seed.
+# nothing; the demo's translator knows the one German message in the seed, Pim's latest.
 source = { kind = "design", ref = "specs/018-ai-assistance US12" }
 apps   = ["focus"]
 preset = "reader/translate"
@@ -27,13 +27,7 @@ check   = { cursor.index = 6 }
 command = "open_message"
 settle  = { until = { view = "reader" } }
 check   = { view = "reader" }
-expect  = "The thread's newest message is open and the action row offers Translate, with its key t."
-
-[[step]]
-command = "first_in_thread"
-settle  = { watch_ms = 400 }
-check   = { view = "reader" }
-expect  = "The thread's first message is shown and its text is in German: the crew arrives Monday at 8 am, said in German. Nothing says it is translated. The action row offers Translate, with its key t, after Remind."
+expect  = "The thread's newest message, from Pim, is open and its text is in German: the crew arrives Monday at 8 am, said in German. Nothing says it is translated. The action row offers Translate, with its key t, after Remind."
 
 [[step]]
 command = "translate_message"

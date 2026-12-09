@@ -1276,6 +1276,78 @@ fn without_a_translator_nothing_is_offered_or_translated() {
     );
 }
 
+#[derive(Debug)]
+struct EnglishToGerman;
+
+impl postio_ai::Translator for EnglishToGerman {
+    fn language_of(&self, text: &str) -> Option<String> {
+        Some(
+            if text.contains("Mietvertrag") {
+                "de"
+            } else {
+                "en"
+            }
+            .to_owned(),
+        )
+    }
+
+    fn installed(&self, _: &str, _: &str) -> bool {
+        true
+    }
+
+    fn translate(&self, text: &str, _: &str, to: &str) -> Option<String> {
+        Some(format!("in {to}: {text}"))
+    }
+}
+
+#[test]
+fn a_reply_is_translated_into_the_language_of_the_letter_it_answers() {
+    let world = World::new();
+    let letter = letter_from_tove(
+        &world,
+        saturday_noon(),
+        "Der Mietvertrag ist unterschrieben",
+        |_| {},
+    );
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world
+        .host()
+        .enable_focus(crate::FocusSetup::default().with_translator(Arc::new(EnglishToGerman)));
+
+    let shown = world
+        .rt
+        .block_on(client.translate_reply(letter, "Thank you, I will sign tomorrow.".to_owned()))
+        .expect("an answer");
+
+    assert_eq!(
+        shown,
+        Some(Ok(postio_ai::Translation {
+            text: "in de: Thank you, I will sign tomorrow.".to_owned(),
+            from: "en".to_owned(),
+            to: "de".to_owned(),
+        }))
+    );
+}
+
+#[test]
+fn without_a_translator_a_reply_is_not_translated() {
+    let world = World::new();
+    let letter = letter_from_tove(&world, saturday_noon(), "Der Mietvertrag", |_| {});
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world.host().enable_focus(crate::FocusSetup::default());
+
+    assert_eq!(
+        world
+            .rt
+            .block_on(client.translate_reply(letter, "Thanks".to_owned())),
+        Ok(None)
+    );
+}
+
 const MEETING: &str = "Can we meet Thursday at 3 at the harbour cafe?";
 
 fn proposing(day: &str, quote: &str) -> String {

@@ -222,6 +222,7 @@ rewrite_shorter	ctrl+alt+w
 rewrite_friendlier	ctrl+alt+k
 rewrite_formal	ctrl+alt+p
 fix_grammar	ctrl+alt+g
+translate_reply	ctrl+shift+l
 use_suggestion	ctrl+alt+j
 dismiss_suggestion	ctrl+alt+d
 open_contacts	g c

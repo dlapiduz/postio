@@ -705,14 +705,18 @@ impl FocusWindow {
         {
             return compose.composer().handle_key(key, state);
         }
-        if key == gdk::Key::Tab
+        if matches!(key, gdk::Key::Tab | gdk::Key::Escape)
             && state.is_empty()
             && self.key_context() == KeyContext::Composer
             && self
                 .compose()
                 .is_some_and(|compose| compose.thread.suggestion().is_some())
         {
-            self.act(CommandId::UseSuggestion);
+            self.run_in_controller(if key == gdk::Key::Tab {
+                CommandId::UseSuggestion
+            } else {
+                CommandId::DismissSuggestion
+            });
             return glib::Propagation::Stop;
         }
         // A picker at the row has the keyboard: its keys are the picker context's. The row menu has
@@ -793,7 +797,15 @@ impl FocusWindow {
                         | CommandId::ExpandQuoted
                         | CommandId::ForwardWhat1
                         | CommandId::ForwardWhat2
-                        | CommandId::ForwardWhat3),
+                        | CommandId::ForwardWhat3
+                        | CommandId::SuggestReply
+                        | CommandId::TranslateReply
+                        | CommandId::RewriteShorter
+                        | CommandId::RewriteFriendlier
+                        | CommandId::RewriteFormal
+                        | CommandId::FixGrammar
+                        | CommandId::UseSuggestion
+                        | CommandId::DismissSuggestion),
                     ) => {
                         self.run_in_controller(id);
                         glib::Propagation::Stop
@@ -2435,6 +2447,13 @@ impl FocusWindow {
                     let draft = postio_body::own_text(&compose.composer().draft().body);
                     pane.feed()
                         .input(postio_focus::Input::SuggestReply { draft });
+                }
+            }
+            Intent::TranslateReplyWanted => {
+                if let (Some(compose), Some(pane)) = (self.compose(), self.pane()) {
+                    let draft = postio_body::own_text(&compose.composer().draft().body);
+                    pane.feed()
+                        .input(postio_focus::Input::TranslateReply { draft });
                 }
             }
             Intent::RewriteWanted(style) => {
@@ -7510,6 +7529,10 @@ impl FocusWindow {
                 serde_json::json!(composer.draft().body.text.is_some()),
             );
             app.insert(
+                "focus.composer.own_text".to_owned(),
+                serde_json::json!(postio_body::own_text(&composer.draft().body)),
+            );
+            app.insert(
                 "focus.composer.quote_notice".to_owned(),
                 serde_json::json!(composer.quote_fold_notice()),
             );
@@ -7752,6 +7775,10 @@ impl FocusWindow {
             app.insert(
                 "focus.compose.suggestion".to_owned(),
                 serde_json::json!(parts.suggestion()),
+            );
+            app.insert(
+                "focus.compose.suggestion_title".to_owned(),
+                serde_json::json!(parts.suggestion_title()),
             );
             app.insert(
                 "focus.compose.newer.count".to_owned(),

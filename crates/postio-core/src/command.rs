@@ -488,6 +488,7 @@ commands! {
     RewriteFriendlier => "rewrite_friendlier",
     RewriteFormal => "rewrite_formal",
     FixGrammar => "fix_grammar",
+    TranslateReply => "translate_reply",
     UseSuggestion => "use_suggestion",
     DismissSuggestion => "dismiss_suggestion",
 
