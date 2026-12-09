@@ -513,120 +513,6 @@ fn config_path(name: &str) -> PathBuf {
         .join("config.toml")
 }
 
-async fn nothing_awaited(database: &postio_storage::Store) -> Result<(), String> {
-    let connection = database
-        .connect()
-        .await
-        .map_err(|error| error.to_string())?;
-    postio_storage::sql::execute(
-        &connection,
-        "DELETE FROM reminders",
-        postio_storage::sql::bind![],
-    )
-    .await
-    .map(|_| ())
-    .map_err(|error| error.to_string())
-}
-
-async fn await_a_reply(
-    database: &postio_storage::Store,
-    account: postio_model::AccountId,
-) -> Result<(), String> {
-    use postio_storage::repository::{MessageRepository, ReminderRepository, ThreadingRepository};
-
-    let connection = database
-        .connect()
-        .await
-        .map_err(|error| error.to_string())?;
-    let mailbox = postio_storage::sql::scalar(
-        &connection,
-        "SELECT id FROM mailboxes WHERE account_id = ?1 ORDER BY (name = 'Sent') DESC, id LIMIT 1",
-        [account.get()],
-    )
-    .await
-    .map_err(|error| error.to_string())?;
-    let sent_at = postio_demo::today() - jiff::SignedDuration::from_hours(96);
-    let mut message =
-        postio_model::Message::new(account, postio_model::MailboxId::new(mailbox), sent_at);
-    message.rfc_message_id = Some(postio_model::RfcMessageId::new(
-        "venue-question@example.com",
-    ));
-    message.subject = Some("Can you confirm the venue by Friday?".to_owned());
-    message.from = vec![postio_model::EmailAddress::new(
-        Some("Test User"),
-        "test@example.com",
-    )];
-    message.to = vec![postio_model::EmailAddress::new(
-        Some("Tamsin Okafor"),
-        "tamsin@example.org",
-    )];
-    let id = MessageRepository::new(&connection)
-        .create(&mut message)
-        .await
-        .map_err(|error| error.to_string())?;
-    MessageRepository::new(&connection)
-        .set_body(
-            id,
-            &postio_storage::repository::StoredBody {
-                text: Some("Can you confirm the venue by Friday?\n".to_owned()),
-                html: None,
-                headers: None,
-                headers_truncated: false,
-                encoding_problems: false,
-            },
-            postio_model::BodyState::Full,
-        )
-        .await
-        .map_err(|error| error.to_string())?;
-    let thread = ThreadingRepository::new(&connection, account)
-        .thread(&message)
-        .await
-        .map_err(|error| error.to_string())?
-        .thread_id;
-    ReminderRepository::new(&connection)
-        .set(
-            thread,
-            id,
-            sent_at + jiff::SignedDuration::from_hours(72),
-            sent_at,
-        )
-        .await
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-async fn record_a_bill(
-    database: &postio_storage::Store,
-    account: postio_model::AccountId,
-) -> Result<(), String> {
-    let connection = database
-        .connect()
-        .await
-        .map_err(|error| error.to_string())?;
-    let message = postio_storage::sql::scalar(
-        &connection,
-        "SELECT id FROM messages WHERE account_id = ?1 ORDER BY id LIMIT 1",
-        [account.get()],
-    )
-    .await
-    .map_err(|error| error.to_string())?;
-    postio_storage::repository::BillRepository::new(&connection)
-        .record(&postio_model::BillEvent {
-            account,
-            message: postio_model::MessageId::new(message),
-            domain: "power.example.test".to_owned(),
-            sent_at: jiff::Timestamp::now(),
-            kind: postio_model::BillKind::Due,
-            due: Some(jiff::civil::date(2026, 6, 24)),
-            at: postio_model::Found {
-                part: postio_model::Part::Text,
-                span: 0..10,
-            },
-        })
-        .await
-        .map_err(|error| error.to_string())
-}
-
 /// `hold_body` takes one seeded body away before the window opens, for a `body_arrived` step to
 /// bring back.
 #[derive(Debug, Clone, Copy, Default)]
@@ -691,13 +577,13 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
         config
     };
     if bills {
-        record_a_bill(&database, account).await?;
+        postio_demo::record_a_bill(&database, account).await?;
     }
     if follow_ups {
-        await_a_reply(&database, account).await?;
+        postio_demo::await_a_reply(&database, account).await?;
     }
     if nothing_waits {
-        nothing_awaited(&database).await?;
+        postio_demo::nothing_awaited(&database).await?;
     }
     let config = if seed == Seed::Watched {
         format!(
@@ -1973,7 +1859,7 @@ mod tests {
                     !reminders.waiting(10).await.unwrap().is_empty(),
                     "the seed awaits a reply or two"
                 );
-                super::nothing_awaited(&database).await.unwrap();
+                postio_demo::nothing_awaited(&database).await.unwrap();
                 reminders.waiting(10).await.unwrap()
             });
         assert!(waiting.is_empty());
@@ -1987,7 +1873,9 @@ mod tests {
             .unwrap()
             .block_on(async {
                 let (database, account) = crate::demo::seeded(crate::demo::Seed::Small).await;
-                super::await_a_reply(&database, account).await.unwrap();
+                postio_demo::await_a_reply(&database, account)
+                    .await
+                    .unwrap();
                 let connection = database.connect().await.unwrap();
                 postio_storage::repository::ReminderRepository::new(&connection)
                     .waiting(10)

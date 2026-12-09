@@ -378,10 +378,16 @@ fn engage_focus(
         Some(translator) => setup.with_translator(translator),
         None => setup,
     };
-    host.enable_focus(match system_embedding {
+    let setup = match system_embedding {
         Some(embedding) => setup.with_system_embedding(embedding),
         None => setup,
-    })
+    };
+    #[cfg(feature = "demo")]
+    let setup = match crate::demo::model_transport() {
+        Some(transport) => setup.with_model_transport(transport),
+        None => setup,
+    };
+    host.enable_focus(setup)
 }
 
 /// Start the store's owner over an open store (ADR 0041): nothing else on macOS can share the

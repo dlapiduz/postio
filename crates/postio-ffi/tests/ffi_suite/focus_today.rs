@@ -165,3 +165,117 @@ async fn mod_1_closes_today_and_says_mail() {
     assert!(!session.focus_sections()[2].selected);
     session.shutdown();
 }
+
+async fn the_today_demo() -> std::sync::Arc<Session> {
+    let session = tokio::task::spawn_blocking(|| Session::open_demo("small:today".to_owned()))
+        .await
+        .expect("opened")
+        .expect("the today demo");
+    invoke(&session, "go_to_today").await;
+    session
+}
+
+fn part<'a>(screen: &'a TodayScreenFfi, title: &str) -> Option<&'a postio_ffi::TodayPartFfi> {
+    screen.parts.iter().find(|part| part.title == title)
+}
+
+async fn point_at(session: &std::sync::Arc<Session>, index: u32) {
+    let s = session.clone();
+    tokio::task::spawn_blocking(move || s.focus_today_point(index))
+        .await
+        .expect("pointed");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_today_demo_hands_the_mac_the_widgets_with_their_words() {
+    let session = the_today_demo().await;
+    let screen = drawn(&session, |screen| {
+        ["Catch me up", "Bills due", "Follow-ups"]
+            .iter()
+            .all(|title| part(screen, title).is_some())
+    })
+    .await;
+
+    assert_eq!(screen.parts[0].title, "Catch me up", "the brief is on top");
+    assert!(
+        screen.parts[0].note.starts_with("Since "),
+        "the brief says since when: {:?}",
+        screen.parts[0].note
+    );
+    assert!(!screen.parts[0].rows.is_empty());
+    assert!(
+        screen.parts[1..].iter().all(|part| part.note.is_empty()),
+        "only the brief has a line under its heading"
+    );
+
+    let bills = part(&screen, "Bills due").expect("bills");
+    assert_eq!(bills.rows.len(), 1);
+    assert!(
+        bills.rows[0].detail.contains("24 Jun"),
+        "{:?}",
+        bills.rows[0]
+    );
+
+    let waits = part(&screen, "Follow-ups").expect("follow-ups");
+    let venue = waits
+        .rows
+        .iter()
+        .find(|row| row.title == "Can you confirm the venue by Friday?")
+        .expect("the seeded question waits");
+    assert!(venue.detail.contains("Tamsin Okafor"), "{venue:?}");
+    session.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn done_on_a_bill_dismisses_it_and_the_part_goes_with_its_last_row() {
+    let session = the_today_demo().await;
+    let screen = drawn(&session, |screen| part(screen, "Bills due").is_some()).await;
+    let bill = part(&screen, "Bills due").expect("bills").rows[0].index;
+
+    point_at(&session, bill).await;
+    let on_bill = drawn(&session, |screen| {
+        part(screen, "Bills due").is_some_and(|part| part.rows[0].cursor)
+    })
+    .await;
+    assert!(
+        on_bill
+            .footer
+            .iter()
+            .any(|hint| hint.label == "dismiss bill"),
+        "{:?}",
+        on_bill.footer
+    );
+
+    invoke(&session, "archive").await;
+    drawn(&session, |screen| part(screen, "Bills due").is_none()).await;
+    session.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn return_on_a_follow_up_opens_the_message_that_asked() {
+    let session = the_today_demo().await;
+    let screen = drawn(&session, |screen| part(screen, "Follow-ups").is_some()).await;
+    let venue = part(&screen, "Follow-ups")
+        .expect("follow-ups")
+        .rows
+        .iter()
+        .find(|row| row.title == "Can you confirm the venue by Friday?")
+        .expect("the seeded question")
+        .index;
+
+    point_at(&session, venue).await;
+    drawn(&session, |screen| {
+        part(screen, "Follow-ups").is_some_and(|part| part.rows.iter().any(|row| row.cursor))
+    })
+    .await;
+    invoke(&session, "open_message").await;
+    assert!(
+        heard(&session, 20, |event| matches!(
+            event,
+            UiEvent::FocusOpenMessage { .. }
+        ))
+        .await,
+        "the thread's message opens"
+    );
+    session.shutdown();
+}

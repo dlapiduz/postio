@@ -14,8 +14,8 @@ public struct TodayScreen: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(screen.parts.enumerated()), id: \.offset) { _, part in
-                                section(part, loaded: screen.loaded)
+                            ForEach(Self.lines(of: screen), id: \.self) { line in
+                                drawn(line)
                             }
                         }
                         .padding(.vertical, 8)
@@ -23,7 +23,7 @@ public struct TodayScreen: View {
                         .frame(maxWidth: .infinity)
                     }
                     .onChange(of: Self.cursor(in: screen)) { _, row in
-                        if let row { proxy.scrollTo(row) }
+                        if let row { proxy.scrollTo(Line.row(row)) }
                     }
                 }
                 Divider()
@@ -41,30 +41,45 @@ public struct TodayScreen: View {
 
     static let column: CGFloat = 720
 
-    static func cursor(in screen: TodayScreenFfi) -> UInt32? {
-        screen.parts.lazy.flatMap(\.rows).first(where: \.cursor)?.index
+    static func cursor(in screen: TodayScreenFfi) -> TodayRowFfi? {
+        screen.parts.lazy.flatMap(\.rows).first(where: \.cursor)
+    }
+
+    enum Line: Hashable {
+        case heading(String)
+        case note(String)
+        case row(TodayRowFfi)
+        case empty(String)
+    }
+
+    static func lines(of screen: TodayScreenFfi) -> [Line] {
+        screen.parts.flatMap { part -> [Line] in
+            let under: [Line] =
+                part.rows.isEmpty
+                ? (screen.loaded && !part.empty.isEmpty ? [.empty(part.empty)] : [])
+                : part.rows.map(Line.row)
+            return [.heading(part.title)] + (part.note.isEmpty ? [] : [.note(part.note)]) + under
+        }
     }
 
     @ViewBuilder
-    private func section(_ part: TodayPartFfi, loaded: Bool) -> some View {
-        Text(part.title)
-            .font(.system(size: 13, weight: .bold))
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 6)
-            .accessibilityAddTraits(.isHeader)
-        if part.rows.isEmpty {
-            if loaded {
-                Text(part.empty)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 6)
-            }
-        } else {
-            ForEach(part.rows, id: \.index) { row in
-                line(row).id(row.index)
-            }
+    private func drawn(_ line: Line) -> some View {
+        switch line {
+        case let .heading(title):
+            Text(title)
+                .font(.system(size: 13, weight: .bold))
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 6)
+                .accessibilityAddTraits(.isHeader)
+        case let .note(text), let .empty(text):
+            Text(text)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 6)
+        case let .row(row):
+            self.line(row)
         }
     }
 
