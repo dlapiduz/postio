@@ -172,3 +172,7 @@ postio-ffi Intent::RewriteWanted # Mac half left for the Mac session (specs/018-
 postio-tui Input::Rewrite # the terminal composer's suggestion is its own (specs/018-ai-assistance T034)
 postio-tui Input::UseChoice # the terminal composer's suggestion is its own (specs/018-ai-assistance T034)
 postio-tui Intent::RewriteWanted # the terminal composer's suggestion is its own (specs/018-ai-assistance T034)
+postio-ffi Input::TranslateReply # the Mac translates a reply in its own half (spec 018 T040)
+postio-ffi Intent::TranslateReplyWanted # the Mac translates a reply in its own half (spec 018 T040)
+postio-tui Input::TranslateReply # no translator in the terminal (spec 018 T040)
+postio-tui Intent::TranslateReplyWanted # no translator in the terminal (spec 018 T040)
