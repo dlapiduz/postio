@@ -584,7 +584,7 @@ pub struct Session {
     /// Each message's drawn body in the conversation document, so a redraw sanitises only what
     /// changed (#1595).
     thread_renders: Mutex<postio_ui::reader::document::RenderCache>,
-    in_flight: Arc<std::sync::atomic::AtomicUsize>,
+    in_flight: Arc<(Mutex<usize>, std::sync::Condvar)>,
     /// How many reconnects this session has asked for, so a test can see the nudge.
     reconnects: Arc<std::sync::atomic::AtomicUsize>,
     /// Whether the engine currently has no connection at all. Pushed down by the frontend
@@ -1940,9 +1940,8 @@ impl Session {
         let held = self.conversation.clone();
         let local = self.local.0.clone();
         let in_flight = self.in_flight.clone();
-        let ordering = std::sync::atomic::Ordering::SeqCst;
 
-        in_flight.fetch_add(1, ordering);
+        *in_flight.0.lock().expect("in_flight lock") += 1;
         runtime.spawn(async move {
             let request = postio_runtime::store::PageRequest {
                 scope: postio_runtime::store::ListScope::Thread(thread.into()),
@@ -1968,7 +1967,11 @@ impl Session {
             let folded = crate::conversation::fold(thread, rows, jiff::ZonedDateTime::now());
             *held.lock().expect("conversation lock") = Some(folded);
             let _ = local.try_send(UiEvent::ConversationReady { thread });
-            in_flight.fetch_sub(1, ordering);
+            let mut count = in_flight.0.lock().expect("in_flight lock");
+            *count -= 1;
+            if *count == 0 {
+                in_flight.1.notify_all();
+            }
         });
     }
 
@@ -3909,11 +3912,18 @@ impl Session {
     /// Test-only: wait until no conversation read is in flight.
     #[cfg(feature = "testing")]
     pub fn settle_for_test(&self) {
-        let ordering = std::sync::atomic::Ordering::SeqCst;
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while self.in_flight.load(ordering) > 0 && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        let guard = self.in_flight.0.lock().expect("in_flight lock");
+        let _ = self.in_flight.1.wait_timeout_while(
+            guard,
+            std::time::Duration::from_secs(10),
+            |count| *count > 0,
+        );
+    }
+
+    /// Test-only: wait until all background Focus driver requests have settled.
+    #[cfg(feature = "testing")]
+    pub async fn settle_focus_for_test(&self) {
+        self.focus_list.settle_for_test().await;
     }
 
     /// The whole document for a message, ready for a web view: policy, fonts, tokens, sanitized

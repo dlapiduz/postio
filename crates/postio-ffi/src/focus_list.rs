@@ -435,6 +435,48 @@ impl postio_focus::Rows for RowsView<'_> {
     }
 }
 
+#[cfg(feature = "testing")]
+#[derive(Default)]
+struct PendingWork {
+    count: std::sync::atomic::AtomicUsize,
+    done: tokio::sync::Notify,
+}
+
+#[cfg(feature = "testing")]
+struct PendingGuard(Arc<PendingWork>);
+
+#[cfg(feature = "testing")]
+impl PendingWork {
+    fn enter(self: &Arc<Self>) -> PendingGuard {
+        self.count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        PendingGuard(Arc::clone(self))
+    }
+
+    async fn settle(&self) {
+        loop {
+            let notified = self.done.notified();
+            if self.count.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+                return;
+            }
+            notified.await;
+        }
+    }
+}
+
+#[cfg(feature = "testing")]
+impl Drop for PendingGuard {
+    fn drop(&mut self) {
+        if self
+            .0
+            .count
+            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst)
+            == 1
+        {
+            self.0.done.notify_waiters();
+        }
+    }
+}
+
 pub(crate) struct FocusDriver {
     focus: Mutex<FocusController>,
     list: Mutex<ListWindow<HeldRow>>,
@@ -448,7 +490,12 @@ pub(crate) struct FocusDriver {
     /// Each search lane's task in flight: a newer request aborts it, which drops the client's call,
     /// and the host stops the read when its reply channel closes.
     lanes: Mutex<std::collections::HashMap<postio_focus::Lane, tokio::task::AbortHandle>>,
+    #[cfg(feature = "testing")]
+    calendar_popped: tokio::sync::mpsc::UnboundedSender<(bool, PendingGuard)>,
+    #[cfg(not(feature = "testing"))]
     calendar_popped: tokio::sync::mpsc::UnboundedSender<bool>,
+    #[cfg(feature = "testing")]
+    pending: Arc<PendingWork>,
     suggestion_shown: std::sync::atomic::AtomicBool,
     config_path: Mutex<Option<std::path::PathBuf>>,
     /// The thread open in place, read by the table through display positions. A leaf lock: nothing
@@ -487,6 +534,8 @@ impl FocusDriver {
             search_reads: std::sync::atomic::AtomicUsize::new(0),
             lanes: Mutex::new(std::collections::HashMap::new()),
             calendar_popped,
+            #[cfg(feature = "testing")]
+            pending: Arc::default(),
             suggestion_shown: std::sync::atomic::AtomicBool::new(false),
             config_path: Mutex::new(None),
             expanded: Mutex::new(None),
@@ -744,7 +793,11 @@ impl FocusDriver {
             message: message.get(),
         });
         let client = self.client.clone();
+        #[cfg(feature = "testing")]
+        let _guard = self.pending.enter();
         self.runtime.spawn(async move {
+            #[cfg(feature = "testing")]
+            let _guard = _guard;
             if let Err(error) = client.dismiss_warning(message).await {
                 tracing::warn!(%error, "a dismissed warning was not kept: {error}");
             }
@@ -1325,6 +1378,9 @@ impl FocusDriver {
                 quote,
             }),
             Intent::CalendarWindow(open) => {
+                #[cfg(feature = "testing")]
+                let _ = self.calendar_popped.send((open, self.pending.enter()));
+                #[cfg(not(feature = "testing"))]
                 let _ = self.calendar_popped.send(open);
                 self.say(UiEvent::FocusCalendarWindow { open });
             }
@@ -1426,7 +1482,11 @@ impl FocusDriver {
         let searches = matches!(request, Request::Conversations { .. });
         let lane = request.lane();
         let driver = Arc::clone(self);
+        #[cfg(feature = "testing")]
+        let _guard = self.pending.enter();
         let task = self.runtime.spawn(async move {
+            #[cfg(feature = "testing")]
+            let _guard = _guard;
             let reply = postio_focus::perform(&driver.client, request).await;
             if searches {
                 driver
@@ -1459,6 +1519,30 @@ impl FocusDriver {
         });
     }
 
+    #[cfg(feature = "testing")]
+    pub(crate) async fn settle_for_test(&self) {
+        self.pending.settle().await;
+    }
+
+    #[cfg(feature = "testing")]
+    fn one_writer_saves_calendar_popped_in_order(
+        client: Client,
+        runtime: &tokio::runtime::Handle,
+    ) -> tokio::sync::mpsc::UnboundedSender<(bool, PendingGuard)> {
+        let (sender, mut asked) = tokio::sync::mpsc::unbounded_channel::<(bool, PendingGuard)>();
+        runtime.spawn(async move {
+            while let Some((popped, _guard)) = asked.recv().await {
+                let stored = client.calendar_window().await.unwrap_or_default();
+                let state = postio_model::calendar::CalendarWindowState { popped, ..stored };
+                if client.set_calendar_window(state).await.is_err() {
+                    tracing::warn!("the calendar window's state was not saved");
+                }
+            }
+        });
+        sender
+    }
+
+    #[cfg(not(feature = "testing"))]
     fn one_writer_saves_calendar_popped_in_order(
         client: Client,
         runtime: &tokio::runtime::Handle,

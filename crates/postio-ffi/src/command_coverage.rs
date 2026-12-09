@@ -3,7 +3,7 @@
 
 use postio_core::CommandId;
 
-const INTERCEPTED: &[CommandId] = postio_ffi::registry::INTERCEPTED;
+const INTERCEPTED: &[CommandId] = crate::registry::INTERCEPTED;
 
 /// The list may only shrink: a command that gains a handler and is still listed fails the second
 /// assertion.
@@ -93,7 +93,7 @@ fn offered_on_the_mac(id: CommandId) -> bool {
     let state = postio_core::Availability {
         scope: postio_core::Scope::Account(postio_model::ids::AccountId::new(1)),
         store_open: true,
-        frontend: postio_ffi::FRONTEND,
+        frontend: crate::FRONTEND,
         translator: false,
         thread_summary: false,
         catch_up: false,

@@ -54,8 +54,23 @@ async fn a_dwell_marks_the_message_read() {
     );
 
     session.mark_read_on_dwell(message);
+    let read = tokio::time::timeout(
+        postio_test_support::scaled(std::time::Duration::from_secs(10)),
+        async {
+            loop {
+                if is_read(&database, message).await {
+                    return true;
+                }
+                if session.next_event().await.is_none() {
+                    return is_read(&database, message).await;
+                }
+            }
+        },
+    )
+    .await
+    .unwrap_or(false);
     assert!(
-        settle_until(async || is_read(&database, message).await).await,
+        read,
         "the cursor rested on a message and it was never marked read"
     );
     session.shutdown();
@@ -76,22 +91,4 @@ fn the_arming_decision_crosses_whole() {
         postio_ffi::dwell_on_cursor(None),
         postio_ffi::DwellArmFfi::Cancel
     );
-}
-
-async fn settle_until<F, Fut>(done: F) -> bool
-where
-    F: Fn() -> Fut,
-    Fut: std::future::Future<Output = bool>,
-{
-    // Scaled so `POSTIO_TEST_PATIENCE` reaches it; a hand-rolled deadline is a flake nobody can
-    // reproduce alone (#842).
-    let deadline =
-        std::time::Instant::now() + postio_test_support::scaled(std::time::Duration::from_secs(10));
-    while std::time::Instant::now() < deadline {
-        if done().await {
-            return true;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    done().await
 }

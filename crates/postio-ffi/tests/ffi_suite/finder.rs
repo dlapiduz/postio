@@ -121,7 +121,7 @@ async fn a_picked_label_goes_on_the_message_under_the_cursor() {
     crate::focus::cursor_on_the_first_row(&world.session).await;
     world.session.apply_label(world.label);
 
-    let labelled = settle_until(async || {
+    let labelled = settle_until(&world.session, async || {
         let connection = world.database.connect().await.expect("a connection");
         MessageRepository::new(&connection)
             .get(postio_model::ids::MessageId::new(world.message))
@@ -147,18 +147,24 @@ async fn a_label_miss_says_so() {
     world.session.shutdown();
 }
 
-async fn settle_until<F, Fut>(done: F) -> bool
+async fn settle_until<F, Fut>(session: &Session, done: F) -> bool
 where
     F: Fn() -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    let deadline =
-        std::time::Instant::now() + postio_test_support::scaled(std::time::Duration::from_secs(10));
-    while std::time::Instant::now() < deadline {
-        if done().await {
-            return true;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    done().await
+    tokio::time::timeout(
+        postio_test_support::scaled(std::time::Duration::from_secs(10)),
+        async {
+            loop {
+                if done().await {
+                    return true;
+                }
+                if session.next_event().await.is_none() {
+                    return done().await;
+                }
+            }
+        },
+    )
+    .await
+    .unwrap_or(false)
 }

@@ -148,18 +148,14 @@ mod through_the_boundary {
     /// conversation (#468).
     async fn first_row(session: &Session) -> FocusRowFfi {
         session.open_focus(FocusScopeFfi::Inbox);
-        let deadline = std::time::Instant::now()
-            + postio_test_support::scaled(std::time::Duration::from_secs(10));
-        loop {
-            if let Some(row) = session.focus_row_at(0) {
-                return row;
-            }
-            assert!(
-                std::time::Instant::now() < deadline,
-                "Focus's first row never arrived"
-            );
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        if let Some(row) = session.focus_row_at(0) {
+            return row;
         }
+        assert!(
+            crate::focus::heard(session, 10, |_| session.focus_row_at(0).is_some()).await,
+            "Focus's first row never arrived"
+        );
+        session.focus_row_at(0).expect("Focus's first row landed")
     }
 
     async fn is_seen(database: &postio_storage::Store, message: i64) -> bool {
@@ -203,7 +199,21 @@ mod through_the_boundary {
 
         session.invoke("flag");
 
-        let flagged = settle_until(async || is_flagged(&database, latest).await).await;
+        let flagged = tokio::time::timeout(
+            postio_test_support::scaled(std::time::Duration::from_secs(5)),
+            async {
+                loop {
+                    if is_flagged(&database, latest).await {
+                        return true;
+                    }
+                    if session.next_event().await.is_none() {
+                        return is_flagged(&database, latest).await;
+                    }
+                }
+            },
+        )
+        .await
+        .unwrap_or(false);
         assert!(flagged, "flag on the row never reached its latest message");
         for id in members.iter().filter(|id| **id != latest) {
             assert!(
@@ -224,22 +234,6 @@ mod through_the_boundary {
         session.invoke("");
         assert!(session.is_open(), "an unknown id took the session down");
         session.shutdown();
-    }
-
-    async fn settle_until<F, Fut>(done: F) -> bool
-    where
-        F: Fn() -> Fut,
-        Fut: std::future::Future<Output = bool>,
-    {
-        let deadline = std::time::Instant::now()
-            + postio_test_support::scaled(std::time::Duration::from_secs(5));
-        while std::time::Instant::now() < deadline {
-            if done().await {
-                return true;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-        done().await
     }
 
     /// No bus supplied, the shape every real Postio runs in; the cases above use `actions::wire`.
@@ -274,7 +268,21 @@ mod through_the_boundary {
 
         session.mark_read_on_dwell(row.id);
 
-        let read = settle_until(async || is_seen(&database, message).await).await;
+        let read = tokio::time::timeout(
+            postio_test_support::scaled(std::time::Duration::from_secs(5)),
+            async {
+                loop {
+                    if is_seen(&database, message).await {
+                        return true;
+                    }
+                    if session.next_event().await.is_none() {
+                        return is_seen(&database, message).await;
+                    }
+                }
+            },
+        )
+        .await
+        .unwrap_or(false);
         assert!(
             read,
             "the verb reached a bus that dropped it: a session that builds its \

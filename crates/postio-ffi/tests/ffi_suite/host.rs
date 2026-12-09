@@ -37,16 +37,12 @@ async fn archiving_through_the_boundary_moves_the_message() {
     crate::focus::cursor_on_the_first_row(&session).await;
     session.invoke("archive");
 
-    let deadline =
-        std::time::Instant::now() + postio_test_support::scaled(std::time::Duration::from_secs(10));
-    let mut home = home_of(&database, message).await;
-    while home != Some(archive) && std::time::Instant::now() < deadline {
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        home = home_of(&database, message).await;
-    }
-    assert_eq!(
-        home,
-        Some(archive),
+    let archived = eventually(&session, async || {
+        home_of(&database, message).await == Some(archive)
+    })
+    .await;
+    assert!(
+        archived,
         "`archive` went through the boundary and the message never left the \
          inbox (mailbox {}) -- the session's commands reach no handler",
         inbox.get()
@@ -73,16 +69,22 @@ async fn inbox_and_archive_holding_one() -> (postio_storage::Store, i64, i64) {
     (database, archive.id.get(), message.id.get())
 }
 
-async fn eventually(check: impl AsyncFn() -> bool) -> bool {
-    let deadline =
-        std::time::Instant::now() + postio_test_support::scaled(std::time::Duration::from_secs(10));
-    while std::time::Instant::now() < deadline {
-        if check().await {
-            return true;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    false
+async fn eventually(session: &Session, check: impl AsyncFn() -> bool) -> bool {
+    tokio::time::timeout(
+        postio_test_support::scaled(std::time::Duration::from_secs(10)),
+        async {
+            loop {
+                if check().await {
+                    return true;
+                }
+                if session.next_event().await.is_none() {
+                    return check().await;
+                }
+            }
+        },
+    )
+    .await
+    .unwrap_or(false)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -92,7 +94,9 @@ async fn a_new_mail_notification_s_archive_button_archives_with_no_list_open() {
         Session::open(SessionOptions::in_memory_with(database.clone())).expect("a session");
     session.new_mail_pressed(postio_ffi::NewMailActionFfi::Archive, vec![message]);
     assert!(
-        eventually(async || home_of(&database, message).await == Some(archive)).await,
+        eventually(&session, async || home_of(&database, message).await
+            == Some(archive))
+        .await,
         "the notification's Archive left the message in the inbox"
     );
     session.shutdown();
@@ -113,7 +117,7 @@ async fn a_new_mail_notification_s_mark_as_read_button_reads_with_no_list_open()
             .is_some_and(|message| message.flags.contains(&postio_model::Flag::Seen))
     };
     assert!(
-        eventually(read).await,
+        eventually(&session, read).await,
         "the notification's Mark as Read left it unread"
     );
     session.shutdown();

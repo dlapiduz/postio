@@ -31,17 +31,22 @@ async fn row_when_ready(
     session: &std::sync::Arc<Session>,
     index: u32,
 ) -> postio_ffi::ContactRowViewFfi {
-    for _ in 0..200 {
+    loop {
         let s = session.clone();
-        let found = tokio::task::spawn_blocking(move || s.focus_contacts_row(index))
+        if let Some(row) = tokio::task::spawn_blocking(move || s.focus_contacts_row(index))
             .await
-            .expect("the read");
-        if let Some(row) = found {
+            .expect("the read")
+        {
             return row;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(
+            heard(session, 20, |event| {
+                matches!(event, UiEvent::FocusContactsRows { .. })
+            })
+            .await,
+            "row {index} never landed"
+        );
     }
-    panic!("row {index} never landed");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -227,19 +232,26 @@ async fn cmd_e_edits_the_person_and_cmd_s_saves_what_was_typed() {
         .await,
         "Save puts the form away"
     );
-    let mut title = None;
-    for _ in 0..100 {
-        let connection = database.connect().await.expect("a connection");
-        title = ContactRepository::new(&connection)
-            .by_address("ada@example.org")
-            .await
-            .expect("a read")
-            .and_then(|saved| saved.title);
-        if title.is_some() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
+    let title = tokio::time::timeout(
+        postio_test_support::scaled(std::time::Duration::from_secs(10)),
+        async {
+            loop {
+                let connection = database.connect().await.expect("a connection");
+                let found = ContactRepository::new(&connection)
+                    .by_address("ada@example.org")
+                    .await
+                    .expect("a read")
+                    .and_then(|saved| saved.title);
+                if found.is_some() {
+                    return found;
+                }
+                session.next_event().await?;
+            }
+        },
+    )
+    .await
+    .ok()
+    .flatten();
     assert_eq!(title.as_deref(), Some("Finance lead"));
 }
 

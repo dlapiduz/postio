@@ -2,7 +2,7 @@ use postio_ffi::{Session, SessionOptions};
 use postio_model::Message;
 use postio_storage::repository::{MessageRepository, StoredBody};
 use postio_storage::test_support;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 async fn asked(question: &str) -> std::sync::Arc<Session> {
     asked_with(question, None).await
@@ -77,20 +77,25 @@ async fn asked_with(
         .expect("a session")
 }
 
+async fn wait_for_action(session: &Session) -> postio_ffi::FocusCountsFfi {
+    let counts = session.focus_counts().expect("the counts");
+    if counts.has_action > 0 {
+        return counts;
+    }
+    let _ = heard(session, 10, |_| {
+        session.focus_counts().expect("the counts").has_action > 0
+    })
+    .await;
+    session.focus_counts().expect("the counts")
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_question_in_the_inbox_is_counted_as_needing_action() {
     let session = asked(
         "Hi,\n\nCan you approve these by Friday so finance can close the quarter?\n\nThanks,\nAda",
     )
     .await;
-    let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
-    let counts = loop {
-        let counts = session.focus_counts().expect("the counts");
-        if counts.has_action > 0 || Instant::now() > deadline {
-            break counts;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    };
+    let counts = wait_for_action(&session).await;
     assert_eq!(counts.conversations, 1, "{counts:?}");
     assert_eq!(
         counts.has_action, 1,
@@ -139,10 +144,7 @@ async fn the_inbox_fills_with_focus_rows_that_carry_their_marker() {
         "Hi,\n\nCan you approve these by Friday so finance can close the quarter?\n\nThanks,\nAda",
     )
     .await;
-    let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
-    while session.focus_counts().expect("counts").has_action == 0 && Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let _ = wait_for_action(&session).await;
 
     session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
     assert!(
@@ -619,10 +621,7 @@ async fn the_message_window_s_chrome_is_composed_in_rust() {
     use postio_ui::focus_dialog;
 
     let (session, earlier, latest) = a_thread_with_a_question().await;
-    let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
-    while session.focus_counts().expect("counts").has_action == 0 && Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let _ = wait_for_action(&session).await;
     cursor_on_the_first_row(&session).await;
     if session.focus_row_at(0).is_none() {
         assert!(

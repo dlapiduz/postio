@@ -394,18 +394,35 @@ mod tests {
     fn a_screen_after_the_seed_refiles_the_opened_row() {
         let (_alone, session) = demo("small:27");
         session.open_focus(crate::FocusScopeFfi::Inbox);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        let found = loop {
-            let found = (0..12).any(|row| {
+        let has_newsletter = || {
+            (0..12).any(|row| {
                 session
                     .focus_row_at(row)
                     .is_some_and(|row| row.subject == "Issue 48: The quiet season")
-            });
-            if found || std::time::Instant::now() > deadline {
-                break found;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
+            })
         };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("a runtime");
+        let found = rt
+            .block_on(async {
+                tokio::time::timeout(
+                    postio_test_support::scaled(std::time::Duration::from_secs(10)),
+                    async {
+                        loop {
+                            if has_newsletter() {
+                                return true;
+                            }
+                            if session.next_event().await.is_none() {
+                                return has_newsletter();
+                            }
+                        }
+                    },
+                )
+                .await
+            })
+            .unwrap_or(false);
         assert!(found, "the newsletter is in the inbox");
         session.shutdown();
     }

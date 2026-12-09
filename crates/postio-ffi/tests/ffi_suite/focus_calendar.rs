@@ -204,19 +204,6 @@ async fn pop_out_gives_calendar_its_own_window_and_pop_in_takes_it_back() {
     session.shutdown();
 }
 
-async fn stored_popped(database: &postio_storage::Store, want: bool) -> bool {
-    for _ in 0..200 {
-        let state = postio_session::calendar::calendar_window(database)
-            .await
-            .expect("the window state");
-        if state.popped == want {
-            return true;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    false
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn calendar_popped_out_at_quit_opens_popped_out_at_the_next_start() {
     let database = test_support::memory().await;
@@ -232,10 +219,11 @@ async fn calendar_popped_out_at_quit_opens_popped_out_at_the_next_start() {
         ))
         .await
     );
-    assert!(
-        stored_popped(&database, true).await,
-        "popping out is remembered"
-    );
+    before.settle_focus_for_test().await;
+    let state = postio_session::calendar::calendar_window(&database)
+        .await
+        .expect("the window state");
+    assert!(state.popped, "popping out is remembered");
     before.shutdown();
 
     let after = Session::open(SessionOptions::in_memory_with(database.clone())).expect("a session");
@@ -249,9 +237,10 @@ async fn calendar_popped_out_at_quit_opens_popped_out_at_the_next_start() {
         "the next start opens the Calendar window"
     );
     invoke(&after, "pop_in").await;
-    assert!(
-        stored_popped(&database, false).await,
-        "popping in is remembered"
-    );
+    after.settle_focus_for_test().await;
+    let state = postio_session::calendar::calendar_window(&database)
+        .await
+        .expect("the window state");
+    assert!(!state.popped, "popping in is remembered");
     after.shutdown();
 }

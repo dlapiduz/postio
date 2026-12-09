@@ -226,25 +226,28 @@ async fn a_queued_send_says_so_and_undo_takes_the_send_back() {
     session.invoke("undo");
     let connection = database.connect().await.expect("a connection");
     let drafts = DraftRepository::new(&connection);
-    let deadline =
-        tokio::time::Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
-    loop {
-        let listed = drafts
-            .list_for_account(postio_model::ids::AccountId::new(1))
-            .await
-            .expect("the drafts");
-        if listed
-            .iter()
-            .all(|draft| draft.state == postio_model::DraftState::Editing)
-        {
-            break;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "Undo cancelled the send: {:?}",
-            listed.iter().map(|draft| draft.state).collect::<Vec<_>>()
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let cancelled = tokio::time::timeout(
+        postio_test_support::scaled(Duration::from_secs(10)),
+        async {
+            loop {
+                let listed = drafts
+                    .list_for_account(postio_model::ids::AccountId::new(1))
+                    .await
+                    .expect("the drafts");
+                if listed
+                    .iter()
+                    .all(|draft| draft.state == postio_model::DraftState::Editing)
+                {
+                    return true;
+                }
+                if session.next_event().await.is_none() {
+                    return false;
+                }
+            }
+        },
+    )
+    .await
+    .unwrap_or(false);
+    assert!(cancelled, "Undo cancelled the send");
     session.shutdown();
 }

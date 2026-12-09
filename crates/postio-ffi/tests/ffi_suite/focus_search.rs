@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use postio_ffi::{
     DropdownRowKindFfi, DropdownStateFfi, DropdownViewFfi, Session, SessionOptions, UiEvent,
 };
@@ -191,13 +189,21 @@ async fn show_all_emits_the_results_and_their_rows_read_back_marked() {
         view.months
     );
 
-    let _ = heard(&session, 3, |event| {
-        matches!(event, UiEvent::FocusResultsPage { .. })
-    })
-    .await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    let want = view.rows.min(20);
+    loop {
+        if (0..want).all(|position| session.focus_search_row(position).is_some()) {
+            break;
+        }
+        assert!(
+            heard(&session, 10, |event| {
+                matches!(event, UiEvent::FocusResultsPage { .. })
+            })
+            .await,
+            "search result pages never landed"
+        );
+    }
     let mut marked = Vec::new();
-    for position in 0..view.rows.min(20) {
+    for position in 0..want {
         let Some(row) = session.focus_search_row(position) else {
             continue;
         };
@@ -273,7 +279,15 @@ async fn a_results_label_pill_carries_the_labels_colour() {
 #[tokio::test(flavor = "multi_thread")]
 async fn quick_look_crosses_with_its_cards_and_closes_with_none() {
     let (session, _) = atlas_budget_results().await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    if session.focus_search_row(0).is_none() {
+        assert!(
+            heard(&session, 10, |event| {
+                matches!(event, UiEvent::FocusResultsPage { .. })
+            })
+            .await,
+            "the first results page lands before Quick Look"
+        );
+    }
     session.invoke("quick_look");
     let view = next(&session, 10, |event| match event {
         UiEvent::FocusQuickLook { view: Some(view) } if view.cards.len() > 1 => Some(view.clone()),
@@ -394,15 +408,7 @@ async fn the_files_tab_crosses_as_cards_and_space_hands_over_a_copy() {
     );
 
     session.focus_search_file_done();
-    let gone = async {
-        for _ in 0..100 {
-            if !path.exists() {
-                return true;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        false
-    };
-    assert!(gone.await, "the copy is removed when the panel is gone");
+    session.settle_focus_for_test().await;
+    assert!(!path.exists(), "the copy is removed when the panel is gone");
     session.shutdown();
 }

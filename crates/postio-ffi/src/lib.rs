@@ -7,6 +7,8 @@ mod macros;
 
 mod account;
 mod agent_access;
+#[cfg(test)]
+mod command_coverage;
 mod compose;
 mod contacts;
 mod conversation;
