@@ -22,6 +22,7 @@ pub(crate) mod suggest;
 mod summary;
 mod surfaced;
 mod thread_summary;
+mod translate;
 pub(crate) mod vault;
 mod watching;
 
@@ -44,6 +45,7 @@ pub(crate) use suggest::{rewrite, suggest_reply};
 pub(crate) use summary::{attachment_summary, describe_image, digest_summary};
 pub(crate) use surfaced::surfaced;
 pub(crate) use thread_summary::{last_model_input, thread_summary};
+pub(crate) use translate::{can_translate, translate_message};
 pub(crate) use watching::{dismiss_warning, watched};
 
 use postio_config::FocusConfig;
@@ -59,6 +61,7 @@ pub struct FocusSetup {
     filing: Option<Arc<dyn FilingPass>>,
     model_transport: Option<Arc<dyn postio_ai::Transport>>,
     system_model: Option<Arc<dyn postio_ai::SystemModel>>,
+    translator: Option<Arc<dyn postio_ai::Translator>>,
     system_embedding: Option<Arc<dyn postio_ai::SystemEmbedding>>,
     /// Nothing is moved without it, so a test never reads the machine's own.
     remote_images: Option<std::path::PathBuf>,
@@ -105,6 +108,16 @@ impl FocusSetup {
     pub fn with_system_model(mut self, model: Arc<dyn postio_ai::SystemModel>) -> Self {
         self.system_model = Some(model);
         self
+    }
+
+    pub fn with_translator(mut self, translator: Arc<dyn postio_ai::Translator>) -> Self {
+        self.translator = Some(translator);
+        self
+    }
+
+    #[cfg(feature = "storyboard-model")]
+    pub fn with_canned_translator(self) -> Self {
+        self.with_translator(Arc::new(CannedTranslator))
     }
 
     /// What `endpoint = "system"` embeds with. Without it, `system` names no embedder.
@@ -166,6 +179,7 @@ pub struct FocusHandle {
     config: Arc<RwLock<FocusConfig>>,
     pub(crate) models: Arc<model::Models>,
     pub(crate) meanings: Arc<embedding::QueryVectors>,
+    translator: Option<Arc<dyn postio_ai::Translator>>,
 }
 
 impl FocusHandle {
@@ -286,6 +300,7 @@ impl Host {
                     config,
                     models,
                     meanings: Arc::default(),
+                    translator: setup.translator.clone(),
                 };
                 *focus = Some(handle.clone());
                 handle
@@ -573,4 +588,24 @@ fn canned_answer(request: &postio_ai::fake::Request) -> postio_ai::fake::Reply {
         }
         .to_string(),
     )
+}
+
+#[cfg(feature = "storyboard-model")]
+#[derive(Debug)]
+struct CannedTranslator;
+
+#[cfg(feature = "storyboard-model")]
+impl postio_ai::Translator for CannedTranslator {
+    fn language_of(&self, text: &str) -> Option<String> {
+        text.contains("Die Mannschaft kommt")
+            .then(|| "de".to_owned())
+    }
+
+    fn installed(&self, _: &str, _: &str) -> bool {
+        true
+    }
+
+    fn translate(&self, _: &str, _: &str, _: &str) -> Option<String> {
+        Some("The crew arrives Monday at 8 am to take down the old upper cabinets.".to_owned())
+    }
 }

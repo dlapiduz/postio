@@ -145,6 +145,8 @@ postio-tui Intent::Skeleton # the terminal draws neither the empty page nor the 
 postio-tui Intent::Splice
 postio-tui Intent::SyncLabel
 postio-tui Intent::ThreadMenu
+postio-tui Intent::Translate # no translator in the terminal (spec 018 T040)
+postio-tui Intent::TranslationCleared # no translator in the terminal (spec 018 T040)
 postio-tui Intent::Unsplice
 postio-tui Intent::WriteTo
 postio-tui Input::CalendarsTurnOff # the terminal has no Calendars pane (specs/017 T036)

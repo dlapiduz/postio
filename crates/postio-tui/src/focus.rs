@@ -19,6 +19,7 @@ pub fn policy() -> Policy {
             calendar_grids: false,
             rules_list: false,
             today: true,
+            translate: false,
         },
     }
 }

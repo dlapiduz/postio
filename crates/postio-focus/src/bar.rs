@@ -763,6 +763,7 @@ fn availability(summarising: bool, catching_up: bool) -> postio_core::Availabili
         scope: postio_core::Scope::Unified,
         store_open: true,
         frontend: Frontend::Focus,
+        translator: false,
         thread_summary: summarising,
         catch_up: catching_up,
     }

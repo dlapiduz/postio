@@ -111,6 +111,7 @@ fn every_registry_command_is_reachable_from_some_context() {
             let state = Availability {
                 thread_summary: true,
                 catch_up: true,
+                translator: true,
                 ..state
             };
             Context::ALL.iter().any(|context| {

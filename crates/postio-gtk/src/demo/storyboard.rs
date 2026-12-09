@@ -150,11 +150,12 @@ pub enum Preset {
     Locked,
     AgentsShared,
     Vault,
+    Translate,
     Model,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 25] = [
+    pub const ALL: [Preset; 26] = [
         Preset::Settings(Section::Accounts),
         Preset::Settings(Section::Calendars),
         Preset::Settings(Section::Filtering),
@@ -179,6 +180,7 @@ impl Preset {
         Preset::Locked,
         Preset::AgentsShared,
         Preset::Vault,
+        Preset::Translate,
         Preset::Model,
     ];
 
@@ -209,6 +211,7 @@ impl Preset {
             Preset::Locked => "locked",
             Preset::AgentsShared => "settings/agents-shared",
             Preset::Vault => "vault",
+            Preset::Translate => "reader/translate",
             Preset::Model => "reader/model",
         }
     }
@@ -220,7 +223,7 @@ impl Preset {
     fn apply(self, started: &Started) -> Result<(), String> {
         let window = &started.window;
         match self {
-            Preset::Vault | Preset::Model => Ok(()),
+            Preset::Vault | Preset::Translate | Preset::Model => Ok(()),
             Preset::Settings(Section::Sync) | Preset::SyncBackfill => {
                 let panel = open_settings(window, Section::Sync)?;
                 show_mail_weight(&panel, started.account);
@@ -576,6 +579,7 @@ struct Flags {
     hold_body: bool,
     vault: bool,
     model: bool,
+    translate: bool,
     reuse_seed: bool,
     meaning: bool,
     summaries: bool,
@@ -588,6 +592,7 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
         hold_body,
         vault,
         model,
+        translate,
         reuse_seed,
         meaning,
         summaries,
@@ -595,6 +600,7 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
         follow_ups,
     } = flags;
     crate::startup::CANNED_MODEL.set(model);
+    crate::startup::CANNED_TRANSLATOR.set(translate);
     let (database, account) = if reuse_seed {
         seeded_once_then_copied(seed).await
     } else {
@@ -645,6 +651,15 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
     } else {
         config
     };
+    if translate {
+        postio_demo::give_first_body(
+            &database,
+            account,
+            "Pim Aldana",
+            "Die Mannschaft kommt am Montag um 8 Uhr zum Abriss der alten Oberschr\u{e4}nke.",
+        )
+        .await?;
+    }
     if model {
         postio_demo::give_first_body(
             &database,
@@ -1353,6 +1368,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
     let vault = board.preset.as_deref() == Some(Preset::Vault.id());
+    let translate = board.preset.as_deref() == Some(Preset::Translate.id());
     let model = board.preset.as_deref() == Some(Preset::Model.id());
     let meaning = options.variant.get("meaning").is_some_and(|on| on == "on");
     let summaries = options
@@ -1372,6 +1388,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
             hold_body,
             vault,
             model,
+            translate,
             meaning,
             summaries,
             bills,

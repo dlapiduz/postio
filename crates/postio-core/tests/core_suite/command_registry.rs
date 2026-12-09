@@ -524,6 +524,7 @@ fn the_vocabulary_before_the_store_is_the_chrome_and_nothing_else() {
         scope: account,
         store_open: false,
         frontend: postio_core::Frontend::Focus,
+        translator: false,
         thread_summary: false,
         catch_up: false,
     };
@@ -531,6 +532,7 @@ fn the_vocabulary_before_the_store_is_the_chrome_and_nothing_else() {
         scope: account,
         store_open: true,
         frontend: postio_core::Frontend::Focus,
+        translator: false,
         thread_summary: false,
         catch_up: false,
     };
@@ -589,6 +591,7 @@ fn a_command_can_need_more_than_one_thing_at_once() {
         scope: Scope::Unified,
         store_open: true,
         frontend: postio_core::Frontend::Focus,
+        translator: false,
         thread_summary: false,
         catch_up: false,
     };
@@ -596,6 +599,7 @@ fn a_command_can_need_more_than_one_thing_at_once() {
         scope: Scope::Account(AccountId::new(1)),
         store_open: false,
         frontend: postio_core::Frontend::Focus,
+        translator: false,
         thread_summary: false,
         catch_up: false,
     };
@@ -960,5 +964,25 @@ fn the_reply_suggestion_commands_are_the_composers_and_keep_their_keys() {
     assert_eq!(
         specs[2].default_binding, "mod+alt+d",
         "Esc is Back, which dismisses first; mod+shift+j is the subject's"
+    );
+}
+
+#[test]
+fn translate_message_is_offered_only_where_the_app_provides_a_translator() {
+    let spec = registry::get(CommandId::TranslateMessage);
+    assert_eq!(spec.default_binding, "t");
+    assert_eq!(spec.contexts, Context::Reader.as_set());
+    assert!(spec.requires.contains(Requirement::Translator));
+
+    let without = Availability::open(Scope::Unified);
+    let with = Availability {
+        translator: true,
+        ..without
+    };
+    assert!(!spec.requires.met_by(without));
+    assert!(spec.requires.met_by(with));
+    assert!(
+        !Requirement::Translator.is_about_the_app(),
+        "the keymap is shared by every Focus app; the session says whether one is wired"
     );
 }

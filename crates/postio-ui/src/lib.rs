@@ -88,4 +88,5 @@ pub mod thread_summary;
 pub mod times;
 pub mod today;
 pub mod tokens;
+pub mod translation;
 pub mod unsubscribe;

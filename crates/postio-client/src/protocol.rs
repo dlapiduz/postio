@@ -501,6 +501,11 @@ pub enum Req {
     EarlierAbout(MessageId),
     Watched(MessageId),
     DismissWarning(MessageId),
+    CanTranslate,
+    TranslateMessage {
+        message: MessageId,
+        target: String,
+    },
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
     ComposeSubject {
@@ -891,6 +896,8 @@ pub enum Resp {
     CaughtUp(CatchUpReply),
     AttachmentSummary(Option<postio_model::summary::AttachmentSummary>),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
+    Translates(bool),
+    Translation(Option<Result<postio_ai::Translation, postio_ai::Untranslated>>),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),
     GnupgKeyring(postio_ui::settings::GnupgKeyring),

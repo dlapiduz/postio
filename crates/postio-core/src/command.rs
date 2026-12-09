@@ -203,6 +203,7 @@ commands! {
         message: Option<MessageId> = None,
     } => "view_source",
     Print => "print",
+    TranslateMessage => "translate_message",
     SummariseThread => "summarise_thread",
     CatchMeUp => "catch_me_up",
     ShowModelInput => "show_model_input",

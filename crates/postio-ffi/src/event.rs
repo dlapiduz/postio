@@ -577,6 +577,10 @@ pub enum UiEvent {
     FocusSource {
         verb: crate::focus_source::SourceVerbFfi,
     },
+    FocusTranslation {
+        message: i64,
+        shown: Option<crate::TranslationFfi>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

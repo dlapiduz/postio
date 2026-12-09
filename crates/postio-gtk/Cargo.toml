@@ -73,6 +73,7 @@ postio-workspace-hack.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true
+postio-ai.workspace = true
 postio-account = { workspace = true, features = ["test-server"] }
 postio-dav.workspace = true
 postio-index.workspace = true

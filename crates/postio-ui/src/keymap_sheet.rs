@@ -399,6 +399,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::RebuildAccountIndex
         | C::SetDefaultAccount
         | C::MapMailboxRole => None,
+        C::TranslateMessage => None,
     }
 }
 

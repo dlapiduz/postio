@@ -163,12 +163,19 @@ fn app_setup(
     } else {
         setup
     };
+    #[cfg(feature = "demo")]
+    let setup = if CANNED_TRANSLATOR.get() {
+        setup.with_canned_translator()
+    } else {
+        setup
+    };
     setup
 }
 
 #[cfg(feature = "demo")]
 thread_local! {
     pub static CANNED_MODEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub static CANNED_TRANSLATOR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn keep_treatments_in_the_store(host: &Host, client: &postio_client::Client) {

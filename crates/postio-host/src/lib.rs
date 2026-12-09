@@ -2013,6 +2013,10 @@ impl Inner {
             Req::DismissWarning(message) => focus::dismiss_warning(self, message)
                 .await
                 .map_or_else(Resp::Failed, |()| Resp::Done),
+            Req::CanTranslate => Resp::Translates(focus::can_translate(self)),
+            Req::TranslateMessage { message, target } => {
+                focus::translate_message(self, message, target).await
+            }
             Req::EmbeddingProgress => focus::embedding_progress(self)
                 .await
                 .map_or_else(Resp::Failed, Resp::EmbeddingProgress),

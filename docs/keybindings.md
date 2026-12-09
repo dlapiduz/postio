@@ -93,6 +93,7 @@ command from inside a text field.
 | `D` | Stop digesting this sender | Reader, digest | Undoable | `stop_digesting_sender` |
 | `V` | Source and verification | List, thread, reader |  | `view_source` |
 | `ctrl+p` | Print… | List, thread, reader |  | `print` |
+| `t` | Translate | Reader |  | `translate_message` |
 | `S` | Summarise thread | List, thread, reader |  | `summarise_thread` |
 | `g h` | Catch me up | List, thread, reader, search |  | `catch_me_up` |
 | `g m` | Show what was sent | List, thread, reader |  | `show_model_input` |

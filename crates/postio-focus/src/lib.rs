@@ -112,6 +112,7 @@ pub struct Capabilities {
     pub calendar_grids: bool,
     pub today: bool,
     pub rules_list: bool,
+    pub translate: bool,
 }
 
 impl Policy {
@@ -127,6 +128,7 @@ impl Policy {
                 calendar_grids: true,
                 today: linux,
                 rules_list: !linux,
+                translate: false,
             },
         }
     }
@@ -586,6 +588,12 @@ pub enum Intent {
     Capture(Box<CaptureView>),
     ContactPopover(Box<postio_ui::contact_popover::PopoverView>),
     Print {
+        message: MessageId,
+    },
+    Translate {
+        message: MessageId,
+    },
+    TranslationCleared {
         message: MessageId,
     },
     ThreadMenu(Box<postio_ui::thread_outline::ThreadMenuView>),
@@ -2391,6 +2399,20 @@ impl FocusController {
         self.surfaces.top().is_some()
     }
 
+    /// The host gave a translator, so `t` is offered on an open message.
+    pub fn offer_translation(&mut self) {
+        self.policy.caps.translate = true;
+    }
+
+    /// Forget a translation that never came, so the same key asks again.
+    pub fn stop_translating(&mut self, message: MessageId) {
+        self.surfaces.stop_translating(message);
+    }
+
+    pub fn is_translating(&self, message: MessageId) -> bool {
+        self.surfaces.is_translating(message)
+    }
+
     pub fn top_surface(&self) -> Option<SurfaceKind> {
         self.surfaces.top()
     }
@@ -2673,6 +2695,11 @@ impl FocusController {
                     return Some(self.open_source(message, Over::Message));
                 }
             }
+            Some(SurfaceKind::Message)
+                if id == CommandId::TranslateMessage && self.policy.caps.translate =>
+            {
+                return Some(self.surfaces.translate());
+            }
             Some(SurfaceKind::Message) if id == CommandId::Print => {
                 if let Some(message) = self.surfaces.reading() {
                     return Some(vec![feed::Step::Show(Intent::Print { message })]);
@@ -2800,6 +2827,9 @@ impl FocusController {
         }
         if self.surfaces.top() == Some(SurfaceKind::Bar) && bar::bar_key(id) {
             return true;
+        }
+        if id == CommandId::TranslateMessage {
+            return self.policy.caps.translate && self.surfaces.top() == Some(SurfaceKind::Message);
         }
         if pickers::picker_key(id) {
             return true;

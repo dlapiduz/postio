@@ -176,8 +176,11 @@ maintainer's decision (FR-071).
   (a text's language by NaturalLanguage; translation over installed pairs
   only, never a download), conforming to `TranslatorFfi` as
   `AppleTranslator`; `Translator`, `Session.can_translate` and
-  `translate_message`. Left: the command and its drawing, a reply in the
-  thread's language, and macOS's download sheet only on the person's
+  `translate_message`. Done: the `translate_message` command (`t`, offered
+  where the session reports a translator), the controller asking for it with
+  Esc back, and `UiEvent::FocusTranslation`. Left: the Mac's drawing of the
+  event, `set_translation_language` with the person's language, a reply in
+  the thread's language, and macOS's download sheet only on the person's
   gesture (FR-058).
 - [x] T041 `Transcriber` over Speech: voice messages and audio attachments.
   Done: the Rust half, audio read through the `SystemReader` seam as

@@ -262,6 +262,9 @@ const NOT_YET: &[&str] = &[
 fn focus_commands_on_linux() -> impl Iterator<Item = &'static CommandSpec> {
     registry::all().filter(|spec| {
         spec.requires.offered_by(Frontend::Focus)
+            && !spec
+                .requires
+                .contains(postio_core::registry::Requirement::Translator)
             && registry::offered_on(ActionId::Builtin(spec.id), Platform::Freedesktop)
     })
 }

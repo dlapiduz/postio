@@ -214,6 +214,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::StopDigestingSender
         | C::ViewSource
         | C::Print
+        | C::TranslateMessage
         | C::SummariseThread
         | C::CatchMeUp
         | C::ShowModelInput

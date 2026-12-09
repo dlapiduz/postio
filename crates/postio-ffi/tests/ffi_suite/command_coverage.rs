@@ -110,6 +110,7 @@ fn offered_on_the_mac(id: CommandId) -> bool {
         scope: postio_core::Scope::Account(postio_model::ids::AccountId::new(1)),
         store_open: true,
         frontend: postio_ffi::FRONTEND,
+        translator: false,
         thread_summary: false,
         catch_up: false,
     };
