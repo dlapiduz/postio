@@ -441,7 +441,6 @@ public struct ComposeView: View {
                     .font(.system(size: Metrics.bodySize))
                     .lineSpacing(Metrics.bodyLeading)
                     .scrollContentBackground(.hidden)
-                    .modifier(WritingToolsInFull())
                     .focused($focus, equals: .body)
                     .onKeyPress(keys: [.tab]) { press in
                         press.modifiers.contains(.shift) ? stepBack(from: .body) : .ignored
@@ -722,16 +721,6 @@ public struct ComposeView: View {
     private func tooltip(_ title: String, _ command: String) -> String {
         guard let chord = session.accelerator(for: command) else { return title }
         return "\(title) (\(chord))"
-    }
-}
-
-private struct WritingToolsInFull: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 15.0, *) {
-            content.writingToolsBehavior(.complete)
-        } else {
-            content
-        }
     }
 }
 

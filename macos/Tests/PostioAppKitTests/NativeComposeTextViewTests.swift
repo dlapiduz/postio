@@ -7,9 +7,9 @@ import Testing
 
 @MainActor
 @Suite struct NativeComposeTextViewTests {
-    @Test func theComposerOffersWritingToolsInFull() {
+    @Test func theComposerLeavesWritingToolsToMacOS() {
         guard #available(macOS 15.0, *) else { return }
-        #expect(NativeComposeTextView(frame: .zero).writingToolsBehavior == .complete)
+        #expect(NativeComposeTextView(frame: .zero).writingToolsBehavior == .default)
     }
 
     private func view(_ html: String) -> (NativeComposeTextView, ComposeSurfaceModel) {
