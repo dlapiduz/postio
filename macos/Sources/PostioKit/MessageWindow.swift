@@ -644,12 +644,6 @@ public final class MessageWindowModel {
         if displayed == message { arrive(at: message) }
     }
 
-    /// Today opened `message` for the sentence its why line quotes: select it once it is drawn.
-    public func showPassage(_ quote: String, in message: Int64) {
-        passage = (message, quote)
-        if displayed == message { arrive(at: message) }
-    }
-
     private func arrive(at message: Int64) {
         let backwards = arriving.map { !$0 } ?? false
         arriving = nil
