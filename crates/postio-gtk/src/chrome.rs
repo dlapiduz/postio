@@ -177,7 +177,7 @@ impl Chrome {
         for (_, button) in &sections {
             switcher.append(button);
         }
-        let start = gtk::Box::new(gtk::Orientation::Horizontal, S3);
+        let start = gtk::Box::new(gtk::Orientation::Horizontal, S2);
         start.append(&compose);
         start.append(&switcher);
         top.set_start_widget(Some(&start));

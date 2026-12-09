@@ -2975,6 +2975,11 @@ button.focus-open-mark {
   font-family: inherit;
 }
 
+.focus-sections button.focus-section.image-text-button {
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
 .focus-sections button.focus-section:not(.focus-section-active) {
   background-image: none;
   background-color: transparent;

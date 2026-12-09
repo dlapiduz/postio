@@ -23,6 +23,21 @@ pub fn screen_01_is_written_as_a_png() {
     assert_eq!((texture.width(), texture.height()), (960, 600));
 }
 
+pub fn the_top_bar_leaves_room_at_960_for_a_wider_font() {
+    crate::gtk_case(async {
+        let (_fixture, window) = support::three_in_the_inbox().await;
+        let bar = support::with_class(&window, "focus-top-bar")
+            .into_iter()
+            .next()
+            .expect("the top bar");
+        let (least, _, _, _) = bar.measure(gtk::Orientation::Horizontal, -1);
+        assert!(
+            least <= 920,
+            "the top bar needs {least} px at least; a font a few pixels wider than ours pushes the window past 960 (the centred field doubles the wider side)"
+        );
+    });
+}
+
 pub fn an_unknown_screen_writes_nothing_and_says_so() {
     let directory = tempfile::tempdir().expect("a scratch directory");
     let path = directory.path().join("99.png");

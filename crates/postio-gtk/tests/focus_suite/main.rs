@@ -1521,6 +1521,10 @@ const CASES: &[(&str, fn())] = &[
         rows::the_inbox_opens_with_its_first_heading_on_screen as fn(),
     ),
     (
+        "shot::the_top_bar_leaves_room_at_960_for_a_wider_font",
+        shot::the_top_bar_leaves_room_at_960_for_a_wider_font as fn(),
+    ),
+    (
         "shot::screen_01_is_written_as_a_png",
         shot::screen_01_is_written_as_a_png as fn(),
     ),
