@@ -708,7 +708,7 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
             account,
             "Pim Aldana",
             "Your flight to Lisbon",
-            "Check-in for your flight opens Thursday at 9 am.",
+            "Your flight to Lisbon leaves Thursday at 9 am from Gate 4.",
         )
         .await?;
     }

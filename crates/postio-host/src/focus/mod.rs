@@ -541,7 +541,7 @@ async fn standing_reminders(
 }
 
 #[cfg(feature = "storyboard-model")]
-const BOOKING: &str = "Check-in for your flight opens Thursday at 9 am.";
+const BOOKING: &str = "Your flight to Lisbon leaves Thursday at 9 am from Gate 4.";
 
 #[cfg(feature = "storyboard-model")]
 const CREW: &str = "Crew arrives Monday 8 am for the demo of the old uppers.";
