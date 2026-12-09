@@ -354,17 +354,52 @@ def read_baseline() -> set[str]:
     return entries
 
 
+def scan(paths: list[Path]) -> tuple[dict[str, list[str]], set[str]]:
+    """Single-pass scan of production files for `pub fn` definitions and live calls."""
+    found: dict[str, list[str]] = {}
+    names: set[str] = set()
+    for path in paths:
+        parts = path.parts
+        if any(part in ("tests", "benches", "examples") for part in parts):
+            continue
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        clean = blank_comments_and_strings(raw)
+        body = blank_spans(clean, attribute_spans(clean, CFG_TEST))
+        skip: set[int] = set()
+        if "src" in parts:
+            scanned = scanned_for_definitions(path)
+            for match in DEFINITION.finditer(body):
+                skip.add(match.start(1))
+                if not scanned:
+                    continue
+                head = raw[max(0, match.start()) - ATTRIBUTE_REACH : match.start()]
+                if (
+                    "#[doc(hidden)]" in head
+                    or "#[uniffi" in head
+                    or CFG_TEST_FEATURE.search(head)
+                ):
+                    continue
+                line = body.count("\n", 0, match.start(1)) + 1
+                found.setdefault(match.group(1), []).append(f"{path.as_posix()}:{line}")
+        for match in IDENTIFIER.finditer(body):
+            if match.start() in skip:
+                continue
+            names.add(match.group(0))
+    return found, names
+
+
 def main() -> int:
     try:
-        sources = tracked("crates/*/src/**/*.rs", "crates/*/src/*.rs")
         everything = tracked("crates/**/*.rs")
         baseline = read_baseline()
     except CheckError as error:
         print(f"cannot run the check: {error}", file=sys.stderr)
         return 2
 
-    defined, sites = definitions(sources)
-    live = called(everything, sites)
+    defined, live = scan(everything)
 
     uncalled = {name for name in defined if name not in live}
     fresh = sorted(uncalled - baseline)

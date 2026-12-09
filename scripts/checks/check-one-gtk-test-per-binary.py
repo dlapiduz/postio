@@ -96,6 +96,8 @@ def tracked_tests() -> list[Path]:
 
 def display_tests(source: str, sibling) -> list[str]:
     """Names of the `#[test]` functions in `source` that initialize GTK."""
+    if not sibling.INIT.search(source):
+        return []
     clean = sibling.blank_noise(source)
     found: list[str] = []
     for start, stop in sibling.test_regions(clean):

@@ -66,12 +66,16 @@ fn commands_are_handled_in_the_order_they_were_sent() {
 
 #[test]
 fn sending_never_blocks_the_calling_thread() {
-    let (bridge, events) = Bridge::new(handler_fn(|command: Command, events| async move {
-        tokio::time::sleep(Duration::from_millis(250)).await;
-        events.emit(Event::ActionCompleted {
-            description: command.id().to_string(),
-            undoable: false,
-        });
+    let (open_tx, open_rx) = tokio::sync::watch::channel(false);
+    let (bridge, events) = Bridge::new(handler_fn(move |command: Command, events| {
+        let mut rx = open_rx.clone();
+        async move {
+            let _ = rx.wait_for(|open| *open).await;
+            events.emit(Event::ActionCompleted {
+                description: command.id().to_string(),
+                undoable: false,
+            });
+        }
     }))
     .expect("the runtime starts");
 
@@ -79,14 +83,15 @@ fn sending_never_blocks_the_calling_thread() {
         bridge.commands().send(Command::Refresh).expect("running");
     }
 
-    // Asserted as ordering, not a stopwatch (#1068): each handler sleeps 250ms, so a `send` that
-    // waited would let an event through before the next send.
+    // Asserted as ordering with a gate, not a sleep (#1068): the handler cannot finish until
+    // `open_tx` flips true, so every `send` returns without waiting for the backend.
     assert!(
         events.try_next().is_none(),
         "a handler ran to completion while the caller was still sending, so \
          `send` is waiting for the backend the UI thread must never await"
     );
 
+    let _ = open_tx.send(true);
     assert_eq!(description(&next_event(&events)), "refresh");
 }
 

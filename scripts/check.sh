@@ -8,9 +8,14 @@ set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# In parallel: one after another they took 63 s of a loaded landing's 95 s, and none writes what
-# another reads. Each one's output is kept and printed in order, so a failure reads as it did.
-JOBS="${POSTIO_CHECK_JOBS:-4}"
+# Run in parallel across available cores (capped at 12); each script's output is kept and printed
+# in order so failures read deterministically.
+if [ -z "${POSTIO_CHECK_JOBS:-}" ]; then
+    CPUS=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+    JOBS=$(( CPUS > 12 ? 12 : CPUS ))
+else
+    JOBS="$POSTIO_CHECK_JOBS"
+fi
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
