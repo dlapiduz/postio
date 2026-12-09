@@ -32,8 +32,7 @@ SCRIPT = HERE / "release-await-nightly.sh"
 FAILURES: list[str] = []
 
 GH_STUB = """#!/usr/bin/env bash
-case "$*" in *"/status"*) kind=status ;; *"/jobs"*) kind=jobs ;; *) kind=runs ;; esac
-if [ "$kind" = status ] && ! ls "$STUB_DIR"/status.[0-9]* >/dev/null 2>&1; then exit 0; fi
+case "$*" in *"/jobs"*) kind=jobs ;; *) kind=runs ;; esac
 n=$(cat "$STUB_DIR/$kind.count" 2>/dev/null || echo 0); n=$((n + 1))
 echo "$n" > "$STUB_DIR/$kind.count"
 file="$STUB_DIR/$kind.$n"
@@ -69,15 +68,7 @@ GREEN = jobs(
 )
 
 
-def statuses(state: str | None) -> str:
-    """The commit's combined status, with or without Woodpecker's nightly on it."""
-    found = [] if state is None else [{"context": "ci/woodpecker/nightly", "state": state}]
-    return json.dumps({"statuses": [{"context": "ci/woodpecker/rust", "state": "success"}, *found]})
-
-
-def run(
-    runs_replies: list[str], jobs_replies: list[str], status_replies: list[str] | None = None
-) -> tuple[int, str, str, int]:
+def run(runs_replies: list[str], jobs_replies: list[str]) -> tuple[int, str, str, int]:
     with tempfile.TemporaryDirectory() as tmp:
         stub = Path(tmp)
         bin_dir = stub / "bin"
@@ -88,8 +79,6 @@ def run(
         for kind, replies in (("runs", runs_replies), ("jobs", jobs_replies)):
             for n, reply in enumerate(replies or [jobs()], start=1):
                 (stub / f"{kind}.{n}").write_text(reply, encoding="utf-8")
-        for n, reply in enumerate(status_replies or [], start=1):
-            (stub / f"status.{n}").write_text(reply, encoding="utf-8")
         env = {
             **os.environ,
             "PATH": f"{bin_dir}:{os.environ['PATH']}",
@@ -164,19 +153,6 @@ def main() -> int:
          run([runs("in_progress")], [jobs(("Full suite", "in_progress", None),
                                           ("Storyboard passes (1/4)", "in_progress", None))]),
          0, "run-here")
-
-    # No Actions run at all below: Woodpecker's status alone answers.
-    case("a green Woodpecker nightly on this commit is green",
-         run([runs(None)], [], [statuses("success")]), 0, "green")
-
-    case("a pending Woodpecker nightly is waited for, past the Actions grace period",
-         run([runs(None)], [], [statuses("pending")] * 3 + [statuses("success")]), 0, "green")
-
-    case("a red Woodpecker nightly runs the suite here: its status cannot say which job failed",
-         run([runs(None)], [], [statuses("failure")]), 0, "run-here")
-
-    case("with no Woodpecker nightly on the commit, the Actions run still answers",
-         run([runs("completed", "success")], [GREEN], [statuses(None)]), 0, "green")
 
     if FAILURES:
         print("\nFAILED:", *FAILURES, sep="\n  ")

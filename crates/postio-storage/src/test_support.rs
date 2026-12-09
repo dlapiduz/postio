@@ -97,12 +97,6 @@ async fn open_from_the_schema_file(path: &Path) -> Store {
 /// `/dev/shm` where it exists, so scratch costs RAM rather than disk, else the system temp
 /// directory. Both are swept.
 fn scratch_root() -> std::path::PathBuf {
-    if let Some(root) = std::env::var_os("POSTIO_TEST_SCRATCH") {
-        let root = std::path::PathBuf::from(root);
-        if std::fs::create_dir_all(&root).is_ok() {
-            return root;
-        }
-    }
     let shm = Path::new("/dev/shm");
     if shm.is_dir() {
         shm.to_path_buf()

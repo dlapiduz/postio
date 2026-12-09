@@ -27,20 +27,20 @@ git worktree list
 scripts/stale-prs.py
 ```
 
-For each red PR, read the failing job. CI is Woodpecker (https://ci.home.lapiduz.com, home network or Tailscale): its checks are commit statuses named `ci/woodpecker/<workflow>`, and each one's link opens the pipeline's log.
-- A flake (known intermittent, dead agent): **Restart** the pipeline in Woodpecker's UI, or push to the branch. A case that flakes across unrelated PRs is held out by `scripts/quarantine-flakes.py` (report first, then `--apply` and land the edit).
+For each red PR, read the failing job:
+- A flake (known intermittent, dead runner): `gh run rerun <id> --failed`. A case that flakes across unrelated PRs is held out by `scripts/quarantine-flakes.py` (report first, then `--apply` and land the edit).
 - A real failure: `scripts/issue-claim.sh --resume <n>`, fix on that branch, land onto the same PR. If it is not small, comment on the issue for the owning session.
 - A PR whose author's claim is a day stale is abandoned: resume it or say so in the report.
-- A green PR unmerged for hours is a required check that never reported, or a conflict with main. Find out which. A Woodpecker workflow whose `when:` does not match reports nothing at all; `ci/woodpecker/macos` runs on a laptop agent and stays pending while it sleeps, which is why it is not required.
+- A green PR unmerged for hours is a required check that never reported, or a conflict with main. Find out which.
 
 CI:
 
 ```bash
-gh api repos/dlapiduz/postio/commits/main/status \
-  --jq '.statuses[] | "\(.state)\t\(.context)\t\(.target_url)"'   # main's Woodpecker checks
+gh run list --limit 5 --workflow=ci.yml --branch=main
+gh run list --limit 3 --workflow=nightly.yml
 ```
 
-The nightly is `ci/woodpecker/nightly` on the commit it ran on (daily cron and every push to main); a cron run on a commit it already passed skips itself and stays green. Read conclusions, not colours. `cancelled` (Woodpecker: `killed`) usually means a push superseded the run, hiding whether the code was ever green; if the last few are all cancelled, nobody knows main's state, so say so. A `failure` is not automatically the branch's fault (a runner that received a shutdown signal looked broken for ten hours; an agent VM that ran out of memory does the same). The nightly carries what left the merge path (coverage, rustdoc build, the whole-workspace suite); a nightly red for days matters while every PR is green.
+Read conclusions, not colours. `cancelled` usually means a push superseded the run, hiding whether the code was ever green; if the last few are all cancelled, nobody knows main's state, so say so. A `failure` is not automatically the branch's fault (a runner that received a shutdown signal looked broken for ten hours). The nightly carries what left the merge path (coverage, rustdoc build, the whole-workspace suite); a nightly red for days matters while every PR is green.
 
 **A red Supply chain audit is yours to patch.** Advisories appear any day and the PR gate omits `advisories` on purpose. When `cargo deny check advisories` is red on main or the nightly's Supply chain job failed, work from a fresh `fix/advisory-<date>` worktree:
 

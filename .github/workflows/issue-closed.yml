@@ -1,0 +1,25 @@
+name: Issue closed
+
+# A closed issue still wearing `in-progress` or `ready` reads as claimed or claimable work (#328), and
+# with auto-merge no session is around when GitHub closes it. scripts/issue-closed.sh says why.
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  unclaim:
+    name: Remove the claim labels
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+      - name: Remove in-progress and the queue labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: scripts/issue-closed.sh "$ISSUE"

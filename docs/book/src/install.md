@@ -13,7 +13,7 @@ release, a build from source that installs like any other app, or a plain
 
 Every tagged release publishes `.flatpak` bundles on the
 [Releases page](https://github.com/dlapiduz/postio/releases), beside a
-`SHA256SUMS` checksum file and a software bill of materials.
+signed build-provenance attestation and a software bill of materials.
 Releases are marked pre-release while Postio is an alpha, so they are not
 under "Latest"; the commands name the version.
 
@@ -34,20 +34,20 @@ The terminal app is a bundle of its own, `postio-tui-<version>-linux-x86_64.flat
 run with `flatpak run dev.postio.PostioTui`.
 
 A mail client holds your credentials and your mail, so it is worth checking
-that a downloaded bundle is exactly the file this project's release pipeline
-built from the tagged commit. The release's `SHA256SUMS`, written by that
-pipeline, lists every download's checksum:
+that a downloaded bundle was built by this project's release workflow from
+the tagged commit, and hasn't been modified since. With the
+[GitHub CLI](https://cli.github.com):
 
 ```bash
-curl -LO https://github.com/dlapiduz/postio/releases/download/v<version>/SHA256SUMS
-sha256sum --check --ignore-missing SHA256SUMS
+gh attestation verify postio-<version>-linux-x86_64.flatpak --repo dlapiduz/postio
 ```
 
 Postio isn't on Flathub yet. When it is, this whole section becomes one
 `flatpak install` line.
 
-Every download also has its own software bill of materials (SPDX) beside
-it on the Releases page.
+Every release also carries a `SHA256SUMS` file listing each download's
+checksum, and every download has its own attestation and software bill of
+materials beside it.
 
 ## macOS
 
@@ -71,7 +71,8 @@ after that.
 Postio keeps account passwords and its store key in the login Keychain, and
 asks once for each; **Always Allow** keeps it from asking again. To upgrade,
 quit Postio and unzip the next release over it. The same checks work on the
-zip: `shasum -a 256 --check --ignore-missing SHA256SUMS`.
+zip: `shasum -a 256 --check --ignore-missing SHA256SUMS`, and
+`gh attestation verify postio-<version>-macos-arm64.zip --repo dlapiduz/postio`.
 
 ## From source
 
