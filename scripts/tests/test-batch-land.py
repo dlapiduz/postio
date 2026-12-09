@@ -240,10 +240,13 @@ def a_batch_takes_what_merges_and_leaves_out_what_collides(base: Path) -> None:
     heads = {n: git("rev-parse", f"origin/{h}", cwd=box.repo) for n, h in ((1, "issue-1-a"), (2, "issue-2-b"))}
     case("and records the head it merged of each",
          f"<!-- batch: 1@{heads[1]} 2@{heads[2]} -->" in body, body)
-    case("it is labelled batch, and fixes-nightly because a constituent is",
-         any(c.startswith("pr edit 90 ") and "--add-label batch" in c for c in calls)
-         and any(c.startswith("pr edit 90 ") and "--add-label fixes-nightly" in c for c in calls),
-         detail)
+    case("it opens labelled batch, and fixes-nightly because a constituent is",
+         "--label batch" in body and "--label fixes-nightly" in body, body)
+    made = [i for i, c in enumerate(calls) if c.startswith("label create batch ")]
+    case("the label exists before the pull request that opens with it",
+         bool(made) and bool(created) and made[0] < calls.index(created[0]), detail)
+    case("no label is added to the batch after it opens: CI reads them at the open",
+         not any(c.startswith("pr edit 90 ") and "--add-label" in c for c in calls), detail)
     case("auto-merge is armed on it", "pr merge 90 --auto --squash" in calls, detail)
     for number in (1, 2):
         case(f"#{number} is labelled in-batch and told the batch",
@@ -337,6 +340,7 @@ def the_mac_suite_runs_here_before_a_batch_that_can_break_the_mac(base: Path) ->
         created = [c for c in box.calls() if c.startswith("pr create ")]
         case(f"a batch touching {what} skips the Mac",
              result.returncode == 0 and len(created) == 1 and "not needed" in created[0]
+             and "--label batch" in created[0] and "--label fixes-nightly" not in created[0]
              and not (box.stub / "mac").exists(), said(result, box))
 
     box = touching("mac-red", "crates/postio-ui/src/lib.rs")

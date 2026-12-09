@@ -280,16 +280,16 @@ def land(numbers: list[int], dry_run: bool) -> int:
     pushed = git("push", "-q", "-u", "origin", branch, cwd=tree, check=False)
     if pushed.returncode != 0:
         raise Refused(f"could not push {branch}: {pushed.stderr.strip()}")
-    url = gh("pr", "create", "--base", "main", "--head", branch, "--title", title,
+    # CI gates the heavy pipelines on the labels a PR opens with; one added later triggers nothing.
+    ensure_labels("batch", "in-batch")
+    labels = ["--label", "batch"]
+    if any("fixes-nightly" in names(pr) for pr in merged):
+        labels += ["--label", "fixes-nightly"]
+    url = gh("pr", "create", "--base", "main", "--head", branch, "--title", title, *labels,
              "--body", body(merged, left_out, mac)).strip().splitlines()[-1]
     batch = url.rstrip("/").rsplit("/", 1)[-1]
     print(f"opened {url}")
 
-    ensure_labels("batch", "in-batch")
-    labels = ["--add-label", "batch"]
-    if any("fixes-nightly" in names(pr) for pr in merged):
-        labels += ["--add-label", "fixes-nightly"]
-    gh("pr", "edit", batch, *labels, check=False)
     arm(batch)
     for pr in merged:
         gh("pr", "edit", str(pr["number"]), "--add-label", "in-batch", check=False)
