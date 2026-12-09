@@ -86,6 +86,14 @@ def main() -> int:
         expect("alone", "HELPER" in alone.stdout + alone.stderr and "-p lib" in alone.stdout,
                "and names the crate and the dead item", alone)
 
+        print("case: only the crates named are linted alone")
+        other = run(ws, "bash", str(SCRIPT), "tool", "app")
+        expect("named", other.returncode == 0 and "-p lib" not in other.stdout,
+               f"naming crates without lib leaves lib out (exit {other.returncode})", other)
+        named = run(ws, "bash", str(SCRIPT), "lib")
+        expect("named", named.returncode != 0 and "-p lib" in named.stdout,
+               f"naming lib lints it (exit {named.returncode})", named)
+
         print("case: the item gated")
         write(ws / "lib" / "src" / "lib.rs", "//! Fixture.\n\n" + GATED)
         alone = run(ws, "bash", str(SCRIPT))
