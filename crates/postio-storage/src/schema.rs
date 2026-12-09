@@ -2,11 +2,12 @@
 //! A new store is written from [`HEAD`]; an older one is stamped with that build's [`FINGERPRINT`]
 //! and carried forward in place by [`MIGRATIONS`]. A stamp no step leads from is refused
 //! (`Error::SchemaFromAnotherBuild`) and the way forward is `postio_session::start_over`.
-//! To change the schema, edit [`HEAD`] and in the same commit copy the old `HEAD` to
-//! `tests/schemas/<fingerprint as eight hex digits>.sql` and append a [`Migration`];
-//! `a_schema_change_comes_with_the_migration_that_reaches_it` fails until then. Forward only; never
-//! edit a step a store may have run. Steps and stamp run in one transaction, so a step needs no
-//! re-run guard.
+//! To change the schema, edit [`HEAD`] and append a [`Migration`] to [`MIGRATIONS`];
+//! `a_schema_change_comes_with_the_migration_that_reaches_it` fails until then. Only record a
+//! snapshot in `tests/schemas/<fingerprint>.sql` when adding a data-migration test or cutting a
+//! release — migrating from the oldest snapshot already replays the entire chain. Forward only;
+//! never edit a step a store may have run. Steps and stamp run in one transaction, so a step needs
+//! no re-run guard.
 //! A change no statement can express starts over rather than getting a step
 //! (`docs/notes/2026-10-01-store-migrations-and-starting-over.md`). No table is `WITHOUT ROWID`
 //! (Turso builds no secondary index on one); the FTS tables live in `postio-index`; `body_search`
@@ -2714,18 +2715,15 @@ mod tests {
     fn a_schema_change_comes_with_the_migration_that_reaches_it() {
         let last = MIGRATIONS.last().expect("at least one migration");
         assert_eq!(
-            last.to,
-            FINGERPRINT,
-            "HEAD now hashes to {:08x}, and no migration leads there. Copy the \
-             HEAD you replaced to tests/schemas/{:08x}.sql and append a \
+            last.to, FINGERPRINT,
+            "HEAD now hashes to {:08x}, and no migration leads there. Append a \
              Migration from {:08x} to {:08x} whose statements make a store at \
-             the old schema one at the new. If you changed only a comment or \
-             spacing inside HEAD (a search-and-replace reaches them too), put \
-             it back instead: the stamp hashes the text, comments included",
-            FINGERPRINT as i32 as u32,
-            last.to as i32 as u32,
-            last.to as i32 as u32,
-            FINGERPRINT as i32 as u32,
+             the old schema one at the new (add a snapshot to tests/schemas/ \
+             only for a data-migration test or release). If you changed only a \
+             comment or spacing inside HEAD (a search-and-replace reaches them \
+             too), put it back instead: the stamp hashes the text, comments \
+             included",
+            FINGERPRINT as i32 as u32, last.to as i32 as u32, FINGERPRINT as i32 as u32,
         );
     }
 

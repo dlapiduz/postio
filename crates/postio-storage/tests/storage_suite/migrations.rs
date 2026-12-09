@@ -83,8 +83,14 @@ async fn every_recorded_schema_is_migrated_in_place_to_head() {
     let schemas = recorded();
     assert!(
         !schemas.is_empty(),
-        "tests/schemas holds the schemas earlier builds stamped; with none, \
+        "tests/schemas holds baseline and data-migration schemas; with none, \
          nothing here is tested"
+    );
+    let oldest = format!("{:08x}.sql", schema::MIGRATIONS[0].from as i32 as u32);
+    assert!(
+        schemas.iter().any(|(file, _)| file == &oldest),
+        "tests/schemas must keep the oldest baseline {oldest} so every step in \
+         MIGRATIONS is exercised end-to-end"
     );
     let fresh_dir = tempfile::tempdir().unwrap();
     let fresh = Store::open(fresh_dir.path().join("postio.db"), &test_support::key())
