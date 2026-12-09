@@ -75,7 +75,7 @@ pub struct OpenMessage {
     /// A draft another client wrote: the received row stands without the verbs that answer a
     /// correspondent (#1212).
     foreign_draft: Cell<bool>,
-    event_offered: Cell<bool>,
+    offered_verb: Cell<Option<CommandId>>,
     model_verbs: RefCell<postio_config::FocusConfig>,
     thread_chip: gtk::Box,
     kicker: gtk::Label,
@@ -431,7 +431,7 @@ impl OpenMessage {
             send_bar,
             send_state: Cell::new(None),
             foreign_draft: Cell::new(false),
-            event_offered: Cell::new(false),
+            offered_verb: Cell::new(None),
             model_verbs: RefCell::default(),
             thread_chip,
             kicker,
@@ -1328,8 +1328,7 @@ impl OpenMessage {
                 button.widget().set_visible(
                     focus_dialog::received_offers(action.command, foreign)
                         && focus_dialog::model_offers(action.command, &focus)
-                        && (action.command != CommandId::EventFromMessage
-                            || !self.event_offered.get())
+                        && self.offered_verb.get() != Some(action.command)
                         && (action.command != CommandId::TranslateMessage
                             || self.can_translate.get()),
                 );
@@ -1491,6 +1490,7 @@ impl OpenMessage {
         self.warned.set(None);
         self.warning.replace(None);
         self.offer.set(None);
+        self.offered_verb.set(None);
         self.match_banner.set(None);
         self.header_card.set_reply_to(None);
     }
@@ -1527,8 +1527,16 @@ impl OpenMessage {
 
     pub fn set_offer(&self, banner: Option<&postio_ui::thread_bar::BannerView>) {
         self.offer.set(banner);
-        self.event_offered
-            .set(banner.is_some_and(|banner| banner.action == postio_ui::offer::ADD_EVENT));
+        // Kept after the offer is taken: the verb coming back would widen the dialog and offer
+        // the same event twice.
+        if let Some(banner) = banner {
+            self.offered_verb
+                .set(Some(if banner.action == postio_ui::offer::ADD_EVENT {
+                    CommandId::EventFromMessage
+                } else {
+                    CommandId::ContactFromSignature
+                }));
+        }
         self.show_offered_verbs();
     }
 
