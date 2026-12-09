@@ -40,14 +40,14 @@ expect  = "The forward opens with the keyboard in the chooser, not in To. Above 
 [[step]]
 id      = "whole"
 key     = "2"
-check   = { composer.open = true, app.focus.compose.chooser.selected = "Whole thread", app.focus.compose.subject = "Fwd: Harbor API draft v3 (6 messages)", app.focus.compose.forwarded.messages = 6, app.focus.compose.forwarded.rows = 6 }
-expect  = "Whole thread is ringed. The subject reads Fwd: Harbor API draft v3 (6 messages) and the body holds the six messages, oldest first, each headed by who wrote it and when, as collapsed rows under the caret; the attachments are listed once, under the messages."
+check   = { composer.open = true, app.focus.compose.chooser.selected = "Whole thread", app.focus.compose.subject = "Fwd: Harbor API draft v3 (6 messages)", app.focus.compose.forwarded.messages = 6, app.focus.compose.forwarded.rows = 6, app.focus.composer.subtitle = "Plain text \u00b7 0 words" }
+expect  = "Whole thread is ringed. The subject reads Fwd: Harbor API draft v3 (6 messages) and the body holds the six messages, oldest first, each headed by who wrote it and when, as collapsed rows under the caret; the attachments are listed once, under the messages. The title counts no words: the person has written none."
 
 [[step]]
 id      = "expand"
 key     = "mod+shift+q"
-check   = { composer.open = true, app.focus.compose.quoted_expanded = true, app.focus.compose.forwarded.rows = 0 }
-expect  = "The collapsed rows open into the messages they stand for; what is above them does not move, and the attachments stay under the messages."
+check   = { composer.open = true, app.focus.compose.quoted_expanded = true, app.focus.compose.forwarded.rows = 0, app.focus.compose.within_window = true }
+expect  = "The collapsed rows open into the messages they stand for; what is above them does not move, and the attachments stay under the messages. The composer keeps its size inside the window: its header and verbs stay at the top and the messages run on under them to its bottom edge."
 
 [[step]]
 id      = "attachments"

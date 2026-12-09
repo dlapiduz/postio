@@ -18,6 +18,18 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
         "#2640 (the Mac draws the warning line)",
     ),
     (
+        CommandId::EventFromMessage,
+        "specs/018-ai-assistance T045 (the Mac's notice)",
+    ),
+    (
+        CommandId::ContactFromSignature,
+        "specs/018-ai-assistance T046 (the Mac's notice)",
+    ),
+    (
+        CommandId::AcceptOffer,
+        "specs/018-ai-assistance T045 (the Mac's notice)",
+    ),
+    (
         CommandId::ContactsToggleEveryone,
         "specs/011-focus-contacts",
     ),
