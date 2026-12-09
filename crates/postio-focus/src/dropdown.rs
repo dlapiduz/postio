@@ -163,6 +163,7 @@ const PILLS: usize = 4;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Action {
     Recent(String),
+    Command(postio_ui::search_view::SuggestedCommand),
     Hit(MessageId),
     ShowAll,
     Narrow(Clause),
@@ -521,7 +522,7 @@ pub(crate) fn words(
     landed: Option<&Landed>,
     terms: &[String],
     query: Option<&postio_search::ParsedQuery>,
-    suggested: Option<(u64, &str)>,
+    suggested: Option<(u64, &postio_ui::search_view::SuggestedQuery)>,
     ask: Option<&Asking>,
     keymap: &Keymap,
     now: jiff::ZonedDateTime,
@@ -677,8 +678,21 @@ fn answer_section(ask: Option<&Asking>) -> Option<DropdownSection> {
     })
 }
 
-fn suggested_section(suggested: Option<(u64, &str)>) -> Option<DropdownSection> {
-    let (token, query) = suggested?;
+fn suggested_section(
+    suggested: Option<(u64, &postio_ui::search_view::SuggestedQuery)>,
+) -> Option<DropdownSection> {
+    let (token, suggested) = suggested?;
+    let query = suggested.query.as_str();
+    let (title, detail) = match &suggested.command {
+        Some(command) => (
+            vec![Run::styled(
+                command.verb.phrase(command.messages.len()),
+                RunStyle::Strong,
+            )],
+            query_runs(query),
+        ),
+        None => (query_runs(query), Vec::new()),
+    };
     Some(DropdownSection {
         title: words::SUGGESTED.to_owned(),
         note: None,
@@ -686,8 +700,8 @@ fn suggested_section(suggested: Option<(u64, &str)>) -> Option<DropdownSection> 
         rows: vec![DropdownRow {
             token,
             kind: DropdownRowKind::Recent,
-            title: query_runs(query),
-            detail: Vec::new(),
+            title,
+            detail,
             folder: None,
             right: None,
             key: None,

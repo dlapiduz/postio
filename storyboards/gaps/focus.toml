@@ -167,6 +167,34 @@ reason  = "CANDIDATE: the same unreachable keyboard (storyboards/list/digest-win
 
 # -- composer: the composer's dialog over the inbox, empty
 [[gap]]
+command = "suggest_reply"
+context = "composer"
+reason  = "a new message has no thread to answer, and the demo has no model"
+[[gap]]
+command = "rewrite_shorter"
+context = "composer"
+reason  = "the demo has no model, and an empty draft has nothing to rewrite"
+[[gap]]
+command = "rewrite_friendlier"
+context = "composer"
+reason  = "the demo has no model, and an empty draft has nothing to rewrite"
+[[gap]]
+command = "rewrite_formal"
+context = "composer"
+reason  = "the demo has no model, and an empty draft has nothing to rewrite"
+[[gap]]
+command = "fix_grammar"
+context = "composer"
+reason  = "the demo has no model, and an empty draft has nothing to rewrite"
+[[gap]]
+command = "use_suggestion"
+context = "composer"
+reason  = "no suggestion is up until a model has answered"
+[[gap]]
+command = "dismiss_suggestion"
+context = "composer"
+reason  = "no suggestion is up until a model has answered"
+[[gap]]
 command = "cancel_send"
 context = "composer"
 reason  = "an Outbox verb; nothing is in the Outbox"

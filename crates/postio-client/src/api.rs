@@ -246,6 +246,8 @@ impl Req {
             Req::ContactFromSignature(_) => "ContactFromSignature",
             Req::SaveFilterRules(_) => "SaveFilterRules",
             Req::UnsaveFilterRules(_) => "UnsaveFilterRules",
+            Req::SuggestReply { .. } => "SuggestReply",
+            Req::Rewrite { .. } => "Rewrite",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
             Req::TakeBackFilter { .. } => "TakeBackFilter",
@@ -2231,6 +2233,32 @@ impl Client {
         .await
     }
 
+    pub async fn suggest_reply(
+        &self,
+        message: MessageId,
+        draft: String,
+    ) -> Result<Option<Vec<Vec<String>>>, StoreError> {
+        self.read(
+            Req::SuggestReply { message, draft },
+            "a suggested reply",
+            only!(Resp::SuggestReply),
+        )
+        .await
+    }
+
+    pub async fn rewrite(
+        &self,
+        style: postio_ui::compose::RewriteStyle,
+        text: String,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::Rewrite { style, text },
+            "a rewrite",
+            only!(Resp::Rewrite),
+        )
+        .await
+    }
+
     pub async fn attachment_summary(
         &self,
         attachment: postio_model::ids::AttachmentId,
@@ -2330,7 +2358,7 @@ impl Client {
         words: String,
         saved: Vec<String>,
         stamp: u64,
-    ) -> Result<Option<String>, StoreError> {
+    ) -> Result<Option<postio_ui::search_view::SuggestedQuery>, StoreError> {
         self.read(
             Req::SuggestQuery {
                 words,

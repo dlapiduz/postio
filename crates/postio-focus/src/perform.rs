@@ -594,6 +594,29 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::Rewrite {
+            style,
+            text,
+            selection: _,
+            stamp,
+        } => Reply::Rewritten {
+            stamp,
+            answer: client
+                .rewrite(style, text)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::SuggestReply {
+            message,
+            draft,
+            stamp,
+        } => Reply::ReplySuggested {
+            stamp,
+            answer: client
+                .suggest_reply(message, draft)
+                .await
+                .map_err(|error| error.to_string()),
+        },
         Request::DigestLikeThis { message, stamp } => Reply::LikeThis {
             stamp,
             answer: client

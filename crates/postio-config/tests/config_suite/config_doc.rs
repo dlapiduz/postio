@@ -52,7 +52,8 @@ const ENTRIES: &[Entry] = &[
         path: "sync.check_for_mail",
         kind: "string",
         default: "\"idle\"",
-        description: "How Postio learns of new mail: `idle` (push over `IDLE` on INBOX), `poll` (every mailbox each `poll_interval_secs`) or `manual` (never on its own).",
+        description: "How Postio learns of new mail: `idle` (push on INBOX), `poll` (every \
+                       `poll_interval_secs`) or `manual`.",
     },
     Entry {
         path: "sync.poll_interval_secs",
@@ -112,7 +113,8 @@ const ENTRIES: &[Entry] = &[
         path: "sync.badge",
         kind: "boolean",
         default: "true",
-        description: "Show how many inbox threads are unread on the app's icon (the Dock, on the Mac). Nothing is shown at zero.",
+        description: "Show the unread inbox thread count on the app's icon (the Dock, on \
+                       the Mac); nothing at zero.",
     },
     Entry {
         path: "sync.empty_junk_after_days",
@@ -130,9 +132,8 @@ const ENTRIES: &[Entry] = &[
         path: "storage.max_bytes",
         kind: "integer",
         default: "unset (no limit)",
-        description: "Ceiling on the local blob store, in bytes. Omit the key for no limit -- \
-                       the store is a cache and may evict what is refetchable, never message \
-                       text or drafts.",
+        description: "Ceiling on the local blob store, in bytes; omit for no limit. The store \
+                       is a cache: it evicts only what is refetchable.",
     },
     Entry {
         path: "compose.signature_on_reply",
@@ -158,8 +159,8 @@ const ENTRIES: &[Entry] = &[
         path: "tui.preview",
         kind: "string",
         default: "\"toggle\"",
-        description: "How the terminal composer shows the message it would send: `toggle` \
-                       (one key swaps editor and preview) or `split` (side by side).",
+        description: "How the terminal composer previews the message: `toggle` (one key \
+                       swaps) or `split`.",
     },
     Entry {
         path: "tui.mouse",
@@ -255,8 +256,8 @@ const ENTRIES: &[Entry] = &[
         path: "focus.digests.day",
         kind: "string or integer",
         default: "unset",
-        description: "A weekday for a weekly rule (`saturday`), a day from 1 to 28 for a \
-                       monthly one, and absent for a daily one.",
+        description: "A weekday for a weekly rule, 1 to 28 for a monthly one, absent for a \
+                       daily one.",
     },
     Entry {
         path: "focus.digests.at",
@@ -321,6 +322,12 @@ const ENTRIES: &[Entry] = &[
         description: "Catch me up.",
     },
     Entry {
+        path: "focus.model.commands_from_words",
+        kind: "boolean",
+        default: "true",
+        description: "Command from a sentence.",
+    },
+    Entry {
         path: "focus.model.accounts",
         kind: "table",
         default: "none",
@@ -343,6 +350,24 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "false",
         description: "Read orders' arrival.",
+    },
+    Entry {
+        path: "focus.model.reply_suggestion",
+        kind: "boolean",
+        default: "true",
+        description: "Suggest a reply.",
+    },
+    Entry {
+        path: "focus.model.rewrite",
+        kind: "boolean",
+        default: "true",
+        description: "Rewrite a draft.",
+    },
+    Entry {
+        path: "focus.model.short_replies",
+        kind: "boolean",
+        default: "true",
+        description: "Short answers.",
     },
     Entry {
         path: "focus.model.semantic_search",
@@ -372,19 +397,19 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.rules_from_words",
         kind: "boolean",
         default: "true",
-        description: "Turn a sentence into filter rules.",
+        description: "Filter rules from a sentence.",
     },
     Entry {
         path: "focus.model.event_from_prose",
         kind: "boolean",
         default: "true",
-        description: "Offer an event from prose.",
+        description: "Event from prose.",
     },
     Entry {
         path: "focus.model.contact_from_signature",
         kind: "boolean",
         default: "true",
-        description: "Offer contact details from a signature.",
+        description: "Contact from a signature.",
     },
     Entry {
         path: "focus.model.transcription",
@@ -490,7 +515,11 @@ model = \"a-small-model\"
 needs_action = true
 digest_summary = true
 like_this = true
+commands_from_words = true
 attachment_summary = true
+reply_suggestion = true
+rewrite = true
+short_replies = true
 text_recognition = false
 rules_from_words = true
 event_from_prose = true

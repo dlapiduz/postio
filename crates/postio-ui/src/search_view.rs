@@ -6,6 +6,42 @@ use std::time::Duration;
 
 use crate::hints::{self, Hint};
 
+/// What a sentence in the command bar may ask for; the registry's commands run it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandVerb {
+    Archive,
+    Delete,
+    MarkRead,
+    MarkUnread,
+    Flag,
+}
+
+impl CommandVerb {
+    pub fn phrase(self, count: usize) -> String {
+        let noun = if count == 1 { "message" } else { "messages" };
+        match self {
+            CommandVerb::Archive => format!("Archive {count} {noun}"),
+            CommandVerb::Delete => format!("Delete {count} {noun}"),
+            CommandVerb::MarkRead => format!("Mark {count} {noun} read"),
+            CommandVerb::MarkUnread => format!("Mark {count} {noun} unread"),
+            CommandVerb::Flag => format!("Flag {count} {noun}"),
+        }
+    }
+}
+
+/// The messages the query found, so what Return runs is what was shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuggestedCommand {
+    pub verb: CommandVerb,
+    pub messages: Vec<postio_model::MessageId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuggestedQuery {
+    pub query: String,
+    pub command: Option<SuggestedCommand>,
+}
+
 pub fn cheat_sheet() -> [(&'static str, &'static str); 8] {
     [
         ("from:", "person or address"),
@@ -117,6 +153,7 @@ pub const NARROW_TO: &str = "Narrow to";
 pub const SUGGESTED: &str = "Suggested";
 pub const RETURN_ASKS: &str = "ask your mail";
 pub const RETURN_RUNS: &str = "run query";
+pub const RETURN_DOES: &str = "do it";
 pub const ASK_MAIL: &str = "Ask your mail";
 pub const ASK_MAIL_DETAIL: &str = "Reads the best matches and answers, citing each one";
 pub const READING_MAIL: &str = "Reading your mail\u{2026}";
@@ -1830,6 +1867,16 @@ pub fn single_match_snippet(number: usize, total: usize, who: &str, words: &str)
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_command_from_words_says_what_it_will_do_to_how_many() {
+        let said = |verb: CommandVerb, count| verb.phrase(count);
+        assert_eq!(said(CommandVerb::Archive, 14), "Archive 14 messages");
+        assert_eq!(said(CommandVerb::Delete, 1), "Delete 1 message");
+        assert_eq!(said(CommandVerb::MarkRead, 3), "Mark 3 messages read");
+        assert_eq!(said(CommandVerb::MarkUnread, 2), "Mark 2 messages unread");
+        assert_eq!(said(CommandVerb::Flag, 5), "Flag 5 messages");
+    }
+
     #[test]
     fn a_transcript_says_transcript_and_an_image_says_text_in_an_image() {
         assert_eq!(location(&Location::Transcript), "Transcript");

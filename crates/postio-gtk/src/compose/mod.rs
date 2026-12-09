@@ -74,6 +74,7 @@ impl Compose {
         layout.add_top_bar(&frame.actions);
         let thread = thread::ThreadParts::new();
         layout.add_top_bar(&thread.older);
+        layout.add_top_bar(&thread.suggestion);
         layout.add_top_bar(&thread.chooser);
         let under_the_bars = gtk::ScrolledWindow::builder()
             .child(&column)

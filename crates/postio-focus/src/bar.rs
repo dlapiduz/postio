@@ -140,7 +140,7 @@ struct Drop {
     answered: bool,
     lowered: Option<String>,
     note: String,
-    suggested: Option<(u64, String)>,
+    suggested: Option<(u64, postio_ui::search_view::SuggestedQuery)>,
     ask: Option<Asking>,
 }
 
@@ -1530,7 +1530,7 @@ impl Bar {
                 drop.query.as_ref(),
                 drop.suggested
                     .as_ref()
-                    .map(|(token, query)| (*token, query.as_str())),
+                    .map(|(token, suggested)| (*token, suggested)),
                 drop.ask.as_ref(),
                 &self.keymap,
                 now,
@@ -1630,10 +1630,13 @@ impl Bar {
             }
             _ => {}
         }
-        if let Some((at, query)) = &drop.suggested
+        if let Some((at, suggested)) = &drop.suggested
             && *at == token
         {
-            return Some(Action::Recent(query.clone()));
+            return Some(match &suggested.command {
+                Some(command) => Action::Command(command.clone()),
+                None => Action::Recent(suggested.query.clone()),
+            });
         }
         if let Some(shown) = drop
             .latest
@@ -1806,7 +1809,11 @@ impl Bar {
         vec![self.draw(None)]
     }
 
-    fn query_suggested(&mut self, stamp: u64, query: Option<String>) -> Vec<Step> {
+    fn query_suggested(
+        &mut self,
+        stamp: u64,
+        query: Option<postio_ui::search_view::SuggestedQuery>,
+    ) -> Vec<Step> {
         if !self.is_open() || stamp != self.stamp {
             return Vec::new();
         }
@@ -1941,6 +1948,7 @@ impl Bar {
             Action::Recent(_) if drop.suggested.is_some() => {
                 Some(postio_ui::search_view::RETURN_RUNS)
             }
+            Action::Command(_) => Some(postio_ui::search_view::RETURN_DOES),
             _ => None,
         }
     }
@@ -2247,6 +2255,11 @@ impl FocusController {
         };
         match action {
             Action::Recent(query) => self.bar.retype(mode, query),
+            Action::Command(command) => {
+                let mut steps = self.dismiss_bar(false);
+                steps.extend(self.verbs.post(command_of(&command)));
+                steps
+            }
             Action::Hit(message) => {
                 let mut steps: Vec<Step> = self.bar.remember().into_iter().collect();
                 steps.extend(self.open_hit(message));
@@ -2262,6 +2275,28 @@ impl FocusController {
                 .and_then(|id| self.going(*id, rows))
                 .unwrap_or_default(),
         }
+    }
+}
+
+fn command_of(suggested: &postio_ui::search_view::SuggestedCommand) -> postio_core::Command {
+    use postio_core::{Command, MessageTarget};
+    use postio_ui::search_view::CommandVerb;
+    let target = MessageTarget::Messages(suggested.messages.clone());
+    match suggested.verb {
+        CommandVerb::Archive => Command::Archive { target },
+        CommandVerb::Delete => Command::Delete { target },
+        CommandVerb::MarkRead => Command::ToggleRead {
+            target,
+            unread: Some(false),
+        },
+        CommandVerb::MarkUnread => Command::ToggleRead {
+            target,
+            unread: Some(true),
+        },
+        CommandVerb::Flag => Command::Flag {
+            target,
+            flagged: Some(true),
+        },
     }
 }
 

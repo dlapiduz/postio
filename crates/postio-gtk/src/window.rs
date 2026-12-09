@@ -703,6 +703,16 @@ impl FocusWindow {
         {
             return compose.composer().handle_key(key, state);
         }
+        if key == gdk::Key::Tab
+            && state.is_empty()
+            && self.key_context() == KeyContext::Composer
+            && self
+                .compose()
+                .is_some_and(|compose| compose.thread.suggestion().is_some())
+        {
+            self.act(CommandId::UseSuggestion);
+            return glib::Propagation::Stop;
+        }
         // A picker at the row has the keyboard: its keys are the picker context's. The row menu has
         // it while up: Escape closes it, a verb's key runs that verb, and the arrows and Enter walk
         // and press its items as GTK does.
@@ -1605,6 +1615,18 @@ impl FocusWindow {
                 CommandId::ReplyToLatest
             })
         ));
+        compose.thread.connect_suggestion(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |choice| match choice {
+                Some(at) => {
+                    if let Some(pane) = window.pane() {
+                        pane.feed().input(postio_focus::Input::UseChoice(at));
+                    }
+                }
+                None => window.run_in_controller(CommandId::DismissSuggestion),
+            }
+        ));
         compose.thread.connect_unfold(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -2377,6 +2399,33 @@ impl FocusWindow {
             Intent::OlderReply(bar) => {
                 if let Some(compose) = self.compose() {
                     compose.thread.show_older(bar.as_deref());
+                }
+            }
+            Intent::SuggestReplyWanted => {
+                if let (Some(compose), Some(pane)) = (self.compose(), self.pane()) {
+                    let draft = postio_body::own_text(&compose.composer().draft().body);
+                    pane.feed()
+                        .input(postio_focus::Input::SuggestReply { draft });
+                }
+            }
+            Intent::RewriteWanted(style) => {
+                if let (Some(compose), Some(pane)) = (self.compose(), self.pane()) {
+                    let (text, selection) = compose.composer().rewrite_source().unwrap_or_default();
+                    pane.feed().input(postio_focus::Input::Rewrite {
+                        style: *style,
+                        text,
+                        selection,
+                    });
+                }
+            }
+            Intent::Suggestion(suggested) => {
+                if let Some(compose) = self.compose() {
+                    compose.thread.show_suggestion(suggested.as_ref());
+                }
+            }
+            Intent::InsertSuggestion(paragraphs, replacing) => {
+                if let Some(compose) = self.compose() {
+                    compose.composer().insert_suggestion(paragraphs, *replacing);
                 }
             }
             Intent::NewerMessages(ids) => self.show_newer(ids.as_deref()),
@@ -7582,6 +7631,10 @@ impl FocusWindow {
             app.insert(
                 "focus.compose.older.actions".to_owned(),
                 serde_json::json!(parts.older_actions()),
+            );
+            app.insert(
+                "focus.compose.suggestion".to_owned(),
+                serde_json::json!(parts.suggestion()),
             );
             app.insert(
                 "focus.compose.newer.count".to_owned(),

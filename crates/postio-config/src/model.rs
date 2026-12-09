@@ -40,11 +40,19 @@ pub struct FocusModel {
     pub ask_mail: bool,
     #[serde(default = "crate::yes")]
     pub catch_up: bool,
+    #[serde(default = "crate::yes")]
+    pub commands_from_words: bool,
     /// Keyed by the account's address, as `[mcp.accounts]` is.
     #[serde(default)]
     pub accounts: std::collections::BTreeMap<String, AccountSwitches>,
     #[serde(default = "crate::yes")]
     pub attachment_summary: bool,
+    #[serde(default = "crate::yes")]
+    pub reply_suggestion: bool,
+    #[serde(default = "crate::yes")]
+    pub rewrite: bool,
+    #[serde(default = "crate::yes")]
+    pub short_replies: bool,
     #[serde(default)]
     pub semantic_search: bool,
     #[serde(default)]
@@ -98,6 +106,10 @@ impl AccountSwitches {
             | ModelFeature::TodayWhy
             | ModelFeature::TodayOrder
             | ModelFeature::Orders
+            | ModelFeature::ReplySuggestion
+            | ModelFeature::Rewrite
+            | ModelFeature::ShortReplies
+            | ModelFeature::CommandsFromWords
             | ModelFeature::AttachmentSummary
             | ModelFeature::RulesFromWords
             | ModelFeature::EventFromProse
@@ -127,13 +139,17 @@ pub enum ModelFeature {
     QuerySuggestion,
     AskMail,
     CatchUp,
+    CommandsFromWords,
     FollowUps,
     ScamWarnings,
     Gist,
+    ReplySuggestion,
+    Rewrite,
+    ShortReplies,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 13] = [
+    pub const ALL: [ModelFeature; 17] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
@@ -147,6 +163,10 @@ impl ModelFeature {
         ModelFeature::QuerySuggestion,
         ModelFeature::AskMail,
         ModelFeature::CatchUp,
+        ModelFeature::ReplySuggestion,
+        ModelFeature::Rewrite,
+        ModelFeature::ShortReplies,
+        ModelFeature::CommandsFromWords,
     ];
 
     /// Background features over mail nobody pointed at: off until the person switches them on.
@@ -185,6 +205,10 @@ impl FocusModel {
             ModelFeature::QuerySuggestion => self.query_suggestion,
             ModelFeature::AskMail => self.ask_mail,
             ModelFeature::CatchUp => self.catch_up,
+            ModelFeature::ReplySuggestion => self.reply_suggestion,
+            ModelFeature::Rewrite => self.rewrite,
+            ModelFeature::ShortReplies => self.short_replies,
+            ModelFeature::CommandsFromWords => self.commands_from_words,
         }
     }
 
