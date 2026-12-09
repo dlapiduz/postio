@@ -262,6 +262,12 @@ public enum SourceText {
 }
 
 final class SourceNSTextView: NSTextView {
+    @available(macOS 15.0, *)
+    override var writingToolsBehavior: NSWritingToolsBehavior {
+        get { .none }
+        set {}
+    }
+
     var folds: [NSRange] = []
     var onFold: ((Int) -> Void)?
 

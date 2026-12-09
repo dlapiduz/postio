@@ -190,6 +190,12 @@ fn model(pane: &mut Vec<Line>, app: &App, columns: usize, theme: &Theme) {
             columns,
         ));
     }
+    if let Some(reading) = app.embedding_progress_line() {
+        pane.push(Line::styled(
+            fit(&format!("  {reading}"), columns),
+            theme.style(Role::Dim),
+        ));
+    }
     pane.push(Line::default());
 }
 

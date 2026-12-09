@@ -146,13 +146,15 @@ pub enum Preset {
     SyncBackfill,
     FilteringOff,
     FilteringLists,
+    FilteringWords,
     Locked,
     AgentsShared,
     Vault,
+    Model,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 23] = [
+    pub const ALL: [Preset; 25] = [
         Preset::Settings(Section::Accounts),
         Preset::Settings(Section::Calendars),
         Preset::Settings(Section::Filtering),
@@ -173,9 +175,11 @@ impl Preset {
         Preset::SyncBackfill,
         Preset::FilteringOff,
         Preset::FilteringLists,
+        Preset::FilteringWords,
         Preset::Locked,
         Preset::AgentsShared,
         Preset::Vault,
+        Preset::Model,
     ];
 
     /// Settings' Appearance section is not a preset: Focus does not show it.
@@ -201,9 +205,11 @@ impl Preset {
             Preset::SyncBackfill => "settings/storage-backfill",
             Preset::FilteringOff => "settings/filtering-off",
             Preset::FilteringLists => "settings/filtering-lists",
+            Preset::FilteringWords => "settings/filtering-words",
             Preset::Locked => "locked",
             Preset::AgentsShared => "settings/agents-shared",
             Preset::Vault => "vault",
+            Preset::Model => "reader/model",
         }
     }
 
@@ -214,7 +220,7 @@ impl Preset {
     fn apply(self, started: &Started) -> Result<(), String> {
         let window = &started.window;
         match self {
-            Preset::Vault => Ok(()),
+            Preset::Vault | Preset::Model => Ok(()),
             Preset::Settings(Section::Sync) | Preset::SyncBackfill => {
                 let panel = open_settings(window, Section::Sync)?;
                 show_mail_weight(&panel, started.account);
@@ -260,6 +266,12 @@ impl Preset {
                 Ok(())
             }
             Preset::Settings(section) => open_settings(window, section).map(drop),
+            Preset::FilteringWords => {
+                let panel = open_settings(window, Section::Filtering)?;
+                panel.focus_words();
+                pump(Duration::from_millis(300));
+                Ok(())
+            }
             Preset::FilteringOff | Preset::FilteringLists => {
                 let panel = open_settings(window, Section::Filtering)?;
                 let text = panel.text();
@@ -494,8 +506,6 @@ fn config_path(name: &str) -> PathBuf {
         .join("config.toml")
 }
 
-/// `hold_body` takes one seeded body away before the window opens, for a `body_arrived` step to
-/// bring back.
 async fn await_a_reply(
     database: &postio_storage::Store,
     account: postio_model::AccountId,
@@ -559,23 +569,32 @@ async fn record_a_bill(
         .map_err(|error| error.to_string())
 }
 
-#[derive(Clone, Copy, Default)]
-struct Seeded {
+/// `hold_body` takes one seeded body away before the window opens, for a `body_arrived` step to
+/// bring back.
+#[derive(Debug, Clone, Copy, Default)]
+struct Flags {
+    hold_body: bool,
+    vault: bool,
+    model: bool,
+    reuse_seed: bool,
     meaning: bool,
     summaries: bool,
     bills: bool,
     follow_ups: bool,
 }
 
-async fn acting(
-    seed: Seed,
-    size: (i32, i32),
-    name: &str,
-    hold_body: bool,
-    vault: bool,
-    reuse_seed: bool,
-    with: Seeded,
-) -> Result<Started, String> {
+async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Result<Started, String> {
+    let Flags {
+        hold_body,
+        vault,
+        model,
+        reuse_seed,
+        meaning,
+        summaries,
+        bills,
+        follow_ups,
+    } = flags;
+    crate::startup::CANNED_MODEL.set(model);
     let (database, account) = if reuse_seed {
         seeded_once_then_copied(seed).await
     } else {
@@ -584,8 +603,9 @@ async fn acting(
     if hold_body {
         super::hold_back_body(&database, account).await?;
     }
-    if with.meaning {
+    if meaning {
         postio_demo::embed_demo(&database).await;
+        super::hold_meaning();
     }
     let vault = vault
         .then(super::demo_vault)
@@ -597,18 +617,18 @@ async fn acting(
             super::config(),
             vault.path().display()
         ),
-        None if with.meaning => postio_demo::earlier_config(),
+        None if meaning => postio_demo::earlier_config(),
         None => super::config(),
     };
-    let config = if with.summaries {
+    let config = if model || summaries {
         format!("{config}{}", super::DEMO_MODEL)
     } else {
         config
     };
-    if with.bills {
+    if bills {
         record_a_bill(&database, account).await?;
     }
-    if with.follow_ups {
+    if follow_ups {
         await_a_reply(&database, account).await?;
     }
     let config = if seed == Seed::Watched {
@@ -625,6 +645,15 @@ async fn acting(
     } else {
         config
     };
+    if model {
+        postio_demo::give_first_body(
+            &database,
+            account,
+            "Pim Aldana",
+            "Crew arrives Monday 8 am for the demo of the old uppers.",
+        )
+        .await?;
+    }
     let mut started = super::start(database, account, &config, &config_path(name), size, seed)?;
     if seed == Seed::Proposal {
         started
@@ -968,6 +997,10 @@ fn deliver_input(
         Input::Event(event) => {
             let account = acting.account;
             let emitted = match event {
+                EnvEvent::MeaningReady => {
+                    super::release_meaning();
+                    true
+                }
                 EnvEvent::MailboxesChanged => acting.sink.emit(Event::MailboxesChanged { account }),
                 EnvEvent::ConnectionLost => acting.sink.emit(Event::ConnectionChanged {
                     account,
@@ -1320,6 +1353,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
     let vault = board.preset.as_deref() == Some(Preset::Vault.id());
+    let model = board.preset.as_deref() == Some(Preset::Model.id());
     let meaning = options.variant.get("meaning").is_some_and(|on| on == "on");
     let summaries = options
         .variant
@@ -1334,14 +1368,15 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         base,
         size,
         &board.name,
-        hold_body,
-        vault,
-        false,
-        Seeded {
+        Flags {
+            hold_body,
+            vault,
+            model,
             meaning,
             summaries,
             bills,
             follow_ups,
+            ..Flags::default()
         },
     )
     .await
@@ -1732,10 +1767,10 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
         seed,
         size,
         "every-command",
-        false,
-        false,
-        true,
-        Seeded::default(),
+        Flags {
+            reuse_seed: true,
+            ..Flags::default()
+        },
     )
     .await
     .ok()?;

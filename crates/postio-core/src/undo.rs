@@ -151,7 +151,14 @@ impl UndoKind {
             UndoKind::UndismissBill => format!("Brought back {count} {}", bills(count)),
             UndoKind::UndismissOrder => format!("Brought back {count} {}", orders(count)),
             UndoKind::UndismissMarker => format!("Brought back {count} {}", markers(count)),
-            UndoKind::Restore => format!("Restored {messages}"),
+            UndoKind::Restore => format!(
+                "Restored {messages}; {} won\u{2019}t be filtered again",
+                if count == 1 {
+                    "its sender"
+                } else {
+                    "their senders"
+                }
+            ),
             UndoKind::Refilter => format!("Filtered {messages} again"),
             UndoKind::Sweep => format!("Filtered {messages} out of the inbox"),
             UndoKind::StopDigesting => format!("Stopped digesting {count} {}", senders(count)),
@@ -462,6 +469,18 @@ mod tests {
         assert_eq!(
             UndoKind::MarkUnread.describe(2, 2),
             "Marked 2 messages as unread"
+        );
+    }
+
+    #[test]
+    fn a_restore_says_its_senders_stay_out_of_filtered() {
+        assert_eq!(
+            UndoKind::Restore.describe(1, 1),
+            "Restored 1 message; its sender won\u{2019}t be filtered again"
+        );
+        assert_eq!(
+            UndoKind::Restore.describe(9, 9),
+            "Restored 9 messages; their senders won\u{2019}t be filtered again"
         );
     }
 

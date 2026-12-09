@@ -484,9 +484,8 @@ impl FocusController {
     /// it was.
     pub(crate) fn results_heard(&mut self, event: &postio_core::Event) -> Vec<Step> {
         if let postio_core::Event::SearchRefined { query } = event {
-            let stamp = self.stamp();
             return match self.results.as_mut() {
-                Some(results) if results.parsed.input() == query => results.again(stamp),
+                Some(results) if results.parsed.input() == query => results.refined(),
                 _ => Vec::new(),
             };
         }
