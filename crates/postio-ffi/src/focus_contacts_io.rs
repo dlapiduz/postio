@@ -6,37 +6,24 @@ use postio_ui::contacts_io::IoSheetView;
 use crate::Session;
 use crate::focus_contact_edit::EditButtonFfi;
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ContactsPanelWordsFfi {
-    pub import_title: String,
-    pub import_message: String,
-    pub export_title: String,
-    pub export_message: String,
-    pub export_name: String,
+ffi_record! {
+    pub struct ContactsPanelWordsFfi from postio_ui::contacts_io::PanelWords {
+        pub import_title: String,
+        pub import_message: String,
+        pub export_title: String,
+        pub export_message: String,
+        pub export_name: String,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ContactsIoSheetFfi {
-    /// "Imported 3 contacts".
-    pub title: String,
-    pub lines: Vec<String>,
-    /// Review, when the import left people to look at.
-    pub review: Option<EditButtonFfi>,
-    pub done: EditButtonFfi,
-}
-
-impl From<IoSheetView> for ContactsIoSheetFfi {
-    fn from(sheet: IoSheetView) -> Self {
-        let button = |button: postio_ui::contact_edit::EditButton| EditButtonFfi {
-            label: button.label,
-            key: button.key,
-        };
-        ContactsIoSheetFfi {
-            title: sheet.title,
-            lines: sheet.lines,
-            review: sheet.review.map(button),
-            done: button(sheet.done),
-        }
+ffi_record! {
+    pub struct ContactsIoSheetFfi from IoSheetView {
+        /// "Imported 3 contacts".
+        pub title: String,
+        pub lines: Vec<String>,
+        /// Review, when the import left people to look at.
+        pub review: Option<EditButtonFfi> => opt,
+        pub done: EditButtonFfi => into,
     }
 }
 
@@ -60,14 +47,7 @@ pub struct ContactsExportResultFfi {
 #[uniffi::export]
 impl Session {
     pub fn contacts_panel_words(&self) -> ContactsPanelWordsFfi {
-        let words = postio_ui::contacts_io::panel_words();
-        ContactsPanelWordsFfi {
-            import_title: words.import_title,
-            import_message: words.import_message,
-            export_title: words.export_title,
-            export_message: words.export_message,
-            export_name: words.export_name,
-        }
+        postio_ui::contacts_io::panel_words().into()
     }
 
     /// Reads the cards in `bytes`, a file the user chose in an open panel,

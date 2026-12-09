@@ -213,13 +213,16 @@ use std::time::Duration;
 use postio_account::oauth::{OwnClientTokenSource, TokenResponse};
 use postio_account::secret::MemorySecretStore;
 
-fn slow_counting_token_endpoint() -> (url::Url, Arc<AtomicUsize>) {
+fn gated_counting_token_endpoint(
+    release: std::sync::mpsc::Receiver<()>,
+) -> (url::Url, Arc<AtomicUsize>) {
     let served = Arc::new(AtomicUsize::new(0));
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
     let counter = Arc::clone(&served);
 
     std::thread::spawn(move || {
+        let mut release = Some(release);
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { break };
             let mut reader = BufReader::new(stream.try_clone().expect("clone"));
@@ -242,7 +245,9 @@ fn slow_counting_token_endpoint() -> (url::Url, Arc<AtomicUsize>) {
             let mut discard = vec![0u8; length];
             let _ = reader.read_exact(&mut discard);
             counter.fetch_add(1, Ordering::SeqCst);
-            std::thread::sleep(std::time::Duration::from_millis(150));
+            if let Some(gate) = release.take() {
+                let _ = gate.recv_timeout(Duration::from_secs(5));
+            }
 
             let body = format!(r#"{{"access_token":"{TOKEN}","expires_in":3600}}"#);
             let response = format!(
@@ -266,6 +271,8 @@ struct Overlap {
     inner: Arc<dyn TokenSource>,
     live: AtomicUsize,
     peak: AtomicUsize,
+    release_at: usize,
+    release: std::sync::Mutex<Option<std::sync::mpsc::Sender<()>>>,
 }
 
 #[async_trait]
@@ -273,6 +280,11 @@ impl TokenSource for Overlap {
     async fn access_token(&self, account: &AccountKey) -> Result<Password, SecretError> {
         let live = self.live.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak.fetch_max(live, Ordering::SeqCst);
+        if live >= self.release_at
+            && let Some(tx) = self.release.lock().expect("release mutex").take()
+        {
+            let _ = tx.send(());
+        }
         let token = self.inner.access_token(account).await;
         self.live.fetch_sub(1, Ordering::SeqCst);
         token
@@ -288,7 +300,8 @@ impl TokenSource for Overlap {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn three_sessions_on_an_expired_token_cost_one_refresh() {
     let server = oauth_server("OAUTHBEARER").await;
-    let (token_url, refreshes) = slow_counting_token_endpoint();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let (token_url, refreshes) = gated_counting_token_endpoint(release_rx);
 
     let source = Arc::new(OwnClientTokenSource::new(
         Arc::new(MemorySecretStore::new()),
@@ -316,6 +329,8 @@ async fn three_sessions_on_an_expired_token_cost_one_refresh() {
         inner: Arc::clone(&source) as Arc<dyn TokenSource>,
         live: AtomicUsize::new(0),
         peak: AtomicUsize::new(0),
+        release_at: 3,
+        release: std::sync::Mutex::new(Some(release_tx)),
     });
     let pool = Arc::new(ConnectionPool::with_token_source(
         server.settings().with_auth(AuthMethod::OAuth2),

@@ -167,9 +167,9 @@ const ASKED_PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Short, because the person opening it again is the retry; not nothing, because the failure itself
 /// makes a pane read again and a link that fails at once would loop (#1985).
-#[cfg(not(test))]
+#[cfg(not(feature = "test-support"))]
 const ASKED_RETRY: std::time::Duration = std::time::Duration::from_secs(5);
-#[cfg(test)]
+#[cfg(feature = "test-support")]
 const ASKED_RETRY: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// A pane drawn as "Downloading this message" is a promise: reading it is the person opening it,

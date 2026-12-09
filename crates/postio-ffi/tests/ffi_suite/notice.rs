@@ -98,12 +98,6 @@ async fn a_message_pointing_at_pictures_says_how_many_were_blocked() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_message_with_nothing_held_back_has_no_notice_at_all() {
-    let (session, message) = a_message_with_images("ada@example.com", 0).await;
-    assert!(session.reader_notice(message).await.is_none());
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn allowing_a_sender_lasts_and_the_notice_says_so() {
     let (session, message) = a_message_with_images("ada@example.com", 3).await;
     assert!(
@@ -124,42 +118,6 @@ async fn allowing_a_sender_lasts_and_the_notice_says_so() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn allowing_a_domain_covers_the_addresses_under_it() {
-    let (session, message) = a_message_with_images("notices-3a7f@relay.example.net", 2).await;
-    session.allow_domain("relay.example.net".to_owned());
-
-    assert!(
-        session
-            .reader_notice(message)
-            .await
-            .expect("a notice")
-            .allowed
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_grant_is_about_this_sender_and_nobody_else() {
-    let (session, messages) = a_store_with(&[("ada@example.com", 2), ("bo@example.com", 2)]).await;
-    session.allow_sender("ada@example.com".to_owned());
-
-    assert!(
-        session
-            .reader_notice(messages[0])
-            .await
-            .expect("a notice")
-            .allowed
-    );
-    assert!(
-        !session
-            .reader_notice(messages[1])
-            .await
-            .expect("a notice")
-            .allowed,
-        "allowing one address must not allow the rest of its domain"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn the_document_still_blocks_until_the_frontend_asks_for_allowed() {
     // The grant is a decision, not a rendering: what the reader renders is still the frontend's
     // call.
@@ -170,22 +128,6 @@ async fn the_document_still_blocks_until_the_frontend_asks_for_allowed() {
     assert!(
         !blocked.await.contains("tracker.example"),
         "asked for blocked, blocked it is"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_bulk_message_opens_as_its_sender_built_it() {
-    // Reader view is a command away, never the default; the Mac opened bulk mail reduced, so one
-    // application had two rules.
-    let (session, message) = a_bulk_message("notices@relay.example.net").await;
-
-    let opened = session
-        .reader_document(message, RemoteImagesFfi::Blocked, false)
-        .await;
-
-    assert!(
-        opened.contains(postio_ui::reader::document::SENDERS_SHEET_CLASS),
-        "the original of bulk mail is drawn on its sender's sheet"
     );
 }
 
@@ -207,29 +149,6 @@ async fn reader_view_is_asked_for_one_message_at_a_time() {
     assert!(
         !reduced.contains(postio_ui::reader::document::SENDERS_SHEET_CLASS),
         "a reduced message is on Postio's own page, not the sender's"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_notice_carries_the_counts_the_parts_panel_needs() {
-    // The parts panel needs counts, not the sentence: parsing "6 remote images blocked" apart would
-    // be a second reader of a string for people.
-    let (session, message) = a_message_with_images("notices@relay.example.net", 6).await;
-    let notice = session
-        .reader_notice(message)
-        .await
-        .expect("the reader held something back");
-
-    assert!(
-        notice.remote_images > 0,
-        "the notice says something was blocked and reports none of it: {}",
-        notice.summary
-    );
-    assert!(
-        notice.summary.contains(&notice.remote_images.to_string()),
-        "the count and the sentence disagree: {} vs {}",
-        notice.remote_images,
-        notice.summary
     );
 }
 
@@ -256,29 +175,5 @@ async fn always_show_images_grants_the_sender_the_notice_names() {
             .expect("a notice")
             .allowed,
         "the grant is the sender's, not the domain's"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn always_show_images_does_nothing_where_the_notice_offers_nothing() {
-    // A key on a message with nothing held back does nothing; a grant there would be consent nobody
-    // was asked for.
-    let (session, message) = a_message_with_images("ada@example.com", 0).await;
-
-    assert!(!session.always_show_images_for(message).await);
-    assert!(
-        session.remote_image_grants().is_empty(),
-        "no grant was written"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn always_show_images_for_a_sender_already_allowed_is_not_a_second_grant() {
-    let (session, message) = a_message_with_images("ada@example.com", 3).await;
-    session.allow_sender("ada@example.com".to_owned());
-
-    assert!(
-        !session.always_show_images_for(message).await,
-        "the notice no longer asks, so there is nothing for the key to press"
     );
 }

@@ -51,8 +51,9 @@ document and another disagree, this one wins.
 - Never re-break working code to prove a test. Tighten a test never seen red
   until it visibly constrains the behaviour.
 - An issue is done when its acceptance criteria are covered by tests.
-- Assert on what a person would see, not on what a layer was handed: defects
-  live between layers that each pass.
+- Test each behaviour once at the lowest layer that can see it (ADR 0049).
+  Prefer compact, table-driven unit tests over duplicating integration tests
+  across layers. Redundant tests may be deleted directly.
 - The default suite never touches the network; live-server tests are
   `#[ignore]`. Protocol code tests against the `MailBackend` mock and the
   `.eml` corpus in `crates/postio-model/tests/corpus/`.
@@ -65,8 +66,9 @@ document and another disagree, this one wins.
 - Never load a mailbox into memory. Lists are windowed over the paged store;
   "select all" is a predicate, not a set of ids.
 - Budgets are gated as counts (statements, rows, trigger firings via
-  `postio_storage::test_support::counting`), not timings. A change to a read
-  path carries count assertions. Wall-clock benches run nightly and report.
+  `postio_storage::test_support::counting`), not timings. New list or search
+  paging paths carry count assertions; do not add redundant count tests for
+  ordinary query edits. Wall-clock benches run nightly and report.
 
 ### VI. Privacy Is a Feature
 
@@ -120,7 +122,11 @@ satisfy them rather than argue with them. The crate-level rules are in
   never required. Its uses (spec 007 FR-165 to FR-170, specs/018-ai-assistance)
   each have a switch and a path without the model.
 - **No backwards compatibility.** There are no installs to protect: no shims
-  or deprecation paths. Migrations are still written.
+  or deprecation paths. Append schema migrations in `schema.rs`; only record a
+  `tests/schemas/` snapshot for a data-migration test or release.
+- **Keep the codebase small.** Prefer deleting, parameterizing, or
+  macro-generating boilerplate over adding new crates, 1:1 mirror types, or
+  custom `scripts/checks/` linters.
 - **One fact, one home.** Cite a rule recorded elsewhere. Decisions go in
   ADRs; traps in `docs/gotchas.md` or `docs/notes/`.
 - Logging is `POSTIO_LOG` (an `EnvFilter`), not `RUST_LOG`.
@@ -165,9 +171,10 @@ satisfy them rather than argue with them. The crate-level rules are in
   governance; MINOR for a new principle or materially expanded section; PATCH
   for wording.
 - **Compliance:** every PR is reviewed against these principles;
-  `scripts/check.sh` is the machine-checked subset. Complexity a principle
-  does not obviously permit is justified in the commit body or ADR. A call
-  only the maintainer can make is labelled `needs-maintainer`; one an agent
-  can make, `needs-architecture`.
+  `scripts/check.sh` holds only the high-value security, privacy, and
+  architecture invariants that rustc and Clippy cannot enforce. Complexity a
+  principle does not obviously permit is justified in the commit body or ADR.
+  A call only the maintainer can make is labelled `needs-maintainer`; one an
+  agent can make, `needs-architecture`.
 
-**Version**: 1.6.0 | **Ratified**: 2026-09-08 | **Last Amended**: 2026-12-05
+**Version**: 2.0.0 | **Ratified**: 2026-09-08 | **Last Amended**: 2026-12-09

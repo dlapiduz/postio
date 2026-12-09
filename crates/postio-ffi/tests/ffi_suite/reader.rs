@@ -104,26 +104,6 @@ async fn the_document_is_the_one_the_gtk_reader_would_render() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_senders_markup_is_bounded_and_carries_no_script() {
-    // `.postio-body` is a security affordance (#323): a visible edge between what Postio wrote and
-    // the message, so markup imitating chrome has a harder time.
-    let (session, id) = with_body("<p>hi</p><script>alert(1)</script>").await;
-    let document = session
-        .reader_document(id, RemoteImagesFfi::Blocked, false)
-        .await;
-
-    assert!(
-        document.contains("postio-body"),
-        "the sender's content is not inside its container"
-    );
-    assert!(
-        !document.contains("<script"),
-        "a script tag survived into the document"
-    );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_message_with_no_body_gets_a_state_plate_not_a_blank_page() {
     // Four different "no body" situations rendered as an empty column; the boundary must carry the
     // reason.
@@ -232,20 +212,6 @@ async fn a_content_id_from_another_message_does_not_resolve() {
     session.shutdown();
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_content_id_nothing_declared_does_not_resolve() {
-    // A miss is `None`, not a stall: a `cid:` with no matching part shows a broken image instead of
-    // waiting.
-    let (session, first, _second) = two_messages_with_inline_parts().await;
-    assert!(
-        session
-            .resolve_cid(first, "nobody@example.com".to_string())
-            .await
-            .is_none()
-    );
-    session.shutdown();
-}
-
 /// Recipients are read per open message, not carried on every row: a mailbox is never loaded into
 /// memory.
 async fn with_recipients(
@@ -306,23 +272,6 @@ async fn an_open_message_can_say_who_it_was_addressed_to() {
     assert_eq!(drawn.to, shared.to_line());
     assert_eq!(drawn.cc, shared.cc);
     assert_eq!(drawn.cc_label, shared.cc_toggle_label());
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_message_addressed_to_nobody_offers_no_recipient_lines_at_all() {
-    let (session, id) = with_recipients(&[], &[]).await;
-    let drawn = session.recipients(id).await.expect("a message");
-    assert_eq!(drawn.to, None);
-    assert_eq!(drawn.cc, None);
-    assert_eq!(drawn.cc_label, None);
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_message_that_is_not_in_the_store_has_no_recipients_rather_than_empty_ones() {
-    let (session, id) = with_recipients(&[(None, "bob@example.com")], &[]).await;
-    assert!(session.recipients(id + 4_242).await.is_none());
     session.shutdown();
 }
 
@@ -391,18 +340,6 @@ fn a_grant_can_be_seen_and_taken_back() {
     assert_eq!(left[0].subject, "example.net");
 }
 
-#[test]
-fn revoking_a_domain_does_not_need_to_be_told_it_is_one() {
-    // One entry point for both kinds, or a caller guessing the list would leave a grant in place
-    // while reporting it gone.
-    let session = a_session();
-    session.allow_domain("example.org".to_owned());
-
-    session.revoke_remote_images("example.org".to_owned());
-
-    assert!(session.remote_image_grants().is_empty());
-}
-
 const NEWSLETTER: &str = "<html><head><style>body { color: #222 }</style></head>\
     <body bgcolor=\"#f6f1e7\"><table width=\"640\"><tr><td><p>Issue 48</p></td></tr></table></body></html>";
 
@@ -457,30 +394,6 @@ async fn a_newsletter_opens_on_paper_and_can_be_switched_and_remembered() {
     assert_eq!(narrow.window_width, 655);
     assert_eq!(narrow.column_width, 575);
     assert!(narrow.folds_into_more);
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_kept_colour_is_guarded_in_the_document() {
-    let (session, id) = with_body_from(
-        "<p>Status: <span style=\"color:#990000\">URGENT</span></p>",
-        "ada@example.com",
-    )
-    .await;
-    let document = session.focus_reader_document(
-        id,
-        RemoteImagesFfi::Blocked,
-        Some(postio_ffi::TreatmentFfi::AppColours),
-        1440,
-    );
-    assert!(
-        document.html.contains("postio-kept-0"),
-        "the kept colour is a guarded class"
-    );
-    assert!(
-        document.html.contains("prefers-color-scheme: light"),
-        "scoped to where it reads"
-    );
     session.shutdown();
 }
 

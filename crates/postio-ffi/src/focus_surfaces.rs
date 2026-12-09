@@ -4,378 +4,218 @@
 
 use crate::session::{Session, SessionError, blocking};
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FocusHintFfi {
-    pub key: String,
-    /// "restore + never filter sender".
-    pub label: String,
-}
-
-impl From<postio_ui::hints::Hint> for FocusHintFfi {
-    fn from(hint: postio_ui::hints::Hint) -> Self {
-        FocusHintFfi {
-            key: hint.key,
-            label: hint.label,
-        }
+ffi_record! {
+    pub struct FocusHintFfi from postio_ui::hints::Hint {
+        pub key: String,
+        /// "restore + never filter sender".
+        pub label: String,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FilteredViewFfi {
-    pub title: String,
-    /// "Archived automatically · newest first".
-    pub subtitle: String,
-    /// Right of the tabs: "Nothing here is deleted automatically · …" (C4).
-    pub note: String,
-    /// "Sweep the inbox…": a click is `invoke("sweep_inbox")`.
-    pub sweep: String,
-    pub sweep_key: Option<String>,
-    /// The focused row's button: a click is `invoke("restore_filtered")`.
-    pub restore: String,
-    pub restore_key: Option<String>,
-    /// The tabs, `1` to `7`: a click is `invoke("filtered_tab_<n>")`.
-    pub tabs: Vec<FilteredTabFfi>,
-    pub rows: Vec<FilteredLineFfi>,
-    pub focused: Option<u32>,
-    /// Whether there may be more: `focus_filtered_more()` at the end.
-    pub more: bool,
-    pub footer: Vec<FocusHintFfi>,
-    pub bar: Option<FilteredBarFfi>,
-    pub empty: Option<String>,
-    /// The thread open under one of the rows, when one is; `focused` then
-    /// counts its children.
-    pub expanded: Option<FilteredSpliceFfi>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FilteredSpliceFfi {
-    pub anchor: u32,
-    /// One per message, oldest first, then the unsent reply.
-    pub children: Vec<crate::ChildRowFfi>,
-}
-
-/// The bar over Filtered while anything is selected. A verb's press is `invoke(command)`.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FilteredBarFfi {
-    pub summary: String,
-    /// The verbs, the first the one a selection is usually for.
-    pub actions: Vec<FilteredBarActionFfi>,
-    /// "x toggle", "J/K extend", "Esc clear".
-    pub hints: Vec<FocusHintFfi>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FilteredBarActionFfi {
-    /// The registry id a press invokes: "restore_filtered".
-    pub command: String,
-    pub label: String,
-    pub key: Option<String>,
-    pub primary: bool,
-}
-
-impl From<postio_focus::FilteredBar> for FilteredBarFfi {
-    fn from(bar: postio_focus::FilteredBar) -> Self {
-        FilteredBarFfi {
-            summary: bar.summary,
-            actions: bar
-                .actions
-                .into_iter()
-                .map(|action| FilteredBarActionFfi {
-                    command: action.command.as_str().to_owned(),
-                    label: action.label,
-                    key: action.key,
-                    primary: action.primary,
-                })
-                .collect(),
-            hints: bar.hints.into_iter().map(Into::into).collect(),
-        }
+ffi_record! {
+    pub struct FilteredViewFfi from postio_focus::FilteredView {
+        pub title: String,
+        /// "Archived automatically · newest first".
+        pub subtitle: String,
+        /// Right of the tabs: "Nothing here is deleted automatically · …" (C4).
+        pub note: String,
+        /// "Sweep the inbox…": a click is `invoke("sweep_inbox")`.
+        pub sweep: String,
+        pub sweep_key: Option<String>,
+        /// The focused row's button: a click is `invoke("restore_filtered")`.
+        pub restore: String,
+        pub restore_key: Option<String>,
+        /// The tabs, `1` to `7`: a click is `invoke("filtered_tab_<n>")`.
+        pub tabs: Vec<FilteredTabFfi> => vec,
+        pub rows: Vec<FilteredLineFfi> => vec,
+        pub focused: Option<u32>,
+        /// Whether there may be more: `focus_filtered_more()` at the end.
+        pub more: bool,
+        pub footer: Vec<FocusHintFfi> => vec,
+        pub bar: Option<FilteredBarFfi> => opt,
+        pub empty: Option<String>,
+        /// The thread open under one of the rows, when one is; `focused` then
+        /// counts its children.
+        pub expanded: Option<FilteredSpliceFfi> => opt,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FilteredTabFfi {
-    pub name: String,
-    pub count: u32,
-    pub key: Option<String>,
-    pub on: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FilteredLineFfi {
-    pub message: i64,
-    pub sender: String,
-    pub subject: String,
-    pub preview: Option<String>,
-    /// The reason pill: "notification · Forge".
-    pub pill: String,
-    pub time: String,
-    /// The day heading above it, on the first row of each day.
-    pub heading: Option<String>,
-    pub selected: bool,
-    /// How many messages its conversation holds; more than one opens in
-    /// place (`invoke("expand_thread")`).
-    pub messages: u32,
-}
-
-impl From<postio_focus::FilteredView> for FilteredViewFfi {
-    fn from(view: postio_focus::FilteredView) -> Self {
-        FilteredViewFfi {
-            title: view.title,
-            subtitle: view.subtitle,
-            note: view.note,
-            sweep: view.sweep,
-            sweep_key: view.sweep_key,
-            restore: view.restore,
-            restore_key: view.restore_key,
-            tabs: view
-                .tabs
-                .into_iter()
-                .map(|tab| FilteredTabFfi {
-                    name: tab.name,
-                    count: tab.count,
-                    key: tab.key,
-                    on: tab.on,
-                })
-                .collect(),
-            rows: view
-                .rows
-                .into_iter()
-                .map(|row| FilteredLineFfi {
-                    message: row.message.get(),
-                    sender: row.sender,
-                    subject: row.subject,
-                    preview: row.preview,
-                    pill: row.pill,
-                    time: row.time,
-                    heading: row.heading,
-                    selected: row.selected,
-                    messages: row.messages,
-                })
-                .collect(),
-            focused: view.focused,
-            more: view.more,
-            footer: view.footer.into_iter().map(Into::into).collect(),
-            bar: view.bar.map(Into::into),
-            empty: view.empty,
-            expanded: view.expanded.map(|splice| FilteredSpliceFfi {
-                anchor: splice.anchor,
-                children: splice
-                    .children
-                    .iter()
-                    .map(crate::ChildRowFfi::from)
-                    .collect(),
-            }),
-        }
+ffi_record! {
+    pub struct FilteredSpliceFfi from postio_focus::FilteredSplice {
+        pub anchor: u32,
+        /// One per message, oldest first, then the unsent reply.
+        pub children: Vec<crate::ChildRowFfi> => vec_ref,
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum DigestPageFfi {
-    Summary,
-    List,
-    Email,
-}
-
-impl From<postio_focus::DigestPage> for DigestPageFfi {
-    fn from(page: postio_focus::DigestPage) -> Self {
-        match page {
-            postio_focus::DigestPage::Summary => DigestPageFfi::Summary,
-            postio_focus::DigestPage::List => DigestPageFfi::List,
-            postio_focus::DigestPage::Email => DigestPageFfi::Email,
-        }
+ffi_record! {
+    /// The bar over Filtered while anything is selected. A verb's press is `invoke(command)`.
+    pub struct FilteredBarFfi from postio_focus::FilteredBar {
+        pub summary: String,
+        /// The verbs, the first the one a selection is usually for.
+        pub actions: Vec<FilteredBarActionFfi> => vec,
+        /// "x toggle", "J/K extend", "Esc clear".
+        pub hints: Vec<FocusHintFfi> => vec,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct DigestViewFfi {
-    pub delivery: i64,
-    pub page: DigestPageFfi,
-    /// "Weekly · Newsletters"; the email's subject on the email page.
-    pub title: String,
-    /// "14 messages from 6 senders · came due today 16:00"; "Source 2 of
-    /// 14" on the email page.
-    pub subtitle: String,
-    /// "Archive all 14": a click is `invoke("archive")`.
-    pub archive: String,
-    pub archive_key: Option<String>,
-    /// "Weekly, Sunday 09:00 · Edit rule and cadence": a click is
-    /// `invoke("digest_rule")`.
-    pub rule_line: String,
-    pub rule_key: Option<String>,
-    pub tabs: bool,
-    pub list_tab: String,
-    /// The key that switches: a click on a tab is `invoke("toggle_digest_summary")`.
-    pub tab_key: Option<String>,
-    pub rows: Vec<DigestLineFfi>,
-    /// Its row with the keyboard: what `D` and `U` act on.
-    pub focused: Option<u32>,
-    pub topics: Vec<DigestTopicFfi>,
-    /// The focused reference, in reading order (`DigestStatementFfi.index`).
-    pub focused_reference: Option<u32>,
-    pub card: Option<DigestCardFfi>,
-    pub footer: Option<String>,
-    /// The email on the email page: draw `reader_document(email.message)`
-    /// in the window, the banner over it, `excerpt` highlighted.
-    pub email: Option<DigestEmailFfi>,
-    /// The email page's "‹ Summary" (or "‹ 3 messages"): a click is
-    /// `invoke("back")`.
-    pub back: String,
-    pub back_key: Option<String>,
-    /// Whether what it holds is still being read.
-    pub loading: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct DigestLineFfi {
-    pub message: i64,
-    pub sender: String,
-    pub subject: String,
-    pub preview: Option<String>,
-    pub time: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct DigestTopicFfi {
-    /// "Rates · 3 statements from 2 messages".
-    pub heading: String,
-    pub statements: Vec<DigestStatementFfi>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct DigestStatementFfi {
-    /// Its place among every statement: what `focus_digest_reference`
-    /// takes, and `focused_reference` names.
-    pub index: u32,
-    /// Plain text, never markup (FR-174).
-    pub text: String,
-    pub number: u32,
-    pub message: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct DigestCardFfi {
-    /// "Reference 3 · Ada Moreno · The rate decision".
-    pub title: String,
-    /// "open the full email".
-    pub hint: String,
-    pub key: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct DigestEmailFfi {
-    pub message: i64,
-    /// The reference that cites it, when one does.
-    pub number: Option<u32>,
-    pub excerpt: Option<String>,
-    pub banner: Option<String>,
-}
-
-impl From<postio_focus::DigestView> for DigestViewFfi {
-    fn from(view: postio_focus::DigestView) -> Self {
-        DigestViewFfi {
-            delivery: view.delivery.get(),
-            page: view.page.into(),
-            title: view.title,
-            subtitle: view.subtitle,
-            archive: view.archive,
-            archive_key: view.archive_key,
-            rule_line: view.rule_line,
-            rule_key: view.rule_key,
-            tabs: view.tabs,
-            list_tab: view.list_tab,
-            tab_key: view.tab_key,
-            rows: view
-                .rows
-                .into_iter()
-                .map(|row| DigestLineFfi {
-                    message: row.message.get(),
-                    sender: row.sender,
-                    subject: row.subject,
-                    preview: row.preview,
-                    time: row.time,
-                })
-                .collect(),
-            focused: view.focused,
-            topics: view
-                .topics
-                .into_iter()
-                .map(|topic| DigestTopicFfi {
-                    heading: topic.heading,
-                    statements: topic
-                        .statements
-                        .into_iter()
-                        .map(|statement| DigestStatementFfi {
-                            index: statement.index,
-                            text: statement.text,
-                            number: statement.number,
-                            message: statement.message.get(),
-                        })
-                        .collect(),
-                })
-                .collect(),
-            focused_reference: view.focused_reference,
-            card: view.card.map(|card| DigestCardFfi {
-                title: card.title,
-                hint: card.hint,
-                key: card.key,
-            }),
-            footer: view.footer,
-            email: view.email.map(|email| DigestEmailFfi {
-                message: email.message.get(),
-                number: email.number,
-                excerpt: email.excerpt,
-                banner: email.banner,
-            }),
-            back: view.back,
-            back_key: view.back_key,
-            loading: view.loading,
-        }
+ffi_record! {
+    pub struct FilteredBarActionFfi from postio_focus::FilteredBarAction {
+        /// The registry id a press invokes: "restore_filtered".
+        pub command: String => string,
+        pub label: String,
+        pub key: Option<String>,
+        pub primary: bool,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ConfirmFfi {
-    /// What `focus_confirmed` names it by.
-    pub token: u64,
-    pub heading: String,
-    pub body: String,
-    pub confirm: String,
-    /// Draw the button as destructive rather than as the default.
-    pub destructive: bool,
-}
-
-impl From<postio_focus::Confirm> for ConfirmFfi {
-    fn from(confirm: postio_focus::Confirm) -> Self {
-        ConfirmFfi {
-            token: confirm.token,
-            heading: confirm.heading,
-            body: confirm.body,
-            confirm: confirm.confirm,
-            destructive: confirm.destructive,
-        }
+ffi_record! {
+    pub struct FilteredTabFfi from postio_focus::FilteredTab {
+        pub name: String,
+        pub count: u32,
+        pub key: Option<String>,
+        pub on: bool,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct RuleScheduleFfi {
-    /// Index into `RuleViewFfi.cadences`.
-    pub cadence: u32,
-    /// Index into `RuleViewFfi.weekdays`, for a weekly rule.
-    pub weekday: u32,
-    /// The day of the month from 0, for a monthly rule (0 to 27).
-    pub month_day: u32,
-    /// The time, 24-hour "HH:MM".
-    pub at: String,
+ffi_record! {
+    pub struct FilteredLineFfi from postio_focus::FilteredLine {
+        pub message: i64 => id,
+        pub sender: String,
+        pub subject: String,
+        pub preview: Option<String>,
+        /// The reason pill: "notification · Forge".
+        pub pill: String,
+        pub time: String,
+        /// The day heading above it, on the first row of each day.
+        pub heading: Option<String>,
+        pub selected: bool,
+        /// How many messages its conversation holds; more than one opens in
+        /// place (`invoke("expand_thread")`).
+        pub messages: u32,
+    }
 }
 
-impl From<postio_focus::RuleSchedule> for RuleScheduleFfi {
-    fn from(schedule: postio_focus::RuleSchedule) -> Self {
-        RuleScheduleFfi {
-            cadence: schedule.cadence as u32,
-            weekday: schedule.weekday as u32,
-            month_day: schedule.month_day as u32,
-            at: schedule.at,
-        }
+ffi_enum! {
+    pub enum DigestPageFfi from postio_focus::DigestPage {
+        Summary,
+        List,
+        Email,
+    }
+}
+
+ffi_record! {
+    pub struct DigestViewFfi from postio_focus::DigestView {
+        pub delivery: i64 => id,
+        pub page: DigestPageFfi => into,
+        /// "Weekly · Newsletters"; the email's subject on the email page.
+        pub title: String,
+        /// "14 messages from 6 senders · came due today 16:00"; "Source 2 of
+        /// 14" on the email page.
+        pub subtitle: String,
+        /// "Archive all 14": a click is `invoke("archive")`.
+        pub archive: String,
+        pub archive_key: Option<String>,
+        /// "Weekly, Sunday 09:00 · Edit rule and cadence": a click is
+        /// `invoke("digest_rule")`.
+        pub rule_line: String,
+        pub rule_key: Option<String>,
+        pub tabs: bool,
+        pub list_tab: String,
+        /// The key that switches: a click on a tab is `invoke("toggle_digest_summary")`.
+        pub tab_key: Option<String>,
+        pub rows: Vec<DigestLineFfi> => vec,
+        /// Its row with the keyboard: what `D` and `U` act on.
+        pub focused: Option<u32>,
+        pub topics: Vec<DigestTopicFfi> => vec,
+        /// The focused reference, in reading order (`DigestStatementFfi.index`).
+        pub focused_reference: Option<u32>,
+        pub card: Option<DigestCardFfi> => opt,
+        pub footer: Option<String>,
+        /// The email on the email page: draw `reader_document(email.message)`
+        /// in the window, the banner over it, `excerpt` highlighted.
+        pub email: Option<DigestEmailFfi> => opt,
+        /// The email page's "‹ Summary" (or "‹ 3 messages"): a click is
+        /// `invoke("back")`.
+        pub back: String,
+        pub back_key: Option<String>,
+        /// Whether what it holds is still being read.
+        pub loading: bool,
+    }
+}
+
+ffi_record! {
+    pub struct DigestLineFfi from postio_focus::DigestLine {
+        pub message: i64 => id,
+        pub sender: String,
+        pub subject: String,
+        pub preview: Option<String>,
+        pub time: String,
+    }
+}
+
+ffi_record! {
+    pub struct DigestTopicFfi from postio_focus::DigestTopic {
+        /// "Rates · 3 statements from 2 messages".
+        pub heading: String,
+        pub statements: Vec<DigestStatementFfi> => vec,
+    }
+}
+
+ffi_record! {
+    pub struct DigestStatementFfi from postio_focus::DigestStatement {
+        /// Its place among every statement: what `focus_digest_reference`
+        /// takes, and `focused_reference` names.
+        pub index: u32,
+        /// Plain text, never markup (FR-174).
+        pub text: String,
+        pub number: u32,
+        pub message: i64 => id,
+    }
+}
+
+ffi_record! {
+    pub struct DigestCardFfi from postio_focus::DigestCard {
+        /// "Reference 3 · Ada Moreno · The rate decision".
+        pub title: String,
+        /// "open the full email".
+        pub hint: String,
+        pub key: Option<String>,
+    }
+}
+
+ffi_record! {
+    pub struct DigestEmailFfi from postio_focus::DigestEmail {
+        pub message: i64 => id,
+        /// The reference that cites it, when one does.
+        pub number: Option<u32>,
+        pub excerpt: Option<String>,
+        pub banner: Option<String>,
+    }
+}
+
+ffi_record! {
+    pub struct ConfirmFfi from postio_focus::Confirm {
+        /// What `focus_confirmed` names it by.
+        pub token: u64,
+        pub heading: String,
+        pub body: String,
+        pub confirm: String,
+        /// Draw the button as destructive rather than as the default.
+        pub destructive: bool,
+    }
+}
+
+ffi_record! {
+    pub struct RuleScheduleFfi from postio_focus::RuleSchedule {
+        /// Index into `RuleViewFfi.cadences`.
+        pub cadence: u32 => as_u32,
+        /// Index into `RuleViewFfi.weekdays`, for a weekly rule.
+        pub weekday: u32 => as_u32,
+        /// The day of the month from 0, for a monthly rule (0 to 27).
+        pub month_day: u32 => as_u32,
+        /// The time, 24-hour "HH:MM".
+        pub at: String,
     }
 }
 
@@ -390,192 +230,117 @@ impl From<RuleScheduleFfi> for postio_focus::RuleSchedule {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct RuleViewFfi {
-    /// "Digest this sender", "Digest rule · Newsletters".
-    pub heading: String,
-    pub from_label: String,
-    /// The senders, as a plain line; `None` once the query field is up.
-    pub from: Option<String>,
-    /// The query field's text while it is up: set the field from it only
-    /// when it differs.
-    pub query: Option<String>,
-    pub placeholder: String,
-    /// "Match a list or a search instead…": a click is `focus_rule_match_instead()`.
-    pub match_instead: Option<String>,
-    /// "Digest mail like this": a click is `focus_rule_like_this()`.
-    pub like_this: Option<String>,
-    pub deliver_label: String,
-    pub schedule: RuleScheduleFfi,
-    pub cadences: Vec<String>,
-    pub weekdays: Vec<String>,
-    pub note: String,
-    /// "Create" or "Save": a click is `focus_rule_create()`.
-    pub create: String,
-    pub create_key: Option<String>,
-    /// "Would have caught 9 messages in the last 90 days", once read.
-    pub preview_heading: Option<String>,
-    pub preview: Vec<RulePreviewLineFfi>,
-    pub more: Option<String>,
-    /// Why the rule cannot be written as it stands.
-    pub error: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct RulePreviewLineFfi {
-    pub subject: String,
-    /// "Today", "Tue", "12 Sep".
-    pub day: String,
-}
-
-impl From<postio_focus::RuleView> for RuleViewFfi {
-    fn from(view: postio_focus::RuleView) -> Self {
-        RuleViewFfi {
-            heading: view.heading,
-            from_label: view.from_label,
-            from: view.from,
-            query: view.query,
-            placeholder: view.placeholder,
-            match_instead: view.match_instead,
-            like_this: view.like_this,
-            deliver_label: view.deliver_label,
-            schedule: view.schedule.into(),
-            cadences: view.cadences,
-            weekdays: view.weekdays,
-            note: view.note,
-            create: view.create,
-            create_key: view.create_key,
-            preview_heading: view.preview_heading,
-            preview: view
-                .preview
-                .into_iter()
-                .map(|line| RulePreviewLineFfi {
-                    subject: line.subject,
-                    day: line.day,
-                })
-                .collect(),
-            more: view.more,
-            error: view.error,
-        }
+ffi_record! {
+    pub struct RuleViewFfi from postio_focus::RuleView {
+        /// "Digest this sender", "Digest rule · Newsletters".
+        pub heading: String,
+        pub from_label: String,
+        /// The senders, as a plain line; `None` once the query field is up.
+        pub from: Option<String>,
+        /// The query field's text while it is up: set the field from it only
+        /// when it differs.
+        pub query: Option<String>,
+        pub placeholder: String,
+        /// "Match a list or a search instead…": a click is `focus_rule_match_instead()`.
+        pub match_instead: Option<String>,
+        /// "Digest mail like this": a click is `focus_rule_like_this()`.
+        pub like_this: Option<String>,
+        pub deliver_label: String,
+        pub schedule: RuleScheduleFfi => into,
+        pub cadences: Vec<String>,
+        pub weekdays: Vec<String>,
+        pub note: String,
+        /// "Create" or "Save": a click is `focus_rule_create()`.
+        pub create: String,
+        pub create_key: Option<String>,
+        /// "Would have caught 9 messages in the last 90 days", once read.
+        pub preview_heading: Option<String>,
+        pub preview: Vec<RulePreviewLineFfi> => vec,
+        pub more: Option<String>,
+        /// Why the rule cannot be written as it stands.
+        pub error: Option<String>,
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum CaptureModeFfi {
-    Task,
-    Note,
+ffi_record! {
+    pub struct RulePreviewLineFfi from postio_focus::RulePreviewLine {
+        pub subject: String,
+        /// "Today", "Tue", "12 Sep".
+        pub day: String,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CapturePickFfi {
-    /// "Today", "Mon", "None".
-    pub words: String,
-    /// The day, "YYYY-MM-DD"; `None` for no due day.
-    pub day: Option<String>,
+ffi_enum! {
+    pub enum CaptureModeFfi from postio_focus::CaptureMode {
+        Task,
+        Note,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CaptureProjectFfi {
-    /// What `focus_capture_project` takes.
-    pub token: u64,
-    /// Its name, or "Inbox".
-    pub name: String,
-    pub note: String,
-    /// "3 open".
-    pub open: String,
-    pub chosen: bool,
+ffi_record! {
+    pub struct CapturePickFfi from (pick: postio_focus::CapturePick) {
+        /// "Today", "Mon", "None".
+        pub words: String,
+        /// The day, "YYYY-MM-DD"; `None` for no due day.
+        pub day: Option<String> = pick.day.map(day),
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CaptureViewFfi {
-    /// Task or note: the segmented control, whose clicks are
-    /// `invoke("capture_task")` and `invoke("capture_note")`.
-    pub mode: CaptureModeFfi,
-    /// "From Ada · Quarterly review · Mon".
-    pub from: String,
-    pub field: String,
-    /// The text, verbatim: set the field from it only when it differs.
-    pub text: String,
-    pub subject_key: Option<String>,
-    pub has_due: bool,
-    pub due: Option<String>,
-    /// "Friday, 2 October 2026", "No due date".
-    pub due_label: String,
-    /// The quick picks: a click is `focus_capture_due(pick.day)`.
-    pub picks: Vec<CapturePickFfi>,
-    /// "Project · suggested: the subject names Review".
-    pub project_title: String,
-    pub project: String,
-    pub project_note: String,
-    /// `⌘P`'s keycap: `invoke("capture_change_project")` opens the list.
-    pub project_key: Option<String>,
-    pub projects_open: bool,
-    pub filter: String,
-    /// The projects the filter lets through, then the Inbox.
-    pub projects: Vec<CaptureProjectFfi>,
-    /// "This exact line will be appended".
-    pub preview_title: String,
-    pub preview: String,
-    pub footnote: String,
-    /// "Add task", "Add note": a click is `invoke("capture_write")`.
-    pub button: String,
-    pub button_key: Option<String>,
-    /// Why the vault could not be read or written.
-    pub error: Option<String>,
+ffi_record! {
+    pub struct CaptureProjectFfi from postio_focus::CaptureProject {
+        /// What `focus_capture_project` takes.
+        pub token: u64,
+        /// Its name, or "Inbox".
+        pub name: String,
+        pub note: String,
+        /// "3 open".
+        pub open: String,
+        pub chosen: bool,
+    }
+}
+
+ffi_record! {
+    pub struct CaptureViewFfi from (view: postio_focus::CaptureView) {
+        /// Task or note: the segmented control, whose clicks are
+        /// `invoke("capture_task")` and `invoke("capture_note")`.
+        pub mode: CaptureModeFfi => into,
+        /// "From Ada · Quarterly review · Mon".
+        pub from: String,
+        pub field: String,
+        /// The text, verbatim: set the field from it only when it differs.
+        pub text: String,
+        pub subject_key: Option<String>,
+        pub has_due: bool,
+        pub due: Option<String> = view.due.map(day),
+        /// "Friday, 2 October 2026", "No due date".
+        pub due_label: String,
+        /// The quick picks: a click is `focus_capture_due(pick.day)`.
+        pub picks: Vec<CapturePickFfi> => vec,
+        /// "Project · suggested: the subject names Review".
+        pub project_title: String,
+        pub project: String,
+        pub project_note: String,
+        /// `⌘P`'s keycap: `invoke("capture_change_project")` opens the list.
+        pub project_key: Option<String>,
+        pub projects_open: bool,
+        pub filter: String,
+        /// The projects the filter lets through, then the Inbox.
+        pub projects: Vec<CaptureProjectFfi> => vec,
+        /// "This exact line will be appended".
+        pub preview_title: String,
+        pub preview: String,
+        pub footnote: String,
+        /// "Add task", "Add note": a click is `invoke("capture_write")`.
+        pub button: String,
+        pub button_key: Option<String>,
+        /// Why the vault could not be read or written.
+        pub error: Option<String>,
+    }
 }
 
 /// A day, as it crosses: "YYYY-MM-DD".
 fn day(day: jiff::civil::Date) -> String {
     day.strftime("%Y-%m-%d").to_string()
-}
-
-impl From<postio_focus::CaptureView> for CaptureViewFfi {
-    fn from(view: postio_focus::CaptureView) -> Self {
-        CaptureViewFfi {
-            mode: match view.mode {
-                postio_focus::CaptureMode::Task => CaptureModeFfi::Task,
-                postio_focus::CaptureMode::Note => CaptureModeFfi::Note,
-            },
-            from: view.from,
-            field: view.field,
-            text: view.text,
-            subject_key: view.subject_key,
-            has_due: view.has_due,
-            due: view.due.map(day),
-            due_label: view.due_label,
-            picks: view
-                .picks
-                .into_iter()
-                .map(|pick| CapturePickFfi {
-                    words: pick.words,
-                    day: pick.day.map(day),
-                })
-                .collect(),
-            project_title: view.project_title,
-            project: view.project,
-            project_note: view.project_note,
-            project_key: view.project_key,
-            projects_open: view.projects_open,
-            filter: view.filter,
-            projects: view
-                .projects
-                .into_iter()
-                .map(|project| CaptureProjectFfi {
-                    token: project.token,
-                    name: project.name,
-                    note: project.note,
-                    open: project.open,
-                    chosen: project.chosen,
-                })
-                .collect(),
-            preview_title: view.preview_title,
-            preview: view.preview,
-            footnote: view.footnote,
-            button: view.button,
-            button_key: view.button_key,
-            error: view.error,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

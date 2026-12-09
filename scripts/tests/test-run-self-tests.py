@@ -26,6 +26,7 @@ Exit status: 0 all cases behaved, 1 otherwise.
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -108,9 +109,33 @@ def main() -> int:
 
         timed = base / "timed"
         timed.mkdir()
+        fake_clock = base / "clock"
+        fake_clock.write_text("1700000000\n", encoding="utf-8")
+        date_stub_dir = base / "date-stub"
+        date_stub_dir.mkdir()
+        real_date = shutil.which("date")
+        assert real_date, "date must be on PATH"
+        (date_stub_dir / "date").write_text(
+            f"#!/bin/sh\nif [ \"$1\" = \"+%s\" ]; then cat \"$FAKE_CLOCK\"; exit 0; fi\nexec {real_date} \"$@\"\n",
+            encoding="utf-8",
+        )
+        (date_stub_dir / "date").chmod(0o755)
         write(timed, "test-quick.py", PASSES)
-        write(timed, "test-slow.py", "import time\ntime.sleep(2)\nprint('ok')\n")
-        result = run(timed, base / "logs-timed")
+        write(
+            timed,
+            "test-slow.py",
+            "import os\nfrom pathlib import Path\n"
+            "p = Path(os.environ['FAKE_CLOCK'])\n"
+            "p.write_text(f'{int(p.read_text().strip()) + 5}\\n')\n"
+            "print('ok')\n",
+        )
+        result = patience.run(
+            ["bash", str(RUNNER), "--dir", str(timed), "--logs", str(base / "logs-timed"), "--jobs", "1"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env={**os.environ, "PATH": f"{date_stub_dir}:{os.environ.get('PATH', '')}", "FAKE_CLOCK": str(fake_clock)},
+        )
         out = result.stdout
         case(
             "it names the slowest self-tests with their seconds",

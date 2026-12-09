@@ -24,6 +24,7 @@ pub(crate) fn embed_in_background(
     models: &Arc<Models>,
     config: &FocusConfig,
     busy: &Arc<AtomicBool>,
+    #[cfg(feature = "test-support")] done: &tokio::sync::watch::Sender<u64>,
 ) {
     if busy.swap(true, Ordering::AcqRel) {
         return;
@@ -34,6 +35,8 @@ pub(crate) fn embed_in_background(
         config.clone(),
         Arc::clone(busy),
     );
+    #[cfg(feature = "test-support")]
+    let done = done.clone();
     inner.runtime().clone().spawn(async move {
         match embed_owed(&inner.wiring.database, &models, &config).await {
             Ok(0) => {}
@@ -48,6 +51,8 @@ pub(crate) fn embed_in_background(
             }
         }
         busy.store(false, Ordering::Release);
+        #[cfg(feature = "test-support")]
+        done.send_modify(|n| *n += 1);
     });
 }
 
@@ -265,7 +270,7 @@ pub(crate) struct QueryVectors {
     asking: std::sync::Mutex<std::collections::HashSet<(String, String)>>,
     nearest: std::sync::Mutex<std::collections::HashMap<(String, String), Vec<MessageId>>>,
     scanning: std::sync::Mutex<std::collections::HashSet<(String, String)>>,
-    #[cfg(test)]
+    #[cfg(feature = "test-support")]
     held: tokio::sync::Mutex<()>,
 }
 
@@ -274,7 +279,7 @@ impl QueryVectors {
         self.nearest.lock().expect("never poisoned").clear();
     }
 
-    #[cfg(test)]
+    #[cfg(feature = "test-support")]
     pub(crate) async fn hold_scans(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.held.lock().await
     }
@@ -319,7 +324,7 @@ pub(crate) fn nearest_of(
         query.input().to_owned(),
     );
     inner.runtime().clone().spawn(async move {
-        #[cfg(test)]
+        #[cfg(feature = "test-support")]
         let _held = meanings.held.lock().await;
         let scanned = async {
             let reader = database.read().await.ok()?;

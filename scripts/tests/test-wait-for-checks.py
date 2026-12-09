@@ -80,7 +80,10 @@ def run(
         bin_dir.mkdir()
         (bin_dir / "gh").write_text(GH_STUB, encoding="utf-8")
         (bin_dir / "git").write_text(GIT_STUB, encoding="utf-8")
-        for name in ("gh", "git"):
+        # wait-for-checks.sh tracks elapsed time by summing POLL per loop iteration rather than
+        # reading a wall clock, so a no-op sleep exercises the exact poll count instantaneously.
+        (bin_dir / "sleep").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+        for name in ("gh", "git", "sleep"):
             (bin_dir / name).chmod(0o755)
         (stub_dir / "diff").write_text("\n".join(diff) + "\n", encoding="utf-8")
         (stub_dir / "json").write_text("\n".join(json_replies) + "\n", encoding="utf-8")

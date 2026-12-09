@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use postio_host::Host;
 use postio_test_support::scaled;
@@ -34,16 +34,17 @@ fn a_changed_focus_section_reaches_the_running_host() {
     let path = dir.path().join("config.toml");
     std::fs::write(&path, "# my own notes\n").expect("a config file");
     let host = Arc::new(host_over(dir.path()));
-    let _following =
-        postio_tui::run::follow_focus_config(&host, &path).expect("the file is watched");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _following = postio_tui::run::follow_focus_config_notifying(&host, &path, move || {
+        let _ = tx.send(());
+    })
+    .expect("the file is watched");
     assert!(!host.focus_enabled());
 
     std::fs::write(&path, "[focus]\nfiltering = false\n").expect("an edit");
 
-    let deadline = Instant::now() + scaled(Duration::from_secs(10));
-    while !host.focus_enabled() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    rx.recv_timeout(scaled(Duration::from_secs(10)))
+        .expect("the watcher delivered the edit");
     assert!(host.focus_enabled(), "the edit reached enable_focus");
     host.stop();
 }

@@ -31,8 +31,6 @@ postio-body.workspace = true
 # Text out of attachments already on this machine, for search (spec 010
 # D10). A pure leaf; the indexer here runs it on the blocking pool.
 postio-extract.workspace = true
-postio-jmap.workspace = true
-postio-gmail.workspace = true
 postio-index.workspace = true
 postio-model.workspace = true
 # The database half. This crate is where SQLite is allowed; the view layer is

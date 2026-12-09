@@ -1,4 +1,4 @@
-use postio_ffi::{SectionFfi, Session, SessionOptions, SurfaceKindFfi, TodayScreenFfi, UiEvent};
+use postio_ffi::{SectionFfi, Session, SessionOptions, TodayScreenFfi, UiEvent};
 use postio_storage::repository::CalendarRepository;
 use postio_storage::test_support;
 
@@ -117,55 +117,6 @@ async fn mod_3_draws_today_in_its_parts_and_selects_the_third_tab() {
     session.shutdown();
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn pointing_at_a_row_puts_the_cursor_there() {
-    let session = with_an_all_day_item_today().await;
-    invoke(&session, "go_to_today").await;
-    drawn(&session, |_| true).await;
-
-    let s = session.clone();
-    tokio::task::spawn_blocking(move || s.focus_today_point(0))
-        .await
-        .expect("pointed");
-    let screen = drawn(&session, |screen| {
-        screen
-            .parts
-            .iter()
-            .any(|part| part.rows.iter().any(|row| row.cursor))
-    })
-    .await;
-    assert!(screen.parts[1].rows[0].cursor, "the offsite has the cursor");
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn mod_1_closes_today_and_says_mail() {
-    let session = with_an_all_day_item_today().await;
-    invoke(&session, "go_to_today").await;
-    drawn(&session, |_| true).await;
-
-    invoke(&session, "go_to_mail").await;
-    let (mut closed, mut mail) = (false, false);
-    assert!(
-        heard(&session, 20, |event| {
-            match event {
-                UiEvent::FocusCloseSurface {
-                    kind: SurfaceKindFfi::Today,
-                } => closed = true,
-                UiEvent::FocusSection {
-                    section: SectionFfi::Mail,
-                } => mail = true,
-                _ => {}
-            }
-            closed && mail
-        })
-        .await,
-        "closed {closed}, mail {mail}"
-    );
-    assert!(!session.focus_sections()[2].selected);
-    session.shutdown();
-}
-
 async fn the_today_demo() -> std::sync::Arc<Session> {
     let session = tokio::task::spawn_blocking(|| Session::open_demo("small:today".to_owned()))
         .await
@@ -223,31 +174,6 @@ async fn the_today_demo_hands_the_mac_the_widgets_with_their_words() {
         .find(|row| row.title == "Can you confirm the venue by Friday?")
         .expect("the seeded question waits");
     assert!(venue.detail.contains("Tamsin Okafor"), "{venue:?}");
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn done_on_a_bill_dismisses_it_and_the_part_goes_with_its_last_row() {
-    let session = the_today_demo().await;
-    let screen = drawn(&session, |screen| part(screen, "Bills due").is_some()).await;
-    let bill = part(&screen, "Bills due").expect("bills").rows[0].index;
-
-    point_at(&session, bill).await;
-    let on_bill = drawn(&session, |screen| {
-        part(screen, "Bills due").is_some_and(|part| part.rows[0].cursor)
-    })
-    .await;
-    assert!(
-        on_bill
-            .footer
-            .iter()
-            .any(|hint| hint.label == "dismiss bill"),
-        "{:?}",
-        on_bill.footer
-    );
-
-    invoke(&session, "archive").await;
-    drawn(&session, |screen| part(screen, "Bills due").is_none()).await;
     session.shutdown();
 }
 

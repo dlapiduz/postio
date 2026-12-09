@@ -99,55 +99,22 @@ impl DraftEditFfi {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum RewriteStyleFfi {
-    Shorter,
-    Friendlier,
-    MoreFormal,
-    Grammar,
-}
-
-impl From<postio_ui::compose::RewriteStyle> for RewriteStyleFfi {
-    fn from(style: postio_ui::compose::RewriteStyle) -> Self {
-        use postio_ui::compose::RewriteStyle as Style;
-        match style {
-            Style::Shorter => RewriteStyleFfi::Shorter,
-            Style::Friendlier => RewriteStyleFfi::Friendlier,
-            Style::MoreFormal => RewriteStyleFfi::MoreFormal,
-            Style::Grammar => RewriteStyleFfi::Grammar,
-        }
+ffi_enum! {
+    pub enum RewriteStyleFfi <-> postio_ui::compose::RewriteStyle {
+        Shorter,
+        Friendlier,
+        MoreFormal,
+        Grammar,
     }
 }
 
-impl From<RewriteStyleFfi> for postio_ui::compose::RewriteStyle {
-    fn from(style: RewriteStyleFfi) -> Self {
-        use postio_ui::compose::RewriteStyle as Style;
-        match style {
-            RewriteStyleFfi::Shorter => Style::Shorter,
-            RewriteStyleFfi::Friendlier => Style::Friendlier,
-            RewriteStyleFfi::MoreFormal => Style::MoreFormal,
-            RewriteStyleFfi::Grammar => Style::Grammar,
-        }
-    }
-}
-
-/// What taking a suggestion removes, in one undo step: nothing, the selection, or everything
-/// the person wrote.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ReplacingFfi {
-    Nothing,
-    Selection,
-    Draft,
-}
-
-impl From<postio_ui::compose::Replacing> for ReplacingFfi {
-    fn from(replacing: postio_ui::compose::Replacing) -> Self {
-        use postio_ui::compose::Replacing;
-        match replacing {
-            Replacing::Nothing => ReplacingFfi::Nothing,
-            Replacing::Selection => ReplacingFfi::Selection,
-            Replacing::Draft => ReplacingFfi::Draft,
-        }
+ffi_enum! {
+    /// What taking a suggestion removes, in one undo step: nothing, the selection, or everything
+    /// the person wrote.
+    pub enum ReplacingFfi from postio_ui::compose::Replacing {
+        Nothing,
+        Selection,
+        Draft,
     }
 }
 
@@ -210,69 +177,36 @@ pub fn plain_with_suggestion(
     format!("{written}\n\n{suggested}")
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ChooserCardFfi {
-    pub form: ForwardFormFfi,
-    pub key: Option<String>,
-    pub title: String,
-    pub detail: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ChooserFfi {
-    pub heading: String,
-    pub cards: Vec<ChooserCardFfi>,
-    pub selected: ForwardFormFfi,
-}
-
-impl From<postio_ui::compose::ChooserView> for ChooserFfi {
-    fn from(view: postio_ui::compose::ChooserView) -> Self {
-        ChooserFfi {
-            heading: view.heading,
-            cards: view
-                .cards
-                .into_iter()
-                .map(|card| ChooserCardFfi {
-                    form: card.form.into(),
-                    key: card.key,
-                    title: card.title,
-                    detail: card.detail,
-                })
-                .collect(),
-            selected: view.selected.into(),
-        }
+ffi_record! {
+    pub struct ChooserCardFfi from postio_ui::compose::ChooserCard {
+        pub form: ForwardFormFfi => into,
+        pub key: Option<String>,
+        pub title: String,
+        pub detail: String,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct BarActionFfi {
-    pub label: String,
-    pub key: Option<String>,
+ffi_record! {
+    pub struct ChooserFfi from postio_ui::compose::ChooserView {
+        pub heading: String,
+        pub cards: Vec<ChooserCardFfi> => vec,
+        pub selected: ForwardFormFfi => into,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct OlderReplyFfi {
-    pub title: String,
-    pub detail: String,
-    pub actions: Vec<BarActionFfi>,
-    pub newer_shown: bool,
+ffi_record! {
+    pub struct BarActionFfi from postio_ui::compose::BarAction {
+        pub label: String,
+        pub key: Option<String>,
+    }
 }
 
-impl From<postio_ui::compose::OlderReplyView> for OlderReplyFfi {
-    fn from(view: postio_ui::compose::OlderReplyView) -> Self {
-        OlderReplyFfi {
-            title: view.title,
-            detail: view.detail,
-            actions: view
-                .actions
-                .into_iter()
-                .map(|action| BarActionFfi {
-                    label: action.label,
-                    key: action.key,
-                })
-                .collect(),
-            newer_shown: view.newer_shown,
-        }
+ffi_record! {
+    pub struct OlderReplyFfi from postio_ui::compose::OlderReplyView {
+        pub title: String,
+        pub detail: String,
+        pub actions: Vec<BarActionFfi> => vec,
+        pub newer_shown: bool,
     }
 }
 

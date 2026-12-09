@@ -282,10 +282,10 @@ fn a_source_fetched_from_the_server_arrives_and_shows_its_bytes() {
             first.raw.state_line.as_deref(),
             Some("Fetching the message from Test…")
         );
-        let deadline = std::time::Instant::now() + patience();
-        loop {
-            match events.try_recv() {
-                Ok(envelope) => {
+        rt.block_on(async {
+            tokio::time::timeout(patience(), async {
+                loop {
+                    let envelope = events.recv().await.expect("host stays connected");
                     if let Event::BodyLoaded {
                         message: loaded,
                         sections: Sections::Whole,
@@ -293,18 +293,13 @@ fn a_source_fetched_from_the_server_arrives_and_shows_its_bytes() {
                     } = envelope.event
                         && loaded == message
                     {
-                        break;
+                        return;
                     }
                 }
-                Err(_) => {
-                    assert!(
-                        std::time::Instant::now() < deadline,
-                        "the whole message never arrived"
-                    );
-                    std::thread::sleep(std::time::Duration::from_millis(20));
-                }
-            }
-        }
+            })
+            .await
+        })
+        .expect("the whole message never arrived");
     }
     let shown = rt
         .block_on(client.source_view(message, false))
@@ -439,6 +434,7 @@ fn accepting_and_forgetting_a_key_are_store_writes_undo_takes_back() {
         postio_host::Host::start(scene.database.clone(), scene.blobs.clone(), |wiring| wiring)
             .expect("a host");
     let client = host.connect(postio_client::protocol::ClientKind::Test);
+    let events = client.events();
     let ada = postio_model::EmailAddress::new(None::<String>, "ada@example.com");
     let accepted = || {
         rt.block_on(async {
@@ -459,15 +455,19 @@ fn accepting_and_forgetting_a_key_are_store_writes_undo_takes_back() {
                 .map(|row| row.status)
         })
     };
-    let until = |what: &str, done: &dyn Fn() -> bool| {
-        let deadline = std::time::Instant::now() + patience();
-        while !done() {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "never happened: {what}"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
+    let hear = |what: &str, matches: fn(&postio_core::Event) -> bool| {
+        rt.block_on(async {
+            tokio::time::timeout(patience(), async {
+                loop {
+                    let envelope = events.recv().await.expect("host stays connected");
+                    if matches(&envelope.event) {
+                        return;
+                    }
+                }
+            })
+            .await
+        })
+        .unwrap_or_else(|_| panic!("never happened: {what}"));
     };
     rt.block_on(client.send(Command::AcceptKey {
         message: Some(signed),
@@ -475,9 +475,15 @@ fn accepting_and_forgetting_a_key_are_store_writes_undo_takes_back() {
         kept: None,
     }))
     .expect("accepted");
-    until("the key is accepted", &|| accepted().is_some());
+    hear("the key is accepted", |event| {
+        matches!(event, postio_core::Event::ActionCompleted { .. })
+    });
+    assert!(accepted().is_some(), "the key is accepted");
     rt.block_on(client.send(Command::Undo)).expect("undone");
-    until("undo takes the acceptance back", &|| accepted().is_none());
+    hear("undo takes the acceptance back", |event| {
+        matches!(event, postio_core::Event::UndoPerformed { .. })
+    });
+    assert!(accepted().is_none(), "undo takes the acceptance back");
 
     rt.block_on(client.send(Command::ForgetKey {
         message: Some(signed),
@@ -485,12 +491,15 @@ fn accepting_and_forgetting_a_key_are_store_writes_undo_takes_back() {
         kept: None,
     }))
     .expect("forgotten");
-    until("with the key gone the signature can't be checked", &|| {
-        status().as_deref() == Some("cant_check")
-    });
+    hear(
+        "with the key gone the signature can't be checked",
+        |event| matches!(event, postio_core::Event::ActionCompleted { .. }),
+    );
+    assert_eq!(status().as_deref(), Some("cant_check"));
     rt.block_on(client.send(Command::Undo)).expect("undone");
-    until("undo brings the key back", &|| {
-        status().as_deref() == Some("good")
+    hear("undo brings the key back", |event| {
+        matches!(event, postio_core::Event::UndoPerformed { .. })
     });
+    assert_eq!(status().as_deref(), Some("good"));
     host.stop();
 }

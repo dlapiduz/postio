@@ -79,6 +79,23 @@ pub fn follow_focus_config(
     host: &Arc<Host>,
     path: &std::path::Path,
 ) -> Option<postio_config::watch::ConfigWatcher> {
+    follow_focus_config_with(host, path, || {})
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn follow_focus_config_notifying(
+    host: &Arc<Host>,
+    path: &std::path::Path,
+    on_applied: impl Fn() + Send + 'static,
+) -> Option<postio_config::watch::ConfigWatcher> {
+    follow_focus_config_with(host, path, on_applied)
+}
+
+fn follow_focus_config_with(
+    host: &Arc<Host>,
+    path: &std::path::Path,
+    on_applied: impl Fn() + Send + 'static,
+) -> Option<postio_config::watch::ConfigWatcher> {
     let mut service = postio_core::ConfigService::load(path);
     let host = Arc::downgrade(host);
     postio_config::watch::ConfigWatcher::new(path, move |checked| {
@@ -93,6 +110,7 @@ pub fn follow_focus_config(
                 )
                 .with_remote_images_path(postio_ui::allowlist::RemoteImageAllowList::path()),
             );
+            on_applied();
         }
     })
     .inspect_err(|error| tracing::warn!(%error, "config will not be watched; edits need a restart"))

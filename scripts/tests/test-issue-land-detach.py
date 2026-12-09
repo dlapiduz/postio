@@ -78,7 +78,7 @@ def main() -> int:
         while time.monotonic() < deadline:
             if log.exists() and "issue-land exit" in log.read_text(encoding="utf-8"):
                 break
-            time.sleep(0.2)
+            time.sleep(0.01)
         text = log.read_text(encoding="utf-8") if log.exists() else ""
         case("the child ran and logged", "not an issue branch" in text,
              f"log:\n{text}")

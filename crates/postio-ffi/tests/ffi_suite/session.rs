@@ -8,18 +8,6 @@ fn session() -> Arc<Session> {
 }
 
 #[test]
-fn an_in_memory_session_opens_without_a_store_on_disk() {
-    let session = session();
-    // A session that reported success while holding nothing would pass every later assertion
-    // vacuously.
-    assert!(
-        session.is_open(),
-        "the session reported open but holds no store"
-    );
-    session.shutdown();
-}
-
-#[test]
 fn shutdown_is_idempotent() {
     // Swift can deliver a termination twice (a window close racing a quit); a panic would take the
     // process down in ordinary shutdown.
@@ -47,23 +35,6 @@ fn an_emitted_event_reaches_the_drain() {
         }
         other => panic!("expected MessageListChanged, got {other:?}"),
     }
-    session.shutdown();
-}
-
-#[test]
-fn an_unmodelled_event_becomes_other_rather_than_being_dropped() {
-    // Tier 2 is ignorable, not silent: an unmodelled event reaches Swift as `Other { kind }`, a log
-    // line rather than a lost event.
-    let session = session();
-    session.emit_for_test(postio_core::Event::MailboxesChanged { account: 1.into() });
-    let event = session.next_event_blocking().expect("an event arrives");
-    assert!(
-        matches!(
-            event,
-            UiEvent::MailboxesChanged { .. } | UiEvent::Other { .. }
-        ),
-        "an unmodelled event was dropped instead of surfacing: {event:?}"
-    );
     session.shutdown();
 }
 

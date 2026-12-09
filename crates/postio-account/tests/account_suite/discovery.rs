@@ -16,11 +16,12 @@ struct MockTransport {
     mx: Option<Vec<String>>,
     calls: Mutex<Vec<ProbeStep>>,
     requested: Mutex<Vec<(ProbeStep, String, Option<String>)>>,
-    stall: Option<Duration>,
+    stall: bool,
     /// Recorded per call (#57).
     saw_cancelled: Mutex<Vec<bool>>,
     /// Kept so the test can ask afterwards; a fresh token would look identical at call time.
     held: Mutex<Option<CancelToken>>,
+    called: tokio::sync::Notify,
 }
 
 impl MockTransport {
@@ -45,8 +46,18 @@ impl MockTransport {
 
     fn stalling() -> Self {
         Self {
-            stall: Some(Duration::from_secs(30)),
+            stall: true,
             ..Self::default()
+        }
+    }
+
+    async fn wait_called(&self, after: usize) {
+        while self.saw_cancelled.lock().unwrap().len() <= after {
+            let notified = self.called.notified();
+            if self.saw_cancelled.lock().unwrap().len() > after {
+                return;
+            }
+            notified.await;
         }
     }
 
@@ -59,8 +70,8 @@ impl MockTransport {
     }
 
     async fn maybe_stall(&self) {
-        if let Some(stall) = self.stall {
-            tokio::time::sleep(stall).await;
+        if self.stall {
+            std::future::pending::<()>().await;
         }
     }
 
@@ -74,6 +85,7 @@ impl MockTransport {
             .unwrap()
             .push(cancel.is_cancelled());
         *self.held.lock().unwrap() = Some(cancel.clone());
+        self.called.notify_waiters();
     }
 
     fn saw_cancelled_after_the_fact(&self) -> bool {
@@ -493,7 +505,7 @@ async fn probing_is_cancellable() {
         overall_timeout: Duration::from_secs(60),
         ..ProbeOptions::default()
     };
-    let probe = Probe::with_options(transport, options);
+    let probe = Probe::with_options(transport.clone(), options);
     let cancel = CancelToken::new();
 
     let handle = {
@@ -501,7 +513,7 @@ async fn probing_is_cancellable() {
         tokio::spawn(async move { probe.run("user@example.org", &cancel).await })
     };
 
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    transport.wait_called(0).await;
     cancel.cancel();
 
     let started = Instant::now();
@@ -535,6 +547,7 @@ async fn the_transport_is_handed_a_token_that_sees_the_cancellation() {
     let _ = probe.run("user@example.org", &cancel).await;
 
     let cancel = CancelToken::new();
+    let seen_before = transport.saw_cancelled().len();
     let handle = {
         let probe = Probe::with_options(
             transport.clone(),
@@ -547,7 +560,7 @@ async fn the_transport_is_handed_a_token_that_sees_the_cancellation() {
         let cancel = cancel.clone();
         tokio::spawn(async move { probe.run("user@example.org", &cancel).await })
     };
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    transport.wait_called(seen_before).await;
     cancel.cancel();
     let _ = handle.await.expect("the probe task did not panic");
 

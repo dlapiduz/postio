@@ -2,35 +2,18 @@ use postio_ui::source::{self, RawSegment, SourceView, Tab};
 
 use crate::session::{Session, SessionError};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SourceTabFfi {
-    Verification,
-    Headers,
-    Raw,
-}
-
-impl From<Tab> for SourceTabFfi {
-    fn from(tab: Tab) -> Self {
-        match tab {
-            Tab::Verification => SourceTabFfi::Verification,
-            Tab::Headers => SourceTabFfi::Headers,
-            Tab::Raw => SourceTabFfi::Raw,
-        }
+ffi_enum! {
+    pub enum SourceTabFfi from Tab {
+        Verification,
+        Headers,
+        Raw,
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SourceOverFfi {
-    List,
-    Message,
-}
-
-impl From<postio_focus::Over> for SourceOverFfi {
-    fn from(over: postio_focus::Over) -> Self {
-        match over {
-            postio_focus::Over::List => SourceOverFfi::List,
-            postio_focus::Over::Message => SourceOverFfi::Message,
-        }
+ffi_enum! {
+    pub enum SourceOverFfi from postio_focus::Over {
+        List,
+        Message,
     }
 }
 

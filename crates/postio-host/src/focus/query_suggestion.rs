@@ -16,14 +16,14 @@ const DEBOUNCE: Duration = Duration::from_millis(250);
 
 const MOST_RUN_AT_ONCE: u32 = 200;
 
-#[cfg(test)]
+#[cfg(feature = "test-support")]
 pub(crate) static RUN_AT_ONCE: std::sync::atomic::AtomicU32 =
     std::sync::atomic::AtomicU32::new(MOST_RUN_AT_ONCE);
 
 fn most_run_at_once() -> u32 {
-    #[cfg(test)]
+    #[cfg(feature = "test-support")]
     return RUN_AT_ONCE.load(std::sync::atomic::Ordering::Relaxed);
-    #[cfg(not(test))]
+    #[cfg(not(feature = "test-support"))]
     MOST_RUN_AT_ONCE
 }
 

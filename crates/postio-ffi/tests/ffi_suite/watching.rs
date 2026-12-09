@@ -1,5 +1,3 @@
-use std::time::{Duration, Instant};
-
 use postio_ffi::{FocusRowFfi, Session, UiEvent};
 
 use crate::focus::heard;
@@ -12,17 +10,25 @@ async fn the_cold_introduction() -> (std::sync::Arc<Session>, u32, FocusRowFfi) 
         .expect("opened")
         .expect("the watched demo");
     session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
-    let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(20));
-    loop {
-        let found = (0..session.focus_row_count())
+    let find = |session: &Session| {
+        (0..session.focus_row_count())
             .filter_map(|position| Some((position, session.focus_row_at(position)?)))
-            .find(|(_, row)| row.subject == SUBJECT);
-        if let Some((position, row)) = found {
-            return (session, position, row);
-        }
-        assert!(Instant::now() < deadline, "the introduction never landed");
-        tokio::time::sleep(Duration::from_millis(50)).await;
+            .find(|(_, row)| row.subject == SUBJECT)
+    };
+    if let Some((position, row)) = find(&session) {
+        return (session, position, row);
     }
+    let mut found = None;
+    assert!(
+        heard(&session, 20, |_| {
+            found = find(&session);
+            found.is_some()
+        })
+        .await,
+        "the introduction never landed"
+    );
+    let (position, row) = found.expect("the introduction landed");
+    (session, position, row)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -78,14 +84,13 @@ async fn a_flagged_message_says_what_it_asks_and_the_key_dismisses_it_for_good()
         .await,
         "the line is taken down at once"
     );
-    let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
-    while session
-        .focus_message_view(row.id, position, 1)
-        .warning
-        .is_some()
-    {
-        assert!(Instant::now() < deadline, "the dismissal was never kept");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    session.settle_focus_for_test().await;
+    assert!(
+        session
+            .focus_message_view(row.id, position, 1)
+            .warning
+            .is_none(),
+        "the dismissal was never kept"
+    );
     session.shutdown();
 }

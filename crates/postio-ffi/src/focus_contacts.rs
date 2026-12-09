@@ -4,179 +4,102 @@
 
 use crate::session::Session;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ContactArrivalFfi {
-    Inbox,
-    Digest,
-    Filtered,
-    Blocked,
-}
-
-impl From<ContactArrivalFfi> for postio_model::ContactArrival {
-    fn from(arrival: ContactArrivalFfi) -> Self {
-        match arrival {
-            ContactArrivalFfi::Inbox => Self::Inbox,
-            ContactArrivalFfi::Digest => Self::Digest,
-            ContactArrivalFfi::Filtered => Self::Filtered,
-            ContactArrivalFfi::Blocked => Self::Blocked,
-        }
+ffi_enum! {
+    pub enum ContactArrivalFfi <-> postio_model::ContactArrival {
+        Inbox,
+        Digest,
+        Filtered,
+        Blocked,
     }
 }
 
-impl From<postio_model::ContactArrival> for ContactArrivalFfi {
-    fn from(arrival: postio_model::ContactArrival) -> Self {
-        match arrival {
-            postio_model::ContactArrival::Inbox => Self::Inbox,
-            postio_model::ContactArrival::Digest => Self::Digest,
-            postio_model::ContactArrival::Filtered => Self::Filtered,
-            postio_model::ContactArrival::Blocked => Self::Blocked,
-        }
+ffi_record! {
+    pub struct AvatarFfi from postio_ui::contact_popover::Avatar {
+        /// Up to two letters, or the kind's glyph.
+        pub text: String,
+        /// The fill, `0xRRGGBB`.
+        pub rgb: u32,
+        /// A circle; otherwise a rounded square.
+        pub round: bool,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct AvatarFfi {
-    /// Up to two letters, or the kind's glyph.
-    pub text: String,
-    /// The fill, `0xRRGGBB`.
-    pub rgb: u32,
-    /// A circle; otherwise a rounded square.
-    pub round: bool,
+ffi_record! {
+    pub struct PopoverTileFfi from postio_ui::contact_popover::Tile {
+        /// "431", "today", "—".
+        pub value: String,
+        pub caption: String,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct PopoverTileFfi {
-    /// "431", "today", "—".
-    pub value: String,
-    pub caption: String,
+ffi_record! {
+    pub struct OpenLineFfi from postio_ui::contact_popover::OpenLine {
+        /// "Waiting on you", "Waiting on Ada".
+        pub label: String,
+        pub text: String,
+        /// Whether the move is the user's: the label is drawn in the accent.
+        pub yours: bool,
+        pub message: i64 => id,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct OpenLineFfi {
-    /// "Waiting on you", "Waiting on Ada".
-    pub label: String,
-    pub text: String,
-    /// Whether the move is the user's: the label is drawn in the accent.
-    pub yours: bool,
-    pub message: i64,
+ffi_record! {
+    pub struct ArrivalOptionFfi from postio_ui::contact_popover::ArrivalOption {
+        /// "Inbox", "Digest", "Filtered out".
+        pub label: String,
+        pub arrival: ContactArrivalFfi => into,
+        pub on: bool,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ArrivalOptionFfi {
-    /// "Inbox", "Digest", "Filtered out".
-    pub label: String,
-    pub arrival: ContactArrivalFfi,
-    pub on: bool,
+ffi_record! {
+    pub struct PopoverActionFfi from postio_ui::contact_popover::Action {
+        /// "All mail", "Write", "Open card".
+        pub label: String,
+        /// The command a click runs, by its stable id, through `invoke`.
+        pub command: String => string,
+        /// Its key as the keymap in force spells it.
+        pub key: Option<String>,
+        /// Drawn filled: the ↩ action.
+        pub primary: bool,
+        pub enabled: bool,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct PopoverActionFfi {
-    /// "All mail", "Write", "Open card".
-    pub label: String,
-    /// The command a click runs, by its stable id, through `invoke`.
-    pub command: String,
-    /// Its key as the keymap in force spells it.
-    pub key: Option<String>,
-    /// Drawn filled: the ↩ action.
-    pub primary: bool,
-    pub enabled: bool,
+ffi_record! {
+    pub struct PopoverIntroFfi from postio_ui::contact_popover::IntroView {
+        /// "Sent 1 message, today 13:47".
+        pub sent: String,
+        /// "Not saved yet. First email today; Ben Adeyemi is on copy."
+        pub status: String,
+        /// "From their signature"; none when the signature said nothing.
+        pub signature_title: Option<String>,
+        pub signature_lines: Vec<String>,
+        /// "Read on this Mac. Added only if you save."
+        pub signature_foot: Option<String>,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct PopoverIntroFfi {
-    /// "Sent 1 message, today 13:47".
-    pub sent: String,
-    /// "Not saved yet. First email today; Ben Adeyemi is on copy."
-    pub status: String,
-    /// "From their signature"; none when the signature said nothing.
-    pub signature_title: Option<String>,
-    pub signature_lines: Vec<String>,
-    /// "Read on this Mac. Added only if you save."
-    pub signature_foot: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ContactPopoverViewFfi {
-    pub address: String,
-    pub avatar: AvatarFfi,
-    pub name: String,
-    pub subline: String,
-    /// "Finance lead, Northwind Partners".
-    pub role: String,
-    pub tiles: Vec<PopoverTileFfi>,
-    pub open: Vec<OpenLineFfi>,
-    /// "Mail from Ada arrives in".
-    pub arrival_title: String,
-    pub arrival: Vec<ArrivalOptionFfi>,
-    /// All mail, Write, Open card; or Add contact, Not now, Ignore sender.
-    pub actions: Vec<PopoverActionFfi>,
-    /// For a sender not yet saved: in place of the tiles and open lines.
-    pub intro: Option<PopoverIntroFfi>,
-    /// The arrival control's own keys: "Left/Right" choose, "0" default
-    /// rules.
-    pub hints: Vec<crate::focus_surfaces::FocusHintFfi>,
-}
-
-impl From<postio_ui::contact_popover::PopoverView> for ContactPopoverViewFfi {
-    fn from(view: postio_ui::contact_popover::PopoverView) -> Self {
-        ContactPopoverViewFfi {
-            address: view.address,
-            avatar: AvatarFfi {
-                text: view.avatar.text,
-                rgb: view.avatar.rgb,
-                round: view.avatar.round,
-            },
-            name: view.name,
-            subline: view.subline,
-            role: view.role,
-            tiles: view
-                .tiles
-                .into_iter()
-                .map(|tile| PopoverTileFfi {
-                    value: tile.value,
-                    caption: tile.caption,
-                })
-                .collect(),
-            open: view
-                .open
-                .into_iter()
-                .map(|line| OpenLineFfi {
-                    label: line.label,
-                    text: line.text,
-                    yours: line.yours,
-                    message: line.message.get(),
-                })
-                .collect(),
-            arrival_title: view.arrival_title,
-            arrival: view
-                .arrival
-                .into_iter()
-                .map(|option| ArrivalOptionFfi {
-                    label: option.label,
-                    arrival: option.arrival.into(),
-                    on: option.on,
-                })
-                .collect(),
-            actions: view
-                .actions
-                .into_iter()
-                .map(|action| PopoverActionFfi {
-                    label: action.label,
-                    command: action.command.as_str().to_owned(),
-                    key: action.key,
-                    primary: action.primary,
-                    enabled: action.enabled,
-                })
-                .collect(),
-            intro: view.intro.map(|intro| PopoverIntroFfi {
-                sent: intro.sent,
-                status: intro.status,
-                signature_title: intro.signature_title,
-                signature_lines: intro.signature_lines,
-                signature_foot: intro.signature_foot,
-            }),
-            hints: view.hints.into_iter().map(Into::into).collect(),
-        }
+ffi_record! {
+    pub struct ContactPopoverViewFfi from postio_ui::contact_popover::PopoverView {
+        pub address: String,
+        pub avatar: AvatarFfi => into,
+        pub name: String,
+        pub subline: String,
+        /// "Finance lead, Northwind Partners".
+        pub role: String,
+        pub tiles: Vec<PopoverTileFfi> => vec,
+        pub open: Vec<OpenLineFfi> => vec,
+        /// "Mail from Ada arrives in".
+        pub arrival_title: String,
+        pub arrival: Vec<ArrivalOptionFfi> => vec,
+        /// All mail, Write, Open card; or Add contact, Not now, Ignore sender.
+        pub actions: Vec<PopoverActionFfi> => vec,
+        /// For a sender not yet saved: in place of the tiles and open lines.
+        pub intro: Option<PopoverIntroFfi> => opt,
+        /// The arrival control's own keys: "Left/Right" choose, "0" default
+        /// rules.
+        pub hints: Vec<crate::focus_surfaces::FocusHintFfi> => vec,
     }
 }
 
@@ -197,373 +120,193 @@ impl Session {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ContactTabFfi {
-    All,
-    People,
-    Companies,
-    Lists,
-    Automated,
-}
-
-impl From<ContactTabFfi> for postio_model::ContactTab {
-    fn from(tab: ContactTabFfi) -> Self {
-        match tab {
-            ContactTabFfi::All => Self::All,
-            ContactTabFfi::People => Self::People,
-            ContactTabFfi::Companies => Self::Companies,
-            ContactTabFfi::Lists => Self::Lists,
-            ContactTabFfi::Automated => Self::Automated,
-        }
+ffi_enum! {
+    pub enum ContactTabFfi <-> postio_model::ContactTab {
+        All,
+        People,
+        Companies,
+        Lists,
+        Automated,
     }
 }
 
-impl From<postio_model::ContactTab> for ContactTabFfi {
-    fn from(tab: postio_model::ContactTab) -> Self {
-        match tab {
-            postio_model::ContactTab::All => Self::All,
-            postio_model::ContactTab::People => Self::People,
-            postio_model::ContactTab::Companies => Self::Companies,
-            postio_model::ContactTab::Lists => Self::Lists,
-            postio_model::ContactTab::Automated => Self::Automated,
-        }
+ffi_record! {
+    pub struct ContactTabViewFfi from postio_ui::contacts_view::TabView {
+        /// Which; what a click says to `focus_contacts_tab`.
+        pub tab: ContactTabFfi => into,
+        /// "People".
+        pub title: String,
+        /// "612"; `None` for All.
+        pub count: Option<String>,
+        pub on: bool,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ContactTabViewFfi {
-    /// Which; what a click says to `focus_contacts_tab`.
-    pub tab: ContactTabFfi,
-    /// "People".
-    pub title: String,
-    /// "612"; `None` for All.
-    pub count: Option<String>,
-    pub on: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ContactReviewLineFfi {
-    pub lead: String,
-    pub text: String,
-    pub button: String,
-    pub key: Option<String>,
-    pub enabled: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ContactsStripFfi {
-    pub title: String,
-    /// `g c`.
-    pub key: Option<String>,
-    /// "1,533".
-    pub total: String,
-    pub tabs: Vec<ContactTabViewFfi>,
-    /// "Filter contacts".
-    pub filter_placeholder: String,
-    pub filter_key: Option<String>,
-    /// "New contact".
-    pub new_label: String,
-    pub new_key: Option<String>,
-    pub new_enabled: bool,
-    /// The review line; hidden when `None`.
-    pub review: Option<ContactReviewLineFfi>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ContactsFooterFfi {
-    pub hints: Vec<crate::focus_surfaces::FocusHintFfi>,
-    pub status: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ContactsViewFfi {
-    pub strip: ContactsStripFfi,
-    pub footer: ContactsFooterFfi,
-    pub total: u32,
-    pub filter: String,
-    pub loaded: bool,
-}
-
-impl From<postio_focus::ContactsView> for ContactsViewFfi {
-    fn from(view: postio_focus::ContactsView) -> Self {
-        ContactsViewFfi {
-            strip: ContactsStripFfi {
-                title: view.strip.title,
-                key: view.strip.key,
-                total: view.strip.total,
-                tabs: view
-                    .strip
-                    .tabs
-                    .into_iter()
-                    .map(|tab| ContactTabViewFfi {
-                        tab: tab.tab.into(),
-                        title: tab.title,
-                        count: tab.count,
-                        on: tab.on,
-                    })
-                    .collect(),
-                filter_placeholder: view.strip.filter_placeholder,
-                filter_key: view.strip.filter_key,
-                new_label: view.strip.new_label,
-                new_key: view.strip.new_key,
-                new_enabled: view.strip.new_enabled,
-                review: view.strip.review.map(|line| ContactReviewLineFfi {
-                    lead: line.lead,
-                    text: line.text,
-                    button: line.button,
-                    key: line.key,
-                    enabled: line.enabled,
-                }),
-            },
-            footer: ContactsFooterFfi {
-                hints: view.footer.hints.into_iter().map(Into::into).collect(),
-                status: view.footer.status,
-            },
-            total: view.total,
-            filter: view.filter,
-            loaded: view.loaded,
-        }
+ffi_record! {
+    pub struct ContactReviewLineFfi from postio_ui::contacts_view::ReviewLine {
+        pub lead: String,
+        pub text: String,
+        pub button: String,
+        pub key: Option<String>,
+        pub enabled: bool,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ContactRowViewFfi {
-    pub id: i64,
-    pub avatar: AvatarFfi,
-    pub name: String,
-    pub tag: Option<String>,
-    /// The address, with `+2`.
-    pub address: String,
-    pub when: String,
-    pub count_line: String,
-    pub letter: Option<String>,
-    pub marked: bool,
-}
-
-impl From<postio_ui::contacts_view::RowView> for ContactRowViewFfi {
-    fn from(row: postio_ui::contacts_view::RowView) -> Self {
-        ContactRowViewFfi {
-            id: row.id.get(),
-            avatar: row.avatar.into(),
-            name: row.name,
-            tag: row.tag,
-            address: row.address,
-            when: row.when,
-            count_line: row.count_line,
-            letter: row.letter.map(|letter| letter.to_string()),
-            marked: row.marked,
-        }
+ffi_record! {
+    pub struct ContactsStripFfi from postio_ui::contacts_view::StripView {
+        pub title: String,
+        /// `g c`.
+        pub key: Option<String>,
+        /// "1,533".
+        pub total: String,
+        pub tabs: Vec<ContactTabViewFfi> => vec,
+        /// "Filter contacts".
+        pub filter_placeholder: String,
+        pub filter_key: Option<String>,
+        /// "New contact".
+        pub new_label: String,
+        pub new_key: Option<String>,
+        pub new_enabled: bool,
+        /// The review line; hidden when `None`.
+        pub review: Option<ContactReviewLineFfi> => opt,
     }
 }
 
-impl From<postio_ui::contact_popover::Avatar> for AvatarFfi {
-    fn from(avatar: postio_ui::contact_popover::Avatar) -> Self {
-        AvatarFfi {
-            text: avatar.text,
-            rgb: avatar.rgb,
-            round: avatar.round,
-        }
+ffi_record! {
+    pub struct ContactsFooterFfi from postio_ui::contacts_view::FooterView {
+        pub hints: Vec<crate::focus_surfaces::FocusHintFfi> => vec,
+        pub status: String,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CardButtonFfi {
-    /// "Write".
-    pub label: String,
-    pub command: String,
-    pub key: Option<String>,
-    pub primary: bool,
-    pub enabled: bool,
+ffi_record! {
+    pub struct ContactsViewFfi from postio_focus::ContactsView {
+        pub strip: ContactsStripFfi => into,
+        pub footer: ContactsFooterFfi => into,
+        pub total: u32,
+        pub filter: String,
+        pub loaded: bool,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CardAddressFfi {
-    pub address: String,
-    pub primary: bool,
-    pub note: String,
-    /// "bounced 2 Sep".
-    pub bounced: Option<String>,
-    /// Whether it can be split off into a person of its own.
-    pub can_split: bool,
+ffi_record! {
+    pub struct ContactRowViewFfi from (row: postio_ui::contacts_view::RowView) {
+        pub id: i64 => id,
+        pub avatar: AvatarFfi => into,
+        pub name: String,
+        pub tag: Option<String>,
+        /// The address, with `+2`.
+        pub address: String,
+        pub when: String,
+        pub count_line: String,
+        pub letter: Option<String> = row.letter.map(|letter| letter.to_string()),
+        pub marked: bool,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CardSwitchFfi {
-    pub title: String,
-    pub note: String,
-    pub on: bool,
-    pub can_toggle: bool,
+ffi_record! {
+    pub struct CardButtonFfi from postio_ui::contacts_view::CardButton {
+        /// "Write".
+        pub label: String,
+        pub command: String => string,
+        pub key: Option<String>,
+        pub primary: bool,
+        pub enabled: bool,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CardMonthsFfi {
-    /// Twelve heights, oldest first, in thousandths of the tallest month
-    /// (0 to 1000).
-    pub bars: Vec<u16>,
-    /// "Oct 2025".
-    pub from: String,
-    /// "messages per month".
-    pub caption: String,
-    /// "Sep 2026".
-    pub to: String,
+ffi_record! {
+    pub struct CardAddressFfi from postio_ui::contacts_view::AddressLine {
+        pub address: String,
+        pub primary: bool,
+        pub note: String,
+        /// "bounced 2 Sep".
+        pub bounced: Option<String>,
+        /// Whether it can be split off into a person of its own.
+        pub can_split: bool,
+    }
 }
 
-/// A line of "Open between you" or "Recent issues".
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CardLineFfi {
-    pub label: String,
-    pub text: String,
-    /// "opened".
-    pub state: String,
-    pub yours: bool,
+ffi_record! {
+    pub struct CardSwitchFfi from (line: postio_ui::contacts_view::SwitchLine) {
+        pub title: String,
+        pub note: String,
+        pub on: bool,
+        pub can_toggle: bool = line.switch.is_some(),
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CardFileFfi {
-    /// `XLSX`.
-    pub kind: String,
-    pub name: String,
+ffi_record! {
+    pub struct CardMonthsFfi from (months: postio_ui::contacts_view::MonthStrip) {
+        /// Twelve heights, oldest first, in thousandths of the tallest month
+        /// (0 to 1000).
+        pub bars: Vec<u16> = months
+            .bars
+            .into_iter()
+            .map(|bar| (bar.clamp(0.0, 1.0) * 1000.0).round() as u16)
+            .collect(),
+        /// "Oct 2025".
+        pub from: String,
+        /// "messages per month".
+        pub caption: String,
+        /// "Sep 2026".
+        pub to: String,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ContactCardViewFfi {
-    pub id: i64,
-    pub avatar: AvatarFfi,
-    pub name: String,
-    pub role: String,
-    pub buttons: Vec<CardButtonFfi>,
-    pub addresses_title: String,
-    pub addresses: Vec<CardAddressFfi>,
-    /// "Also seen as ...".
-    pub also_seen: Option<String>,
-    /// "How mail from Ada arrives".
-    pub arrival_title: String,
-    pub arrival: Vec<ArrivalOptionFfi>,
-    pub switches: Vec<CardSwitchFfi>,
-    pub notes_title: String,
-    pub notes: Option<String>,
-    pub notes_foot: String,
-    pub stats_title: String,
-    pub tiles: Vec<PopoverTileFfi>,
-    pub months: CardMonthsFfi,
-    pub lines_title: String,
-    pub lines: Vec<CardLineFfi>,
-    pub files_title: Option<String>,
-    pub files: Vec<CardFileFfi>,
-    pub keys_title: Option<String>,
-    pub keys: Vec<CardKeyFfi>,
+ffi_record! {
+    /// A line of "Open between you" or "Recent issues".
+    pub struct CardLineFfi from postio_ui::contacts_view::CardLine {
+        pub label: String,
+        pub text: String,
+        /// "opened".
+        pub state: String,
+        pub yours: bool,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CardKeyFfi {
-    pub fingerprint: String,
-    pub text: String,
+ffi_record! {
+    pub struct CardFileFfi from postio_ui::contacts_view::FileChipView {
+        /// `XLSX`.
+        pub kind: String,
+        pub name: String,
+    }
 }
 
-impl From<postio_ui::contacts_view::CardView> for ContactCardViewFfi {
-    fn from(card: postio_ui::contacts_view::CardView) -> Self {
-        ContactCardViewFfi {
-            id: card.id.get(),
-            avatar: card.avatar.into(),
-            name: card.name,
-            role: card.role,
-            buttons: card
-                .buttons
-                .into_iter()
-                .map(|button| CardButtonFfi {
-                    label: button.label,
-                    command: button.command.as_str().to_owned(),
-                    key: button.key,
-                    primary: button.primary,
-                    enabled: button.enabled,
-                })
-                .collect(),
-            addresses_title: card.addresses_title,
-            addresses: card
-                .addresses
-                .into_iter()
-                .map(|line| CardAddressFfi {
-                    address: line.address,
-                    primary: line.primary,
-                    note: line.note,
-                    bounced: line.bounced,
-                    can_split: line.can_split,
-                })
-                .collect(),
-            also_seen: card.also_seen,
-            arrival_title: card.arrival_title,
-            arrival: card
-                .arrival
-                .into_iter()
-                .map(|option| ArrivalOptionFfi {
-                    label: option.label,
-                    arrival: option.arrival.into(),
-                    on: option.on,
-                })
-                .collect(),
-            switches: card
-                .switches
-                .into_iter()
-                .map(|line| CardSwitchFfi {
-                    title: line.title,
-                    note: line.note,
-                    on: line.on,
-                    can_toggle: line.switch.is_some(),
-                })
-                .collect(),
-            notes_title: card.notes_title,
-            notes: card.notes,
-            notes_foot: card.notes_foot,
-            stats_title: card.stats_title,
-            tiles: card
-                .tiles
-                .into_iter()
-                .map(|tile| PopoverTileFfi {
-                    value: tile.value,
-                    caption: tile.caption,
-                })
-                .collect(),
-            months: CardMonthsFfi {
-                bars: card
-                    .months
-                    .bars
-                    .into_iter()
-                    .map(|bar| (bar.clamp(0.0, 1.0) * 1000.0).round() as u16)
-                    .collect(),
-                from: card.months.from,
-                caption: card.months.caption,
-                to: card.months.to,
-            },
-            lines_title: card.lines_title,
-            lines: card
-                .lines
-                .into_iter()
-                .map(|line| CardLineFfi {
-                    label: line.label,
-                    text: line.text,
-                    state: line.state,
-                    yours: line.yours,
-                })
-                .collect(),
-            files_title: card.files_title,
-            files: card
-                .files
-                .into_iter()
-                .map(|file| CardFileFfi {
-                    kind: file.kind,
-                    name: file.name,
-                })
-                .collect(),
-            keys_title: card.keys_title,
-            keys: card
-                .keys
-                .into_iter()
-                .map(|key| CardKeyFfi {
-                    fingerprint: key.fingerprint,
-                    text: key.text,
-                })
-                .collect(),
-        }
+ffi_record! {
+    pub struct ContactCardViewFfi from postio_ui::contacts_view::CardView {
+        pub id: i64 => id,
+        pub avatar: AvatarFfi => into,
+        pub name: String,
+        pub role: String,
+        pub buttons: Vec<CardButtonFfi> => vec,
+        pub addresses_title: String,
+        pub addresses: Vec<CardAddressFfi> => vec,
+        /// "Also seen as ...".
+        pub also_seen: Option<String>,
+        /// "How mail from Ada arrives".
+        pub arrival_title: String,
+        pub arrival: Vec<ArrivalOptionFfi> => vec,
+        pub switches: Vec<CardSwitchFfi> => vec,
+        pub notes_title: String,
+        pub notes: Option<String>,
+        pub notes_foot: String,
+        pub stats_title: String,
+        pub tiles: Vec<PopoverTileFfi> => vec,
+        pub months: CardMonthsFfi => into,
+        pub lines_title: String,
+        pub lines: Vec<CardLineFfi> => vec,
+        pub files_title: Option<String>,
+        pub files: Vec<CardFileFfi> => vec,
+        pub keys_title: Option<String>,
+        pub keys: Vec<CardKeyFfi> => vec,
+    }
+}
+
+ffi_record! {
+    pub struct CardKeyFfi from postio_ui::contacts_view::KeyLine {
+        pub fingerprint: String,
+        pub text: String,
     }
 }
 

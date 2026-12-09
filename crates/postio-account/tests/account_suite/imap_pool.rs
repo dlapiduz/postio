@@ -85,7 +85,7 @@ async fn a_parked_connection_is_reused_rather_than_reopened() {
     assert_eq!(pool.stats().idle, 1);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test(start_paused = true)]
 async fn the_pool_never_exceeds_its_limit_under_concurrent_load() {
     let config = PoolConfig {
         max_connections: 3,
@@ -133,7 +133,7 @@ async fn the_pool_never_exceeds_its_limit_under_concurrent_load() {
     assert_eq!(pool.stats().capacity, 3);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn waiting_too_long_for_a_slot_is_a_timeout_and_a_retryable_one() {
     let config = PoolConfig {
         max_connections: 1,
@@ -175,7 +175,9 @@ async fn an_interactive_waiter_is_served_before_a_background_one_that_queued_fir
             tx.send("background").unwrap();
         })
     };
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    while pool.stats().waiting < 1 {
+        tokio::task::yield_now().await;
+    }
 
     let interactive = {
         let pool = Arc::clone(&pool);
@@ -184,7 +186,9 @@ async fn an_interactive_waiter_is_served_before_a_background_one_that_queued_fir
             tx.send("interactive").unwrap();
         })
     };
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    while pool.stats().waiting < 2 {
+        tokio::task::yield_now().await;
+    }
     assert_eq!(pool.stats().waiting, 2);
 
     drop(held);
@@ -259,7 +263,7 @@ async fn a_dead_connection_is_thrown_away_and_replaced() {
     assert_eq!(connector.log().tls.len(), 2);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_connection_parked_too_long_is_closed_rather_than_reused() {
     let config = PoolConfig {
         idle_timeout: Duration::from_millis(20),
@@ -272,7 +276,7 @@ async fn a_connection_parked_too_long_is_closed_rather_than_reused() {
         .unwrap();
     assert_eq!(pool.stats().idle, 1);
 
-    tokio::time::sleep(Duration::from_millis(40)).await;
+    tokio::time::advance(Duration::from_millis(40)).await;
     pool.execute(Priority::Interactive, async |_| Ok(()))
         .await
         .unwrap();
