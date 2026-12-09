@@ -13,6 +13,8 @@ pub const NO_DETAILS: &str = "No contact details in this message's signature";
 
 const QUOTE_CHARS: usize = 120;
 
+pub const ADD_EVENT: &str = "Add to calendar";
+
 pub fn event_banner(
     title: &str,
     day: jiff::civil::Date,
@@ -24,8 +26,8 @@ pub fn event_banner(
 ) -> BannerView {
     let mut parts = vec![
         format!(
-            "{}, {}{}",
-            day.strftime("%A %-d %B"),
+            "{} {}{}",
+            day.strftime("%a %-d %b"),
             crate::times::time(start),
             end.map(|end| format!("\u{2013}{}", crate::times::time(end)))
                 .unwrap_or_default()
@@ -41,7 +43,7 @@ pub fn event_banner(
             parts.join(" \u{b7} "),
             brief(quote)
         ),
-        action: "Add event".to_owned(),
+        action: ADD_EVENT.to_owned(),
         key: hints::key(keymap, CommandId::OpenMessage),
     }
 }
@@ -90,10 +92,10 @@ mod tests {
 
         assert_eq!(
             banner.text,
-            "Thursday 4 June, 15:00 \u{b7} Coffee with Tove \u{b7} the harbour cafe \
+            "Thu 4 Jun 15:00 \u{b7} Coffee with Tove \u{b7} the harbour cafe \
              \u{2014} \u{201c}Can we meet Thursday at 3 at the harbour cafe?\u{201d}"
         );
-        assert_eq!(banner.action, "Add event");
+        assert_eq!(banner.action, "Add to calendar");
         assert_eq!(banner.key.as_deref(), Some("Return"));
     }
 
@@ -112,7 +114,7 @@ mod tests {
         assert!(
             banner
                 .text
-                .starts_with("Friday 5 June, 10:00\u{2013}10:45 \u{b7} Review"),
+                .starts_with("Fri 5 Jun 10:00\u{2013}10:45 \u{b7} Review"),
             "{}",
             banner.text
         );

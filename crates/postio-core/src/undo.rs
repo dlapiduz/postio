@@ -125,7 +125,7 @@ impl UndoKind {
             UndoKind::Mute => "Muted the thread".to_owned(),
             UndoKind::Unmute => "Unmuted the thread".to_owned(),
             UndoKind::Split => "Split into its own thread".to_owned(),
-            UndoKind::AddEvent => "Event added".to_owned(),
+            UndoKind::AddEvent => "Added to calendar".to_owned(),
             UndoKind::SaveEvent => "Event saved".to_owned(),
             UndoKind::DeleteEvent => "Event deleted".to_owned(),
             UndoKind::MoveEvent => "Event moved".to_owned(),
@@ -209,6 +209,8 @@ pub struct UndoEntry {
     rows: Option<Rows>,
     #[serde(default)]
     folder: Option<String>,
+    #[serde(default)]
+    named: Option<String>,
     inverse: Vec<Command>,
 }
 
@@ -220,6 +222,7 @@ impl UndoEntry {
             count: messages.len(),
             rows: None,
             folder: None,
+            named: None,
             messages,
             inverse,
         }
@@ -235,6 +238,7 @@ impl UndoEntry {
             count,
             rows: None,
             folder: None,
+            named: None,
             inverse,
         }
     }
@@ -253,6 +257,13 @@ impl UndoEntry {
     #[must_use]
     pub fn into_folder(mut self, name: impl Into<String>) -> Self {
         self.folder = Some(name.into());
+        self
+    }
+
+    /// Says which event an added event is, so the toast does not leave the person guessing.
+    #[must_use]
+    pub fn naming(mut self, title: impl Into<String>) -> Self {
+        self.named = Some(title.into());
         self
     }
 
@@ -290,6 +301,11 @@ impl UndoEntry {
     /// Derived, not stored, so a coalesced unit describes itself correctly.
     pub fn description(&self) -> String {
         let shown = self.shown();
+        if let (UndoKind::AddEvent, Some(title)) = (self.kind, &self.named)
+            && !title.is_empty()
+        {
+            return format!("Added \u{201c}{title}\u{201d} to calendar");
+        }
         let said = self.kind.describe(shown.chosen, shown.holding);
         match &self.folder {
             Some(folder) => format!("{said} to {folder}"),
@@ -455,6 +471,16 @@ mod tests {
 
     fn entry(kind: UndoKind, id: i64) -> UndoEntry {
         UndoEntry::new(kind, vec![MessageId::new(id)], vec![Command::Undo])
+    }
+
+    #[test]
+    fn an_added_event_is_named_in_its_toast() {
+        let added = UndoEntry::bulk(UndoKind::AddEvent, 1, vec![Command::Undo]);
+        assert_eq!(added.description(), "Added to calendar");
+        assert_eq!(
+            added.naming("Flight to Lisbon").description(),
+            "Added \u{201c}Flight to Lisbon\u{201d} to calendar"
+        );
     }
 
     #[test]

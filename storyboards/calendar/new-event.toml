@@ -40,7 +40,7 @@ expect  = "Tab moves Calendar to the next one and says it was chosen with Tab; t
 id      = "saved"
 key     = "Return"
 check   = { app.focus.calendar.quick = { absent = true }, app.focus.calendar.cursor = "15:00 Dentist" }
-expect  = "The card is gone and Dentist is on Plan's Thursday 4 June column at 15:00, ringed, with the keyboard back on the grid. A toast says Event added, with Undo."
+expect  = "The card is gone and Dentist is on Plan's Thursday 4 June column at 15:00, ringed, with the keyboard back on the grid. A toast says Added to calendar, with Undo."
 
 [[step]]
 key     = "c"
