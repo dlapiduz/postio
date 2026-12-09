@@ -9,11 +9,12 @@ use postio_ui::contacts_sync::{ScopeChoice, SyncSheetView};
 use crate::Session;
 use crate::focus_contact_edit::EditButtonFfi;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SyncScopeFfi {
-    People,
-    PeopleAndCompanies,
-    Everything,
+ffi_enum! {
+    pub enum SyncScopeFfi from ScopeChoice {
+        People,
+        PeopleAndCompanies,
+        Everything,
+    }
 }
 
 impl From<SyncScopeFfi> for ScopeChoice {
@@ -22,16 +23,6 @@ impl From<SyncScopeFfi> for ScopeChoice {
             SyncScopeFfi::People => Self::People,
             SyncScopeFfi::PeopleAndCompanies => Self::PeopleAndCompanies,
             SyncScopeFfi::Everything => Self::Everything,
-        }
-    }
-}
-
-impl From<ScopeChoice> for SyncScopeFfi {
-    fn from(scope: ScopeChoice) -> Self {
-        match scope {
-            ScopeChoice::People => Self::People,
-            ScopeChoice::PeopleAndCompanies => Self::PeopleAndCompanies,
-            ScopeChoice::Everything => Self::Everything,
         }
     }
 }

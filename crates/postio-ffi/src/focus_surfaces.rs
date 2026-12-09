@@ -169,20 +169,11 @@ impl From<postio_focus::FilteredView> for FilteredViewFfi {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum DigestPageFfi {
-    Summary,
-    List,
-    Email,
-}
-
-impl From<postio_focus::DigestPage> for DigestPageFfi {
-    fn from(page: postio_focus::DigestPage) -> Self {
-        match page {
-            postio_focus::DigestPage::Summary => DigestPageFfi::Summary,
-            postio_focus::DigestPage::List => DigestPageFfi::List,
-            postio_focus::DigestPage::Email => DigestPageFfi::Email,
-        }
+ffi_enum! {
+    pub enum DigestPageFfi from postio_focus::DigestPage {
+        Summary,
+        List,
+        Email,
     }
 }
 

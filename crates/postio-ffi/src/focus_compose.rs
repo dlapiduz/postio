@@ -99,55 +99,22 @@ impl DraftEditFfi {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum RewriteStyleFfi {
-    Shorter,
-    Friendlier,
-    MoreFormal,
-    Grammar,
-}
-
-impl From<postio_ui::compose::RewriteStyle> for RewriteStyleFfi {
-    fn from(style: postio_ui::compose::RewriteStyle) -> Self {
-        use postio_ui::compose::RewriteStyle as Style;
-        match style {
-            Style::Shorter => RewriteStyleFfi::Shorter,
-            Style::Friendlier => RewriteStyleFfi::Friendlier,
-            Style::MoreFormal => RewriteStyleFfi::MoreFormal,
-            Style::Grammar => RewriteStyleFfi::Grammar,
-        }
+ffi_enum! {
+    pub enum RewriteStyleFfi <-> postio_ui::compose::RewriteStyle {
+        Shorter,
+        Friendlier,
+        MoreFormal,
+        Grammar,
     }
 }
 
-impl From<RewriteStyleFfi> for postio_ui::compose::RewriteStyle {
-    fn from(style: RewriteStyleFfi) -> Self {
-        use postio_ui::compose::RewriteStyle as Style;
-        match style {
-            RewriteStyleFfi::Shorter => Style::Shorter,
-            RewriteStyleFfi::Friendlier => Style::Friendlier,
-            RewriteStyleFfi::MoreFormal => Style::MoreFormal,
-            RewriteStyleFfi::Grammar => Style::Grammar,
-        }
-    }
-}
-
-/// What taking a suggestion removes, in one undo step: nothing, the selection, or everything
-/// the person wrote.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ReplacingFfi {
-    Nothing,
-    Selection,
-    Draft,
-}
-
-impl From<postio_ui::compose::Replacing> for ReplacingFfi {
-    fn from(replacing: postio_ui::compose::Replacing) -> Self {
-        use postio_ui::compose::Replacing;
-        match replacing {
-            Replacing::Nothing => ReplacingFfi::Nothing,
-            Replacing::Selection => ReplacingFfi::Selection,
-            Replacing::Draft => ReplacingFfi::Draft,
-        }
+ffi_enum! {
+    /// What taking a suggestion removes, in one undo step: nothing, the selection, or everything
+    /// the person wrote.
+    pub enum ReplacingFfi from postio_ui::compose::Replacing {
+        Nothing,
+        Selection,
+        Draft,
     }
 }
 

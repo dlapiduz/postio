@@ -9,27 +9,10 @@ use postio_ui::reader::document::{
 
 use crate::Session;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum TreatmentFfi {
-    AppColours,
-    Paper,
-}
-
-impl From<TreatmentFfi> for Treatment {
-    fn from(treatment: TreatmentFfi) -> Self {
-        match treatment {
-            TreatmentFfi::AppColours => Treatment::AppColours,
-            TreatmentFfi::Paper => Treatment::Paper,
-        }
-    }
-}
-
-impl From<Treatment> for TreatmentFfi {
-    fn from(treatment: Treatment) -> Self {
-        match treatment {
-            Treatment::AppColours => TreatmentFfi::AppColours,
-            Treatment::Paper => TreatmentFfi::Paper,
-        }
+ffi_enum! {
+    pub enum TreatmentFfi <-> Treatment {
+        AppColours,
+        Paper,
     }
 }
 

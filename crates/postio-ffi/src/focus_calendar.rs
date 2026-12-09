@@ -4,39 +4,20 @@ use postio_ui::calendar::screen::{self, CalendarScreen, GridView};
 use crate::focus_surfaces::FocusHintFfi;
 use crate::session::Session;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum CalendarViewFfi {
-    Day,
-    Plan,
-    Week,
-    Month,
-}
-
-impl From<GridView> for CalendarViewFfi {
-    fn from(view: GridView) -> Self {
-        match view {
-            GridView::Day => CalendarViewFfi::Day,
-            GridView::Plan => CalendarViewFfi::Plan,
-            GridView::Week => CalendarViewFfi::Week,
-            GridView::Month => CalendarViewFfi::Month,
-        }
+ffi_enum! {
+    pub enum CalendarViewFfi from GridView {
+        Day,
+        Plan,
+        Week,
+        Month,
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum WindowFfi {
-    Main,
-    Calendar,
-    Composer,
-}
-
-impl From<postio_focus::Window> for WindowFfi {
-    fn from(window: postio_focus::Window) -> Self {
-        match window {
-            postio_focus::Window::Main => WindowFfi::Main,
-            postio_focus::Window::Calendar => WindowFfi::Calendar,
-            postio_focus::Window::Composer => WindowFfi::Composer,
-        }
+ffi_enum! {
+    pub enum WindowFfi from postio_focus::Window {
+        Main,
+        Calendar,
+        Composer,
     }
 }
 
@@ -50,20 +31,11 @@ impl From<WindowFfi> for postio_focus::Window {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SectionFfi {
-    Mail,
-    Calendar,
-    Today,
-}
-
-impl From<postio_focus::Section> for SectionFfi {
-    fn from(section: postio_focus::Section) -> Self {
-        match section {
-            postio_focus::Section::Mail => SectionFfi::Mail,
-            postio_focus::Section::Calendar => SectionFfi::Calendar,
-            postio_focus::Section::Today => SectionFfi::Today,
-        }
+ffi_enum! {
+    pub enum SectionFfi from postio_focus::Section {
+        Mail,
+        Calendar,
+        Today,
     }
 }
 

@@ -3,20 +3,11 @@ use postio_ui::calendar::accounts::{AddAccountView, FieldView, OfferField, Offer
 
 use crate::Session;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum OfferFieldFfi {
-    Address,
-    Username,
-    Password,
-}
-
-impl From<OfferField> for OfferFieldFfi {
-    fn from(field: OfferField) -> Self {
-        match field {
-            OfferField::Address => Self::Address,
-            OfferField::Username => Self::Username,
-            OfferField::Password => Self::Password,
-        }
+ffi_enum! {
+    pub enum OfferFieldFfi from OfferField {
+        Address,
+        Username,
+        Password,
     }
 }
 
@@ -30,18 +21,10 @@ impl From<OfferFieldFfi> for OfferField {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum OfferActionFfi {
-    Manage,
-    AddMailAccount,
-}
-
-impl From<RowAction> for OfferActionFfi {
-    fn from(action: RowAction) -> Self {
-        match action {
-            RowAction::Manage => Self::Manage,
-            RowAction::AddMailAccount => Self::AddMailAccount,
-        }
+ffi_enum! {
+    pub enum OfferActionFfi from RowAction {
+        Manage,
+        AddMailAccount,
     }
 }
 

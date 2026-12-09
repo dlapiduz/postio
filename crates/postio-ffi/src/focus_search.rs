@@ -26,20 +26,11 @@ impl From<postio_focus::DropdownState> for DropdownStateFfi {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum RunStyleFfi {
-    Plain,
-    Strong,
-    Mono,
-}
-
-impl From<postio_focus::RunStyle> for RunStyleFfi {
-    fn from(style: postio_focus::RunStyle) -> Self {
-        match style {
-            postio_focus::RunStyle::Plain => RunStyleFfi::Plain,
-            postio_focus::RunStyle::Strong => RunStyleFfi::Strong,
-            postio_focus::RunStyle::Mono => RunStyleFfi::Mono,
-        }
+ffi_enum! {
+    pub enum RunStyleFfi from postio_focus::RunStyle {
+        Plain,
+        Strong,
+        Mono,
     }
 }
 
@@ -241,12 +232,13 @@ fn key_hint(hint: postio_ui::hints::Hint) -> KeyHintFfi {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ResultsTabFfi {
-    Conversations,
-    Files,
-    People,
-    Events,
+ffi_enum! {
+    pub enum ResultsTabFfi from postio_search::results::ResultsTab {
+        Conversations,
+        Files,
+        People,
+        Events,
+    }
 }
 
 impl From<ResultsTabFfi> for postio_search::results::ResultsTab {
@@ -256,18 +248,6 @@ impl From<ResultsTabFfi> for postio_search::results::ResultsTab {
             ResultsTabFfi::Files => Self::Files,
             ResultsTabFfi::People => Self::People,
             ResultsTabFfi::Events => Self::Events,
-        }
-    }
-}
-
-impl From<postio_search::results::ResultsTab> for ResultsTabFfi {
-    fn from(tab: postio_search::results::ResultsTab) -> Self {
-        use postio_search::results::ResultsTab;
-        match tab {
-            ResultsTab::Conversations => ResultsTabFfi::Conversations,
-            ResultsTab::Files => ResultsTabFfi::Files,
-            ResultsTab::People => ResultsTabFfi::People,
-            ResultsTab::Events => ResultsTabFfi::Events,
         }
     }
 }
@@ -298,47 +278,16 @@ impl From<postio_search::results::ConversationOrder> for ConversationOrderFfi {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum FilterKindFfi {
-    From,
-    To,
-    Date,
-    Anywhere,
-    Label,
-    Attachment,
-    HasAction,
-    Unread,
-}
-
-impl From<postio_ui::search_view::FilterKind> for FilterKindFfi {
-    fn from(kind: postio_ui::search_view::FilterKind) -> Self {
-        use postio_ui::search_view::FilterKind;
-        match kind {
-            FilterKind::From => FilterKindFfi::From,
-            FilterKind::To => FilterKindFfi::To,
-            FilterKind::Date => FilterKindFfi::Date,
-            FilterKind::Anywhere => FilterKindFfi::Anywhere,
-            FilterKind::Label => FilterKindFfi::Label,
-            FilterKind::Attachment => FilterKindFfi::Attachment,
-            FilterKind::HasAction => FilterKindFfi::HasAction,
-            FilterKind::Unread => FilterKindFfi::Unread,
-        }
-    }
-}
-
-impl From<FilterKindFfi> for postio_ui::search_view::FilterKind {
-    fn from(kind: FilterKindFfi) -> Self {
-        use postio_ui::search_view::FilterKind;
-        match kind {
-            FilterKindFfi::From => FilterKind::From,
-            FilterKindFfi::To => FilterKind::To,
-            FilterKindFfi::Date => FilterKind::Date,
-            FilterKindFfi::Anywhere => FilterKind::Anywhere,
-            FilterKindFfi::Label => FilterKind::Label,
-            FilterKindFfi::Attachment => FilterKind::Attachment,
-            FilterKindFfi::HasAction => FilterKind::HasAction,
-            FilterKindFfi::Unread => FilterKind::Unread,
-        }
+ffi_enum! {
+    pub enum FilterKindFfi <-> postio_ui::search_view::FilterKind {
+        From,
+        To,
+        Date,
+        Anywhere,
+        Label,
+        Attachment,
+        HasAction,
+        Unread,
     }
 }
 
@@ -549,24 +498,13 @@ pub struct FilesHeaderFfi {
     pub note: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum FilePreviewFfi {
-    Sheet,
-    Page,
-    Slides,
-    Image,
-    Text,
-}
-
-impl From<postio_focus::FilePreview> for FilePreviewFfi {
-    fn from(preview: postio_focus::FilePreview) -> Self {
-        match preview {
-            postio_focus::FilePreview::Sheet => FilePreviewFfi::Sheet,
-            postio_focus::FilePreview::Page => FilePreviewFfi::Page,
-            postio_focus::FilePreview::Slides => FilePreviewFfi::Slides,
-            postio_focus::FilePreview::Image => FilePreviewFfi::Image,
-            postio_focus::FilePreview::Text => FilePreviewFfi::Text,
-        }
+ffi_enum! {
+    pub enum FilePreviewFfi from postio_focus::FilePreview {
+        Sheet,
+        Page,
+        Slides,
+        Image,
+        Text,
     }
 }
 

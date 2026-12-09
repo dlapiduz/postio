@@ -126,14 +126,15 @@ pub fn sign_in_scopes(address: String) -> ScopesFfi {
     }
 }
 
-/// How a connection is secured, as discovery found it: flattening to a bool once turned a
-/// provider's STARTTLS answer into a TLS dial (#534).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SecurityFfi {
-    Tls,
-    StartTls,
-    /// Unencrypted -- what a provider's loopback answer can say.
-    None,
+ffi_enum! {
+    /// How a connection is secured, as discovery found it: flattening to a bool once turned a
+    /// provider's STARTTLS answer into a TLS dial (#534).
+    pub enum SecurityFfi from postio_model::TransportSecurity {
+        Tls,
+        StartTls,
+        /// Unencrypted -- what a provider's loopback answer can say.
+        None,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -193,14 +194,15 @@ impl std::fmt::Debug for NewAccountFfi {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SyncWindowFfi {
-    /// About a month.
-    LastMonth,
-    /// A year, the field's own default.
-    LastYear,
-    /// No cap.
-    Everything,
+ffi_enum! {
+    pub enum SyncWindowFfi from postio_ui::onboarding::SyncWindow {
+        /// About a month.
+        LastMonth,
+        /// A year, the field's own default.
+        LastYear,
+        /// No cap.
+        Everything,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -209,17 +211,6 @@ pub struct SyncWindowChoiceFfi {
     pub label: String,
     pub estimate: String,
     pub recommended: bool,
-}
-
-impl From<postio_ui::onboarding::SyncWindow> for SyncWindowFfi {
-    fn from(window: postio_ui::onboarding::SyncWindow) -> Self {
-        use postio_ui::onboarding::SyncWindow as W;
-        match window {
-            W::LastMonth => Self::LastMonth,
-            W::LastYear => Self::LastYear,
-            W::Everything => Self::Everything,
-        }
-    }
 }
 
 impl From<SyncWindowFfi> for postio_ui::onboarding::SyncWindow {
@@ -252,17 +243,6 @@ pub fn write_initial_sync_window(window: SyncWindowFfi) -> Option<String> {
     postio_ui::onboarding::write_sync_window(window.into())
         .err()
         .map(|error| format!("Postio could not save how far back to sync: {error}"))
-}
-
-impl From<postio_model::TransportSecurity> for SecurityFfi {
-    fn from(security: postio_model::TransportSecurity) -> Self {
-        use postio_model::TransportSecurity as S;
-        match security {
-            S::Tls => Self::Tls,
-            S::StartTls => Self::StartTls,
-            S::None => Self::None,
-        }
-    }
 }
 
 impl From<SecurityFfi> for postio_model::TransportSecurity {

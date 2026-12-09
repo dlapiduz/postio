@@ -8,30 +8,21 @@ use postio_ui::calendar::settings::{
 
 use crate::Session;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SyncStateFfi {
-    Healthy,
-    Unreached,
-    Broken,
-    Waiting,
-}
-
-impl From<SyncState> for SyncStateFfi {
-    fn from(state: SyncState) -> Self {
-        match state {
-            SyncState::Healthy => SyncStateFfi::Healthy,
-            SyncState::Unreached => SyncStateFfi::Unreached,
-            SyncState::Broken => SyncStateFfi::Broken,
-            SyncState::Waiting => SyncStateFfi::Waiting,
-        }
+ffi_enum! {
+    pub enum SyncStateFfi from SyncState {
+        Healthy,
+        Unreached,
+        Broken,
+        Waiting,
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SyncActionFfi {
-    SyncNow,
-    Show,
-    UpdatePassword,
+ffi_enum! {
+    pub enum SyncActionFfi from SyncAction {
+        SyncNow,
+        Show,
+        UpdatePassword,
+    }
 }
 
 impl SyncActionFfi {
@@ -40,16 +31,6 @@ impl SyncActionFfi {
             SyncActionFfi::SyncNow => SyncAction::SyncNow.label(),
             SyncActionFfi::Show => SyncAction::Show.label(),
             SyncActionFfi::UpdatePassword => SyncAction::UpdatePassword.label(),
-        }
-    }
-}
-
-impl From<SyncAction> for SyncActionFfi {
-    fn from(action: SyncAction) -> Self {
-        match action {
-            SyncAction::SyncNow => SyncActionFfi::SyncNow,
-            SyncAction::Show => SyncActionFfi::Show,
-            SyncAction::UpdatePassword => SyncActionFfi::UpdatePassword,
         }
     }
 }
@@ -96,27 +77,10 @@ impl From<settings::OffRow> for CalendarOffRowFfi {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum CalendarDefaultFfi {
-    WorkHours,
-    OutsideWorkHours,
-}
-
-impl From<CalendarDefault> for CalendarDefaultFfi {
-    fn from(value: CalendarDefault) -> Self {
-        match value {
-            CalendarDefault::WorkHours => CalendarDefaultFfi::WorkHours,
-            CalendarDefault::OutsideWorkHours => CalendarDefaultFfi::OutsideWorkHours,
-        }
-    }
-}
-
-impl From<CalendarDefaultFfi> for CalendarDefault {
-    fn from(value: CalendarDefaultFfi) -> Self {
-        match value {
-            CalendarDefaultFfi::WorkHours => CalendarDefault::WorkHours,
-            CalendarDefaultFfi::OutsideWorkHours => CalendarDefault::OutsideWorkHours,
-        }
+ffi_enum! {
+    pub enum CalendarDefaultFfi <-> CalendarDefault {
+        WorkHours,
+        OutsideWorkHours,
     }
 }
 

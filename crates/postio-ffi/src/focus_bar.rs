@@ -5,18 +5,10 @@
 use crate::mailbox::MailboxRoleFfi;
 use crate::session::Session;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum BarModeFfi {
-    Search,
-    Commands,
-}
-
-impl From<postio_focus::BarMode> for BarModeFfi {
-    fn from(mode: postio_focus::BarMode) -> Self {
-        match mode {
-            postio_focus::BarMode::Search => BarModeFfi::Search,
-            postio_focus::BarMode::Commands => BarModeFfi::Commands,
-        }
+ffi_enum! {
+    pub enum BarModeFfi from postio_focus::BarMode {
+        Search,
+        Commands,
     }
 }
 
@@ -28,23 +20,12 @@ pub struct BarSelectFfi {
     pub end: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum BarLineKindFfi {
-    Heading,
-    Hint,
-    Command,
-    Correspondent,
-}
-
-impl From<postio_focus::BarLineKind> for BarLineKindFfi {
-    fn from(kind: postio_focus::BarLineKind) -> Self {
-        use postio_focus::BarLineKind as Kind;
-        match kind {
-            Kind::Heading => BarLineKindFfi::Heading,
-            Kind::Hint => BarLineKindFfi::Hint,
-            Kind::Command => BarLineKindFfi::Command,
-            Kind::Correspondent => BarLineKindFfi::Correspondent,
-        }
+ffi_enum! {
+    pub enum BarLineKindFfi from postio_focus::BarLineKind {
+        Heading,
+        Hint,
+        Command,
+        Correspondent,
     }
 }
 

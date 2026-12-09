@@ -4,25 +4,13 @@
 
 use crate::session::Session;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum PickerKindFfi {
-    Snooze,
-    Remind,
-    Label,
-    Move,
-    NewFolder,
-}
-
-impl From<postio_focus::PickerKind> for PickerKindFfi {
-    fn from(kind: postio_focus::PickerKind) -> Self {
-        use postio_focus::PickerKind as Kind;
-        match kind {
-            Kind::Snooze => PickerKindFfi::Snooze,
-            Kind::Remind => PickerKindFfi::Remind,
-            Kind::Label => PickerKindFfi::Label,
-            Kind::Move => PickerKindFfi::Move,
-            Kind::NewFolder => PickerKindFfi::NewFolder,
-        }
+ffi_enum! {
+    pub enum PickerKindFfi from postio_focus::PickerKind {
+        Snooze,
+        Remind,
+        Label,
+        Move,
+        NewFolder,
     }
 }
 
@@ -51,21 +39,13 @@ impl From<postio_focus::Anchor> for PickerAnchorFfi {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum PickerFieldFfi {
-    /// A date typed in words, under the rows. It takes the keyboard on
-    /// `FocusPickerField` (`Tab`); until then the number keys are the
-    /// picker's.
-    Date,
-    Filter,
-}
-
-impl From<postio_focus::PickerField> for PickerFieldFfi {
-    fn from(field: postio_focus::PickerField) -> Self {
-        match field {
-            postio_focus::PickerField::Date => PickerFieldFfi::Date,
-            postio_focus::PickerField::Filter => PickerFieldFfi::Filter,
-        }
+ffi_enum! {
+    pub enum PickerFieldFfi from postio_focus::PickerField {
+        /// A date typed in words, under the rows. It takes the keyboard on
+        /// `FocusPickerField` (`Tab`); until then the number keys are the
+        /// picker's.
+        Date,
+        Filter,
     }
 }
 

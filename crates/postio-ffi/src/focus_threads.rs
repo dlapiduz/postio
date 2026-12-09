@@ -1,10 +1,11 @@
 //! Threads in Focus's list: a thread row and its children cross with the words they draw, composed
 //! by `postio_ui`; ids as `i64`.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ChevronFfi {
-    Collapsed,
-    Expanded,
+ffi_enum! {
+    pub enum ChevronFfi from postio_ui::focus_row::Chevron {
+        Collapsed,
+        Expanded,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -72,15 +73,6 @@ impl From<postio_ui::scope::FooterView> for FooterViewFfi {
                 .map(|(cap, label)| FooterKeyFfi { cap, label })
                 .collect(),
             note: view.note,
-        }
-    }
-}
-
-impl From<postio_ui::focus_row::Chevron> for ChevronFfi {
-    fn from(chevron: postio_ui::focus_row::Chevron) -> Self {
-        match chevron {
-            postio_ui::focus_row::Chevron::Collapsed => ChevronFfi::Collapsed,
-            postio_ui::focus_row::Chevron::Expanded => ChevronFfi::Expanded,
         }
     }
 }

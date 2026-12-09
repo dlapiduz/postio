@@ -28,19 +28,10 @@ pub struct SettingsSectionFfi {
     pub stored_in: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum GroupFfi {
-    Mail,
-    Application,
-}
-
-impl From<postio_ui::settings::Group> for GroupFfi {
-    fn from(group: postio_ui::settings::Group) -> Self {
-        use postio_ui::settings::Group;
-        match group {
-            Group::Mail => GroupFfi::Mail,
-            Group::Application => GroupFfi::Application,
-        }
+ffi_enum! {
+    pub enum GroupFfi from postio_ui::settings::Group {
+        Mail,
+        Application,
     }
 }
 
@@ -62,18 +53,20 @@ pub struct SettingsStatusFfi {
     pub status_line: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum DensityFfi {
-    Airy,
-    Comfortable,
-    Compact,
+ffi_enum! {
+    pub enum DensityFfi <-> Density {
+        Airy,
+        Comfortable,
+        Compact,
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ThemeFfi {
-    System,
-    Light,
-    Dark,
+ffi_enum! {
+    pub enum ThemeFfi <-> Theme {
+        System,
+        Light,
+        Dark,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -84,10 +77,11 @@ pub struct AppearanceFfi {
     pub sender_avatars: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SignaturePlacementFfi {
-    AboveQuote,
-    BelowQuote,
+ffi_enum! {
+    pub enum SignaturePlacementFfi <-> SignaturePlacement {
+        AboveQuote,
+        BelowQuote,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -140,24 +134,27 @@ pub fn settings_handoff_label(configured: String) -> String {
     postio_ui::handoff::button_label(&configured)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum CheckForMailFfi {
-    Idle,
-    Poll,
-    Manual,
+ffi_enum! {
+    pub enum CheckForMailFfi <-> CheckForMail {
+        Idle,
+        Poll,
+        Manual,
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum BodyFetchFfi {
-    Lazy,
-    Eager,
+ffi_enum! {
+    pub enum BodyFetchFfi <-> BodyFetch {
+        Lazy,
+        Eager,
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum AttachmentFetchFfi {
-    OnOpen,
-    Eager,
-    Never,
+ffi_enum! {
+    pub enum AttachmentFetchFfi <-> AttachmentFetch {
+        OnOpen,
+        Eager,
+        Never,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -618,11 +615,12 @@ pub fn settings_patch_syncing(text: String, syncing: SyncingFfi) -> Result<Strin
     })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ModelKindFfi {
-    None,
-    System,
-    Runtime,
+ffi_enum! {
+    pub enum ModelKindFfi from postio_ui::model_settings::Choice {
+        None,
+        System,
+        Runtime,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -653,17 +651,6 @@ pub enum SystemModelStateFfi {
 pub struct ModelWordsFfi {
     pub endpoint_label: String,
     pub model_label: String,
-}
-
-impl From<postio_ui::model_settings::Choice> for ModelKindFfi {
-    fn from(choice: postio_ui::model_settings::Choice) -> Self {
-        use postio_ui::model_settings::Choice;
-        match choice {
-            Choice::None => ModelKindFfi::None,
-            Choice::System => ModelKindFfi::System,
-            Choice::Runtime => ModelKindFfi::Runtime,
-        }
-    }
 }
 
 /// `offers_system` is the Mac app saying macOS can have the model; macOS is not asked about it here.
@@ -1028,46 +1015,6 @@ pub enum SettingsError {
     Invalid { message: String },
 }
 
-impl From<Density> for DensityFfi {
-    fn from(density: Density) -> Self {
-        match density {
-            Density::Airy => DensityFfi::Airy,
-            Density::Comfortable => DensityFfi::Comfortable,
-            Density::Compact => DensityFfi::Compact,
-        }
-    }
-}
-
-impl From<DensityFfi> for Density {
-    fn from(density: DensityFfi) -> Self {
-        match density {
-            DensityFfi::Airy => Density::Airy,
-            DensityFfi::Comfortable => Density::Comfortable,
-            DensityFfi::Compact => Density::Compact,
-        }
-    }
-}
-
-impl From<Theme> for ThemeFfi {
-    fn from(theme: Theme) -> Self {
-        match theme {
-            Theme::System => ThemeFfi::System,
-            Theme::Light => ThemeFfi::Light,
-            Theme::Dark => ThemeFfi::Dark,
-        }
-    }
-}
-
-impl From<ThemeFfi> for Theme {
-    fn from(theme: ThemeFfi) -> Self {
-        match theme {
-            ThemeFfi::System => Theme::System,
-            ThemeFfi::Light => Theme::Light,
-            ThemeFfi::Dark => Theme::Dark,
-        }
-    }
-}
-
 /// Resolved by `postio_config::paths`; a frontend that guessed would edit a file nothing loads.
 #[uniffi::export]
 pub fn settings_path() -> Result<String, SettingsError> {
@@ -1146,80 +1093,4 @@ pub fn row_actions() -> Vec<RowActionFfi> {
             title: action.title().to_string(),
         })
         .collect()
-}
-
-impl From<SignaturePlacement> for SignaturePlacementFfi {
-    fn from(placement: SignaturePlacement) -> Self {
-        match placement {
-            SignaturePlacement::AboveQuote => SignaturePlacementFfi::AboveQuote,
-            SignaturePlacement::BelowQuote => SignaturePlacementFfi::BelowQuote,
-        }
-    }
-}
-
-impl From<SignaturePlacementFfi> for SignaturePlacement {
-    fn from(placement: SignaturePlacementFfi) -> Self {
-        match placement {
-            SignaturePlacementFfi::AboveQuote => SignaturePlacement::AboveQuote,
-            SignaturePlacementFfi::BelowQuote => SignaturePlacement::BelowQuote,
-        }
-    }
-}
-
-impl From<CheckForMail> for CheckForMailFfi {
-    fn from(value: CheckForMail) -> Self {
-        match value {
-            CheckForMail::Idle => CheckForMailFfi::Idle,
-            CheckForMail::Poll => CheckForMailFfi::Poll,
-            CheckForMail::Manual => CheckForMailFfi::Manual,
-        }
-    }
-}
-
-impl From<CheckForMailFfi> for CheckForMail {
-    fn from(value: CheckForMailFfi) -> Self {
-        match value {
-            CheckForMailFfi::Idle => CheckForMail::Idle,
-            CheckForMailFfi::Poll => CheckForMail::Poll,
-            CheckForMailFfi::Manual => CheckForMail::Manual,
-        }
-    }
-}
-
-impl From<BodyFetch> for BodyFetchFfi {
-    fn from(value: BodyFetch) -> Self {
-        match value {
-            BodyFetch::Lazy => BodyFetchFfi::Lazy,
-            BodyFetch::Eager => BodyFetchFfi::Eager,
-        }
-    }
-}
-
-impl From<BodyFetchFfi> for BodyFetch {
-    fn from(value: BodyFetchFfi) -> Self {
-        match value {
-            BodyFetchFfi::Lazy => BodyFetch::Lazy,
-            BodyFetchFfi::Eager => BodyFetch::Eager,
-        }
-    }
-}
-
-impl From<AttachmentFetch> for AttachmentFetchFfi {
-    fn from(value: AttachmentFetch) -> Self {
-        match value {
-            AttachmentFetch::OnOpen => AttachmentFetchFfi::OnOpen,
-            AttachmentFetch::Eager => AttachmentFetchFfi::Eager,
-            AttachmentFetch::Never => AttachmentFetchFfi::Never,
-        }
-    }
-}
-
-impl From<AttachmentFetchFfi> for AttachmentFetch {
-    fn from(value: AttachmentFetchFfi) -> Self {
-        match value {
-            AttachmentFetchFfi::OnOpen => AttachmentFetch::OnOpen,
-            AttachmentFetchFfi::Eager => AttachmentFetch::Eager,
-            AttachmentFetchFfi::Never => AttachmentFetch::Never,
-        }
-    }
 }

@@ -24,24 +24,13 @@ pub struct ExternalContactFfi {
     pub address: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ContactKindFfi {
-    Person,
-    Company,
-    List,
-    Newsletter,
-    Automated,
-}
-
-impl From<postio_model::ContactKind> for ContactKindFfi {
-    fn from(kind: postio_model::ContactKind) -> Self {
-        match kind {
-            postio_model::ContactKind::Person => Self::Person,
-            postio_model::ContactKind::Company => Self::Company,
-            postio_model::ContactKind::List => Self::List,
-            postio_model::ContactKind::Newsletter => Self::Newsletter,
-            postio_model::ContactKind::Automated => Self::Automated,
-        }
+ffi_enum! {
+    pub enum ContactKindFfi from postio_model::ContactKind {
+        Person,
+        Company,
+        List,
+        Newsletter,
+        Automated,
     }
 }
 

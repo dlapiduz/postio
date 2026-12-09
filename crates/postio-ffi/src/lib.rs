@@ -2,6 +2,9 @@
 //! macOS app with no stability promise (ADR 0019).
 //! It has no macOS-specific code, so `cargo test -p postio-ffi` runs on Linux.
 
+#[macro_use]
+mod macros;
+
 mod account;
 mod agent_access;
 mod compose;

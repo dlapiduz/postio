@@ -4,12 +4,13 @@
 
 use crate::session::Session;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ContactArrivalFfi {
-    Inbox,
-    Digest,
-    Filtered,
-    Blocked,
+ffi_enum! {
+    pub enum ContactArrivalFfi from postio_model::ContactArrival {
+        Inbox,
+        Digest,
+        Filtered,
+        Blocked,
+    }
 }
 
 impl From<ContactArrivalFfi> for postio_model::ContactArrival {
@@ -19,17 +20,6 @@ impl From<ContactArrivalFfi> for postio_model::ContactArrival {
             ContactArrivalFfi::Digest => Self::Digest,
             ContactArrivalFfi::Filtered => Self::Filtered,
             ContactArrivalFfi::Blocked => Self::Blocked,
-        }
-    }
-}
-
-impl From<postio_model::ContactArrival> for ContactArrivalFfi {
-    fn from(arrival: postio_model::ContactArrival) -> Self {
-        match arrival {
-            postio_model::ContactArrival::Inbox => Self::Inbox,
-            postio_model::ContactArrival::Digest => Self::Digest,
-            postio_model::ContactArrival::Filtered => Self::Filtered,
-            postio_model::ContactArrival::Blocked => Self::Blocked,
         }
     }
 }
@@ -197,13 +187,14 @@ impl Session {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ContactTabFfi {
-    All,
-    People,
-    Companies,
-    Lists,
-    Automated,
+ffi_enum! {
+    pub enum ContactTabFfi from postio_model::ContactTab {
+        All,
+        People,
+        Companies,
+        Lists,
+        Automated,
+    }
 }
 
 impl From<ContactTabFfi> for postio_model::ContactTab {
@@ -214,18 +205,6 @@ impl From<ContactTabFfi> for postio_model::ContactTab {
             ContactTabFfi::Companies => Self::Companies,
             ContactTabFfi::Lists => Self::Lists,
             ContactTabFfi::Automated => Self::Automated,
-        }
-    }
-}
-
-impl From<postio_model::ContactTab> for ContactTabFfi {
-    fn from(tab: postio_model::ContactTab) -> Self {
-        match tab {
-            postio_model::ContactTab::All => Self::All,
-            postio_model::ContactTab::People => Self::People,
-            postio_model::ContactTab::Companies => Self::Companies,
-            postio_model::ContactTab::Lists => Self::Lists,
-            postio_model::ContactTab::Automated => Self::Automated,
         }
     }
 }

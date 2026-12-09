@@ -5,26 +5,14 @@ use postio_ui::calendar::quick_add::QuickAddView;
 use crate::Session;
 use crate::focus_surfaces::FocusHintFfi;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum EditorFieldFfi {
-    Title,
-    Starts,
-    Ends,
-    Location,
-    People,
-    Notes,
-}
-
-impl From<EditorField> for EditorFieldFfi {
-    fn from(field: EditorField) -> Self {
-        match field {
-            EditorField::Title => Self::Title,
-            EditorField::Starts => Self::Starts,
-            EditorField::Ends => Self::Ends,
-            EditorField::Location => Self::Location,
-            EditorField::People => Self::People,
-            EditorField::Notes => Self::Notes,
-        }
+ffi_enum! {
+    pub enum EditorFieldFfi from EditorField {
+        Title,
+        Starts,
+        Ends,
+        Location,
+        People,
+        Notes,
     }
 }
 
@@ -41,20 +29,11 @@ impl From<EditorFieldFfi> for EditorField {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum EditScopeFfi {
-    This,
-    ThisAndFollowing,
-    All,
-}
-
-impl From<EditScope> for EditScopeFfi {
-    fn from(scope: EditScope) -> Self {
-        match scope {
-            EditScope::This => Self::This,
-            EditScope::ThisAndFollowing => Self::ThisAndFollowing,
-            EditScope::All => Self::All,
-        }
+ffi_enum! {
+    pub enum EditScopeFfi from EditScope {
+        This,
+        ThisAndFollowing,
+        All,
     }
 }
 
