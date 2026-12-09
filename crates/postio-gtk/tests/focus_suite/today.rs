@@ -143,22 +143,29 @@ pub fn todays_footer_draws_keys_as_mail_does_not_as_names() {
         fixture.file_from_ada("Hello", "Hi", 5).await;
         let (window, _client) = fixture.open().await;
         support::deliver_with(&window, "3", gtk::gdk::ModifierType::CONTROL_MASK);
-        assert!(crate::settle_until(async || window.today().is_some()).await);
-        let caps: Vec<String> = support::with_class(&window, "postio-keyhint")
-            .into_iter()
-            .filter(|cap| cap.is_mapped())
-            .filter_map(|cap| {
-                cap.downcast_ref::<gtk::Label>()
-                    .map(|l| l.text().to_string())
-            })
-            .collect();
+        let caps = || -> Vec<String> {
+            support::with_class(&window, "postio-keyhint")
+                .into_iter()
+                .filter(|cap| cap.is_mapped())
+                .filter_map(|cap| {
+                    cap.downcast_ref::<gtk::Label>()
+                        .map(|label| label.text().to_string())
+                })
+                .collect()
+        };
         assert!(
-            caps.iter().any(|cap| cap == "\u{21b5}") && caps.iter().any(|cap| cap == "Esc"),
-            "Today's footer says {caps:?}"
+            crate::settle_until(async || {
+                let caps = caps();
+                caps.iter().any(|cap| cap == "\u{21b5}") && caps.iter().any(|cap| cap == "Esc")
+            })
+            .await,
+            "Today's footer says {:?}",
+            caps()
         );
         assert!(
-            !caps.iter().any(|cap| cap == "Return" || cap == "Escape"),
-            "Today's footer says {caps:?}"
+            !caps().iter().any(|cap| cap == "Return" || cap == "Escape"),
+            "Today's footer says {:?}",
+            caps()
         );
     });
 }
@@ -190,6 +197,10 @@ pub fn the_row_under_the_cursor_keeps_the_next_row_in_view() {
         assert!(
             crate::settle_until(async || today.room_below_the_cursor()).await,
             "the row after the cursor is cut off at the edge"
+        );
+        assert!(
+            crate::settle_until(async || today.nothing_cut_at_the_top()).await,
+            "a heading or a row is cut by the top edge"
         );
     });
 }

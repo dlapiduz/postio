@@ -12,7 +12,7 @@ wait    = { until = { cursor.index = 0 } }
 id      = "opened"
 key     = "mod+3"
 check   = { view = "today" }
-expect  = "Today replaces the list: Needs you and Calendar, under a switcher whose third segment, Today, is selected."
+expect  = "Today replaces the list: Needs you and Calendar, under a switcher where only the third segment, Today, is selected: Mail and Calendar have no ground and no ring."
 
 [[step]]
 key     = "Escape"
