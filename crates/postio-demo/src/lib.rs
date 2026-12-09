@@ -5,10 +5,15 @@
 mod files;
 mod search;
 mod threads;
+mod today;
 
 pub use files::{SearchFile, search_files};
 pub use search::{search_demo, store_search_blobs};
 pub use threads::{Arrival, deliver_harbor_reply, store_threads_blobs, threads_demo};
+pub use today::{
+    AWAY_SINCE, await_a_reply, away_since_the_new_year, nothing_awaited, record_a_bill,
+    scripted_statements,
+};
 
 /// The bases decide what mail the store holds; the rest add one thing to the small inbox.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1062,12 +1067,12 @@ async fn calendar_demo(connection: &postio_storage::Connection, today: jiff::Tim
 }
 
 pub fn today() -> jiff::Timestamp {
-    postio_model::clock::now()
-        .date()
+    let now = postio_model::clock::now();
+    now.date()
         .at(16, 9, 0, 0)
-        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .to_zoned_datetime(now.time_zone().clone())
         .map(|at| at.timestamp())
-        .unwrap_or_else(|_| postio_model::clock::now().timestamp())
+        .unwrap_or_else(|_| now.timestamp())
 }
 
 pub async fn synced(

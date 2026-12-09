@@ -1669,9 +1669,9 @@ impl OpenMessage {
                 latest,
             )
         } else if self.from_today.get() {
-            "From Today".to_owned()
+            focus_dialog::FROM_TODAY.to_owned()
         } else if position.total == 0 {
-            "Found by search".to_owned()
+            focus_dialog::FOUND_BY_SEARCH.to_owned()
         } else {
             focus_dialog::position_line(
                 position.index as usize,
