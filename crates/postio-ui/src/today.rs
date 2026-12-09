@@ -101,6 +101,12 @@ pub fn footer(keymap: &postio_core::Keymap, on: Option<&RowKey>) -> Vec<crate::h
     use crate::hints::{hint, pair};
     use postio_core::CommandId;
     let message_verbs = !matches!(on, Some(RowKey::Event(..)));
+    let done = match on {
+        Some(RowKey::Bill(_)) => CommandId::DismissBill,
+        Some(RowKey::Order(..)) => CommandId::DismissOrder,
+        _ => CommandId::Archive,
+    };
+    let done_label = postio_core::registry::get(done).title.to_lowercase();
     [
         pair(
             keymap,
@@ -110,7 +116,7 @@ pub fn footer(keymap: &postio_core::Keymap, on: Option<&RowKey>) -> Vec<crate::h
         ),
         hint(keymap, CommandId::OpenMessage, "open"),
         hint(keymap, CommandId::Reply, "reply").filter(|_| message_verbs),
-        hint(keymap, CommandId::Archive, "archive").filter(|_| message_verbs),
+        hint(keymap, CommandId::Archive, &done_label).filter(|_| message_verbs),
         hint(keymap, CommandId::Snooze, "snooze").filter(|_| message_verbs),
         hint(keymap, CommandId::Back, "back"),
     ]
