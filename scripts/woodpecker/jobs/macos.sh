@@ -1,4 +1,4 @@
-# ci.yml's macos and macos-bindgen jobs (ADR 0019 Q7): `postio-ffi` proves the seam on Linux; macOS
+# The macOS build and the bindings self-test (ADR 0019 Q7): `postio-ffi` proves the seam on Linux; macOS
 # adds the Swift, the bindings output and the link. Gated on `macos`, not `rust` (ci-changes.sh).
 if [ "$(wp_out macos)" != yes ]; then
     echo "nothing in this diff reaches the macOS build"

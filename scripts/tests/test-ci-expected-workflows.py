@@ -5,7 +5,7 @@ The predicate it implements decides whether `issue-land.sh` is allowed to
 merge without seeing a check, so a wrong answer in one direction wastes a
 re-run and in the other merges code CI never looked at (#139, #131). Both
 directions are exercised here, against synthetic workflow trees in a temp
-dir and against this repository's real `.github/workflows` and `.woodpecker`.
+dir and against this repository's real `.woodpecker`.
 
 The last case is #135 verbatim in shape: a multi-crate Rust change that the
 old `gh pr checks` heuristic called "prose-only" and merged unchecked.
@@ -434,53 +434,22 @@ on:
         if "ci/woodpecker/hooks" not in hooks:
             FAILURES.append(f"a hooks change against the real .woodpecker must expect ci/woodpecker/hooks, got {hooks}")
 
-    real = REPO / ".github" / "workflows"
-    if real.is_dir():
-        proc = subprocess.run(
-            [
-                sys.executable,
-                str(SCRIPT),
-                "--workflows",
-                str(real),
-                "--base",
-                "main",
-                "crates/postio-core/src/command.rs",
-                "crates/postio-gtk/src/reader.rs",
-                "crates/postio-storage/src/lib.rs",
-            ],
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-        )
-        if proc.returncode != 0 or "CI" not in proc.stdout:
-            FAILURES.append(
-                "a five-crate change against the real workflows must expect "
-                "CI -- #135 was exactly this change called prose and merged "
-                f"unchecked (exit {proc.returncode}, stdout {proc.stdout!r})"
-            )
-        prose = subprocess.run(
-            [
-                sys.executable,
-                str(SCRIPT),
-                "--workflows",
-                str(real),
-                "--base",
-                "main",
-                "README.md",
-                "docs/archive/engineering-notes.md",
-            ],
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-        )
-        scheduled = sorted(prose.stdout.split("\n")) if prose.returncode == 0 else []
-        scheduled = [name for name in scheduled if name]
-        if scheduled != ["CI", "Full suite on request", "PR title"]:
-            FAILURES.append(
-                "a prose-only change against the real workflows must schedule "
-                f"CI, Full suite on request and PR title, whose expensive jobs then skip "
-                f"themselves (exit {prose.returncode}, stdout {prose.stdout!r})"
-            )
+    # #135 in shape: a multi-crate Rust change the old heuristic called prose and merged unchecked.
+    # And prose still schedules every always-on check, whose expensive work then skips itself.
+    if not real_wp.is_dir():
+        FAILURES.append(f"{real_wp} is missing: CI's pipelines are gone")
+    else:
+        five = real([
+            "crates/postio-core/src/command.rs",
+            "crates/postio-gtk/src/reader.rs",
+            "crates/postio-storage/src/lib.rs",
+        ])
+        if "ci/woodpecker/rust" not in five:
+            FAILURES.append(f"a three-crate change against the real .woodpecker must expect ci/woodpecker/rust, got {five}")
+        prose = real(["README.md", "docs/archive/engineering-notes.md"])
+        for context in ("ci/woodpecker/checks", "ci/woodpecker/rust", "ci/woodpecker/pr-title"):
+            if context not in prose:
+                FAILURES.append(f"a prose-only change against the real .woodpecker must expect {context}, got {prose}")
 
     for failure in FAILURES:
         print(f"FAIL {failure}", file=sys.stderr)

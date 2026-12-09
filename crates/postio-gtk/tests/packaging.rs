@@ -352,49 +352,51 @@ fn the_metainfo_shows_focus_screenshots_the_site_serves() {
 
 #[test]
 fn the_release_checks_the_bundle_carries_postio() {
-    let workflow = read(".github/workflows/release.yml");
-    let running: Vec<&str> = workflow
+    let release = read("scripts/woodpecker/jobs/release.sh");
+    let running: Vec<&str> = release
         .lines()
-        .skip_while(|line| *line != "  flatpak:")
+        .skip_while(|line| *line != "stage_flatpak() {")
         .skip(1)
-        .take_while(|line| !(line.starts_with("  ") && !line.starts_with("   ")))
+        .take_while(|line| *line != "}")
         .filter(|line| !line.trim_start().starts_with('#'))
         .collect();
     assert!(
         !running.is_empty(),
-        "release.yml should have a `flatpak` job"
+        "release.sh should have a `stage_flatpak` stage"
     );
+    // Whole words on lines that run, so a comment naming a path does not count as checking it.
+    let names = |line: &str, path: &str| {
+        line.split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '=' | ';' | ')'))
+            .any(|word| word == path)
+    };
     for installed in [
         format!("files/bin/{BINARY}"),
         format!("files/bin/{MCP}"),
         format!("files/share/applications/{APP_ID}.desktop"),
         format!("files/share/metainfo/{APP_ID}.metainfo.xml"),
     ] {
-        // Whole words on lines that run, so a comment naming a path does not count as checking it.
         assert!(
-            running
-                .iter()
-                .any(|line| line.split_whitespace().any(|word| word == installed)),
-            "the `flatpak` job never checks the build for {installed}"
+            running.iter().any(|line| names(line, &installed)),
+            "the `flatpak` stage never checks the build for {installed}"
         );
     }
     let gone = "dev.postio.Postio.Focus";
     assert!(
         !running.iter().any(|line| line.contains(gone)),
-        "the `flatpak` job still looks for {gone}"
+        "the `flatpak` stage still looks for {gone}"
     );
-    // The same job builds the terminal bundle, which carries `postio-tui` and no desktop entry.
+    // The same stage builds the terminal bundle, which carries `postio-tui` and no desktop entry.
     assert!(
-        running.iter().any(|line| line
-            .split_whitespace()
-            .any(|word| word == "files/bin/postio-tui")),
-        "the `flatpak` job never checks the terminal bundle for files/bin/postio-tui"
+        running
+            .iter()
+            .any(|line| names(line, "files/bin/postio-tui")),
+        "the `flatpak` stage never checks the terminal bundle for files/bin/postio-tui"
     );
     assert!(
         running
             .iter()
             .any(|line| line.contains("dev.postio.PostioTui")),
-        "the `flatpak` job has no list of what dev.postio.PostioTui carries"
+        "the `flatpak` stage has no list of what dev.postio.PostioTui carries"
     );
 }
 

@@ -1,5 +1,5 @@
-# Clippy, rustdoc of the changed crates, and the tests the diff reaches (ADR 0051): ci.yml's
-# clippy, rustdoc, test and gtk jobs, in one warm build.
+# Clippy, rustdoc of the changed crates, and the tests the diff reaches (ADR 0051), GTK suites
+# included, in one warm build.
 if [ "$(wp_out rust)" = no ]; then
     echo "nothing in this diff reaches a Rust compile"
     return 0

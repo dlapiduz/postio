@@ -1,5 +1,5 @@
-# Focus's storyboard passes for a diff that reaches them (ADR 0051): ci.yml's eight shards as one
-# run, since one warm build replaces eight cold ones.
+# Focus's storyboard passes for a diff that reaches them (ADR 0051), unsharded: one warm build
+# beats eight cold ones.
 if [ "$(wp_out storyboards)" != yes ]; then
     echo "nothing in this diff reaches the storyboard passes"
     return 0

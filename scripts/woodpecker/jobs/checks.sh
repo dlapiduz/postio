@@ -18,6 +18,6 @@ fi
 
 section "no CI runs the live-server tests"
 flag="--ign""ored"
-if grep -rnE -- "$flag|--run-ign""ored" .github/workflows .woodpecker scripts/woodpecker; then
+if grep -rnE -- "$flag|--run-ign""ored" .woodpecker scripts/woodpecker; then
     die "CI must not run the ignored tests; they talk to a live mail server."
 fi

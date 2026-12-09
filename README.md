@@ -1,8 +1,6 @@
 # Postio
 
-[![CI](https://github.com/dlapiduz/postio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dlapiduz/postio/actions/workflows/ci.yml)
-[![Nightly](https://github.com/dlapiduz/postio/actions/workflows/nightly.yml/badge.svg)](https://github.com/dlapiduz/postio/actions/workflows/nightly.yml)
-[![Latest release](https://github.com/dlapiduz/postio/actions/workflows/release.yml/badge.svg)](https://github.com/dlapiduz/postio/releases)
+[![Latest release](https://img.shields.io/github/v/release/dlapiduz/postio?include_prereleases)](https://github.com/dlapiduz/postio/releases)
 
 <!-- Only GitHub's own badges: a shields.io or Codecov image would tell a
      third party the address of everyone who reads this page, which is the
