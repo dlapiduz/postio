@@ -15,10 +15,40 @@ wait    = { until = { cursor.index = 0 } }
 id      = "opened"
 key     = "mod+3"
 check   = { view = "today" }
-expect  = "Today has a Follow-ups part under the others with one row: the subject of a message sent, and who it went to and when."
+expect  = "Today has a Follow-ups part under the others with rows for questions sent and not answered, the oldest first, each with the subject of the message sent, who it went to and when. The part sits below Needs you and Calendar."
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
 
 [[step]]
 id      = "open"
 key     = "Return"
 check   = { view = "reader" }
-expect  = "The thread the question was sent in opens, as a row's thread does anywhere else in Today."
+expect  = "The first Follow-ups row has the cursor and the thread its question was sent in opens in the reader, with the subject of the row that was open."
