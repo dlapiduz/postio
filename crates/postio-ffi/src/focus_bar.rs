@@ -29,58 +29,35 @@ ffi_enum! {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct BarLineFfi {
-    pub kind: BarLineKindFfi,
-    /// What [`Session::focus_bar_run`] takes to run it. Never reused: a
-    /// token from lines since redrawn runs nothing.
-    pub token: u64,
-    pub title: String,
-    pub detail: Option<String>,
-    /// The key that does the same, as the keymap spells it (`g i`,
-    /// `cmd+k`), or a hint's prefix (`>`, `@`).
-    pub key: Option<String>,
-    /// The registry command the keycap is for, when it is one's: what the
-    /// Mac spells the keycap from.
-    pub command: Option<String>,
-    pub selectable: bool,
-}
-
-impl From<postio_focus::BarLine> for BarLineFfi {
-    fn from(line: postio_focus::BarLine) -> Self {
-        BarLineFfi {
-            kind: line.kind.into(),
-            token: line.token,
-            title: line.title,
-            detail: line.detail,
-            key: line.key,
-            command: line.command.map(|command| command.to_string()),
-            selectable: line.selectable,
-        }
+ffi_record! {
+    pub struct BarLineFfi from (line: postio_focus::BarLine) {
+        pub kind: BarLineKindFfi => into,
+        /// What [`Session::focus_bar_run`] takes to run it. Never reused: a
+        /// token from lines since redrawn runs nothing.
+        pub token: u64,
+        pub title: String,
+        pub detail: Option<String>,
+        /// The key that does the same, as the keymap spells it (`g i`,
+        /// `cmd+k`), or a hint's prefix (`>`, `@`).
+        pub key: Option<String>,
+        /// The registry command the keycap is for, when it is one's: what the
+        /// Mac spells the keycap from.
+        pub command: Option<String> = line.command.map(|command| command.to_string()),
+        pub selectable: bool,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct BarViewFfi {
-    /// The line under the field: "You typed “…”".
-    pub echo: Option<String>,
-    pub lines: Vec<BarLineFfi>,
-    /// The line the highlight goes to, by token. `None` keeps it where it
-    /// is, or puts it on the first selectable line when it is nowhere.
-    pub highlight: Option<u64>,
-    /// The pinned saved searches' names, in order: the saved row. The
-    /// `n`th runs `saved_search_<n>`.
-    pub saved: Vec<String>,
-}
-
-impl From<postio_focus::BarView> for BarViewFfi {
-    fn from(view: postio_focus::BarView) -> Self {
-        BarViewFfi {
-            echo: view.echo,
-            lines: view.lines.into_iter().map(BarLineFfi::from).collect(),
-            highlight: view.highlight,
-            saved: view.saved,
-        }
+ffi_record! {
+    pub struct BarViewFfi from postio_focus::BarView {
+        /// The line under the field: "You typed “…”".
+        pub echo: Option<String>,
+        pub lines: Vec<BarLineFfi> => vec,
+        /// The line the highlight goes to, by token. `None` keeps it where it
+        /// is, or puts it on the first selectable line when it is nowhere.
+        pub highlight: Option<u64>,
+        /// The pinned saved searches' names, in order: the saved row. The
+        /// `n`th runs `saved_search_<n>`.
+        pub saved: Vec<String>,
     }
 }
 

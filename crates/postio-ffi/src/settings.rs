@@ -1072,10 +1072,11 @@ pub fn row_metrics(density: DensityFfi) -> RowMetricsFfi {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct KeyHintFfi {
-    pub key: String,
-    pub label: String,
+ffi_record! {
+    pub struct KeyHintFfi from postio_ui::hints::Hint {
+        pub key: String,
+        pub label: String,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

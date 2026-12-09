@@ -8,18 +8,10 @@ use postio_ui::contacts_settings::{
 use crate::Session;
 use crate::focus_contacts_sync::{SyncAccountFfi, SyncPlanFfi, SyncScopeFfi, SyncScopeOptionFfi};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SyncModeFfi {
-    ReadOnly,
-    TwoWay,
-}
-
-impl From<SyncModeFfi> for ModeChoice {
-    fn from(mode: SyncModeFfi) -> Self {
-        match mode {
-            SyncModeFfi::ReadOnly => Self::ReadOnly,
-            SyncModeFfi::TwoWay => Self::TwoWay,
-        }
+ffi_enum! {
+    pub enum SyncModeFfi <-> ModeChoice {
+        ReadOnly,
+        TwoWay,
     }
 }
 
@@ -57,66 +49,25 @@ impl From<SyncStatusFfi> for SyncStatus {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SyncModeOptionFfi {
-    /// "Two-way" or "Read only".
-    pub label: String,
-    pub mode: SyncModeFfi,
-    pub on: bool,
+ffi_record! {
+    pub struct SyncModeOptionFfi from postio_ui::contacts_settings::ModeOption {
+        /// "Two-way" or "Read only".
+        pub label: String,
+        pub mode: SyncModeFfi => into,
+        pub on: bool,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SyncSectionFfi {
-    pub heading: String,
-    pub account: SyncAccountFfi,
-    pub modes: Vec<SyncModeOptionFfi>,
-    pub scopes_heading: String,
-    pub scopes: Vec<SyncScopeOptionFfi>,
-    pub scope_note: String,
-    pub preview: String,
-    pub plan: Option<SyncPlanFfi>,
-}
-
-impl From<SyncSection> for SyncSectionFfi {
-    fn from(section: SyncSection) -> Self {
-        SyncSectionFfi {
-            heading: section.heading,
-            account: SyncAccountFfi {
-                title: section.account.title,
-                mode: section.account.mode,
-                note: section.account.note,
-            },
-            modes: section
-                .modes
-                .into_iter()
-                .map(|option| SyncModeOptionFfi {
-                    label: option.label,
-                    mode: match option.mode {
-                        ModeChoice::ReadOnly => SyncModeFfi::ReadOnly,
-                        ModeChoice::TwoWay => SyncModeFfi::TwoWay,
-                    },
-                    on: option.on,
-                })
-                .collect(),
-            scopes_heading: section.scopes_heading,
-            scopes: section
-                .scopes
-                .into_iter()
-                .map(|option| SyncScopeOptionFfi {
-                    label: option.label,
-                    scope: option.scope.into(),
-                    on: option.on,
-                })
-                .collect(),
-            scope_note: section.scope_note,
-            preview: section.preview,
-            plan: section.plan.map(|plan| SyncPlanFfi {
-                summary: plan.summary,
-                lines: plan.lines,
-                foot: plan.foot,
-                bring_in: plan.bring_in.map(Into::into),
-            }),
-        }
+ffi_record! {
+    pub struct SyncSectionFfi from SyncSection {
+        pub heading: String,
+        pub account: SyncAccountFfi => into,
+        pub modes: Vec<SyncModeOptionFfi> => vec,
+        pub scopes_heading: String,
+        pub scopes: Vec<SyncScopeOptionFfi> => vec,
+        pub scope_note: String,
+        pub preview: String,
+        pub plan: Option<SyncPlanFfi> => opt,
     }
 }
 
@@ -130,38 +81,21 @@ pub struct ContactsPaneFfi {
     pub sync: Option<SyncSectionFfi>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SuggestionRowFfi {
-    pub title: String,
-    pub detail: String,
-    pub on: bool,
+ffi_record! {
+    pub struct SuggestionRowFfi from postio_ui::contacts_settings::SuggestionRow {
+        pub title: String,
+        pub detail: String,
+        pub on: bool,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SuggestionsViewFfi {
-    pub heading: String,
-    /// The four, in order; a click names one by its index here.
-    pub rows: Vec<SuggestionRowFfi>,
-    pub footer: String,
-    pub error: Option<String>,
-}
-
-impl From<SuggestionsView> for SuggestionsViewFfi {
-    fn from(view: SuggestionsView) -> Self {
-        SuggestionsViewFfi {
-            heading: view.heading,
-            rows: view
-                .rows
-                .into_iter()
-                .map(|row| SuggestionRowFfi {
-                    title: row.title,
-                    detail: row.detail,
-                    on: row.on,
-                })
-                .collect(),
-            footer: view.footer,
-            error: view.error,
-        }
+ffi_record! {
+    pub struct SuggestionsViewFfi from SuggestionsView {
+        pub heading: String,
+        /// The four, in order; a click names one by its index here.
+        pub rows: Vec<SuggestionRowFfi> => vec,
+        pub footer: String,
+        pub error: Option<String>,
     }
 }
 

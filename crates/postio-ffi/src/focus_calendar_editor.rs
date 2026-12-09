@@ -6,7 +6,7 @@ use crate::Session;
 use crate::focus_surfaces::FocusHintFfi;
 
 ffi_enum! {
-    pub enum EditorFieldFfi from EditorField {
+    pub enum EditorFieldFfi <-> EditorField {
         Title,
         Starts,
         Ends,
@@ -16,34 +16,11 @@ ffi_enum! {
     }
 }
 
-impl From<EditorFieldFfi> for EditorField {
-    fn from(field: EditorFieldFfi) -> Self {
-        match field {
-            EditorFieldFfi::Title => Self::Title,
-            EditorFieldFfi::Starts => Self::Starts,
-            EditorFieldFfi::Ends => Self::Ends,
-            EditorFieldFfi::Location => Self::Location,
-            EditorFieldFfi::People => Self::People,
-            EditorFieldFfi::Notes => Self::Notes,
-        }
-    }
-}
-
 ffi_enum! {
-    pub enum EditScopeFfi from EditScope {
+    pub enum EditScopeFfi <-> EditScope {
         This,
         ThisAndFollowing,
         All,
-    }
-}
-
-impl From<EditScopeFfi> for EditScope {
-    fn from(scope: EditScopeFfi) -> Self {
-        match scope {
-            EditScopeFfi::This => Self::This,
-            EditScopeFfi::ThisAndFollowing => Self::ThisAndFollowing,
-            EditScopeFfi::All => Self::All,
-        }
     }
 }
 
@@ -59,10 +36,11 @@ pub struct ScopeChoiceFfi {
     pub sentence: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct GuestSwitchFfi {
-    pub said: String,
-    pub on: bool,
+ffi_record! {
+    pub struct GuestSwitchFfi from editor::GuestSwitch {
+        pub said: String,
+        pub on: bool,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -106,58 +84,29 @@ impl From<EditorView> for EventEditorFfi {
                     sentence,
                 })
                 .collect(),
-            guests: view.guests.map(|guests| GuestSwitchFfi {
-                said: guests.said,
-                on: guests.on,
-            }),
+            guests: view.guests.map(Into::into),
             error: view.error,
-            keys: hints(view.keys),
+            keys: view.keys.into_iter().map(Into::into).collect(),
             suggestions: view.suggestions,
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct QuickRowFfi {
-    pub label: String,
-    pub value: String,
-    pub from: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct QuickAddFfi {
-    pub text: String,
-    pub rows: Vec<QuickRowFfi>,
-    pub strip: Option<String>,
-    pub keys: Vec<FocusHintFfi>,
-}
-
-impl From<QuickAddView> for QuickAddFfi {
-    fn from(view: QuickAddView) -> Self {
-        QuickAddFfi {
-            text: view.text,
-            rows: view
-                .rows
-                .into_iter()
-                .map(|row| QuickRowFfi {
-                    label: row.label,
-                    value: row.value,
-                    from: row.from,
-                })
-                .collect(),
-            strip: view.strip,
-            keys: hints(view.keys),
-        }
+ffi_record! {
+    pub struct QuickRowFfi from postio_ui::calendar::quick_add::QuickRow {
+        pub label: String,
+        pub value: String,
+        pub from: String,
     }
 }
 
-fn hints(keys: Vec<postio_ui::hints::Hint>) -> Vec<FocusHintFfi> {
-    keys.into_iter()
-        .map(|hint| FocusHintFfi {
-            key: hint.key,
-            label: hint.label,
-        })
-        .collect()
+ffi_record! {
+    pub struct QuickAddFfi from QuickAddView {
+        pub text: String,
+        pub rows: Vec<QuickRowFfi> => vec,
+        pub strip: Option<String>,
+        pub keys: Vec<FocusHintFfi> => vec,
+    }
 }
 
 #[uniffi::export]

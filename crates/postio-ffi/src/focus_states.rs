@@ -1,28 +1,32 @@
 //! What Focus says about its own state: the banner, the toolbar's sync label and the empty-list
 //! page, worded by `postio_ui::focus_state` and crossing as events only when they change.
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct BannerFfi {
-    /// The heading, in bold: "You're offline", "Can't sign in to …".
-    pub heading: String,
-    pub sentence: String,
-    pub button: Option<BannerButtonFfi>,
-    pub progress: Option<BannerProgressFfi>,
-    /// Drawn as an error (`systemRed` at a low opacity): a refused
-    /// password, or an account that cannot sync.
-    pub error: bool,
-    /// The account a refused password is for: whose credential "Update
-    /// password…" asks for.
-    pub account: Option<i64>,
+ffi_record! {
+    pub struct BannerFfi from (banner: postio_focus::BannerView) {
+        /// The heading, in bold: "You're offline", "Can't sign in to …".
+        pub heading: String,
+        pub sentence: String,
+        pub button: Option<BannerButtonFfi> => opt,
+        pub progress: Option<BannerProgressFfi> = banner
+            .progress
+            .map(|(done, total)| BannerProgressFfi { done, total }),
+        /// Drawn as an error (`systemRed` at a low opacity): a refused
+        /// password, or an account that cannot sync.
+        pub error: bool,
+        /// The account a refused password is for: whose credential "Update
+        /// password…" asks for.
+        pub account: Option<i64> => opt_id,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct BannerButtonFfi {
-    /// "Update password…", "Retry now".
-    pub label: String,
-    /// The registry command a click runs: `update_credential`, `refresh`.
-    pub command: String,
-    pub key: Option<String>,
+ffi_record! {
+    pub struct BannerButtonFfi from postio_focus::BannerButton {
+        /// "Update password…", "Retry now".
+        pub label: String,
+        /// The registry command a click runs: `update_credential`, `refresh`.
+        pub command: String => string,
+        pub key: Option<String>,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
@@ -41,17 +45,26 @@ pub enum SyncMarkFfi {
     Failed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct EmptyPageFfi {
-    /// The bold line: "Inbox is empty", "Syncing your inbox…", "Nothing
-    /// snoozed".
-    pub heading: String,
-    pub detail: Option<String>,
-    /// "Next digest: Weekly · Newsletters, Saturday 16:00", when a digest
-    /// rule names a time.
-    pub next_digest: Option<String>,
-    /// The shortcuts, only to what exists.
-    pub shortcuts: Vec<EmptyShortcutFfi>,
+ffi_record! {
+    pub struct EmptyPageFfi from (page: postio_ui::focus_state::EmptyInbox) {
+        /// The bold line: "Inbox is empty", "Syncing your inbox…", "Nothing
+        /// snoozed".
+        pub heading: String,
+        pub detail: Option<String>,
+        /// "Next digest: Weekly · Newsletters, Saturday 16:00", when a digest
+        /// rule names a time.
+        pub next_digest: Option<String>,
+        /// The shortcuts, only to what exists.
+        pub shortcuts: Vec<EmptyShortcutFfi> = page
+            .shortcuts
+            .into_iter()
+            .map(|(key, words, command)| EmptyShortcutFfi {
+                key,
+                words,
+                command: command.to_string(),
+            })
+            .collect(),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -62,25 +75,6 @@ pub struct EmptyShortcutFfi {
     pub command: String,
 }
 
-impl From<postio_focus::BannerView> for BannerFfi {
-    fn from(banner: postio_focus::BannerView) -> Self {
-        BannerFfi {
-            heading: banner.heading,
-            sentence: banner.sentence,
-            button: banner.button.map(|button| BannerButtonFfi {
-                label: button.label,
-                command: button.command.to_string(),
-                key: button.key,
-            }),
-            progress: banner
-                .progress
-                .map(|(done, total)| BannerProgressFfi { done, total }),
-            error: banner.error,
-            account: banner.account.map(|account| account.get()),
-        }
-    }
-}
-
 impl SyncMarkFfi {
     /// The mark for a label `postio_ui::focus_state::sync_label` made, by the icon it chose.
     pub(crate) fn of(label: &postio_ui::focus_state::SyncLabel) -> Self {
@@ -89,25 +83,6 @@ impl SyncMarkFfi {
             "network-offline-symbolic" => SyncMarkFfi::Offline,
             "dialog-warning-symbolic" => SyncMarkFfi::Failed,
             _ => SyncMarkFfi::Syncing,
-        }
-    }
-}
-
-impl From<postio_ui::focus_state::EmptyInbox> for EmptyPageFfi {
-    fn from(page: postio_ui::focus_state::EmptyInbox) -> Self {
-        EmptyPageFfi {
-            heading: page.heading,
-            detail: page.detail,
-            next_digest: page.next_digest,
-            shortcuts: page
-                .shortcuts
-                .into_iter()
-                .map(|(key, words, command)| EmptyShortcutFfi {
-                    key,
-                    words,
-                    command: command.to_string(),
-                })
-                .collect(),
         }
     }
 }

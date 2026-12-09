@@ -4,117 +4,56 @@ use postio_ui::calendar::accounts::{AddAccountView, FieldView, OfferField, Offer
 use crate::Session;
 
 ffi_enum! {
-    pub enum OfferFieldFfi from OfferField {
+    pub enum OfferFieldFfi <-> OfferField {
         Address,
         Username,
         Password,
     }
 }
 
-impl From<OfferFieldFfi> for OfferField {
-    fn from(field: OfferFieldFfi) -> Self {
-        match field {
-            OfferFieldFfi::Address => Self::Address,
-            OfferFieldFfi::Username => Self::Username,
-            OfferFieldFfi::Password => Self::Password,
-        }
-    }
-}
-
 ffi_enum! {
-    pub enum OfferActionFfi from RowAction {
+    pub enum OfferActionFfi <-> RowAction {
         Manage,
         AddMailAccount,
     }
 }
 
-impl From<OfferActionFfi> for RowAction {
-    fn from(action: OfferActionFfi) -> Self {
-        match action {
-            OfferActionFfi::Manage => Self::Manage,
-            OfferActionFfi::AddMailAccount => Self::AddMailAccount,
-        }
+ffi_record! {
+    pub struct OfferRowFfi from (row: OfferRow) {
+        pub account: Option<i64> => opt_id,
+        pub badge: String,
+        pub title: String,
+        pub detail: String,
+        pub said: String,
+        pub action: Option<OfferActionFfi> => opt,
+        pub action_label: Option<String> = row.action.map(|action| action.label().to_owned()),
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct OfferRowFfi {
-    pub account: Option<i64>,
-    pub badge: String,
-    pub title: String,
-    pub detail: String,
-    pub said: String,
-    pub action: Option<OfferActionFfi>,
-    pub action_label: Option<String>,
-}
-
-impl From<OfferRow> for OfferRowFfi {
-    fn from(row: OfferRow) -> Self {
-        OfferRowFfi {
-            account: row.account.map(AccountId::get),
-            badge: row.badge,
-            title: row.title,
-            detail: row.detail,
-            said: row.said,
-            action: row.action.map(Into::into),
-            action_label: row.action.map(|action| action.label().to_owned()),
-        }
+ffi_record! {
+    pub struct OfferFieldViewFfi from FieldView {
+        pub field: OfferFieldFfi => into,
+        pub label: String,
+        pub value: String,
+        pub placeholder: String,
+        pub help: Option<String>,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct OfferFieldViewFfi {
-    pub field: OfferFieldFfi,
-    pub label: String,
-    pub value: String,
-    pub placeholder: String,
-    pub help: Option<String>,
-}
-
-impl From<FieldView> for OfferFieldViewFfi {
-    fn from(view: FieldView) -> Self {
-        OfferFieldViewFfi {
-            field: view.field.into(),
-            label: view.label,
-            value: view.value,
-            placeholder: view.placeholder,
-            help: view.help,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct AddCalendarAccountFfi {
-    pub title: String,
-    pub lede: String,
-    pub rows: Vec<OfferRowFfi>,
-    pub selected: u32,
-    pub fields: Vec<OfferFieldViewFfi>,
-    pub syncs: Option<String>,
-    pub error: Option<String>,
-    pub connect: Option<String>,
-    pub connect_key: Option<String>,
-    pub cancel_key: Option<String>,
-    pub busy: bool,
-    pub footer: String,
-}
-
-impl From<AddAccountView> for AddCalendarAccountFfi {
-    fn from(view: AddAccountView) -> Self {
-        AddCalendarAccountFfi {
-            title: view.title,
-            lede: view.lede,
-            rows: view.rows.into_iter().map(Into::into).collect(),
-            selected: u32::try_from(view.selected).unwrap_or(u32::MAX),
-            fields: view.fields.into_iter().map(Into::into).collect(),
-            syncs: view.syncs,
-            error: view.error,
-            connect: view.connect,
-            connect_key: view.connect_key,
-            cancel_key: view.cancel_key,
-            busy: view.busy,
-            footer: view.footer,
-        }
+ffi_record! {
+    pub struct AddCalendarAccountFfi from (view: AddAccountView) {
+        pub title: String,
+        pub lede: String,
+        pub rows: Vec<OfferRowFfi> => vec,
+        pub selected: u32 = u32::try_from(view.selected).unwrap_or(u32::MAX),
+        pub fields: Vec<OfferFieldViewFfi> => vec,
+        pub syncs: Option<String>,
+        pub error: Option<String>,
+        pub connect: Option<String>,
+        pub connect_key: Option<String>,
+        pub cancel_key: Option<String>,
+        pub busy: bool,
+        pub footer: String,
     }
 }
 

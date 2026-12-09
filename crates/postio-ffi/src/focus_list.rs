@@ -156,11 +156,12 @@ pub enum FocusRowKindFfi {
     Child,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct LabelPillFfi {
-    pub name: String,
-    /// The colour the label was given, as `#rrggbb`, if any.
-    pub color: Option<String>,
+ffi_record! {
+    pub struct LabelPillFfi from postio_focus::LabelPill {
+        pub name: String,
+        /// The colour the label was given, as `#rrggbb`, if any.
+        pub color: Option<String>,
+    }
 }
 
 /// The colour a label's dot is drawn in, `#rrggbb`: `stored` when the label has one, else derived

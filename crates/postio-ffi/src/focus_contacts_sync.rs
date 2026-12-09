@@ -10,20 +10,10 @@ use crate::Session;
 use crate::focus_contact_edit::EditButtonFfi;
 
 ffi_enum! {
-    pub enum SyncScopeFfi from ScopeChoice {
+    pub enum SyncScopeFfi <-> ScopeChoice {
         People,
         PeopleAndCompanies,
         Everything,
-    }
-}
-
-impl From<SyncScopeFfi> for ScopeChoice {
-    fn from(scope: SyncScopeFfi) -> Self {
-        match scope {
-            SyncScopeFfi::People => Self::People,
-            SyncScopeFfi::PeopleAndCompanies => Self::PeopleAndCompanies,
-            SyncScopeFfi::Everything => Self::Everything,
-        }
     }
 }
 
@@ -69,45 +59,40 @@ impl From<ExternalRecordFfi> for ExternalRecord {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SyncScopeOptionFfi {
-    pub label: String,
-    pub scope: SyncScopeFfi,
-    pub on: bool,
+ffi_record! {
+    pub struct SyncScopeOptionFfi from postio_ui::contacts_sync::ScopeOption {
+        pub label: String,
+        pub scope: SyncScopeFfi => into,
+        pub on: bool,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SyncAccountFfi {
-    pub title: String,
-    pub mode: String,
-    pub note: String,
+ffi_record! {
+    pub struct SyncAccountFfi from postio_ui::contacts_sync::AccountRow {
+        pub title: String,
+        pub mode: String,
+        pub note: String,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SyncPlanFfi {
-    pub summary: String,
-    pub lines: Vec<String>,
-    /// "Read only until writes are reviewed. ..."
-    pub foot: String,
-    /// The button that brings Contacts-only people into Postio, when the plan
-    /// has any to bring.
-    pub bring_in: Option<BringInFfi>,
+ffi_record! {
+    pub struct SyncPlanFfi from postio_ui::contacts_sync::PlanView {
+        pub summary: String,
+        pub lines: Vec<String>,
+        /// "Read only until writes are reviewed. ..."
+        pub foot: String,
+        /// The button that brings Contacts-only people into Postio, when the plan
+        /// has any to bring.
+        pub bring_in: Option<BringInFfi> => opt,
+    }
 }
 
-/// "Bring 12 into Postio", bound to the plan it was drawn under.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct BringInFfi {
-    pub label: String,
-    /// The plan's fingerprint, handed back with the click.
-    pub fingerprint: u64,
-}
-
-impl From<postio_ui::contacts_sync::BringIn> for BringInFfi {
-    fn from(bring: postio_ui::contacts_sync::BringIn) -> Self {
-        Self {
-            label: bring.label,
-            fingerprint: bring.fingerprint,
-        }
+ffi_record! {
+    /// "Bring 12 into Postio", bound to the plan it was drawn under.
+    pub struct BringInFfi from postio_ui::contacts_sync::BringIn {
+        pub label: String,
+        /// The plan's fingerprint, handed back with the click.
+        pub fingerprint: u64,
     }
 }
 
@@ -127,51 +112,16 @@ pub struct BringInResultFfi {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SyncSheetFfi {
-    pub title: String,
-    pub lines: Vec<String>,
-    pub account: Option<SyncAccountFfi>,
-    pub scopes: Vec<SyncScopeOptionFfi>,
-    pub scope_note: Option<String>,
-    pub plan: Option<SyncPlanFfi>,
-    pub primary: EditButtonFfi,
-    pub secondary: Option<EditButtonFfi>,
-}
-
-impl From<SyncSheetView> for SyncSheetFfi {
-    fn from(sheet: SyncSheetView) -> Self {
-        let button = |button: postio_ui::contact_edit::EditButton| EditButtonFfi {
-            label: button.label,
-            key: button.key,
-        };
-        SyncSheetFfi {
-            title: sheet.title,
-            lines: sheet.lines,
-            account: sheet.account.map(|account| SyncAccountFfi {
-                title: account.title,
-                mode: account.mode,
-                note: account.note,
-            }),
-            scopes: sheet
-                .scopes
-                .into_iter()
-                .map(|option| SyncScopeOptionFfi {
-                    label: option.label,
-                    scope: option.scope.into(),
-                    on: option.on,
-                })
-                .collect(),
-            scope_note: sheet.scope_note,
-            plan: sheet.plan.map(|plan| SyncPlanFfi {
-                summary: plan.summary,
-                lines: plan.lines,
-                foot: plan.foot,
-                bring_in: plan.bring_in.map(Into::into),
-            }),
-            primary: button(sheet.primary),
-            secondary: sheet.secondary.map(button),
-        }
+ffi_record! {
+    pub struct SyncSheetFfi from SyncSheetView {
+        pub title: String,
+        pub lines: Vec<String>,
+        pub account: Option<SyncAccountFfi> => opt,
+        pub scopes: Vec<SyncScopeOptionFfi> => vec,
+        pub scope_note: Option<String>,
+        pub plan: Option<SyncPlanFfi> => opt,
+        pub primary: EditButtonFfi => into,
+        pub secondary: Option<EditButtonFfi> => opt,
     }
 }
 

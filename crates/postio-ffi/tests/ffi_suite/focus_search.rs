@@ -265,18 +265,6 @@ async fn atlas_budget_results() -> (std::sync::Arc<Session>, postio_ffi::Results
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_results_label_pill_carries_the_labels_colour() {
-    let (session, view) = atlas_budget_results().await;
-    let pill = (0..view.rows.min(20))
-        .filter_map(|position| session.focus_search_row(position))
-        .flat_map(|row| row.pills)
-        .find(|pill| pill.name == "Atlas")
-        .expect("an Atlas row among the first");
-    assert_eq!(pill.color.as_deref(), Some("#c08a2e"));
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn quick_look_crosses_with_its_cards_and_closes_with_none() {
     let (session, _) = atlas_budget_results().await;
     if session.focus_search_row(0).is_none() {

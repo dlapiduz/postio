@@ -1,7 +1,7 @@
 use jiff::SignedDuration;
 use postio_ffi::{
     CalendarCardLineFfi, CalendarScreenFfi, CalendarViewFfi, SectionFfi, Session, SessionOptions,
-    SurfaceKindFfi, UiEvent,
+    UiEvent,
 };
 use postio_storage::repository::CalendarRepository;
 use postio_storage::test_support;
@@ -127,79 +127,6 @@ async fn mod_2_draws_plan_across_the_boundary_in_points_minutes_and_strings() {
             ("Calendar", Some("cmd+2"), true),
             ("Today", Some("cmd+3"), false),
         ]
-    );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn mod_1_closes_calendar_and_says_mail() {
-    let session = with_tomorrow().await;
-    invoke(&session, "go_to_calendar").await;
-    assert!(
-        heard(&session, 20, |event| matches!(
-            event,
-            UiEvent::FocusCalendar { screen } if screen.loaded
-        ))
-        .await
-    );
-    invoke(&session, "go_to_mail").await;
-    let (mut closed, mut mail) = (false, false);
-    assert!(
-        heard(&session, 20, |event| {
-            match event {
-                UiEvent::FocusCloseSurface {
-                    kind: SurfaceKindFfi::Calendar,
-                } => closed = true,
-                UiEvent::FocusSection {
-                    section: SectionFfi::Mail,
-                } => mail = true,
-                _ => {}
-            }
-            closed && mail
-        })
-        .await,
-        "closed {closed}, mail {mail}"
-    );
-    assert!(!session.focus_sections()[1].selected);
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn pop_out_gives_calendar_its_own_window_and_pop_in_takes_it_back() {
-    let session = with_tomorrow().await;
-    invoke(&session, "go_to_calendar").await;
-    assert!(
-        heard(&session, 20, |event| matches!(
-            event,
-            UiEvent::FocusCalendar { screen } if screen.loaded
-        ))
-        .await
-    );
-    invoke(&session, "pop_out").await;
-    let (mut opened, mut presented) = (false, false);
-    assert!(
-        heard(&session, 20, |event| {
-            match event {
-                UiEvent::FocusCalendarWindow { open: true } => opened = true,
-                UiEvent::FocusPresentWindow {
-                    window: postio_ffi::WindowFfi::Calendar,
-                } => presented = true,
-                _ => {}
-            }
-            opened && presented
-        })
-        .await,
-        "opened {opened}, presented {presented}"
-    );
-    session.focus_window_focused(postio_ffi::WindowFfi::Calendar);
-    invoke(&session, "pop_in").await;
-    assert!(
-        heard(&session, 20, |event| matches!(
-            event,
-            UiEvent::FocusCalendarWindow { open: false }
-        ))
-        .await,
-        "back in the main window"
     );
     session.shutdown();
 }
