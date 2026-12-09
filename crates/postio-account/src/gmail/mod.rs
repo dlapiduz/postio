@@ -3,7 +3,7 @@
 //! and `\Seen` is the absence of `UNREAD`. Identity is the Gmail id; the uid is a synthetic
 //! position.
 //!
-//! [`MailBackend`]: postio_account::backend::MailBackend
+//! [`MailBackend`]: crate::backend::MailBackend
 
 pub mod backend;
 mod connection;

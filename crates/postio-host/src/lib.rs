@@ -3096,6 +3096,7 @@ pub mod startup;
 #[doc(hidden)]
 pub mod test_support;
 pub mod threads;
+pub mod vcard;
 
 fn forwarded(built: Result<postio_model::Forwarded, String>) -> Resp {
     match built {

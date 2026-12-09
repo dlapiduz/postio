@@ -1,7 +1,6 @@
 //! vCard import and export, mapping between vCard files and Postio's contacts. Parsing is
-//! `vcard-rs`, chosen because it round-trips every property it does not understand byte-for-byte,
-//! which an honest import-then-export needs (`specs/005-contacts/research.md` R9). A leaf: no
-//! storage, I/O, toolkit or async runtime (`scripts/checks/check-crate-boundaries.py`).
+//! `vcard-rs`, chosen because it round-trips every property it does not understand byte-for-byte
+//! (`specs/005-contacts/research.md` R9).
 
 use std::borrow::Cow;
 

@@ -5,18 +5,18 @@
 use std::io::{Read, Write};
 use std::sync::Arc;
 
+use crate::auth::TokenSource;
+use crate::backend::{BackendError, BackendResult};
+use crate::cancel::CancelToken;
+use crate::secret::AccountKey;
 use io_jmap::client::JmapClientStd;
 use io_jmap::rfc8620::session::JmapSession;
 use pimalaya_stream::stream::{Stream, TcpConnectOptions, TlsConnectOptions};
 use pimalaya_stream::tls::Tls;
-use postio_account::auth::TokenSource;
-use postio_account::backend::{BackendError, BackendResult};
-use postio_account::cancel::CancelToken;
-use postio_account::secret::AccountKey;
 use secrecy::SecretString;
 use url::Url;
 
-use crate::error::backend_error;
+use super::error::backend_error;
 
 #[derive(Clone)]
 enum Auth {

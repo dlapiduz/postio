@@ -165,8 +165,6 @@ const OURS: &[&str] = &[
     "postio_host",
     "postio_mcp",
     "postio_account",
-    "postio_jmap",
-    "postio_gmail",
     "postio_index",
     "postio_model",
     "postio_render",
@@ -184,7 +182,6 @@ const OURS: &[&str] = &[
     "postio_ui",
     "postio_vault",
     "postio_widgets",
-    "postio_vcard",
     "io_imap",
 ];
 

@@ -4,11 +4,11 @@
 //! ```sh
 //! POSTIO_JMAP_URL=https://api.fastmail.com/jmap/session/ \
 //! POSTIO_JMAP_TOKEN=<an api token> \
-//!   cargo test -p postio-jmap --test fastmail_live -- --ignored
+//!   cargo test -p postio-account --test account_suite fastmail_live -- --ignored
 //! ```
 
 use postio_account::backend::{MailBackend, MailboxFilter};
-use postio_jmap::JmapBackend;
+use postio_account::jmap::JmapBackend;
 use postio_model::MailboxRole;
 
 fn live() -> Option<JmapBackend> {

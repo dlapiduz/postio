@@ -9,8 +9,10 @@ pub mod backend;
 pub mod cancel;
 pub mod date_header;
 pub mod discovery;
+pub mod gmail;
 #[cfg(feature = "imap")]
 pub mod imap;
+pub mod jmap;
 
 /// Optional so a build that never opens one does not pull in what it needs (#1278).
 #[cfg(feature = "maildir")]

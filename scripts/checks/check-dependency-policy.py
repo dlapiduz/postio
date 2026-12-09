@@ -6,8 +6,8 @@ crates are banned, and that everything comes from crates.io. It has been in
 the repository for a long time and no gate ever executed it, so it was a
 policy in the sense that a sign is a policy.
 
-What that cost, found in August 2026: `postio-gmail`, `postio-jmap` and
-`postio-ui` each declared ``license = "GPL-3.0-or-later"`` in a workspace
+What that cost, found in August 2026: three workspace crates (including
+`postio-ui`) each declared ``license = "GPL-3.0-or-later"`` in a workspace
 whose root says ``MIT`` and whose other fifteen crates inherit it. Not a
 relicensing — those three had never picked up workspace inheritance at all,
 so they were also silently ``publish = true`` (the default) in a workspace

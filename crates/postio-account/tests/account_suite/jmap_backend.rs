@@ -8,7 +8,7 @@ use postio_account::backend::{
     AppendMessage, BodyPart, FlagChange, MailBackend, MailboxFilter, SelectMode, VecSink,
 };
 use postio_account::cancel::CancelToken;
-use postio_jmap::JmapBackend;
+use postio_account::jmap::JmapBackend;
 use postio_model::{Flag, FlagSet, MailboxRole, RemoteId, Uid};
 
 #[derive(Default)]

@@ -5467,8 +5467,10 @@ dependencies = [
  "base64 0.23.1",
  "domain",
  "imap-types",
+ "io-gmail",
  "io-http",
  "io-imap",
+ "io-jmap",
  "io-maildir",
  "io-oauth",
  "io-pim-discovery",
@@ -5772,22 +5774,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "postio-gmail"
-version = "0.9.0"
-dependencies = [
- "async-trait",
- "io-gmail",
- "jiff 1.0.2",
- "pimalaya-stream",
- "postio-account",
- "postio-model",
- "postio-workspace-hack",
- "serde_json",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "postio-gtk"
 version = "0.9.0"
 dependencies = [
@@ -5866,7 +5852,6 @@ dependencies = [
  "postio-test-support",
  "postio-ui",
  "postio-vault",
- "postio-vcard",
  "postio-workspace-hack",
  "serde-xml-rs",
  "serde_json",
@@ -5875,6 +5860,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "turso",
+ "vcard-rs",
 ]
 
 [[package]]
@@ -5892,23 +5878,6 @@ dependencies = [
  "tokio",
  "tracing",
  "turso",
-]
-
-[[package]]
-name = "postio-jmap"
-version = "0.9.0"
-dependencies = [
- "async-trait",
- "io-jmap",
- "jiff 1.0.2",
- "pimalaya-stream",
- "postio-account",
- "postio-model",
- "postio-workspace-hack",
- "secrecy",
- "serde_json",
- "tokio",
- "url",
 ]
 
 [[package]]
@@ -6040,9 +6009,7 @@ dependencies = [
  "postio-dav",
  "postio-demo",
  "postio-extract",
- "postio-gmail",
  "postio-index",
- "postio-jmap",
  "postio-model",
  "postio-runtime",
  "postio-search",
@@ -6266,15 +6233,6 @@ dependencies = [
  "postio-workspace-hack",
  "tempfile",
  "thiserror",
-]
-
-[[package]]
-name = "postio-vcard"
-version = "0.9.0"
-dependencies = [
- "postio-model",
- "postio-workspace-hack",
- "vcard-rs",
 ]
 
 [[package]]

@@ -34,7 +34,9 @@ postio-storage.workspace = true
 postio-sync.workspace = true
 postio-ui.workspace = true
 postio-vault.workspace = true
-postio-vcard.workspace = true
+# Pinned exactly: the parser is young and reads files a stranger handed the user, so a bump re-runs
+# the round-trip corpus (specs/005-contacts R9).
+vcard-rs = { version = "=0.6.0", default-features = false, features = ["parser", "quoted-printable", "base64", "encoding"] }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
 tracing = { workspace = true }
@@ -60,3 +62,7 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 [features]
 test-support = []
 storyboard-model = ["postio-ai/test-support"]
+
+# The library is named `vcard`, so cargo-machete does not see `vcard_rs` used.
+[package.metadata.cargo-machete]
+ignored = ["vcard-rs"]

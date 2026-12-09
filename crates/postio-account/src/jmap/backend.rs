@@ -9,6 +9,12 @@ use std::time::Duration;
 use async_trait::async_trait;
 use io_jmap::rfc8620::filter::JmapFilter;
 
+use crate::backend::{
+    AppendMessage, BackendError, BackendResult, BodyPart, BodySink, Capabilities, FetchedBody,
+    FetchedMessage, FlagChange, FlagUpdate, MailBackend, MailboxEvent, MailboxFilter,
+    MailboxStatus, MailboxSummary, SelectMode, UidMapping, UidSet,
+};
+use crate::cancel::CancelToken;
 use io_jmap::rfc8621::email::get::JmapEmailGetOptions;
 use io_jmap::rfc8621::email::import::JmapEmailImportArgs;
 use io_jmap::rfc8621::email::query::{JmapEmailComparator, JmapEmailFilter, JmapEmailQueryOptions};
@@ -16,18 +22,12 @@ use io_jmap::rfc8621::email::set::{JmapEmailPatch, JmapEmailSetArgs};
 use io_jmap::rfc8621::mailbox::JmapMailbox;
 use io_jmap::rfc8621::mailbox::get::JmapMailboxGetOptions;
 use io_jmap::rfc8621::mailbox::set::{JmapMailboxCreate, JmapMailboxSetArgs, JmapMailboxUpdate};
-use postio_account::backend::{
-    AppendMessage, BackendError, BackendResult, BodyPart, BodySink, Capabilities, FetchedBody,
-    FetchedMessage, FlagChange, FlagUpdate, MailBackend, MailboxEvent, MailboxFilter,
-    MailboxStatus, MailboxSummary, SelectMode, UidMapping, UidSet,
-};
-use postio_account::cancel::CancelToken;
 use postio_model::{FlagSet, Generation, ModSeq, RemoteId, Uid, UidValidity};
 use url::Url;
 
-use crate::convert;
-use crate::error::backend_error;
-use crate::session::JmapConnection;
+use super::convert;
+use super::error::backend_error;
+use super::session::JmapConnection;
 
 pub struct JmapBackend {
     connection: JmapConnection,
@@ -50,8 +50,8 @@ impl JmapBackend {
 
     pub fn with_token_source(
         session_url: Url,
-        key: postio_account::secret::AccountKey,
-        tokens: std::sync::Arc<dyn postio_account::auth::TokenSource>,
+        key: crate::secret::AccountKey,
+        tokens: std::sync::Arc<dyn crate::auth::TokenSource>,
     ) -> Self {
         Self {
             connection: JmapConnection::with_token_source(session_url, key, tokens),
@@ -351,7 +351,7 @@ impl MailBackend for JmapBackend {
     ) -> BackendResult<Vec<FetchedMessage>> {
         if changed_since.is_some() {
             return Err(BackendError::Unsupported {
-                capability: postio_account::backend::Capability::CondStore,
+                capability: crate::backend::Capability::CondStore,
             });
         }
         let mut positions = uids.uids();
@@ -409,7 +409,7 @@ impl MailBackend for JmapBackend {
         if !matches!(part, BodyPart::Whole) {
             // Fetched headers carry no BODYSTRUCTURE, so the backfill takes its no-sections path.
             return Err(BackendError::Unsupported {
-                capability: postio_account::backend::Capability::Binary,
+                capability: crate::backend::Capability::Binary,
             });
         }
 

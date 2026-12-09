@@ -1,6 +1,6 @@
+use crate::backend::{Envelope, FetchedMessage, MailboxSummary};
 use io_jmap::rfc8621::email::JmapEmail;
 use io_jmap::rfc8621::mailbox::{JmapMailbox, JmapMailboxRole};
-use postio_account::backend::{Envelope, FetchedMessage, MailboxSummary};
 use postio_model::{EmailAddress, Flag, FlagSet, RemoteId, RfcMessageId, Uid, UidValidity};
 use std::collections::BTreeMap;
 

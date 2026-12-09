@@ -4,7 +4,7 @@
 //! No CondStore claim, no sectioned body fetches, no `find_by_message_id` (io-jmap's `Email/query`
 //! has no header filter).
 //!
-//! [`MailBackend`]: postio_account::backend::MailBackend
+//! [`MailBackend`]: crate::backend::MailBackend
 
 pub mod backend;
 mod convert;

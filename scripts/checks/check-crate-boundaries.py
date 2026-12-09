@@ -32,11 +32,8 @@ The invariants (see docs/ARCHITECTURE.md; CLAUDE.md, "What the code must do"):
     ``rusqlite``/``turso``/``gtk4``, ``tokio``, a protocol crate, or a
     workspace crate that stores or speaks a protocol. ADR 0004 Q1 rejected putting the
     composer's document here for exactly this reason -- dependency weight on
-    the crate the whole workspace waits on -- and the vCard parser went to a
-    crate of its own for the same one (specs/005-contacts R9).
-  * ``postio-vcard`` must not depend on ``rusqlite``/``turso``/``gtk4`` or
-    ``tokio``. It translates vCard files to contacts and back over a parser
-    of untrusted input; the app does the reading and the storing.
+    the crate the whole workspace waits on -- and the vCard parser lives in
+    ``postio-host`` for the same one (specs/005-contacts R9).
   * ``postio-config`` must not depend on ``rusqlite``/``turso``/``gtk4``. It parses and
     validates TOML and watches the file for changes; it does no SQL and links
     no toolkit.
@@ -620,50 +617,6 @@ RULES: dict[str, dict[str, object]] = {
             "breaking the macOS seam unnoticed."
         ),
     },
-    "postio-gmail": {
-        "banned": [
-            "gtk4",
-            "gtk4-sys",
-            "gtk4-macros",
-            "libadwaita",
-            "libadwaita-sys",
-            "rusqlite",
-            "libsqlite3-sys",
-            # The engine, whatever it is called; `rusqlite` and `libsqlite3-sys` stay listed because
-            # a name-keyed rule stops holding on rename.
-            "turso",
-            "turso_core",
-        ],
-        # io-imap and io-jmap are also banned, by the crate's own boundary.rs (feature unification).
-        "why": (
-            "postio-gmail answers the MailBackend seam over the Gmail REST "
-            "API (ADR 0018): a protocol leaf. No GTK and no SQL; the other "
-            "protocol crates are held out by its own boundary.rs."
-        ),
-    },
-    "postio-jmap": {
-        "banned": [
-            "gtk4",
-            "gtk4-sys",
-            "gtk4-macros",
-            "libadwaita",
-            "libadwaita-sys",
-            "rusqlite",
-            "libsqlite3-sys",
-            # The engine, whatever it is called; `rusqlite` and `libsqlite3-sys` stay listed because
-            # a name-keyed rule stops holding on rename.
-            "turso",
-            "turso_core",
-        ],
-        # io-imap is banned by `crates/postio-jmap/tests/boundary.rs`: workspace feature unification
-        # puts it in the resolved graph.
-        "why": (
-            "postio-jmap answers the MailBackend seam in RFC 8620/8621 "
-            "(ADR 0018): a protocol leaf like the adapter beside it. No GTK "
-            "and no SQL; io-imap is kept out by its own boundary.rs, so the "
-            "two protocol crates never see each other."
-        ),
-    },
     "postio-core": {
         "banned": [
             "gtk4",
@@ -797,26 +750,6 @@ RULES: dict[str, dict[str, object]] = {
             "links what only one of them needs."
         ),
     },
-    "postio-vcard": {
-        "banned": [
-            "rusqlite",
-            "libsqlite3-sys",
-            "turso",
-            "turso_core",
-            "gtk4",
-            "gtk4-sys",
-            "gtk4-macros",
-            "tokio",
-        ],
-        "why": (
-            "postio-vcard maps vCard files to contacts and back -- a pure "
-            "translation over a parser of untrusted input. The app reads the "
-            "file and writes the store; this crate does neither, so a database "
-            "engine, a toolkit or an async runtime arriving here would mean the "
-            "parser of a stranger's file has grown reach it was chosen not to "
-            "have (specs/005-contacts research R9)."
-        ),
-    },
     "postio-contact-sync": {
         "banned": [
             "rusqlite",
@@ -872,8 +805,8 @@ RULES: dict[str, dict[str, object]] = {
             "postio-model is what the whole workspace waits on to compile, "
             "which is the reason ADR 0004 Q1 rejected putting the composer's "
             "document here -- an HTML parser's dependency weight lands on "
-            "every crate in the tree -- and the reason vCard parsing is a "
-            "crate of its own, postio-vcard, rather than living here "
+            "every crate in the tree -- and the reason vCard parsing lives in "
+            "postio-host rather than here "
             "(specs/005-contacts R9). Each of these is the class of dependency "
             "that argument keeps out; letting any of them back in reopens it "
             "by accident instead of on purpose."
@@ -892,8 +825,6 @@ RULES: dict[str, dict[str, object]] = {
             "postio-runtime",
             "postio-storage",
             "postio-account",
-            "postio-jmap",
-            "postio-gmail",
             "postio-smtp",
             "io-http",
             "pimalaya-stream",

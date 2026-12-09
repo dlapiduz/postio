@@ -4,13 +4,13 @@
 use std::io::{Read, Write};
 use std::sync::Arc;
 
+use crate::auth::TokenSource;
+use crate::backend::{BackendError, BackendResult};
+use crate::cancel::CancelToken;
+use crate::secret::AccountKey;
 use io_gmail::v1::client::{GmailClientStd, GmailClientStdConnectOptions};
 use pimalaya_stream::stream::{Stream, TcpConnectOptions, TlsConnectOptions};
 use pimalaya_stream::tls::Tls;
-use postio_account::auth::TokenSource;
-use postio_account::backend::{BackendError, BackendResult};
-use postio_account::cancel::CancelToken;
-use postio_account::secret::AccountKey;
 
 #[derive(Clone)]
 enum Auth {

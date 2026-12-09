@@ -8,7 +8,7 @@ use postio_account::backend::{
     AppendMessage, BodyPart, FlagChange, MailBackend, MailboxFilter, VecSink,
 };
 use postio_account::cancel::CancelToken;
-use postio_gmail::GmailBackend;
+use postio_account::gmail::GmailBackend;
 use postio_model::{Flag, FlagSet, MailboxRole, RemoteId, Uid};
 
 struct Rule {

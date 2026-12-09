@@ -1,7 +1,7 @@
+use crate::backend::{Envelope, FetchedMessage, FlagChange, MailboxSummary};
 use io_gmail::v1::rest::labels::GmailLabel;
 use io_gmail::v1::rest::labels::GmailLabelType;
 use io_gmail::v1::rest::messages::{GmailMessage, GmailMessageHeader};
-use postio_account::backend::{Envelope, FetchedMessage, FlagChange, MailboxSummary};
 use postio_model::{EmailAddress, Flag, FlagSet, RemoteId, RfcMessageId, Uid, UidValidity};
 
 /// Ids never renumber, so there is exactly one.
@@ -110,7 +110,7 @@ fn envelope(headers: &[GmailMessageHeader]) -> Envelope {
             .map(|header| header.value.clone())
     };
     Envelope {
-        date: header("Date").and_then(|value| postio_account::date_header::parse(&value)),
+        date: header("Date").and_then(|value| crate::date_header::parse(&value)),
         subject: header("Subject"),
         from: addresses(header("From")),
         sender: addresses(header("Sender")).into_iter().next(),

@@ -1,11 +1,77 @@
-use postio_vcard::{ExportPerson, Member, ParsedCard, export, export_group, parse};
+use postio_host::vcard::{
+    ExportPerson, Member, ParsedCard, ParsedPerson, export, export_group, parse,
+};
 
-fn corpus(name: &str) -> String {
-    std::fs::read_to_string(format!(
-        "{}/tests/corpus/{name}",
-        env!("CARGO_MANIFEST_DIR")
-    ))
-    .expect("a corpus file")
+const V3_VCF: &str = "\
+BEGIN:VCARD\r\n\
+VERSION:3.0\r\n\
+UID:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1\r\n\
+FN:Ada Lovelace\r\n\
+N:Lovelace;Ada;;;\r\n\
+item1.EMAIL;TYPE=INTERNET,PREF:ada@home.example\r\n\
+item1.X-ABLabel:Home\r\n\
+EMAIL;TYPE=INTERNET:ada@work.example\r\n\
+TEL;TYPE=CELL:+1 555 0100\r\n\
+PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQSkZJRgABAQ==\r\n\
+X-EXAMPLE-VENDOR;CHARSET=UTF-8:kept as is\r\n\
+CATEGORIES:Friends,Engines\r\n\
+ORG:Analytical Engines\r\n\
+NOTE:met at the conference\r\n\
+END:VCARD\r\n";
+
+const V4_VCF: &str = "\
+BEGIN:VCARD\r\n\
+VERSION:4.0\r\n\
+UID:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1\r\n\
+FN:Ada Lovelace\r\n\
+N:Lovelace;Ada;;;\r\n\
+item1.EMAIL;TYPE=home;PREF=1:ada@home.example\r\n\
+item1.X-ABLabel:Home\r\n\
+EMAIL;TYPE=work:ada@work.example\r\n\
+TEL;TYPE=cell;VALUE=uri:tel:+1-555-0100\r\n\
+PHOTO:data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==\r\n\
+X-EXAMPLE-VENDOR:kept as is\r\n\
+CATEGORIES:Friends,Engines\r\n\
+ORG:Analytical Engines\r\n\
+NOTE:met at the conference\r\n\
+END:VCARD\r\n";
+
+const GROUP_VCF: &str = "\
+BEGIN:VCARD\r\n\
+VERSION:4.0\r\n\
+KIND:group\r\n\
+UID:urn:uuid:9b1d6f2e-7c1a-4f7e-8a2b-0c3d4e5f6a7b\r\n\
+FN:Family\r\n\
+MEMBER:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1\r\n\
+MEMBER:mailto:grace@example.org\r\n\
+END:VCARD\r\n";
+
+const MALFORMED_VCF: &str = "\
+BEGIN:VCARD\r\n\
+VERSION:4.0\r\n\
+FN:Grace Hopper\r\n\
+EMAIL:grace@example.org\r\n\
+END:VCARD\r\n\
+BEGIN:VCARD\r\n\
+VERSION:4.0\r\n\
+FN:Broken\r\n\
+this line has no colon\r\n\
+EMAIL:broken@example.org\r\n\
+END:VCARD\r\n\
+BEGIN:VCARD\r\n\
+VERSION:4.0\r\n\
+FN:Katherine Johnson\r\n\
+EMAIL:katherine@example.com\r\n\
+END:VCARD\r\n";
+
+fn corpus(name: &str) -> &'static str {
+    match name {
+        "v3.vcf" => V3_VCF,
+        "v4.vcf" => V4_VCF,
+        "group.vcf" => GROUP_VCF,
+        "malformed.vcf" => MALFORMED_VCF,
+        other => panic!("unknown corpus file: {other}"),
+    }
 }
 
 const MODELLED: &[&str] = &[
@@ -28,7 +94,7 @@ fn unmodelled(card: &str) -> Vec<String> {
         .collect()
 }
 
-fn person(card: &str) -> postio_vcard::ParsedPerson {
+fn person(card: &str) -> ParsedPerson {
     let import = parse(card.as_bytes());
     assert!(import.skipped.is_empty(), "{:?}", import.skipped);
     match import.cards.into_iter().next() {
@@ -59,12 +125,12 @@ fn round_trip(card: &str) -> String {
 #[test]
 fn a_4_0_card_keeps_every_unmodelled_line_byte_for_byte() {
     let card = corpus("v4.vcf");
-    assert_eq!(unmodelled(&round_trip(&card)), unmodelled(&card));
+    assert_eq!(unmodelled(&round_trip(card)), unmodelled(card));
 }
 
 #[test]
 fn a_3_0_card_changes_only_what_4_0_forbids() {
-    let out = round_trip(&corpus("v3.vcf"));
+    let out = round_trip(corpus("v3.vcf"));
     assert!(out.contains("VERSION:4.0\r\n"), "{out}");
     assert_eq!(
         unmodelled(&out),
@@ -87,7 +153,7 @@ fn a_3_0_card_changes_only_what_4_0_forbids() {
 #[test]
 fn two_emails_are_one_person_and_pref_marks_the_preferred() {
     for file in ["v3.vcf", "v4.vcf"] {
-        let ada = person(&corpus(file));
+        let ada = person(corpus(file));
         assert_eq!(ada.name.as_deref(), Some("Ada Lovelace"));
         assert_eq!(ada.organization.as_deref(), Some("Analytical Engines"));
         assert_eq!(ada.note.as_deref(), Some("met at the conference"));
