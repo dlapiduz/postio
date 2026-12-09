@@ -55,6 +55,12 @@ if printf '%s' "$*" | grep -q -- "nextest run" \
         echo "error: could not compile \\`postio-core\\`" >&2
         exit 100
     fi
+    if [ -f "$STUB_DIR/timeout" ]; then
+        echo "     TIMEOUT [ 480.029s] (363/411) fake-crate::fake_suite tests::a_thing"
+        echo "     Summary [ 721.819s] 411 tests run: 410 passed, 1 timed out, 30 skipped"
+        echo "     TIMEOUT [ 480.029s] (363/411) fake-crate::fake_suite tests::a_thing"
+        exit 100
+    fi
     if [ -f "$STUB_DIR/padded" ]; then
         # nextest pads the count to the total's width once there are ten or more.
         echo "        FAIL [   6.716s] ( 96/411) fake-crate::fake_suite tests::a_thing"
@@ -262,6 +268,22 @@ def main() -> int:
             "off a runner there is no annotation syntax in the output",
             "::warning" not in out,
             f"annotation syntax printed outside Actions:\n{out}",
+        )
+
+    with tempfile.TemporaryDirectory() as directory:
+        stub_dir = stub(Path(directory), flags=("timeout",))
+        result = run(stub_dir)
+        out = result.stdout + result.stderr
+        calls = (stub_dir / "calls").read_text(encoding="utf-8")
+        case(
+            "a case that timed out is retried alone, as a failure is",
+            "binary_id(fake-crate::fake_suite) & test(=tests::a_thing)" in calls,
+            f"the timed-out case was not retried:\n{calls}\n{out}",
+        )
+        case(
+            "a timed-out case that passes alone is a flake",
+            result.returncode == 0,
+            f"exit {result.returncode}; output:\n{out}",
         )
 
     with tempfile.TemporaryDirectory() as directory:

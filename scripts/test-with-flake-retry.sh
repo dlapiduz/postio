@@ -57,7 +57,8 @@ fi
 # nextest's own final summary, one FAIL line per failing test after the `Summary [...]` marker (the
 # same shape appears during the run, so only what follows counts each test once):
 #         FAIL [   0.004s] (2/2) postio-storage::storage_suite tests::a_thing
-# The count is padded to the total's width: `( 96/411)`.
+# The count is padded to the total's width: `( 96/411)`. A case that hung past its slow-timeout
+# reads `TIMEOUT` where `FAIL` would be, and is retried alone the same way.
 # Portable BRE and no `mapfile` (GNU `\?`/`\+` and bash 4 break on macOS). On a runner the log is in
 # colour, so the escapes go first or the summary matched nothing.
 ESC="$(printf '\033')"
@@ -67,6 +68,7 @@ while IFS= read -r line; do
 done < <(
     sed "s/${ESC}\[[0-9;]*m//g" "$LOG" | sed -n '/^ *Summary /,$ {
         s/^ *FAIL \[[^]]*\] ( *[0-9]*\/[0-9]*) \(.*\)$/\1/p
+        s/^ *TIMEOUT \[[^]]*\] ( *[0-9]*\/[0-9]*) \(.*\)$/\1/p
     }'
 )
 
