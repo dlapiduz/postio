@@ -545,8 +545,7 @@ async fn await_a_reply(
     )
     .await
     .map_err(|error| error.to_string())?;
-    let now = jiff::Timestamp::now();
-    let sent_at = now - jiff::SignedDuration::from_hours(96);
+    let sent_at = postio_demo::today() - jiff::SignedDuration::from_hours(96);
     let mut message =
         postio_model::Message::new(account, postio_model::MailboxId::new(mailbox), sent_at);
     message.rfc_message_id = Some(postio_model::RfcMessageId::new(
@@ -558,8 +557,8 @@ async fn await_a_reply(
         "test@example.com",
     )];
     message.to = vec![postio_model::EmailAddress::new(
-        Some("Grace Hopper"),
-        "grace@example.org",
+        Some("Tamsin Okafor"),
+        "tamsin@example.org",
     )];
     let id = MessageRepository::new(&connection)
         .create(&mut message)
@@ -1996,8 +1995,14 @@ mod tests {
                     .unwrap()
             });
         assert!(
-            waiting.iter().any(|row| row.to == "Grace Hopper"),
+            waiting.iter().any(|row| row.to == "Tamsin Okafor"),
             "the seeded reply names who it went to: {waiting:?}"
+        );
+        assert!(
+            waiting
+                .iter()
+                .all(|row| row.sent_at <= postio_demo::today()),
+            "a seeded reply is dated by the demo's frozen day, not the real clock: {waiting:?}"
         );
     }
 
