@@ -396,6 +396,20 @@ fn line(
     said
 }
 
+pub const FROM_TODAY: &str = "From Today";
+pub const FOUND_BY_SEARCH: &str = "Found by search";
+
+/// In place of a position, for a message that is no row of the list; `None` for one that is.
+pub fn origin_line(from_today: bool, total: usize) -> Option<&'static str> {
+    if from_today {
+        Some(FROM_TODAY)
+    } else if total == 0 {
+        Some(FOUND_BY_SEARCH)
+    } else {
+        None
+    }
+}
+
 pub const ADD_LABEL: &str = "+ Label";
 
 pub const DISMISS: &str = "Dismiss";
@@ -407,6 +421,18 @@ pub const FIELD_CC: &str = "Cc";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_that_is_no_row_of_the_list_says_where_it_came_from() {
+        assert_eq!(origin_line(true, 0), Some("From Today"));
+        assert_eq!(origin_line(true, 60), Some("From Today"));
+        assert_eq!(origin_line(false, 0), Some("Found by search"));
+        assert_eq!(
+            origin_line(false, 60),
+            None,
+            "a row of the list has a place"
+        );
+    }
 
     #[test]
     fn the_dialog_is_as_wide_as_the_window_allows_and_no_wider() {

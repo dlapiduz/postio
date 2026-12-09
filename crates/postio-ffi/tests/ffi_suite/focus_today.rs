@@ -269,13 +269,30 @@ async fn return_on_a_follow_up_opens_the_message_that_asked() {
     })
     .await;
     invoke(&session, "open_message").await;
+    let mut opened = None;
     assert!(
-        heard(&session, 20, |event| matches!(
-            event,
-            UiEvent::FocusOpenMessage { .. }
-        ))
+        heard(&session, 20, |event| match event {
+            UiEvent::FocusOpenMessage {
+                message,
+                index,
+                total,
+            } => {
+                opened = Some((*message, *index, *total));
+                true
+            }
+            _ => false,
+        })
         .await,
         "the thread's message opens"
+    );
+    let (message, index, total) = opened.expect("opened");
+    let s = session.clone();
+    let view = tokio::task::spawn_blocking(move || s.focus_message_view(message, index, total))
+        .await
+        .expect("read");
+    assert_eq!(
+        view.position, "From Today",
+        "its title says where it came from, not a place in a list it is not in"
     );
     session.shutdown();
 }

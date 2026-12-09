@@ -176,10 +176,12 @@ impl Session {
         };
 
         let send_state = reading.and_then(|reading| reading.send_state);
-        let position = focus_dialog::with_account(
-            &focus_dialog::position_line(index as usize, total as usize, 1, 0, true, send_state),
-            account.as_deref(),
+        let from_today = self.focus_driver().section() == postio_focus::Section::Today;
+        let place = focus_dialog::origin_line(from_today, total as usize).map_or_else(
+            || focus_dialog::position_line(index as usize, total as usize, 1, 0, true, send_state),
+            str::to_owned,
         );
+        let position = focus_dialog::with_account(&place, account.as_deref());
 
         let envelope = reading.and_then(|reading| reading.row.as_deref());
         let subject = postio_ui::reader::header::subject_text(
