@@ -3,7 +3,7 @@
 
 A pull request goes stale quietly: main moves and it conflicts, a check goes
 red and nobody's next claim is on that branch, or it is green and waiting
-for a merge nobody armed. #1781 and #1782 sat for days on CI results that
+for a batch nobody queued it for. #1781 and #1782 sat for days on CI results that
 were already wrong -- #1782 long enough that it had to be ported rather
 than rebased. This lists each stuck PR with its reasons, for /steward's
 pass or anyone about to wonder why main is not moving.
@@ -22,7 +22,9 @@ import subprocess
 from datetime import datetime, timezone
 
 QUIET_DAYS = 3
-FIELDS = "number,title,isDraft,mergeable,updatedAt,autoMergeRequest,statusCheckRollup,headRefName"
+# `scripts/batch-land.sh` merges these; nobody arms auto-merge on them.
+BATCH_LABELS = {"ready-for-batch", "in-batch"}
+FIELDS = "number,title,isDraft,mergeable,updatedAt,autoMergeRequest,statusCheckRollup,headRefName,labels"
 
 
 def reasons(pr: dict, now: datetime, quiet_days: int = QUIET_DAYS) -> list[str]:
@@ -45,8 +47,10 @@ def reasons(pr: dict, now: datetime, quiet_days: int = QUIET_DAYS) -> list[str]:
         c.get("status") not in (None, "COMPLETED") or c.get("state") in ("PENDING", "EXPECTED")
         for c in checks
     )
-    if not failed and not running and not pr.get("autoMergeRequest") and pr.get("mergeable") != "CONFLICTING":
-        found.append("green and waiting: no auto-merge armed (`gh pr merge --auto --squash`)")
+    queued = any(label.get("name") in BATCH_LABELS for label in pr.get("labels") or [])
+    waiting = not failed and not running and not pr.get("autoMergeRequest") and not queued
+    if waiting and pr.get("mergeable") != "CONFLICTING":
+        found.append("green and waiting: not queued for a batch (`gh pr edit --add-label ready-for-batch`)")
     updated = datetime.fromisoformat(pr["updatedAt"].replace("Z", "+00:00"))
     days = (now - updated).days
     if days >= quiet_days:

@@ -138,7 +138,7 @@ def main() -> int:
         git("commit", "-q", "-m", "init", cwd=root)
         git("remote", "add", "origin", str(origin), cwd=root)
         git("push", "-q", "origin", "main", cwd=root)
-        git("checkout", "-q", "-b", "issue-418-x", cwd=root)
+        git("checkout", "-q", "-b", "batch/418-x", cwd=root)
         (root / "dummy" / "src" / "extra.rs").write_text("// nothing\n", encoding="utf-8")
 
         environment = dict(os.environ)
@@ -178,7 +178,7 @@ def main() -> int:
                 f"origin/main never got the commit even after the script "
                 f"returned:\n{landed}"
             )
-        if "issue-418-x" in remotes:
+        if "batch/418-x" in remotes:
             FAILURES.append(
                 "a landing that succeeded should still delete the remote branch"
             )

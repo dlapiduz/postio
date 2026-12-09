@@ -147,7 +147,7 @@ def main() -> int:
         git("commit", "-q", "-m", "init", cwd=root)
         git("remote", "add", "origin", str(origin), cwd=root)
         git("push", "-q", "origin", "main", cwd=root)
-        git("checkout", "-q", "-b", "issue-406-x", cwd=root)
+        git("checkout", "-q", "-b", "batch/406-x", cwd=root)
         (root / "dummy" / "src" / "extra.rs").write_text("// nothing\n", encoding="utf-8")
 
         environment = dict(os.environ)
@@ -191,7 +191,7 @@ def main() -> int:
             )
         if "merged." not in result.stdout:
             FAILURES.append(f"the landing never reported success:\n{result.stdout}")
-        if "issue-406-x" in remotes:
+        if "batch/406-x" in remotes:
             FAILURES.append(
                 "a landing that succeeded should still delete the remote branch"
             )

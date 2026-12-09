@@ -183,7 +183,7 @@ def scenario(base: Path, stub: str, name: str):
     git("commit", "-q", "-m", "init", cwd=root)
     git("remote", "add", "origin", str(origin), cwd=root)
     git("push", "-q", "origin", "main", cwd=root)
-    git("checkout", "-q", "-b", "issue-312-x", cwd=root)
+    git("checkout", "-q", "-b", "batch/312-x", cwd=root)
     (root / "dummy" / "src" / "extra.rs").write_text("// nothing\n", encoding="utf-8")
 
     result = land(root, base / "target", stub_dir, origin)
@@ -210,7 +210,7 @@ def main() -> int:
             FAILURES.append(f"a genuine merge did not report success:\n{result.stdout}")
         if "feat(dummy): add a file" not in landed:
             FAILURES.append(f"the control did not actually land:\n{landed}")
-        if "issue-312-x" in remotes:
+        if "batch/312-x" in remotes:
             FAILURES.append("a successful merge should still delete the remote branch")
 
         result, remotes, landed, calls = scenario(
@@ -227,7 +227,7 @@ def main() -> int:
             )
         if "feat(dummy): add a file" in landed:
             FAILURES.append("the stale-PR stub was supposed to merge nothing")
-        if "issue-312-x" not in remotes:
+        if "batch/312-x" not in remotes:
             FAILURES.append(
                 "#312: the remote branch was deleted after a merge that did not "
                 "happen -- that branch may be the only copy of the work"

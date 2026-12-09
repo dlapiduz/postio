@@ -11,7 +11,7 @@ Largest crates carry their own `crates/<name>/CLAUDE.md` map.
 scripts/issue-claim.sh                  # next ready issue -> its own worktree
 cd ~/src/postio-worktrees/issue-<n>     # work there, never in ~/src/postio
 scripts/verify.sh                       # checks + affected tests
-scripts/issue-land.sh --detach          # gates, commit, push, PR, auto-merge
+scripts/issue-land.sh --detach          # gates, commit, push, PR, queue
 scripts/issue-land.sh --status          # what the landing did
 ```
 
@@ -52,9 +52,10 @@ re-broken fix. An issue is done when its acceptance is covered by tests.
 - Logs: `POSTIO_LOG` (`EnvFilter`), never `RUST_LOG`.
 
 **Landing costs at most five minutes.** `issue-land.sh` runs cheap gates,
-pushes, opens the PR and arms auto-merge. Report the PR number and continue;
-never wait on CI. Fix red PR checks with `issue-claim.sh --resume <n>`; on
-red `main`, land only the fix with `--fixes-nightly`.
+pushes and queues the PR; `batch-land.sh` lands the queue together. Report
+the PR number; never wait on CI. Fix red PR checks with
+`issue-claim.sh --resume <n>`; on red `main`, land only the fix
+(`--fixes-nightly`).
 
 ## What the code must do
 
