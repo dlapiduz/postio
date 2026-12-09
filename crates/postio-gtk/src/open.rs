@@ -1527,8 +1527,6 @@ impl OpenMessage {
 
     pub fn set_offer(&self, banner: Option<&postio_ui::thread_bar::BannerView>) {
         self.offer.set(banner);
-        // Kept after the offer is taken: the verb coming back would widen the dialog and offer
-        // the same event twice.
         if let Some(banner) = banner {
             self.offered_verb
                 .set(Some(if banner.action == postio_ui::offer::ADD_EVENT {
