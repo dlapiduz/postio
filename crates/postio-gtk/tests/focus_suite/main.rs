@@ -24,6 +24,7 @@ mod compose_counts;
 mod compose_detach;
 mod compose_layout;
 mod compose_subject;
+mod compose_suggestion;
 mod contacts;
 mod corrections;
 mod cursor;
@@ -407,6 +408,18 @@ const CASES: &[(&str, fn())] = &[
         "compose_subject::a_note_about_the_draft_is_a_quiet_line_that_goes_when_cleared_and_blocks_nothing",
         compose_subject::a_note_about_the_draft_is_a_quiet_line_that_goes_when_cleared_and_blocks_nothing
             as fn(),
+    ),
+    (
+        "compose_suggestion::a_suggested_reply_waits_above_the_draft_and_tab_puts_it_in_as_one_undo_step",
+        compose_suggestion::a_suggested_reply_waits_above_the_draft_and_tab_puts_it_in_as_one_undo_step as fn(),
+    ),
+    (
+        "compose_suggestion::short_answers_are_a_button_each_and_pressing_one_puts_that_one_in",
+        compose_suggestion::short_answers_are_a_button_each_and_pressing_one_puts_that_one_in as fn(),
+    ),
+    (
+        "compose_suggestion::a_rewrite_names_its_style_and_tab_replaces_what_was_written",
+        compose_suggestion::a_rewrite_names_its_style_and_tab_replaces_what_was_written as fn(),
     ),
     (
         "compose_subject::escape_dismisses_a_suggested_subject_and_leaves_the_composer_open",

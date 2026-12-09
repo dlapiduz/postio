@@ -156,7 +156,13 @@ impl App {
             | Intent::NewerMessages(_)
             | Intent::QuotedExpanded(_)
             | Intent::ComposerDraftWanted(_)
-            | Intent::ComposerDraft(_)) => self.show_composer_intent(intent),
+            | Intent::ComposerDraft(_)
+            | Intent::DraftNote(_)
+            | Intent::SubjectSuggested { .. }
+            | Intent::SuggestReplyWanted
+            | Intent::RewriteWanted(_)
+            | Intent::Suggestion(_)
+            | Intent::InsertSuggestion(..)) => self.show_composer_intent(intent),
             other => self
                 .show_picker_intent(&other)
                 .or_else(|| self.show_places_intent(&other))

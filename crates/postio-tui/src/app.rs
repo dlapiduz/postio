@@ -716,6 +716,9 @@ impl App {
                 return effects;
             }
         }
+        if let Some(effects) = self.suggestion_key(key) {
+            return effects;
+        }
         match self.keys.press(key, KeyContext::Composer, true) {
             Outcome::Command(id) => self.composer_command(&id),
             Outcome::Pending(_) => Vec::new(),
@@ -1629,7 +1632,9 @@ impl App {
                 self.tell(postio_focus::Input::Command(postio_core::CommandId::Back))
             }
             "forward_what_1" | "forward_what_2" | "forward_what_3" | "show_newer"
-            | "expand_quoted" | "reply_to_latest" | "suggest_subject" => match id.parse() {
+            | "expand_quoted" | "reply_to_latest" | "suggest_subject" | "suggest_reply"
+            | "rewrite_shorter" | "rewrite_friendlier" | "rewrite_formal" | "fix_grammar"
+            | "use_suggestion" | "dismiss_suggestion" => match id.parse() {
                 Ok(command) => self.tell(postio_focus::Input::Command(command)),
                 Err(_) => Vec::new(),
             },
