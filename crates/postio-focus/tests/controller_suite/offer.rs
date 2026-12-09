@@ -98,7 +98,7 @@ fn an_event_in_the_prose_is_offered_as_a_notice_on_the_message_and_nothing_is_sa
         banner.text.contains("Can we meet Thursday at 3"),
         "{banner:?}"
     );
-    assert_eq!(banner.action, "Add event");
+    assert_eq!(banner.action, "Add to calendar");
     assert_eq!(banner.key.as_deref(), Some("Return"));
     assert!(
         asks(&effects)

@@ -759,7 +759,7 @@ fn a_booking_says_what_when_and_where_and_offers_to_add_it() {
     let screen = with_coming(&[booked(5, "Flight to Lisbon", 12, "Gate 4")]);
     let row = &part(&screen, PartKind::ComingUp).rows[0];
     assert_eq!(row.title, "Flight to Lisbon");
-    assert_eq!(row.detail, "Sat 12 Dec 09:30 \u{b7} Gate 4");
+    assert_eq!(row.detail, "Saturday 12 December, 09:30 \u{b7} Gate 4");
     assert_eq!(row.mark, "Add to calendar");
     assert_eq!(row.key, RowKey::Coming(MessageId::new(5)));
 }
@@ -777,4 +777,25 @@ fn the_soonest_booking_comes_first_and_only_the_week_ahead_shows() {
         .map(|row| row.title.as_str())
         .collect();
     assert_eq!(titles, ["Sooner", "Later"]);
+}
+
+#[test]
+fn on_a_booking_the_footer_names_what_return_does() {
+    let keymap = postio_core::Keymap::resolve_on(
+        &postio_config::KeyBindings::default(),
+        postio_config::paths::Platform::Freedesktop,
+    );
+    let key = today::RowKey::Coming(MessageId::new(5));
+    let on_booking = today::footer(&keymap, Some(&key));
+    let open = on_booking
+        .iter()
+        .find(|hint| hint.key == "Return")
+        .expect("a key for Return");
+    assert_eq!(open.label, "add to calendar");
+    let elsewhere = today::footer(&keymap, None);
+    let open = elsewhere
+        .iter()
+        .find(|hint| hint.key == "Return")
+        .expect("a key for Return");
+    assert_eq!(open.label, "open");
 }

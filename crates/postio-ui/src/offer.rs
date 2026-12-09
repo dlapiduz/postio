@@ -41,7 +41,7 @@ pub fn event_banner(
             parts.join(" \u{b7} "),
             brief(quote)
         ),
-        action: "Add event".to_owned(),
+        action: "Add to calendar".to_owned(),
         key: hints::key(keymap, CommandId::OpenMessage),
     }
 }
@@ -93,7 +93,7 @@ mod tests {
             "Thursday 4 June, 15:00 \u{b7} Coffee with Tove \u{b7} the harbour cafe \
              \u{2014} \u{201c}Can we meet Thursday at 3 at the harbour cafe?\u{201d}"
         );
-        assert_eq!(banner.action, "Add event");
+        assert_eq!(banner.action, "Add to calendar");
         assert_eq!(banner.key.as_deref(), Some("Return"));
     }
 

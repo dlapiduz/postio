@@ -117,7 +117,15 @@ pub fn footer(keymap: &postio_core::Keymap, on: Option<&RowKey>) -> Vec<crate::h
             CommandId::PrevMessage,
             "move",
         ),
-        hint(keymap, CommandId::OpenMessage, "open"),
+        hint(
+            keymap,
+            CommandId::OpenMessage,
+            if matches!(on, Some(RowKey::Coming(_))) {
+                "add to calendar"
+            } else {
+                "open"
+            },
+        ),
         hint(keymap, CommandId::Reply, "reply").filter(|_| message_verbs),
         hint(keymap, CommandId::Archive, &done_label).filter(|_| message_verbs),
         hint(keymap, CommandId::Snooze, "snooze").filter(|_| message_verbs),
@@ -331,7 +339,7 @@ fn coming_rows(coming: &[ComingUp], now: jiff::Timestamp, zone: &TimeZone) -> Ve
         .into_iter()
         .map(|item| {
             let at = item.start.to_zoned_datetime(zone.clone());
-            let when = format!("{} {}", at.strftime("%a %-d %b"), times::time(at.time()));
+            let when = format!("{}, {}", at.strftime("%A %-d %B"), times::time(at.time()));
             TodayRow {
                 key: RowKey::Coming(item.message),
                 title: item.title.clone(),
