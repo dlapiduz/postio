@@ -1,4 +1,4 @@
-# Runs on the homelab's Woodpecker agent (local backend: steps run on the host, `image` is the shell).
+# Runs on the homelab's Woodpecker agent, in a container from its postio-ci image (Docker backend).
 # The job is scripts/woodpecker/jobs/audit.sh. A manual run selects it with the variable WORKFLOW=audit.
 when:
   - event: cron
@@ -19,7 +19,7 @@ clone:
 
 steps:
   - name: audit
-    image: bash
+    image: postio-ci:latest
     environment:
       GITHUB_TOKEN:
         from_secret: github_token

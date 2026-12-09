@@ -1,4 +1,4 @@
-# Runs on the homelab's Woodpecker agent (local backend: steps run on the host, `image` is the shell).
+# Runs on the homelab's Woodpecker agent, in a container from its postio-ci image (Docker backend).
 # The job is scripts/woodpecker/jobs/rust.sh
 # (via run.sh), in a persistent checkout that keeps target/ warm.
 when:
@@ -22,6 +22,6 @@ clone:
 
 steps:
   - name: rust
-    image: bash
+    image: postio-ci:latest
     commands:
       - scripts/woodpecker/run.sh rust

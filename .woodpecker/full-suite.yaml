@@ -1,4 +1,4 @@
-# Runs on the homelab's Woodpecker agent (local backend: steps run on the host, `image` is the shell).
+# Runs on the homelab's Woodpecker agent, in a container from its postio-ci image (Docker backend).
 # The job is scripts/woodpecker/jobs/full-suite.sh. A manual run selects it with the variable WORKFLOW=full-suite.
 when:
   - event: pull_request
@@ -22,6 +22,6 @@ clone:
 
 steps:
   - name: full-suite
-    image: bash
+    image: postio-ci:latest
     commands:
       - scripts/woodpecker/run.sh full-suite --light

@@ -29,7 +29,7 @@ clone:
 
 steps:
   - name: publish
-    image: bash
+    image: postio-ci:latest
     environment:
       RELEASE_STAGE: publish
       GITHUB_TOKEN:
@@ -37,7 +37,7 @@ steps:
     commands:
       - scripts/woodpecker/run.sh release
   - name: sizes
-    image: bash
+    image: postio-ci:latest
     environment:
       RELEASE_STAGE: sizes
     commands:

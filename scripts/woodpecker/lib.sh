@@ -10,9 +10,17 @@ die() {
 
 wp_cpus() { getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4; }
 
-# A directory lock that a killed run cannot leave behind: the holder's pid is checked.
+# A lock that a killed run cannot leave behind. flock where there is one (the Linux agent runs each
+# workflow in its own container, where another's pid is invisible; the kernel drops the lock with
+# the container); elsewhere a directory holding the holder's pid.
 wp_try_lock() {
     local dir=$1 holder
+    if command -v flock >/dev/null 2>&1; then
+        exec 9>"$dir.flock"
+        flock -n 9 && return 0
+        exec 9>&-
+        return 1
+    fi
     if ! mkdir "$dir" 2>/dev/null; then
         holder=$(cat "$dir/pid" 2>/dev/null || true)
         # A zombie answers kill -0: the agent never reaps a cancelled step's shell.
@@ -118,7 +126,7 @@ wp_scratch() {
     rm -rf "$scratch" target/tmp target/test-home
     mkdir -p "$scratch/tmp" "$scratch/test-home" target/tmp
     ln -s "$scratch/test-home" target/test-home
-    export TMPDIR="$scratch/tmp"
+    export TMPDIR="$scratch/tmp" POSTIO_TEST_SCRATCH="$scratch/databases"
 }
 
 # The event as postio's scripts name it (`pull_request`, `merge_group`, `push`, `schedule`,
@@ -179,6 +187,11 @@ wp_toolchain() {
     rustup default "$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >/dev/null
     wp_tools
     scripts/install-shims.sh >/dev/null
+    # One sccache server per cache directory: containers can't share the VM's one daemon, and a
+    # tree is only ever built by one container at a time.
+    if [ -f /.dockerenv ]; then
+        export SCCACHE_DIR="$WP_TREE.sccache"
+    fi
     CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$(wp_cpus)}
     export CARGO_BUILD_JOBS CARGO_TERM_COLOR=always CARGO_INCREMENTAL=0 RUST_BACKTRACE=1
     export POSTIO_TEST_PATIENCE=3
@@ -186,6 +199,8 @@ wp_toolchain() {
     # each claiming all of them, which is what runs the box out of memory.
     if [ "$(uname -s)" = Linux ]; then
         export POSTIO_JOBSERVER_TOKENS=${POSTIO_JOBSERVER_TOKENS:-$(wp_cpus)}
+        # On the cache mount, not /tmp, which each workflow's container has to itself.
+        export POSTIO_JOBSERVER_DIR=${POSTIO_JOBSERVER_DIR:-${HOMELAB_CI_CACHE:-/tmp}/jobserver}
         eval "$(scripts/jobserver.sh env)"
     fi
 }
@@ -220,7 +235,9 @@ wp_storyboards() {
     for k in $(seq 1 "$shards"); do
         # niced: they share the agent with other workflows' merge-path tests, whose 10 s budget
         # is wall-clock, and the shards have no budget of their own.
+        # Its own database scratch: postio-storage's sweep reclaims by count across one root.
         POSTIO_STORYBOARD_SHARD="$k/$shards" POSTIO_TEST_DISPLAY="postio-storyboards-$k" \
+            POSTIO_TEST_SCRATCH="${POSTIO_TEST_SCRATCH:-${TMPDIR:-/tmp}}/shard-$k" \
             nice -n 10 dbus-run-session -- "$@" > "$WP_TREE/target/storyboards-$k.log" 2>&1 &
         pids="$pids $!"
     done

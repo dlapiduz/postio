@@ -24,7 +24,7 @@ clone:
 
 steps:
   - name: plan
-    image: bash
+    image: postio-ci:latest
     environment:
       RELEASE_STAGE: plan
       GITHUB_TOKEN:

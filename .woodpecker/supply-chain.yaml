@@ -19,6 +19,6 @@ clone:
 
 steps:
   - name: supply-chain
-    image: bash
+    image: postio-ci:latest
     commands:
       - scripts/woodpecker/run.sh supply-chain

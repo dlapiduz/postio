@@ -15,9 +15,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 if [ "${2:-}" = --light ]; then
     WP_TREE=$(cd "$here/../.." && pwd)
     cd "$WP_TREE"
-    mkdir -p target
-    wp_changed_files > target/ci-changed-files
-    WP_CHANGED="$WP_TREE/target/ci-changed-files"
+    # Not in the checkout: Woodpecker's clone writes it as another user than the steps run as.
+    WP_CHANGED=$(mktemp "${TMPDIR:-/tmp}/ci-changed-files.XXXXXX")
+    wp_changed_files > "$WP_CHANGED"
     wp_tools
 else
     wp_checkout "$job"

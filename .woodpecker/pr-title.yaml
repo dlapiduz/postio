@@ -16,6 +16,6 @@ clone:
 
 steps:
   - name: pr-title
-    image: bash
+    image: postio-ci:latest
     commands:
       - scripts/woodpecker/run.sh pr-title --light

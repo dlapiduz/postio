@@ -1,4 +1,4 @@
-# Runs on the homelab's Woodpecker agent (local backend: steps run on the host, `image` is the shell).
+# Runs on the homelab's Woodpecker agent, in a container from its postio-ci image (Docker backend).
 # The job is scripts/woodpecker/jobs/fuzz.sh. A manual run selects it with the variable WORKFLOW=fuzz.
 when:
   - event: cron
@@ -19,6 +19,6 @@ clone:
 
 steps:
   - name: fuzz
-    image: bash
+    image: postio-ci:latest
     commands:
       - scripts/woodpecker/run.sh fuzz

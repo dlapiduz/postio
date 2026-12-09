@@ -22,6 +22,6 @@ clone:
 
 steps:
   - name: hooks
-    image: bash
+    image: postio-ci:latest
     commands:
       - scripts/woodpecker/run.sh hooks --light

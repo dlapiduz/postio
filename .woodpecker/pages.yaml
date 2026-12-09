@@ -28,7 +28,7 @@ clone:
 
 steps:
   - name: pages
-    image: bash
+    image: postio-ci:latest
     environment:
       GITHUB_TOKEN:
         from_secret: github_token

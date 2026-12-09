@@ -29,7 +29,7 @@ clone:
 
 steps:
   - name: suite
-    image: bash
+    image: postio-ci:latest
     environment:
       RELEASE_STAGE: suite
       GITHUB_TOKEN:
@@ -37,13 +37,13 @@ steps:
     commands:
       - scripts/woodpecker/run.sh release
   - name: flatpak
-    image: bash
+    image: postio-ci:latest
     environment:
       RELEASE_STAGE: flatpak
     commands:
       - scripts/woodpecker/run.sh release
   - name: tarball
-    image: bash
+    image: postio-ci:latest
     environment:
       RELEASE_STAGE: tarball
     commands:

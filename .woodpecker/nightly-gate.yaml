@@ -18,7 +18,7 @@ clone:
 
 steps:
   - name: nightly-gate
-    image: bash
+    image: postio-ci:latest
     commands:
       - scripts/woodpecker/run.sh nightly-gate --light
     environment:

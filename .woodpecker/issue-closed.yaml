@@ -19,7 +19,7 @@ clone:
 
 steps:
   - name: issue-closed
-    image: bash
+    image: postio-ci:latest
     commands:
       - scripts/woodpecker/run.sh issue-closed --light
     environment:
