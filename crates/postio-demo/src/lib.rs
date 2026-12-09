@@ -1067,12 +1067,12 @@ async fn calendar_demo(connection: &postio_storage::Connection, today: jiff::Tim
 }
 
 pub fn today() -> jiff::Timestamp {
-    postio_model::clock::now()
-        .date()
+    let now = postio_model::clock::now();
+    now.date()
         .at(16, 9, 0, 0)
-        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .to_zoned_datetime(now.time_zone().clone())
         .map(|at| at.timestamp())
-        .unwrap_or_else(|_| postio_model::clock::now().timestamp())
+        .unwrap_or_else(|_| now.timestamp())
 }
 
 pub async fn synced(
