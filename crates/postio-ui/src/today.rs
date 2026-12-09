@@ -121,7 +121,7 @@ pub fn footer(keymap: &postio_core::Keymap, on: Option<&RowKey>) -> Vec<crate::h
             keymap,
             CommandId::OpenMessage,
             if matches!(on, Some(RowKey::Coming(_))) {
-                "add to calendar"
+                "open to add to calendar"
             } else {
                 "open"
             },

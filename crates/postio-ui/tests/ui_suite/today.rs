@@ -791,7 +791,7 @@ fn on_a_booking_the_footer_names_what_return_does() {
         .iter()
         .find(|hint| hint.key == "Return")
         .expect("a key for Return");
-    assert_eq!(open.label, "add to calendar");
+    assert_eq!(open.label, "open to add to calendar");
     let elsewhere = today::footer(&keymap, None);
     let open = elsewhere
         .iter()
