@@ -1072,7 +1072,7 @@ fn a_restore_brings_the_message_back_pins_its_sender_and_one_undo_reverses_both(
     assert_eq!(
         said,
         Event::ActionCompleted {
-            description: "Restored 1 message".to_owned(),
+            description: "Restored 1 message; its sender won\u{2019}t be filtered again".to_owned(),
             undoable: true,
         }
     );

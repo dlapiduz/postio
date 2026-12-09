@@ -238,6 +238,11 @@ impl Req {
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
             Req::DigestLikeThis(_) => "DigestLikeThis",
+            Req::RulesFromWords(_) => "RulesFromWords",
+            Req::EventFromProse(_) => "EventFromProse",
+            Req::ContactFromSignature(_) => "ContactFromSignature",
+            Req::SaveFilterRules(_) => "SaveFilterRules",
+            Req::UnsaveFilterRules(_) => "UnsaveFilterRules",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
             Req::TakeBackFilter { .. } => "TakeBackFilter",
@@ -2200,6 +2205,18 @@ impl Client {
         .await
     }
 
+    pub async fn rules_from_words(
+        &self,
+        sentence: &str,
+    ) -> Result<Option<crate::protocol::RulesProposal>, StoreError> {
+        self.read(
+            Req::RulesFromWords(sentence.to_owned()),
+            "rules from a sentence",
+            only!(Resp::RulesFromWords),
+        )
+        .await
+    }
+
     pub async fn attachment_summary(
         &self,
         attachment: postio_model::ids::AttachmentId,
@@ -2210,6 +2227,46 @@ impl Client {
             only!(Resp::AttachmentSummary),
         )
         .await
+    }
+
+    pub async fn event_from_prose(
+        &self,
+        message: MessageId,
+    ) -> Result<Option<crate::protocol::EventProposal>, StoreError> {
+        self.read(
+            Req::EventFromProse(message),
+            "an event from a message",
+            only!(Resp::EventFromProse),
+        )
+        .await
+    }
+
+    pub async fn contact_from_signature(
+        &self,
+        message: MessageId,
+    ) -> Result<Option<crate::protocol::ContactProposal>, StoreError> {
+        self.read(
+            Req::ContactFromSignature(message),
+            "contact details from a signature",
+            only!(Resp::ContactFromSignature),
+        )
+        .await
+    }
+
+    pub async fn save_filter_rules(
+        &self,
+        rules: Vec<crate::protocol::ProposedRule>,
+    ) -> Result<(), StoreError> {
+        self.done(Req::SaveFilterRules(rules), "saved filter rules")
+            .await
+    }
+
+    pub async fn unsave_filter_rules(
+        &self,
+        rules: Vec<crate::protocol::ProposedRule>,
+    ) -> Result<(), StoreError> {
+        self.done(Req::UnsaveFilterRules(rules), "taken back filter rules")
+            .await
     }
 
     pub async fn digest_summary(

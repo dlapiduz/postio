@@ -155,3 +155,5 @@ postio-tui Input::ReminderSnoozed # a terminal's desktop notification carries no
 postio-tui Input::EventEditorNextOffer # the terminal has Agenda's editor, not the grids' move prompt (spec 017 Q9)
 postio-tui Intent::Passage # the terminal reader has no passage to scroll to (spec 020 T018)
 postio-ffi Intent::Passage # the Mac reads Today in specs/020 T010, built on a Mac
+postio-ffi Intent::Offer # the Mac half of the notice is left for the Mac session (specs/018 T045, T046)
+postio-tui Intent::Offer # the terminal has no notice on the open message (specs/018 T045, T046)

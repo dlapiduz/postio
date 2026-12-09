@@ -124,6 +124,7 @@ pub enum Input {
         generation: u64,
     },
     SignatureSaved(Result<(), String>),
+    Embedding(Option<(u64, u64)>),
     Privacy {
         log: postio_client::protocol::PrivacyLog,
         connections: Vec<postio_model::egress::EgressEvent>,
@@ -251,6 +252,7 @@ pub enum Effect {
     AddAccount(Box<postio_ui::onboarding::Submission>),
     SaveSyncWindow(postio_ui::onboarding::SyncWindow),
     ReadPrivacy,
+    ReadEmbedding,
     EditSignature {
         account: postio_model::AccountId,
         signature: Option<postio_model::SignatureId>,
@@ -297,6 +299,7 @@ pub struct App {
     state: postio_core::SharedState,
     selection: postio_ui::selection::SelectionState,
     counts: Option<postio_client::protocol::FocusCounts>,
+    embedding: Option<(u64, u64)>,
     calendar_trouble: Option<String>,
     calendars_settings: Option<postio_ui::calendar::settings::CalendarsSettings>,
     features: crate::places::Features,
@@ -521,6 +524,7 @@ impl App {
             state: postio_core::SharedState::default(),
             selection: postio_ui::selection::SelectionState::new(),
             counts: None,
+            embedding: None,
             calendar_trouble: None,
             calendars_settings: None,
             features: crate::places::Features::default(),
@@ -838,6 +842,9 @@ impl App {
             let now = settings.current();
             if now == Section::Privacy && was != Section::Privacy {
                 return vec![Effect::ReadPrivacy, Effect::Redraw];
+            }
+            if now == Section::Model && was != Section::Model {
+                return vec![Effect::ReadEmbedding, Effect::Redraw];
             }
             let mut effects = self.calendars_pane(was, now);
             effects.push(Effect::Redraw);
@@ -1276,6 +1283,18 @@ impl App {
             .model
             .as_ref()
             .map_or(postio_config::ModelChoice::None, |model| model.choice())
+    }
+
+    pub fn embedding_progress_line(&self) -> Option<String> {
+        let (embedded, total) = self.embedding?;
+        let switch_on = self
+            .features
+            .section
+            .0
+            .model
+            .as_ref()
+            .is_some_and(|model| model.semantic_search);
+        postio_ui::model_settings::embedding_progress_line(switch_on, embedded, total)
     }
 
     pub fn model_filing_notice(&self) -> Option<&'static str> {
@@ -2810,6 +2829,10 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             Ok(()) => vec![Effect::RefreshPlaces, Effect::Redraw],
             Err(reason) => app.say(&reason),
         },
+        Input::Embedding(progress) => {
+            app.embedding = progress;
+            vec![Effect::Redraw]
+        }
         Input::Privacy { log, connections } => {
             app.privacy = Some(Privacy { log, connections });
             vec![Effect::Redraw]
