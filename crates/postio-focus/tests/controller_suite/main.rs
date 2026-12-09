@@ -49,3 +49,4 @@ mod times;
 mod today;
 mod translate;
 mod verbs;
+mod warning;

@@ -60,6 +60,9 @@ pub struct FocusMessageViewFfi {
     pub date: String,
     pub marker: Option<MarkerLineFfi>,
     pub dismiss: FocusRowActionFfi,
+    /// The sentence a model flagged, with the verb that dismisses it. Absent is not an
+    /// all-clear: most mail was never asked about.
+    pub warning: Option<crate::ThreadBannerFfi>,
     pub actions: Vec<FocusVerbFfi>,
     pub more: Option<FocusRowActionFfi>,
     pub attachments: Vec<FocusAttachmentFfi>,
@@ -129,6 +132,20 @@ impl Session {
             None => None,
         };
         let thread = summary.as_ref().and_then(|summary| summary.thread);
+        let warned = match &client {
+            Some(client) => client.watched(id).await.ok().and_then(|seen| seen.warning),
+            None => None,
+        };
+        let warning = warned.map(|sentence| {
+            let key = postio_ui::hints::key(&self.keymap(), CommandId::DismissWarning)
+                .map(|key| postio_ui::hints::short(&key));
+            let banner = postio_ui::reader::watched::banner(&sentence, key);
+            crate::ThreadBannerFfi {
+                text: banner.text,
+                action: banner.action,
+                key: banner.key,
+            }
+        });
         let labels = match (&client, thread) {
             (Some(client), Some(thread)) => client
                 .thread_labels(vec![thread])
@@ -233,6 +250,7 @@ impl Session {
             date,
             marker: row.and_then(|row| row.marker),
             dismiss: action(CommandId::DismissMarker, focus_dialog::DISMISS),
+            warning,
             actions,
             more,
             attachments,

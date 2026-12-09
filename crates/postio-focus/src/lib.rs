@@ -599,6 +599,9 @@ pub enum Intent {
     TranslationCleared {
         message: MessageId,
     },
+    WarningDismissed {
+        message: MessageId,
+    },
     ThreadMenu(Box<postio_ui::thread_outline::ThreadMenuView>),
     Outline(Box<postio_ui::thread_outline::OutlineView>),
     OutlineFocusFilter,
@@ -2723,6 +2726,11 @@ impl FocusController {
                 if id == CommandId::TranslateMessage && self.policy.caps.translate =>
             {
                 return Some(self.surfaces.translate());
+            }
+            Some(SurfaceKind::Message) if id == CommandId::DismissWarning => {
+                if let Some(message) = self.surfaces.reading() {
+                    return Some(vec![feed::Step::Show(Intent::WarningDismissed { message })]);
+                }
             }
             Some(SurfaceKind::Message) if id == CommandId::Print => {
                 if let Some(message) = self.surfaces.reading() {

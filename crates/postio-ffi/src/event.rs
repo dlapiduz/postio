@@ -581,6 +581,9 @@ pub enum UiEvent {
         message: i64,
         shown: Option<crate::TranslationFfi>,
     },
+    FocusWarningDismissed {
+        message: i64,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

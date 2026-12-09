@@ -1468,6 +1468,8 @@ final class Engine {
                 for route in waitingLinks.take() { follow(route) }
                 session?.focusRestoreCalendarWindow()
             }
+        case let .focusWarningDismissed(message):
+            messageWindow?.warningDismissed(message)
         case .focusTimesChanged:
             focusTable?.timesChanged()
             messageWindow?.timesChanged()

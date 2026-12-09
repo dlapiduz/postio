@@ -62,3 +62,4 @@ mod syncing;
 mod thread_document;
 mod translation;
 mod unsubscribe;
+mod watching;

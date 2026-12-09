@@ -42,7 +42,7 @@ struct MessageWindowWordsTests {
                     more: nil, all: "Lena Park <lena@example.com>"),
             ],
             date: "Today, 15:22", marker: marker,
-            dismiss: FocusRowActionFfi(command: "dismiss_marker", label: "Dismiss"),
+            dismiss: FocusRowActionFfi(command: "dismiss_marker", label: "Dismiss"), warning: nil,
             actions: actions, more: more,
             attachments: [FocusAttachmentFfi(id: 3, name: "draft-v3.pdf", size: "47 KB", saveName: "draft-v3.pdf")],
             signed: signed)

@@ -9,7 +9,11 @@ import Testing
     static let offer = UnsubscribeOfferFfi(
         listIdentifier: "news.example.org", summary: summary, action: "Unsubscribe")
 
-    static func words() -> MessageHeaderWords {
+    static let warning = ThreadBannerFfi(
+        text: "\u{201c}Please confirm your password today.\u{201d} Be careful.",
+        action: "Dismiss warning", key: "_")
+
+    static func words(warning: ThreadBannerFfi? = nil, warned: Bool = true) -> MessageHeaderWords {
         let action = FocusRowActionFfi(command: "dismiss_marker", label: "Dismiss")
         let view = FocusMessageViewFfi(
             message: 7, subject: "Harbor API draft v3", position: "Message 1 of 3",
@@ -20,9 +24,9 @@ import Testing
                     people: [FocusPersonFfi(name: "Ada Lovelace", address: "ada@example.com")],
                     more: nil, all: "Ada Lovelace <ada@example.com>")
             ],
-            date: "Today, 15:22", marker: nil, dismiss: action, actions: [],
+            date: "Today, 15:22", marker: nil, dismiss: action, warning: warning, actions: [],
             more: nil, attachments: [], signed: nil)
-        return MessageHeaderWords(view: view, binding: { _ in nil })
+        return MessageHeaderWords(view: view, warned: warned, binding: { _ in nil })
     }
 
     static func document(
@@ -76,6 +80,17 @@ import Testing
         #expect(
             !left.contains { if case .unsubscribe = $0 { true } else { false } },
             "its absence is the confirmation")
+    }
+
+    @Test func aFlaggedMessageSaysWhatItAsksUnderItsLabelsUntilDismissed() {
+        func ids(_ words: MessageHeaderWords) -> [String] {
+            MessageBlock.blocks(words: words, document: Self.document(), unsubscribe: .offered).map(\.id)
+        }
+        let flagged = Self.words(warning: Self.warning)
+        #expect(flagged.warning == Self.warning, "the engine's sentence, verb and key")
+        #expect(Array(ids(flagged).prefix(4)) == ["subject", "labels", "warning", "sender"])
+        #expect(!ids(Self.words(warning: Self.warning, warned: false)).contains("warning"), "dismissed")
+        #expect(!ids(Self.words()).contains("warning"), "most mail carries no line")
     }
 
     @Test func aBodyThatLostAPartSaysSoUnderIt() {

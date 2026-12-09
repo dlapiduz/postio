@@ -99,7 +99,7 @@ struct MessageWindowModelTests {
         return FocusMessageViewFfi(
             message: message, subject: "Harbor API draft v3", position: "Message 1 of 3",
             labels: [], addLabel: action,
-            fields: [], date: "Today, 15:22", marker: nil, dismiss: action, actions: [],
+            fields: [], date: "Today, 15:22", marker: nil, dismiss: action, warning: nil, actions: [],
             more: nil, attachments: [], signed: nil)
     }
 
@@ -120,6 +120,24 @@ struct MessageWindowModelTests {
             reports.said.append((more, finding))
         }
         return (model, reports)
+    }
+
+    @Test func aDismissedWarningStaysDownForTheMessageBeingReadOnly() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+        #expect(model.warns(7))
+        model.warningDismissed(8)
+        #expect(model.warns(7), "another message's dismissal")
+        model.warningDismissed(7)
+        #expect(!model.warns(7))
+        model.timesChanged()
+        await model.settled()
+        #expect(!model.warns(7), "a reread before the store has it does not put the line back")
+        model.open(message: 8, index: 3, total: 9, mainWidth: 1440)
+        await model.settled()
+        #expect(model.warns(8) && model.warns(7))
     }
 
     @Test func returnOpensTheRowsMessageAndSaysTheWindowIsNew() async {

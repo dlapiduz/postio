@@ -234,6 +234,7 @@ impl Surfaces {
             SurfaceKind::Message => (id == CommandId::Back
                 || id == CommandId::PrevView
                 || id == CommandId::ViewSource
+                || id == CommandId::DismissWarning
                 || reader_verb(id).is_some())
             .then_some(true),
             // They take the keyboard: every key but Quit is theirs, and
@@ -260,6 +261,7 @@ impl Surfaces {
                         | CommandId::PrevView
                         | CommandId::ViewSource
                         | CommandId::TranslateMessage
+                        | CommandId::DismissWarning
                 ) || reader_verb(id).is_some()
                 {
                     Route::Controller

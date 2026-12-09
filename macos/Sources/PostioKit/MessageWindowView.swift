@@ -336,6 +336,7 @@ public struct MessageWindowView<BodyView: View>: View {
                                 kicker: model.kicker, banner: model.olderBanner,
                                 replyTo: model.replyTo, newReply: model.newReply,
                                 matchBanner: model.matchBanner),
+                            warned: model.warns(layer.message),
                             binding: binding),
                         document: layer.document,
                         unsubscribe: model.unsubscribeState(of: layer.message),
