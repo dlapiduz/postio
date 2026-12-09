@@ -18,10 +18,13 @@ FIELDS = (
     "number,title,state,isDraft,baseRefName,headRefName,mergeable,"
     "statusCheckRollup,labels,closingIssuesReferences"
 )
-FAILED = {"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED"}
-MAC_PATHS = ("macos/", "crates/postio-ffi/")
-# `--finish` and `--abandon` read a batch's constituents back from this line of its body.
-MARKER = re.compile(r"<!-- batch:((?: \d+)*) -->")
+# Not CANCELLED: a cancelled run was superseded or never ran, and the batch runs everything anyway.
+FAILED = {"FAILURE", "ERROR", "TIMED_OUT"}
+# What the Mac builds besides the workspace packages postio-ffi reaches.
+MAC_PATHS = ("macos/", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml")
+# `--finish` and `--abandon` read a batch's constituents, and the head merged of each, back from
+# this line of its body.
+MARKER = re.compile(r"<!-- batch:((?: \d+@[0-9a-f]+)*) -->")
 LABELS = {
     "ready-for-batch": ("0E8A16", "Queued for scripts/batch-land.sh"),
     "in-batch": ("FBCA04", "Merged into an open batch pull request"),
@@ -115,6 +118,7 @@ def merge(tree: Path, pr: dict, merged: list[dict]) -> str | None:
     if fetched.returncode != 0:
         return f"its branch {head} is not on origin"
     pr["files"] = changed(tree, f"origin/{head}")
+    pr["sha"] = git("rev-parse", f"origin/{head}", cwd=tree).stdout.strip()
     result = git("merge", "--no-ff", "--no-edit", f"origin/{head}", cwd=tree, check=False)
     if result.returncode == 0:
         return None
@@ -127,16 +131,45 @@ def merge(tree: Path, pr: dict, merged: list[dict]) -> str | None:
     return f"it collides with {' and '.join(against) or 'main'} in {files}"
 
 
-def mac_checks(tree: Path) -> str:
+def mac_trigger(tree: Path) -> str | None:
+    """A path the batch changes that the Mac app is built from; `None` when there is none."""
+    touched = sorted(changed(tree, "HEAD"))
+    for path in touched:
+        if path.startswith("macos/") or path in MAC_PATHS:
+            return path
+    if not (tree / "Cargo.toml").exists():
+        return None
+    # `--no-deps` reads manifests only: nothing is resolved, fetched or built.
+    asked = run("cargo", "metadata", "--format-version", "1", "--no-deps", cwd=tree, check=False)
+    if asked.returncode != 0:
+        return "the workspace, which cargo metadata could not read"
+    packages = {package["name"]: package for package in json.loads(asked.stdout)["packages"]}
+    reached, queue = set(), ["postio-ffi"]
+    while queue:
+        name = queue.pop()
+        if name in reached or name not in packages:
+            continue
+        reached.add(name)
+        queue += [d["name"] for d in packages[name]["dependencies"] if d.get("kind") != "dev"]
+    root = tree.resolve()
+    for name in sorted(reached):
+        directory = Path(packages[name]["manifest_path"]).resolve().parent.relative_to(root)
+        for path in touched:
+            if path.startswith(f"{directory.as_posix()}/"):
+                return path
+    return None
+
+
+def mac_checks(tree: Path, trigger: str | None) -> str:
     """Run the Mac's checks if the batch needs them; what to say of them in the PR."""
-    touched = changed(tree, "HEAD")
-    if not any(path.startswith(MAC_PATHS) for path in touched):
-        return "not needed: the batch touches neither macos/ nor crates/postio-ffi."
+    if trigger is None:
+        return "not needed: the batch touches nothing the Mac app is built from."
     system = os.environ.get("POSTIO_BATCH_UNAME") or platform.system()
     if system != "Darwin":
         raise Refused(
-            "this batch touches macos/ or crates/postio-ffi, and CI has no Mac: the Mac suite runs\n"
-            "locally before anything lands. Run scripts/batch-land.sh from the Mac.", 2,
+            f"this batch touches {trigger}, which the Mac app is built from, and CI has no Mac:\n"
+            "the Mac suite runs locally before anything lands. Run scripts/batch-land.sh from the Mac.",
+            2,
         )
     if os.environ.get("POSTIO_BATCH_SEED", "1") != "0" and (tree / "scripts/worktree-seed.sh").exists():
         subprocess.run([str(tree / "scripts/worktree-seed.sh"), str(tree)], check=False)
@@ -145,7 +178,8 @@ def mac_checks(tree: Path) -> str:
         if subprocess.run([str(tree / "scripts" / script)], cwd=tree).returncode != 0:
             raise Refused(f"scripts/{script} failed in {tree}: nothing was pushed. Fix it, or\n"
                           "batch without the pull request that broke it.")
-    return "scripts/macos-build.sh and the full scripts/macos-test.sh passed locally."
+    return ("scripts/macos-build.sh and the full scripts/macos-test.sh passed locally; "
+            f"run because the batch touches {trigger}.")
 
 
 def body(merged: list[dict], left_out: list[tuple[dict, str]], mac: str) -> str:
@@ -160,7 +194,8 @@ def body(merged: list[dict], left_out: list[tuple[dict, str]], mac: str) -> str:
     if left_out:
         lines += ["", "Left out:", ""]
         lines += [f"- #{pr['number']} {pr['title']}: {why}" for pr, why in left_out]
-    lines += ["", f"<!-- batch: {' '.join(str(pr['number']) for pr in merged)} -->"]
+    carried = " ".join("{number}@{sha}".format(**pr) for pr in merged)
+    lines += ["", f"<!-- batch: {carried} -->"]
     return "\n".join(lines) + "\n"
 
 
@@ -229,10 +264,10 @@ def land(numbers: list[int], dry_run: bool) -> int:
     print(f"{branch} in {tree}:")
     for pr in merged:
         print(f"    #{pr['number']} {pr['title']}")
+    trigger = mac_trigger(tree)
     if dry_run:
-        touched = changed(tree, "HEAD")
-        if any(path.startswith(MAC_PATHS) for path in touched):
-            print("it touches macos/ or crates/postio-ffi: the Mac build and full suite would run first.")
+        if trigger:
+            print(f"it touches {trigger}: the Mac build and full suite would run first.")
         print(f"dry run: would push {branch} and open '{title}'. Nothing was pushed or labelled.")
         discard(repo, tree, branch)
         return 0
@@ -240,7 +275,7 @@ def land(numbers: list[int], dry_run: bool) -> int:
     checked = run(sys.executable, str(SCRIPTS / "commit-msg.py"), "--title", title, check=False)
     if checked.returncode != 0:
         raise Refused(f"the batch's title is refused:\n{checked.stderr}")
-    mac = mac_checks(tree)
+    mac = mac_checks(tree, trigger)
 
     pushed = git("push", "-q", "-u", "origin", branch, cwd=tree, check=False)
     if pushed.returncode != 0:
@@ -267,15 +302,17 @@ def land(numbers: list[int], dry_run: bool) -> int:
     return 0
 
 
-def constituents(pr: dict) -> list[int]:
+def constituents(pr: dict) -> dict[int, str]:
+    """Each pull request a batch carries, and the head of it the batch merged."""
     found = MARKER.search(pr.get("body") or "")
-    return [int(n) for n in found.group(1).split()] if found else []
+    pairs = (entry.split("@") for entry in found.group(1).split()) if found else ()
+    return {int(number): sha for number, sha in pairs}
 
 
-def open_in_batch() -> set[int]:
+def open_in_batch() -> dict[int, str]:
     held = gh_json("pr", "list", "--state", "open", "--label", "in-batch", "--limit", "300",
-                   "--json", "number")
-    return {pr["number"] for pr in held}
+                   "--json", "number,headRefOid")
+    return {pr["number"]: pr.get("headRefOid") or "" for pr in held}
 
 
 def finish() -> int:
@@ -285,10 +322,17 @@ def finish() -> int:
     held = {n for batch in batches if batch["state"] == "OPEN" for n in constituents(batch)}
     done = False
     for batch in sorted(batches, key=lambda pr: pr["number"]):
-        for number in constituents(batch):
+        for number, batched in constituents(batch).items():
             if number not in waiting:
                 continue
-            if batch["state"] == "MERGED":
+            if batch["state"] == "MERGED" and waiting[number] != batched:
+                # Closing it would drop what was pushed after the batch took its head.
+                gh("pr", "comment", str(number), "--body",
+                   f"Commits after {batched[:7]} did not land in #{batch['number']}; "
+                   "the next batch takes them")
+                gh("pr", "edit", str(number), "--remove-label", "in-batch")
+                print(f"kept #{number} open: it was pushed to after batch #{batch['number']} took it")
+            elif batch["state"] == "MERGED":
                 if not done:
                     ensure_labels("batched")
                     done = True
@@ -297,12 +341,13 @@ def finish() -> int:
                 gh("pr", "edit", str(number), "--add-label", "batched",
                    "--remove-label", "ready-for-batch", "--remove-label", "in-batch")
                 gh("pr", "close", str(number))
-                waiting.discard(number)
                 print(f"closed #{number}: landed in #{batch['number']} ({sha})")
             elif batch["state"] == "CLOSED" and number not in held:
                 gh("pr", "edit", str(number), "--remove-label", "in-batch")
-                waiting.discard(number)
                 print(f"freed #{number}: batch #{batch['number']} closed without merging")
+            else:
+                continue
+            del waiting[number]
     return 0
 
 

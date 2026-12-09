@@ -12,9 +12,12 @@
 #   scripts/batch-land.sh --abandon <batch-pr>   # close a red batch and free its constituents
 #
 # A PR that conflicts, has a failing check or another base is left out and the reason printed.
-# A batch touching macos/ or crates/postio-ffi runs scripts/macos-build.sh and the full
+# A batch touching what the Mac app is built from (macos/, the workspace manifest, lock or toolchain
+# pin, or any workspace package postio-ffi builds on) runs scripts/macos-build.sh and the full
 # scripts/macos-test.sh first and is not pushed unless both pass: CI has no Mac, so on Linux such a
 # batch is refused.
+# `--finish` closes a constituent only at the head the batch merged; one pushed to since stays open
+# for the next batch.
 #
 # Exit status: 0 done, or nothing to do; 1 the Mac checks failed or GitHub refused a step; 2 usage,
 # or a batch for the Mac asked of Linux.
