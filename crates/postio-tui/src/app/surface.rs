@@ -26,6 +26,7 @@ impl App {
             | Part::CaptureCancel => self.capture_click(part, index),
             Part::ThreadChip => self.chip_clicked(index),
             Part::ForwardCard => self.forward_card_clicked(index),
+            Part::SuggestionChoice => self.tell(Told::UseChoice(index)),
             Part::CalendarRow => self.tell(Told::CalendarPoint(index)),
             Part::TodayRow => self.tell(Told::TodayPoint(u32::try_from(index).unwrap_or(u32::MAX))),
             Part::ProposalButton => self.proposal_click(index),

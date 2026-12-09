@@ -2271,8 +2271,9 @@ static SPECS: &[CommandSpec] = &[
         id: CommandId::SuggestReply,
         title: "Suggest a reply",
         default_binding: "mod+j",
+        alternate_bindings: &["alt+J"],
         contexts: Context::Composer.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
+        requires: FOCUS_MAIL,
         ..BASE
     },
     CommandSpec {
@@ -2280,7 +2281,7 @@ static SPECS: &[CommandSpec] = &[
         title: "Rewrite shorter",
         default_binding: "mod+alt+w",
         contexts: Context::Composer.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
+        requires: FOCUS_MAIL,
         ..BASE
     },
     CommandSpec {
@@ -2288,7 +2289,7 @@ static SPECS: &[CommandSpec] = &[
         title: "Rewrite friendlier",
         default_binding: "mod+alt+k",
         contexts: Context::Composer.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
+        requires: FOCUS_MAIL,
         ..BASE
     },
     CommandSpec {
@@ -2296,7 +2297,7 @@ static SPECS: &[CommandSpec] = &[
         title: "Rewrite more formal",
         default_binding: "mod+alt+p",
         contexts: Context::Composer.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
+        requires: FOCUS_MAIL,
         ..BASE
     },
     CommandSpec {
@@ -2304,7 +2305,7 @@ static SPECS: &[CommandSpec] = &[
         title: "Fix spelling and grammar",
         default_binding: "mod+alt+g",
         contexts: Context::Composer.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
+        requires: FOCUS_MAIL,
         ..BASE
     },
     CommandSpec {
@@ -2319,8 +2320,9 @@ static SPECS: &[CommandSpec] = &[
         id: CommandId::UseSuggestion,
         title: "Use the suggestion",
         default_binding: "mod+alt+j",
+        alternate_bindings: &["alt+u"],
         contexts: Context::Composer.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
+        requires: FOCUS_MAIL,
         ..BASE
     },
     CommandSpec {
@@ -2328,7 +2330,7 @@ static SPECS: &[CommandSpec] = &[
         title: "Dismiss the suggestion",
         default_binding: "mod+alt+d",
         contexts: Context::Composer.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
+        requires: FOCUS_MAIL,
         ..BASE
     },
     // Focus's, drawn: the terminal has no Contacts surface.
