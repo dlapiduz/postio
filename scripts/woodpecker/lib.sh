@@ -218,8 +218,10 @@ wp_storyboards() {
     # The attachment text helper must be built, or a PDF's words are found nowhere (#2178).
     cargo build -p postio-extract-helper --bin postio-extract-helper
     for k in $(seq 1 "$shards"); do
+        # niced: they share the agent with other workflows' merge-path tests, whose 10 s budget
+        # is wall-clock, and the shards have no budget of their own.
         POSTIO_STORYBOARD_SHARD="$k/$shards" POSTIO_TEST_DISPLAY="postio-storyboards-$k" \
-            dbus-run-session -- "$@" > "$WP_TREE/target/storyboards-$k.log" 2>&1 &
+            nice -n 10 dbus-run-session -- "$@" > "$WP_TREE/target/storyboards-$k.log" 2>&1 &
         pids="$pids $!"
     done
     k=0
