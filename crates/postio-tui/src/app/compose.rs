@@ -262,6 +262,49 @@ mod tests {
         assert!(!screen(120, 36, &app).contains("Tab use"));
     }
 
+    fn writing_with_a_model(size: (u16, u16)) -> App {
+        let mut app = app(size);
+        let mut places = crate::test_support::places_with_features();
+        places.features.section = crate::places::Section::new(crate::test_support::with_model());
+        crate::test_support::seed_places(&mut app, places);
+        app.compose(postio_model::Draft::new(postio_model::AccountId::new(1)));
+        app
+    }
+
+    #[test]
+    fn a_subject_the_model_suggests_reaches_the_screen() {
+        use crate::test_support::{asked, screen};
+        let mut app = writing_with_a_model((120, 36));
+        for _ in 0..2 {
+            update(&mut app, key(KeyCode::Tab, KeyModifiers::NONE));
+        }
+        type_text(&mut app, "Here are the slides for Thursday.");
+
+        let effects = update(&mut app, key(KeyCode::Char('j'), KeyModifiers::ALT));
+        let (ticket, composition) = asked(&effects)
+            .into_iter()
+            .find_map(|(ticket, request)| match request {
+                postio_focus::Request::ComposeSubject { composition, .. } => {
+                    Some((ticket, composition))
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("alt+j asks for a subject: {effects:?}"));
+        update(
+            &mut app,
+            Input::FocusReply(
+                ticket,
+                postio_focus::Reply::ComposeSubject {
+                    composition,
+                    subject: Ok(Some("Slides for Thursday".to_owned())),
+                },
+            ),
+        );
+
+        let drawn = screen(120, 36, &app);
+        assert!(drawn.contains("› Slides for Thursday"), "{drawn}");
+    }
+
     #[test]
     fn a_note_about_the_draft_is_drawn_under_the_editor_and_leaves_when_cleared() {
         use crate::test_support::screen;
