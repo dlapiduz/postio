@@ -114,7 +114,7 @@ maintainer's decision (FR-071).
   skipped, not asked again; the merge compares a query only with vectors of
   its own model id.
 
-- [ ] T051 Meaning past 50,000 messages, until spec 021's index: the scan
+- [x] T051 Meaning past 50,000 messages, until spec 021's index: the scan
   cap rises to 250,000; full-text results are drawn at once within the
   budget, and the meaning results join the same list when the scan
   answers, off the UI path, with the cursor's row kept and a late answer
@@ -153,13 +153,16 @@ maintainer's decision (FR-071).
 
 - [x] T032 `postio-ai`: `ReplySuggester` (R4).
 - [x] T033 The composer's suggestion block, `mod+j`, `Tab`, `Esc`, one undo
-  step, never saved or synced before `Tab`.
+  step, never saved or synced before `Tab`. Done: the controller, the host,
+  the Mac, GTK's block and its display test, and the terminal's block.
 
 ## Slice H: writing help (US10; C18 to C21)
 
 - [x] T034 Rewrite a draft or a selection (shorter, friendlier, more formal,
-  spelling and grammar), beside the draft until `Tab`.
-- [x] T035 Short replies for a message that asks one simple thing.
+  spelling and grammar), beside the draft until `Tab`. Done as T033: it is
+  the same block.
+- [x] T035 Short replies for a message that asks one simple thing. Done as
+  T033: the answers are the block's choices.
 - [x] T036 A subject from the body.
 - [x] T037 Checks before sending (a missing attachment, an unanswered
   question), debounced, never delaying Send (FR-067).
@@ -174,7 +177,7 @@ maintainer's decision (FR-071).
   Done: `AttachmentSummariser` (D4), the request, its switch, `W` in the
   terminal's attachment menu, a button in GTK's chooser, and a section in the
   Mac's attachment menu with the statements in a sheet.
-- [ ] T040 Translation. Done: the Mac's half, `PostioKit.SystemTranslation`
+- [x] T040 Translation. Done: the Mac's half, `PostioKit.SystemTranslation`
   (a text's language by NaturalLanguage; translation over installed pairs
   only, never a download), conforming to `TranslatorFfi` as
   `AppleTranslator`; `Translator`, `Session.can_translate` and
@@ -186,7 +189,8 @@ maintainer's decision (FR-071).
   (`focus_translated_document`, marked "Translated on this Mac", Translate
   relabelled Original), `set_translation_language` with the person's first
   language, and macOS's download sheet only on the answer to the person's
-  Translate (FR-058). Left: the Mac's drawing of the reply's suggestion.
+  Translate (FR-058), and the reply's translation in the Mac composer's
+  suggestion block (`focus_translate_reply`, Cmd+Shift+L).
 - [x] T041 `Transcriber` over Speech: voice messages and audio attachments.
   Done: the Rust half, audio read through the `SystemReader` seam as
   `Transcript` units behind `[focus.model] transcription`; the Mac's reader
@@ -204,7 +208,7 @@ maintainer's decision (FR-071).
 
 - [x] T043 Filter rules from a sentence, read by the one rule loader, saved
   on Return (FR-068).
-- [ ] T044 Commands from a sentence: a query and a command, shown, run on
+- [x] T044 Commands from a sentence: a query and a command, shown, run on
   Return with their usual undo. On the Mac the row rides the dropdown the
   bar already draws (the verb strong, the query beside it, "do it" in the
   footer) and Return posts through the shared request path; an FFI test and
@@ -214,7 +218,7 @@ maintainer's decision (FR-071).
 
 ## Slice K: watching (C3, C9, C10)
 
-- [ ] T047 Follow-ups: a question sent with no answer comes back; behind
+- [x] T047 Follow-ups: a question sent with no answer comes back; behind
   E1, with a set of sent messages labelled for an unanswered question.
   Done: the `follow_ups` switch (off); `postio_ai::FollowUps` (the sent
   text's asking sentence, byte-exact) and the three days a question waits;
@@ -225,7 +229,7 @@ maintainer's decision (FR-071).
   The Mac's measurement on macOS 27.2 fails (18 right and 2 wrong against the
   rules' 12 and 0), so no row is recorded and the host keeps the Mac's model
   off for it; a runtime the person runs is theirs.
-- [ ] T048 Scam warnings, warn only, never "safe"; behind E1, with a set
+- [x] T048 Scam warnings, warn only, never "safe"; behind E1, with a set
   labelled for scams and judged mostly on false alarms.
   Done: the `scam_warnings` switch (off); `postio_ai::ScamWarnings` (the
   sentence that asks, byte-exact; no way to say "safe"); the labelled set,
@@ -237,7 +241,7 @@ maintainer's decision (FR-071).
   model off for it; a runtime the person runs is theirs; the line on the
   message in each app, and on the Mac the controller answering
   `dismiss_warning` (`Intent::WarningDismissed`).
-- [ ] T049 The gist line under a long message's subject (background, off).
+- [x] T049 The gist line under a long message's subject (background, off).
   Done: the `gist` switch (off); `postio_ai::Gists` (a line of at most 140
   characters for a message over 600, kept only with its passage found
   byte for byte, D4); the host serves it on the Mac's model with no record,

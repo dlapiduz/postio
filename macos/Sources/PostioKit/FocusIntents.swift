@@ -110,6 +110,7 @@ public final class FocusIntents {
         case kicker(String)
         case olderBanner(ThreadBannerFfi?)
         case newReply(ThreadBannerFfi?)
+        case offer(ThreadBannerFfi?)
         case replyTo(String?)
         case matchBanner(MatchBannerFfi?)
     }
@@ -134,6 +135,8 @@ public final class FocusIntents {
             return .thread(.olderBanner(banner))
         case let .focusNewReply(banner):
             return .thread(.newReply(banner))
+        case let .focusMessageOffer(banner):
+            return .thread(.offer(banner))
         case let .focusReplyTo(text):
             return .thread(.replyTo(text))
         case let .focusMatchBanner(banner):

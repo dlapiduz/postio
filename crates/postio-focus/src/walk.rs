@@ -272,6 +272,12 @@ impl FocusController {
         {
             return Some(scope::over_results(scope::lone(&subject, keymap), keymap));
         }
+        if let Some(today) = self.today.as_ref() {
+            let subject = today
+                .subject_of(message)
+                .unwrap_or(crate::thread_expand::NO_SUBJECT);
+            return Some(scope::lone(subject, keymap));
+        }
         let row = row.filter(|_| over_list)?;
         Some(scope::lone(&subject(row), keymap))
     }

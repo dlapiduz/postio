@@ -24,6 +24,7 @@ pub(crate) struct Today {
     orders: Vec<postio_model::Order>,
     bills: Vec<postio_model::Bill>,
     follow_ups: Vec<postio_model::today::FollowUp>,
+    coming: Vec<postio_model::today::ComingUp>,
     position: Option<usize>,
     stamp: u64,
     loaded: bool,
@@ -79,6 +80,16 @@ impl Rows for NeedsRows<'_> {
     }
 }
 
+impl Today {
+    pub(crate) fn subject_of(&self, message: postio_model::MessageId) -> Option<&str> {
+        let needs = self.needs.iter().find(|need| need.message == message);
+        let follow = self.follow_ups.iter().find(|up| up.message == message);
+        needs
+            .and_then(|need| need.subject.as_deref())
+            .or_else(|| follow.and_then(|up| up.subject.as_deref()))
+    }
+}
+
 impl FocusController {
     pub(crate) fn open_today(&mut self) -> Vec<Step> {
         if !self.policy.caps.today || self.today.is_some() {
@@ -91,6 +102,7 @@ impl FocusController {
             orders: Vec::new(),
             bills: Vec::new(),
             follow_ups: Vec::new(),
+            coming: Vec::new(),
             position: None,
             stamp: 0,
             loaded: false,
@@ -255,6 +267,10 @@ impl FocusController {
         if !messages.is_empty() {
             steps.push(Step::Ask(Request::TodayWhy { stamp, messages }));
         }
+        steps.push(Step::Ask(Request::ComingUp {
+            now: self.now().timestamp(),
+            stamp,
+        }));
         let orders: Vec<_> = self
             .today
             .as_ref()
@@ -329,6 +345,27 @@ impl FocusController {
         self.draw_today()
     }
 
+    pub(crate) fn today_coming_read(
+        &mut self,
+        stamp: u64,
+        answer: Result<Vec<postio_model::today::ComingUp>, String>,
+    ) -> Vec<Step> {
+        let Some(today) = self.today.as_mut().filter(|today| today.stamp == stamp) else {
+            return Vec::new();
+        };
+        let Ok(found) = answer else {
+            return Vec::new();
+        };
+        today.coming = found;
+        if today.position.is_none()
+            && self.today_rows() > 0
+            && let Some(today) = self.today.as_mut()
+        {
+            today.position = Some(0);
+        }
+        self.draw_today()
+    }
+
     pub(crate) fn today_why_read(
         &mut self,
         stamp: u64,
@@ -363,6 +400,7 @@ impl FocusController {
                 &today.orders,
                 &today.bills,
                 &today.follow_ups,
+                &today.coming,
                 self.away.brief.as_ref(),
                 self.now().timestamp(),
                 &Self::zone(),
@@ -385,6 +423,7 @@ impl FocusController {
             orders: &today.orders,
             bills: &today.bills,
             follow_ups: &today.follow_ups,
+            coming: &today.coming,
             readings: &today.readings,
             brief: self.away.brief.as_ref(),
         })
@@ -417,6 +456,7 @@ impl FocusController {
             orders: &today.orders,
             bills: &today.bills,
             follow_ups: &today.follow_ups,
+            coming: &today.coming,
             readings: &today.readings,
             brief: self.away.brief.as_ref(),
         });
@@ -575,6 +615,17 @@ impl FocusController {
                     self.brief_command(CommandId::CatchMeUp, rows)
                         .unwrap_or_default(),
                 );
+                steps
+            }
+            RowKey::Coming(message) => {
+                let mut held = crate::cursor::Cursor::default();
+                std::mem::swap(&mut self.cursor, &mut held);
+                self.cursor.moved_to(Some(0));
+                let mut steps = self.list_steps(CommandId::OpenMessage, &OrderRows(message));
+                std::mem::swap(&mut self.cursor, &mut held);
+                let stamp = self.stamp();
+                self.offers.asked = Some((stamp, message));
+                steps.push(Step::Ask(Request::EventFromProse { message, stamp }));
                 steps
             }
             RowKey::Bill(message) | RowKey::FollowUp(message) => {

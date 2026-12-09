@@ -1,0 +1,5 @@
+subject_words = [
+  "booking", "bookings", "reservation", "reservations", "itinerary", "check-in", "check in", "boarding pass",
+  "flight", "flights", "appointment", "appointments", "e-ticket", "your trip",
+]
+sender_words = ["reservations", "bookings", "appointments", "checkin", "tickets"]

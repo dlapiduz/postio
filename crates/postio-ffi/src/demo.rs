@@ -129,7 +129,7 @@ fn show(_session: &Session, _state: &str) -> bool {
 }
 
 /// `seed`, or `seed:screen`: `05`/`06` composer people and the Harbor thread, `27`/`28` HTML-body
-/// treatments, `22`/`23` a model for the digest summary, `25` a vault, `meaning` vectors.
+/// treatments, `22`/`23` a model for the digest summary, `25` a vault, `meaning` vectors, `today` the widgets.
 #[cfg(feature = "demo")]
 fn open(name: &str) -> Result<Arc<Session>, SessionError> {
     let (seed, screen) = match name.split_once(':') {
@@ -145,6 +145,17 @@ fn open(name: &str) -> Result<Arc<Session>, SessionError> {
     }
     if screen == Some(MEANING) {
         crate::session::blocking(postio_demo::embed_demo(&database));
+    }
+    let today = screen == Some(TODAY);
+    if today {
+        crate::session::blocking(today_demo(&database, account)).map_err(|message| {
+            SessionError::StoreUnavailable {
+                message: format!("The demo's Today could not be seeded: {message}"),
+            }
+        })?;
+    }
+    if let Ok(mut kept) = DEMO_TRANSPORT.lock() {
+        *kept = today.then(scripted_model);
     }
     if matches!(screen, Some("05" | "06")) {
         crate::session::blocking(postio_demo::compose_demo(&database, account));
@@ -231,12 +242,53 @@ fn demo_config(
             Ok((text, Some(vault)))
         }
         Some(MEANING) => Ok((postio_demo::earlier_config(), None)),
+        Some(TODAY) => Ok((format!("{base}{BRIEF_MODEL}"), None)),
         _ => Ok((base, None)),
     }
 }
 
 #[cfg(feature = "demo")]
 const MEANING: &str = "meaning";
+
+#[cfg(feature = "demo")]
+const TODAY: &str = "today";
+
+#[cfg(feature = "demo")]
+const BRIEF_MODEL: &str = "\n[focus.model]\nendpoint = \"http://127.0.0.1:1/v1\"\nmodel = \"demo\"\n\
+needs_action = false\ndigest_summary = false\nlike_this = false\n";
+
+#[cfg(feature = "demo")]
+async fn today_demo(
+    database: &postio_storage::Store,
+    account: postio_model::AccountId,
+) -> Result<(), String> {
+    postio_demo::record_a_bill(database, account).await?;
+    postio_demo::await_a_reply(database, account).await?;
+    postio_demo::away_since_the_new_year(database).await
+}
+
+#[cfg(feature = "demo")]
+static DEMO_TRANSPORT: std::sync::Mutex<Option<Arc<dyn postio_ai::Transport>>> =
+    std::sync::Mutex::new(None);
+
+#[cfg(feature = "demo")]
+pub(crate) fn model_transport() -> Option<Arc<dyn postio_ai::Transport>> {
+    DEMO_TRANSPORT.lock().ok()?.clone()
+}
+
+#[cfg(feature = "demo")]
+const EMPTY_SO_THE_CLIENT_DOES_NOT_REST: &str = "{}";
+
+#[cfg(feature = "demo")]
+fn scripted_model() -> Arc<dyn postio_ai::Transport> {
+    use postio_ai::fake::{FakeRuntime, Reply};
+    Arc::new(FakeRuntime::new(
+        |request| match postio_demo::scripted_statements(request.data()) {
+            Some(answer) => Reply::content(answer),
+            None => Reply::content(EMPTY_SO_THE_CLIENT_DOES_NOT_REST),
+        },
+    ))
+}
 
 /// Kept for the life of the process: the session reads it until it quits.
 #[cfg(feature = "demo")]

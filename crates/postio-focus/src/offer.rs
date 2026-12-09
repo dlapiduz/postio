@@ -18,7 +18,7 @@ enum Held {
 
 #[derive(Debug, Default)]
 pub(crate) struct Offers {
-    asked: Option<(u64, MessageId)>,
+    pub(crate) asked: Option<(u64, MessageId)>,
     held: Option<(MessageId, Held)>,
 }
 

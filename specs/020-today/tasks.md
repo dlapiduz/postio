@@ -77,7 +77,7 @@ Each is a part of its own, hidden while it has nothing to show, drawn by
 every frontend from `postio_ui::today`; the Mac drawing of each is the Mac
 session's.
 
-- [ ] T022 Coming up: bookings, check-ins, flights and appointments read
+- [x] T022 Coming up: bookings, check-ins, flights and appointments read
   from mail for the next seven days and not already in the calendar,
   through spec 018 C25's verified event reading; "Add to calendar" on
   Return; hidden when nothing falls in the week.
@@ -88,4 +88,8 @@ session's.
   018 C9's scan; Return opens the thread; hidden when none waits.
 - [x] T025 Catch me up: spec 018 C2's brief, at the top after a day or
   more away; hidden otherwise.
-- [ ] T026 Mac: the four widgets.
+- [x] T026 Mac: the four widgets. The Mac draws every part from the one
+  screen (title, the brief's "Since" line, rows, hidden when the controller
+  leaves it out); `POSTIO_DEMO=small:today` seeds a bill, an awaited reply
+  and a brief, from `postio-demo` as GTK's storyboards do. Coming up is
+  drawn by the same code and joins the demo when T022's seeding exists.

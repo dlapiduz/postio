@@ -347,7 +347,7 @@ public struct MessageWindowView<BodyView: View>: View {
                             thread: .init(
                                 kicker: model.kicker, banner: model.olderBanner,
                                 replyTo: model.replyTo, newReply: model.newReply,
-                                matchBanner: model.matchBanner),
+                                matchBanner: model.matchBanner, offer: front ? model.offer : nil),
                             warned: model.warns(layer.message),
                             binding: binding),
                         document: layer.document,

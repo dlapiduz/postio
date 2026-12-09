@@ -12,6 +12,7 @@ pub struct TodayScreenFfi {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TodayPartFfi {
     pub title: String,
+    pub note: String,
     pub rows: Vec<TodayRowFfi>,
     pub empty: String,
 }
@@ -36,6 +37,7 @@ impl From<postio_ui::today::TodayScreen> for TodayScreenFfi {
             .map(|part| TodayPartFfi {
                 title: part.kind.title().to_owned(),
                 empty: part.empty.to_owned(),
+                note: part.note,
                 rows: part
                     .rows
                     .into_iter()

@@ -59,6 +59,7 @@ public struct MessageHeaderWords: Equatable {
         public var replyTo: String?
         public var newReply: ThreadBannerFfi?
         public var matchBanner: MatchBannerFfi?
+        public var offer: ThreadBannerFfi?
 
         public static let none = Thread(kicker: "", banner: nil, replyTo: nil)
     }
@@ -255,6 +256,8 @@ public struct MessageContentView<BodyView: View>: View {
             ThreadBannerView(banner: banner, warns: true) { run(Self.dismissWarning) }
         case let .card(card):
             MessageActionCard(card: card, run: run)
+        case let .offer(banner):
+            ThreadBannerView(banner: banner, tinted: true) { run(MessageBlock.offerCommand) }
         case let .unsubscribe(offer, state):
             UnsubscribeBanner(
                 offer: offer, state: state, leave: leave, clear: clear,
@@ -292,6 +295,7 @@ public enum MessageBlock: Equatable, Identifiable {
     case senderWarning(String)
     case warning(ThreadBannerFfi)
     case card(MessageHeaderWords.Card)
+    case offer(ThreadBannerFfi)
     /// Gone once the list is left: its absence is the confirmation.
     case unsubscribe(UnsubscribeOfferFfi, Unsubscribing.State)
     case renderMode(RenderModeWordsFfi)
@@ -312,6 +316,7 @@ public enum MessageBlock: Equatable, Identifiable {
         case .senderWarning: "senderWarning"
         case .warning: "warning"
         case .card: "card"
+        case .offer: "offer"
         case .unsubscribe: "unsubscribe"
         case .renderMode: "renderMode"
         case .translated: "translated"
@@ -321,6 +326,8 @@ public enum MessageBlock: Equatable, Identifiable {
         case .earlier: "earlier"
         }
     }
+
+    public static let offerCommand = "accept_offer"
 
     public static func foot(words: MessageHeaderWords) -> ThreadBannerFfi? {
         words.thread.newReply
@@ -341,6 +348,7 @@ public enum MessageBlock: Equatable, Identifiable {
         blocks.append(.sender)
         if let warning = document?.senderWarning { blocks.append(.senderWarning(warning)) }
         if let card = words.card { blocks.append(.card(card)) }
+        if let offer = words.thread.offer { blocks.append(.offer(offer)) }
         if let document {
             if let offer = document.unsubscribe, unsubscribe != .left {
                 blocks.append(.unsubscribe(offer, unsubscribe))
@@ -371,6 +379,7 @@ public enum MessageBlock: Equatable, Identifiable {
         case .senderWarning: MessageRhythm.senderToCard
         case .warning: MessageRhythm.labelsToSender
         case .card: MessageRhythm.senderToCard
+        case .offer: MessageRhythm.cardToNotice
         case .unsubscribe: MessageRhythm.cardToNotice
         case .renderMode: MessageRhythm.cardToBody
         case .translated: MessageRhythm.cardToBody

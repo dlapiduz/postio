@@ -93,12 +93,12 @@ fn an_event_in_the_prose_is_offered_as_a_notice_on_the_message_and_nothing_is_sa
     let effects = answered_event(&mut focus, &rows, Ok(Some(thursday())));
 
     let banner = offer_of(&effects).flatten().expect("a notice");
-    assert!(banner.text.contains("Thursday 4 June, 15:00"), "{banner:?}");
+    assert!(banner.text.contains("Thu 4 Jun 15:00"), "{banner:?}");
     assert!(
         banner.text.contains("Can we meet Thursday at 3"),
         "{banner:?}"
     );
-    assert_eq!(banner.action, "Add event");
+    assert_eq!(banner.action, "Add to calendar");
     assert_eq!(banner.key.as_deref(), Some("Return"));
     assert!(
         asks(&effects)
@@ -242,4 +242,19 @@ fn a_signature_is_offered_and_return_adds_the_sender_with_its_details() {
     assert_eq!(added.0, "ben@example.com");
     assert_eq!(added.1, signed().details);
     assert_eq!(offer_of(&effects), Some(None));
+}
+
+#[test]
+fn the_offer_s_commands_are_the_controller_s_only_over_an_open_message() {
+    let (reading, _) = with_a_message_open(true);
+    let (mut listing, rows, _) = window_on_harbor(2);
+    let _ = run(&mut listing, CommandId::Back, &rows);
+    for id in [
+        CommandId::EventFromMessage,
+        CommandId::ContactFromSignature,
+        CommandId::AcceptOffer,
+    ] {
+        assert!(reading.answers(id), "{id:?} over the open message");
+        assert!(!listing.answers(id), "{id:?} over the list");
+    }
 }

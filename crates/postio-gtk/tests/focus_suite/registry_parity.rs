@@ -273,7 +273,7 @@ fn focus_commands_on_linux() -> impl Iterator<Item = &'static CommandSpec> {
 pub fn every_focus_command_has_a_key_a_bar_row_and_a_control() {
     crate::gtk_case(async {
         let (_fixture, window) = support::three_in_the_inbox().await;
-        let keymap = Keymap::defaults();
+        let keymap = Keymap::resolve_on(&Default::default(), Platform::Freedesktop);
         let bar = window.command_bar_rows();
         let controls = window.controls();
         let mut missing = Vec::new();

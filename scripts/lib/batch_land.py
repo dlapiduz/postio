@@ -309,10 +309,10 @@ def constituents(pr: dict) -> dict[int, str]:
     return {int(number): sha for number, sha in pairs}
 
 
-def open_in_batch() -> dict[int, str]:
+def open_in_batch() -> dict[int, dict]:
     held = gh_json("pr", "list", "--state", "open", "--label", "in-batch", "--limit", "300",
-                   "--json", "number,headRefOid")
-    return {pr["number"]: pr.get("headRefOid") or "" for pr in held}
+                   "--json", "number,headRefOid,labels")
+    return {pr["number"]: pr for pr in held}
 
 
 def finish() -> int:
@@ -325,7 +325,8 @@ def finish() -> int:
         for number, batched in constituents(batch).items():
             if number not in waiting:
                 continue
-            if batch["state"] == "MERGED" and waiting[number] != batched:
+            head = waiting[number].get("headRefOid") or ""
+            if batch["state"] == "MERGED" and head != batched:
                 # Closing it would drop what was pushed after the batch took its head.
                 gh("pr", "comment", str(number), "--body",
                    f"Commits after {batched[:7]} did not land in #{batch['number']}; "
@@ -338,8 +339,11 @@ def finish() -> int:
                     done = True
                 sha = ((batch.get("mergeCommit") or {}).get("oid") or "")[:7]
                 gh("pr", "comment", str(number), "--body", f"Landed in #{batch['number']} ({sha})")
-                gh("pr", "edit", str(number), "--add-label", "batched",
-                   "--remove-label", "ready-for-batch", "--remove-label", "in-batch")
+                # `gh pr edit` fails on removing a label the PR lacks, and one queued by hand has
+                # no `ready-for-batch`.
+                stale = [flag for name in ("ready-for-batch", "in-batch")
+                         if name in names(waiting[number]) for flag in ("--remove-label", name)]
+                gh("pr", "edit", str(number), "--add-label", "batched", *stale)
                 gh("pr", "close", str(number))
                 print(f"closed #{number}: landed in #{batch['number']} ({sha})")
             elif batch["state"] == "CLOSED" and number not in held:

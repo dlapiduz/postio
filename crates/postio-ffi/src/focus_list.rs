@@ -1107,6 +1107,9 @@ impl FocusDriver {
             Intent::OlderBanner(banner) => self.say(UiEvent::FocusOlderBanner {
                 banner: banner.map(Into::into),
             }),
+            Intent::Offer(banner) => self.say(UiEvent::FocusMessageOffer {
+                banner: banner.map(Into::into),
+            }),
             Intent::NewReply(banner) => self.say(UiEvent::FocusNewReply {
                 banner: banner.map(Into::into),
             }),
@@ -1367,6 +1370,7 @@ impl FocusDriver {
                 self.say(UiEvent::FocusSaveDraft { composition });
             }
             Intent::SuggestReplyWanted => self.say(UiEvent::FocusSuggestReplyWanted),
+            Intent::TranslateReplyWanted => self.say(UiEvent::FocusTranslateReplyWanted),
             Intent::RewriteWanted(style) => self.say(UiEvent::FocusRewriteWanted {
                 style: style.into(),
             }),
