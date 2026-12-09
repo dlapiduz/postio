@@ -2677,6 +2677,18 @@ button.focus-filtered-tab.focus-filtered-tab-on {
   border: 1px solid var(--postio-accent);
 }
 
+/* What the model found in the open message: the marker card's own fill, so
+   it reads as one more thing about the message, not a notice over it. */
+.focus-offer-banner {
+  background-color: var(--postio-accent-soft);
+  border-radius: 8px;
+}
+
+.focus-offer-banner label.dim-label {
+  opacity: 1;
+  color: var(--postio-ink);
+}
+
 /* ── The thread menu and the outline (spec 013 US5; screens 04, 05) ───── */
 .focus-thread-menu-body,
 .focus-outline-body {

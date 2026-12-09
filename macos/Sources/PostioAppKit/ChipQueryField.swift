@@ -42,6 +42,7 @@ public final class ChipQueryField: NSTextView {
     required init?(coder: NSCoder) { fatalError("not from a nib") }
 
     private func configure() {
+        if #available(macOS 15.0, *) { writingToolsBehavior = .none }
         isRichText = true
         isEditable = true
         isSelectable = true

@@ -210,6 +210,9 @@ capture_change_project	ctrl+p
 capture_use_subject	alt+s
 capture_write	ctrl+Return | alt+Return
 digest_like_this	L
+event_from_message	E
+contact_from_signature	P
+accept_offer	ctrl+alt+a
 open_contacts	g c
 contact_popover	i
 contact_open_card	ctrl+i

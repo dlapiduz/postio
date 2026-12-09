@@ -93,6 +93,7 @@ mod settings_model;
 mod settings_privacy;
 mod settings_sync;
 mod settings_unsubscribe;
+mod settings_words;
 mod small_widgets;
 mod source_headers;
 mod spike_preedit;
@@ -1069,6 +1070,10 @@ const CASES: &[(&str, fn())] = &[
         settings_model::the_model_pane_says_why_filing_stopped_while_the_switch_is_on as fn(),
     ),
     (
+        "settings_model::the_model_pane_says_how_far_the_meaning_index_has_read_while_semantic_search_is_on",
+        settings_model::the_model_pane_says_how_far_the_meaning_index_has_read_while_semantic_search_is_on as fn(),
+    ),
+    (
         "settings_sync::the_local_store_box_follows_the_accounts_and_their_weights",
         settings_sync::the_local_store_box_follows_the_accounts_and_their_weights as fn(),
     ),
@@ -1076,6 +1081,10 @@ const CASES: &[(&str, fn())] = &[
         "settings_unsubscribe::the_control_defaults_to_archive_and_choosing_delete_writes_one_key",
         settings_unsubscribe::the_control_defaults_to_archive_and_choosing_delete_writes_one_key
             as fn(),
+    ),
+    (
+        "settings_words::a_sentence_shows_its_rules_in_words_and_only_return_saves_them",
+        settings_words::a_sentence_shows_its_rules_in_words_and_only_return_saves_them as fn(),
     ),
     (
         "settings_unsubscribe::a_file_that_says_delete_shows_delete",

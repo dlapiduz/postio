@@ -15,6 +15,13 @@ struct ReaderTests {
         )
     }
 
+    @Test func writingToolsNeverReadTheMailBeingRead() {
+        guard #available(macOS 15.0, *) else { return }
+        let behavior = configuration().value(forKey: "writingToolsBehavior") as? Int
+        #expect(behavior == NSWritingToolsBehavior.none.rawValue)
+        #expect(SourceNSTextView(frame: .zero).writingToolsBehavior == .none)
+    }
+
     @Test func javaScriptIsOff() {
         #expect(configuration().defaultWebpagePreferences.allowsContentJavaScript == false)
         #expect(configuration().preferences.javaScriptCanOpenWindowsAutomatically == false)

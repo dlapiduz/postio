@@ -455,6 +455,10 @@ fn counted(draft: &postio_model::Draft, kind: &str) -> String {
 
 fn written_words(text: &str) -> usize {
     use postio_model::signature::split;
+    let forwarded = std::iter::once(0)
+        .chain(text.match_indices('\n').map(|(at, _)| at + 1))
+        .find(|&at| text[at..].starts_with(postio_body::forward::MARKER));
+    let text = &text[..forwarded.unwrap_or(text.len())];
     let above_a_signature_below = split(text).0;
     let unquoted = fold_quote(above_a_signature_below).map(|fold| fold.written);
     let written = split(unquoted.as_deref().unwrap_or(above_a_signature_below)).0;
@@ -1054,6 +1058,24 @@ mod frame_tests {
         let mut draft = Draft::new(AccountId::UNASSIGNED);
         draft.body = postio_body::message_body(&reply);
         assert_eq!(summary(&draft), "Rich text \u{b7} 0 words");
+    }
+
+    #[test]
+    fn a_forward_counts_only_what_was_written_above_it() {
+        let mut draft = Draft::new(AccountId::UNASSIGNED);
+        draft.body = postio_model::MessageBody {
+            text: Some(
+                "Worth a look.\n\n---------- Forwarded message ---------\nFrom: Ada <ada@example.com>\n\nThe draft is attached."
+                    .to_owned(),
+            ),
+            html: None,
+        };
+        assert_eq!(summary(&draft), "Plain text \u{b7} 3 words");
+        draft.body.text = Some(
+            "---------- Forwarded messages ----------\nAda Ruiz \u{b7} 2026-05-28 16:09\n\nHere is the first cut."
+                .to_owned(),
+        );
+        assert_eq!(summary(&draft), "Plain text \u{b7} 0 words");
     }
 
     #[test]

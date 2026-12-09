@@ -32,8 +32,8 @@ expect  = "The ring and the Restore button move to the second notification."
 
 [[step]]
 command = "restore_filtered"
-check   = { view = "filtered", notice.undo = true }
-expect  = "The row leaves Filtered and the next takes the ring. The toast says the message was restored and its sender will not be filtered again, and offers Undo with its key."
+check   = { view = "filtered", notice.undo = true, cursor.subject = "[postio/engine] Merged: IMAP IDLE reconnect (#409)" }
+expect  = "The row leaves Filtered and the row that moved up into its place takes the ring, not the one after it. The toast says the message was restored and its sender will not be filtered again, and offers Undo with its key."
 
 [[step]]
 command = "undo"

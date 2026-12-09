@@ -731,6 +731,63 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
 }
 
 #[test]
+fn contact_from_signature_is_on_with_a_model_and_can_be_switched_off() {
+    let on = check(MODEL).config.expect("a config");
+    assert!(
+        on.focus
+            .model_for(postio_config::ModelFeature::ContactFromSignature)
+            .is_some()
+    );
+
+    let off = check(&format!("{MODEL}contact_from_signature = false\n"))
+        .config
+        .expect("a config");
+    assert!(
+        off.focus
+            .model_for(postio_config::ModelFeature::ContactFromSignature)
+            .is_none()
+    );
+}
+
+#[test]
+fn event_from_prose_is_on_with_a_model_and_can_be_switched_off() {
+    let on = check(MODEL).config.expect("a config");
+    assert!(
+        on.focus
+            .model_for(postio_config::ModelFeature::EventFromProse)
+            .is_some()
+    );
+
+    let off = check(&format!("{MODEL}event_from_prose = false\n"))
+        .config
+        .expect("a config");
+    assert!(
+        off.focus
+            .model_for(postio_config::ModelFeature::EventFromProse)
+            .is_none()
+    );
+}
+
+#[test]
+fn rules_from_words_is_on_with_a_model_and_can_be_switched_off() {
+    let on = check(MODEL).config.expect("a config");
+    assert!(
+        on.focus
+            .model_for(postio_config::ModelFeature::RulesFromWords)
+            .is_some()
+    );
+
+    let off = check(&format!("{MODEL}rules_from_words = false\n"))
+        .config
+        .expect("a config");
+    assert!(
+        off.focus
+            .model_for(postio_config::ModelFeature::RulesFromWords)
+            .is_none()
+    );
+}
+
+#[test]
 fn the_subject_and_the_checks_are_on_with_a_model_and_each_has_its_own_switch() {
     use postio_config::ModelFeature::{ComposeChecks, ComposeSubject};
     let on = check(MODEL).config.expect("a config");

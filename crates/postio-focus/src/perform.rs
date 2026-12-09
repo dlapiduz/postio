@@ -577,6 +577,20 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .map_err(|error| error.to_string()),
             name,
         },
+        Request::EventFromProse { message, stamp } => Reply::EventOffer {
+            stamp,
+            answer: client
+                .event_from_prose(message)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::ContactFromSignature { message, stamp } => Reply::ContactOffer {
+            stamp,
+            answer: client
+                .contact_from_signature(message)
+                .await
+                .map_err(|error| error.to_string()),
+        },
         Request::DigestLikeThis { message, stamp } => Reply::LikeThis {
             stamp,
             answer: client

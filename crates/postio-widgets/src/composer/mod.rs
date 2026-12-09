@@ -312,6 +312,25 @@ fn reply_draft(id: CommandId, source: &Message, account: &Account) -> Option<Dra
     Some(postio_body::replying::reply_draft(kind, source, account))
 }
 
+fn reveal_caret(scroller: &gtk::ScrolledWindow, view: &gtk::TextView) {
+    let buffer = view.buffer();
+    let caret = view.iter_location(&buffer.iter_at_mark(&buffer.get_insert()));
+    let (x, y) = view.buffer_to_window_coords(gtk::TextWindowType::Widget, caret.x(), caret.y());
+    let Some(at) = view.compute_point(scroller, &gtk::graphene::Point::new(x as f32, y as f32))
+    else {
+        return;
+    };
+    let adjustment = scroller.vadjustment();
+    let top = f64::from(at.y());
+    let bottom = top + f64::from(caret.height());
+    let shown = f64::from(scroller.height());
+    if top < 0.0 {
+        adjustment.set_value(adjustment.value() + top);
+    } else if bottom > shown {
+        adjustment.set_value(adjustment.value() + bottom - shown);
+    }
+}
+
 use postio_body::replying::{ReplyKind, source_document};
 
 use postio_ui::recipients::{MIN_COMPLETION_PREFIX, candidate_label};
@@ -820,6 +839,50 @@ impl Composer {
             imp.filling.set(was);
         }
         postio_body::forward::thread_rows(&imp.held.borrow())
+    }
+
+    pub fn follow_caret_in(&self, scroller: &gtk::ScrolledWindow) {
+        let Ok(view) = self.imp().body.widget().downcast::<gtk::TextView>() else {
+            return;
+        };
+        let pending = Rc::new(Cell::new(false));
+        let follow = Rc::new(glib::clone!(
+            #[weak]
+            scroller,
+            #[weak]
+            view,
+            move || {
+                if !view.is_focus() || pending.replace(true) {
+                    return;
+                }
+                let pending = Rc::clone(&pending);
+                let after_layout = glib::idle_add_local_once;
+                after_layout(glib::clone!(
+                    #[weak]
+                    scroller,
+                    #[weak]
+                    view,
+                    move || {
+                        pending.set(false);
+                        reveal_caret(&scroller, &view);
+                    }
+                ));
+            }
+        ));
+        let buffer = view.buffer();
+        buffer.connect_changed({
+            let follow = Rc::clone(&follow);
+            move |_| follow()
+        });
+        buffer.connect_mark_set({
+            let follow = Rc::clone(&follow);
+            move |buffer, _, mark| {
+                if *mark == buffer.get_insert() {
+                    follow();
+                }
+            }
+        });
+        scroller.vadjustment().connect_changed(move |_| follow());
     }
 
     pub fn below_body(&self) -> gtk::Box {
