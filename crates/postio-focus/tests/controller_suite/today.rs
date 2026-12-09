@@ -1312,3 +1312,23 @@ fn on_an_order_the_footer_says_what_done_does() {
     assert!(labels.contains(&"dismiss order".to_owned()), "{labels:?}");
     assert!(!labels.contains(&"archive".to_owned()), "{labels:?}");
 }
+
+#[test]
+fn a_message_opened_from_today_shows_the_reader_s_footer_not_today_s() {
+    let (mut focus, _) = opened_with(vec![mail(7, MarkerKind::Question, 0)]);
+    let opened = press(&mut focus, CommandId::OpenMessage);
+    let footer = shown(&opened)
+        .into_iter()
+        .find_map(|intent| match intent {
+            Intent::Footer(footer) => Some(footer),
+            _ => None,
+        })
+        .expect("the open message draws its own footer over Today's");
+    let labels: Vec<_> = footer
+        .keys
+        .iter()
+        .map(|(_, label)| label.as_str())
+        .collect();
+    assert!(labels.contains(&"reply"), "{labels:?}");
+    assert!(!labels.contains(&"open"), "{labels:?}");
+}
