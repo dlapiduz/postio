@@ -2249,6 +2249,23 @@ async fn waiting_on(
         .create(&mut message)
         .await
         .expect("a sent message");
+    MessageRepository::new(connection)
+        .set_body(
+            id,
+            &postio_storage::repository::StoredBody {
+                text: Some(format!(
+                    "Hi {}, could you let me know about {subject}? Thanks.\n",
+                    to.0
+                )),
+                html: None,
+                headers: None,
+                headers_truncated: false,
+                encoding_problems: false,
+            },
+            postio_model::BodyState::Full,
+        )
+        .await
+        .expect("its body");
     record_correspondents(connection, &message)
         .await
         .expect("its correspondents");

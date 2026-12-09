@@ -565,6 +565,20 @@ async fn await_a_reply(
         .create(&mut message)
         .await
         .map_err(|error| error.to_string())?;
+    MessageRepository::new(&connection)
+        .set_body(
+            id,
+            &postio_storage::repository::StoredBody {
+                text: Some("Can you confirm the venue by Friday?\n".to_owned()),
+                html: None,
+                headers: None,
+                headers_truncated: false,
+                encoding_problems: false,
+            },
+            postio_model::BodyState::Full,
+        )
+        .await
+        .map_err(|error| error.to_string())?;
     let thread = ThreadingRepository::new(&connection, account)
         .thread(&message)
         .await
@@ -1914,6 +1928,37 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
 #[cfg(test)]
 mod tests {
     use super::{chrome_faces, second_window};
+
+    #[test]
+    fn a_reply_the_seed_awaits_has_its_body_to_read() {
+        let missing = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (database, _) = crate::demo::seeded(crate::demo::Seed::Small).await;
+                let connection = database.connect().await.unwrap();
+                let waiting = postio_storage::repository::ReminderRepository::new(&connection)
+                    .waiting(10)
+                    .await
+                    .unwrap();
+                let messages = postio_storage::repository::MessageRepository::new(&connection);
+                let mut missing = Vec::new();
+                for row in waiting {
+                    if messages
+                        .body(row.message)
+                        .await
+                        .unwrap()
+                        .and_then(|body| body.text)
+                        .is_none()
+                    {
+                        missing.push(row.subject);
+                    }
+                }
+                missing
+            });
+        assert!(missing.is_empty(), "no body to open for {missing:?}");
+    }
 
     #[test]
     fn nothing_is_awaited_once_the_seed_forgets_its_reminders() {
