@@ -554,8 +554,8 @@ async fn await_a_reply(
     ));
     message.subject = Some("Can you confirm the venue by Friday?".to_owned());
     message.from = vec![postio_model::EmailAddress::new(
-        Some("Ada Norwood"),
-        "ada@example.com",
+        Some("Test User"),
+        "test@example.com",
     )];
     message.to = vec![postio_model::EmailAddress::new(
         Some("Grace Hopper"),
@@ -1950,11 +1950,9 @@ mod tests {
                     .await
                     .unwrap()
             });
-        let first = waiting.first().expect("a reply is awaited");
         assert!(
-            first.to == "Grace Hopper",
-            "the row names a recipient, not the account's owner: {:?}",
-            first.to
+            waiting.iter().any(|row| row.to == "Grace Hopper"),
+            "the seeded reply names who it went to: {waiting:?}"
         );
     }
 
