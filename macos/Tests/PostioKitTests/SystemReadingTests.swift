@@ -66,6 +66,12 @@ private func scannedPDF() throws -> Data {
         #expect(units.first?.text.contains("Invoice 4821") == true, "\(units)")
     }
 
+    @Test func theEngineGetsEachPageAsAUnit() throws {
+        let units = AppleSystemReader().recognise(data: try scannedPDF(), mimeType: "application/pdf")
+        #expect(units.map(\.page) == [1])
+        #expect(units.first?.text.contains("4821") == true)
+    }
+
     @Test func whatIsNotAnImageOrAPDFIsNotRead() {
         #expect(SystemReading.recognise(Data("plain text".utf8), mimeType: "text/plain").isEmpty)
         #expect(SystemReading.recognise(Data("not a png".utf8), mimeType: "image/png").isEmpty)

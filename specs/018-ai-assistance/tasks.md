@@ -164,25 +164,26 @@ maintainer's decision (FR-071).
 
 ## Slice I: attachments and media (US9, US12; C4 to C6, C16, C17, C22)
 
-- [ ] T038 Text in images and scans. Done: the Mac's reading,
-  `PostioKit.SystemReading` over Vision (an image, or each page of a PDF,
-  as units with a page). Done: the `SystemReader` seam, `SystemReaderFfi`,
-  the indexer, the `text_recognition` switch and source-marked text
-  (FR-065). Left: `SystemReading` conforming to `SystemReaderFfi`.
+- [x] T038 Text in images and scans: `PostioKit.SystemReading` over Vision,
+  conforming to `SystemReaderFfi` as `AppleSystemReader`; the
+  `SystemReader` seam, the indexer, the `text_recognition` switch and
+  source-marked text (FR-065).
 - [x] T039 "What's in this attachment": a summary with page references.
   Done: `AttachmentSummariser` (D4), the request, its switch, `W` in the
   terminal's attachment menu, a button in GTK's chooser, and a section in the
   Mac's attachment menu with the statements in a sheet.
 - [ ] T040 Translation. Done: the Mac's half, `PostioKit.SystemTranslation`
   (a text's language by NaturalLanguage; translation over installed pairs
-  only, never a download). Done: `Translator`, `TranslatorFfi`, `Session.can_translate` and
-  `translate_message`. Left: `SystemTranslation` conforming, the command
-  and its drawing, and a reply in the thread's language; macOS's download sheet only on the person's gesture
-  (FR-058).
-- [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
+  only, never a download), conforming to `TranslatorFfi` as
+  `AppleTranslator`; `Translator`, `Session.can_translate` and
+  `translate_message`. Left: the command and its drawing, a reply in the
+  thread's language, and macOS's download sheet only on the person's
+  gesture (FR-058).
+- [x] T041 `Transcriber` over Speech: voice messages and audio attachments.
   Done: the Rust half, audio read through the `SystemReader` seam as
-  `Transcript` units behind `[focus.model] transcription`. Left: the Mac's
-  Speech reader conforming, which tells an audio file by its type.
+  `Transcript` units behind `[focus.model] transcription`; the Mac's reader
+  hearing audio by `SpeechTranscriber`, only in a language whose model is
+  installed, never a download.
 - [ ] T042 Image descriptions through the Mac's model, attachments only
   (FR-070). Done: the shared part (`Question` carries an image, `Client` sends it
   to a runtime that takes images, `SystemModelFfi.ask_with_image`, `describe_image`,
@@ -192,12 +193,12 @@ maintainer's decision (FR-071).
 
 ## Slice J: from your words (US11; C23 to C26)
 
-- [ ] T043 Filter rules from a sentence, read by the one rule loader, saved
+- [x] T043 Filter rules from a sentence, read by the one rule loader, saved
   on Return (FR-068).
 - [ ] T044 Commands from a sentence: a query and a command, shown, run on
   Return with their usual undo.
-- [ ] T045 An event from prose on the message (spec 017), saved on Return.
-- [ ] T046 Contact details from a signature, saved on Return (spec 011).
+- [x] T045 An event from prose on the message (spec 017), saved on Return.
+- [x] T046 Contact details from a signature, saved on Return (spec 011).
 
 ## Slice K: watching (C3, C9, C10)
 
@@ -226,6 +227,6 @@ maintainer's decision (FR-071).
 
 ## Slice L: reaching Postio from macOS (C27; FR-071)
 
-- [ ] T050 Mac: Writing Tools in the composer. The native composer's text
+- [x] T050 Mac: Writing Tools in the composer. The native composer's text
   view offers macOS's Writing Tools in full; the reader's never does
   (`writingToolsBehavior` none there). A test of each view's setting.

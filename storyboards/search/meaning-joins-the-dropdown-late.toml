@@ -1,0 +1,31 @@
+# The dropdown answers with the words at once. Meaning scans the whole store off the typing's path
+# and joins the list when it answers, under the word hits, which stay first (specs/018-ai-assistance
+# T051, plan S1). The runner holds the demo's query embedder until the `meaning_ready` event.
+#
+# `meaning = "on"` embeds the demo store and gives the query a meaning near the Atlas threads.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-ai-assistance T051" }
+proof  = "base"
+seed   = "small"
+vary   = { meaning = ["on"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+command = "search"
+check   = { overlay.kind = "finder", keyboard.region = "search" }
+
+[[step]]
+id      = "words"
+type    = "staffing"
+settle  = { until = { app.focus.bar.messages = { changed = true } } }
+check   = { keyboard.region = "search", keyboard.typing = true, app.focus.bar.messages = 1 }
+expect  = "The dropdown lists the one conversation with the word, at once; nothing else is shown and the field keeps the keyboard."
+
+[[step]]
+id      = "meaning"
+event   = "meaning_ready"
+settle  = { until = { app.focus.bar.messages = { changed = true } } }
+check   = { keyboard.region = "search", keyboard.typing = true }
+expect  = "Other conversations about the same thing join under the word hit, which is still first; the field keeps the keyboard, the typed word has not moved, and nothing above the new rows jumps."
