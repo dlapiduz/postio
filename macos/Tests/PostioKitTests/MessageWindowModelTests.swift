@@ -132,6 +132,27 @@ struct MessageWindowModelTests {
             default: "Could not be translated"
             }
         }
+
+        var earlier: EarlierFfi?
+        var earlierHold: DispatchSemaphore?
+        private var _earlierAsked: [Int64] = []
+        var earlierAsked: [Int64] { lock.withLock { _earlierAsked } }
+        private var _followed: [String] = []
+        var followed: [String] { lock.withLock { _followed } }
+
+        func earlierAbout(_ message: Int64) async -> EarlierFfi? {
+            lock.withLock { _earlierAsked.append(message) }
+            holdEarlier()
+            return earlier
+        }
+
+        private func holdEarlier() {
+            earlierHold?.wait()
+        }
+
+        func openConversation(_ link: String) {
+            lock.withLock { _followed.append(link) }
+        }
     }
 
     static func harbor(_ words: String = "A harbor at dawn.") -> AttachmentSaidFfi {
@@ -830,6 +851,71 @@ struct MessageWindowModelTests {
         model.askWhatsIn(41, name: "report.pdf")
         await settle(model) { model.notice == "Nothing to say about report.pdf" }
         #expect(model.said == nil)
+    }
+
+    nonisolated static let lease = EarlierRowFfi(
+        message: 41, line: "Harbor lease renewal \u{b7} Tove Lindqvist \u{b7} Mar 3",
+        link: "postio://message/41")
+    nonisolated static let nearby = EarlierFfi(heading: "Earlier about this", rows: [lease])
+
+    @Test func earlierConversationsComeUnderTheMessageOnceItIsDrawnAndGoWithIt() async {
+        let source = Source()
+        source.earlier = Self.nearby
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 2, mainWidth: 1440)
+        await model.settled()
+        await settle(model) { model.earlier != nil }
+        #expect(model.earlier == Self.nearby)
+        #expect(source.earlierAsked == [7])
+
+        source.earlier = nil
+        _ = model.open(message: 8, index: 1, total: 2, mainWidth: 1440)
+        await model.settled()
+        await settle(model) { source.earlierAsked == [7, 8] && model.earlier == nil }
+        #expect(model.displayed == 8)
+        #expect(model.earlier == nil, "another message's conversations are not this one's")
+    }
+
+    @Test func theMessageIsDrawnWithoutWaitingForEarlierConversations() async {
+        let source = Source()
+        source.earlier = Self.nearby
+        let hold = DispatchSemaphore(value: 0)
+        source.earlierHold = hold
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        #expect(model.displayed == 7, "the words are on screen")
+        #expect(model.earlier == nil)
+        hold.signal()
+        await settle(model) { model.earlier != nil }
+        #expect(model.earlier == Self.nearby)
+    }
+
+    @Test func anAnswerForAMessageNoLongerShownIsDropped() async {
+        let source = Source()
+        source.earlier = Self.nearby
+        let hold = DispatchSemaphore(value: 0)
+        source.earlierHold = hold
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        model.closed()
+        hold.signal()
+        hold.signal()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(model.earlier == nil)
+    }
+
+    @Test func anEarlierRowOpensItsConversationByTheLinkItCarries() async {
+        let source = Source()
+        source.earlier = Self.nearby
+        let (model, _) = Self.model(source)
+        model.openEarlier(Self.lease)
+        #expect(source.followed.isEmpty, "nothing is open to follow from")
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        model.openEarlier(Self.lease)
+        #expect(source.followed == ["postio://message/41"])
     }
 
     nonisolated static func summary(of message: Int64, citing quote: String?) -> ThreadSummaryFfi {

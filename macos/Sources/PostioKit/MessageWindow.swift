@@ -23,6 +23,8 @@ public protocol MessageWindowSource: AnyObject, Sendable {
     func focusTranslatedDocument(message: Int64, text: String, mainWidth: Int32)
         -> FocusReaderDocumentFfi
     func translationRefusal(_ shown: TranslationFfi) -> String?
+    func earlierAbout(_ message: Int64) async -> EarlierFfi?
+    func openConversation(_ link: String)
 }
 
 extension PostioSession: MessageWindowSource {}
@@ -113,6 +115,11 @@ public final class MessageWindowModel {
     /// shows after that, and must not wait on a model.
     public private(set) var descriptions: [Int64: String] = [:]
     public private(set) var summary: ThreadSummaryFfi?
+    /// Other conversations about the displayed message. Asked once its words are drawn and apart
+    /// from the work `settled` waits for, so neither the body nor a fresh window waits on the scan.
+    public private(set) var earlier: EarlierFfi?
+    @ObservationIgnored private var earlierFor: Int64?
+    @ObservationIgnored private var earlierTask: Task<Void, Never>?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private let voiceOver: @MainActor () -> Bool
     @ObservationIgnored private var describedFor: Int64?
@@ -236,6 +243,9 @@ public final class MessageWindowModel {
         translated = nil
         download = nil
         summary = nil
+        earlier = nil
+        earlierFor = nil
+        earlierTask?.cancel()
         if wasOpen != (false, false) { tell() }
     }
 
@@ -601,6 +611,24 @@ public final class MessageWindowModel {
         document = screen.document
         describeForVoiceOver(screen.message, parts: screen.view.attachments)
         arrive(at: screen.message)
+        if earlierFor != screen.message { askEarlier(about: screen.message) }
+    }
+
+    private func askEarlier(about message: Int64) {
+        earlierFor = message
+        earlier = nil
+        earlierTask?.cancel()
+        let source = engine
+        earlierTask = Task { [weak self] in
+            let found = await Task.detached { await source.earlierAbout(message) }.value
+            guard let self, self.displayed == message, self.earlierFor == message else { return }
+            self.earlier = found
+        }
+    }
+
+    public func openEarlier(_ row: EarlierRowFfi) {
+        guard place != nil else { return }
+        engine.openConversation(row.link)
     }
 
     public func showSummary(_ view: ThreadSummaryFfi?) {

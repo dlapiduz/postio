@@ -145,7 +145,7 @@ maintainer's decision (FR-071).
 
 ## Slice G: meaning (US7; C2, C15)
 
-- [ ] T030 "Earlier about this": nearest threads under the open message.
+- [x] T030 "Earlier about this": nearest threads under the open message.
 - [x] T031 "Catch me up": the brief over threads changed since the mark,
   each line referenced, and the catch-up mark.
 

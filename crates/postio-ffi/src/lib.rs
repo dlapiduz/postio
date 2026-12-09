@@ -28,6 +28,7 @@ mod focus_contacts;
 mod focus_contacts_io;
 mod focus_contacts_settings;
 mod focus_contacts_sync;
+mod focus_earlier;
 mod focus_keymap;
 mod focus_list;
 mod focus_message;
@@ -143,6 +144,7 @@ pub use focus_contacts_sync::{
     BringInFfi, BringInResultFfi, ExternalRecordFfi, SyncAccountFfi, SyncPlanFfi, SyncResultFfi,
     SyncScopeFfi, SyncScopeOptionFfi, SyncSheetFfi,
 };
+pub use focus_earlier::{EarlierFfi, EarlierRowFfi};
 pub use focus_keymap::{KeyMapGroupFfi, KeyMapRowFfi, KeyMapSheetFfi};
 pub use focus_list::{
     FocusRowActionFfi, FocusRowFfi, FocusRowKindFfi, FocusScopeFfi, LabelPillFfi, MarkerLineFfi,

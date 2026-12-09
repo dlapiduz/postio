@@ -453,7 +453,10 @@ impl FocusController {
             threads: row.thread.into_iter().collect(),
             writes: false,
         };
-        self.surfaces
-            .open(&facts, index, total, self.policy.caps.stacking)
+        let steps = self
+            .surfaces
+            .open(&facts, index, total, self.policy.caps.stacking);
+        self.linked = Some(facts);
+        steps
     }
 }

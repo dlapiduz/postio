@@ -358,6 +358,8 @@ public struct MessageWindowView<BodyView: View>: View {
                         leave: { run(Intercepted.unsubscribe) },
                         clear: { model.clearListMail(delete: $0) },
                         openAttachment: { model.openAttachment($0) },
+                        earlier: front ? model.earlier : nil,
+                        openEarlier: { model.openEarlier($0) },
                         body: { document, card in bodyView(layer.message, document, card) })
                         .environment(\.messageBodyDrawn) { model.bodyDrawn(layer.message) }
                         .environment(\.imageDescriptions, front ? model.descriptions : [:])

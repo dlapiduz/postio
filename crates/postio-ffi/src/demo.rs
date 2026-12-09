@@ -129,7 +129,7 @@ fn show(_session: &Session, _state: &str) -> bool {
 }
 
 /// `seed`, or `seed:screen`: `05`/`06` composer people and the Harbor thread, `27`/`28` HTML-body
-/// treatments, `22`/`23` a model for the digest summary, `25` a vault.
+/// treatments, `22`/`23` a model for the digest summary, `25` a vault, `meaning` vectors.
 #[cfg(feature = "demo")]
 fn open(name: &str) -> Result<Arc<Session>, SessionError> {
     let (seed, screen) = match name.split_once(':') {
@@ -142,6 +142,9 @@ fn open(name: &str) -> Result<Arc<Session>, SessionError> {
     let (database, account) = crate::session::blocking(postio_demo::seeded(seed));
     if let Some(screen @ ("27" | "28" | "29" | "30" | "31")) = screen {
         crate::session::blocking(postio_demo::treatment_demo(&database, account, screen));
+    }
+    if screen == Some(MEANING) {
+        crate::session::blocking(postio_demo::embed_demo(&database));
     }
     if matches!(screen, Some("05" | "06")) {
         crate::session::blocking(postio_demo::compose_demo(&database, account));
@@ -227,9 +230,13 @@ fn demo_config(
             );
             Ok((text, Some(vault)))
         }
+        Some(MEANING) => Ok((postio_demo::earlier_config(), None)),
         _ => Ok((base, None)),
     }
 }
+
+#[cfg(feature = "demo")]
+const MEANING: &str = "meaning";
 
 /// Kept for the life of the process: the session reads it until it quits.
 #[cfg(feature = "demo")]
@@ -349,6 +356,16 @@ mod tests {
         };
         assert!(found, "the newsletter is in the inbox");
         session.shutdown();
+    }
+
+    #[test]
+    fn the_meaning_screen_switches_semantic_search_on() {
+        let (text, _) = demo_config(Some(MEANING)).expect("a config");
+        let config = postio_config::Config::from_toml_str(&text).expect("it parses");
+        assert!(config.focus.embedding_source().is_some(), "{text}");
+        let (plain, _) = demo_config(None).expect("a config");
+        let config = postio_config::Config::from_toml_str(&plain).expect("it parses");
+        assert!(config.focus.embedding_source().is_none());
     }
 
     /// Screens 22 and 23 need a model configured, 25 a vault: the demo's file says so and the store
