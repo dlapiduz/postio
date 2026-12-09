@@ -116,6 +116,9 @@ wp_pr_number() {
 # The repository's pinned tools (mise.toml), the linker shims, and cargo's settings for a machine
 # that is all CI's.
 wp_toolchain() {
+    # Self-tests build throwaway crates outside this tree, where rust-toolchain.toml doesn't reach;
+    # a hosted runner has a default toolchain, the agent's rustup otherwise has none.
+    rustup default "$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >/dev/null
     mise trust --quiet --yes mise.toml
     mise install --quiet --yes
     eval "$(mise env --shell bash)"
