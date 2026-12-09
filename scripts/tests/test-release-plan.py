@@ -38,7 +38,6 @@ FAILURES: list[str] = []
 
 GH_STUB = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$STUB_DIR/gh-args"
-case "$*" in *"/status"*) [ -f "$STUB_DIR/wp-state" ] && { cat "$STUB_DIR/wp-state"; exit 0; } ;; esac
 [ -f "$STUB_DIR/nightly-count" ] || { echo "HTTP 502" >&2; exit 1; }
 cat "$STUB_DIR/nightly-count"
 """
@@ -90,7 +89,6 @@ def plan(
     tags: list[str],
     event: str = "push",
     nightly: str | None = "0",
-    wp_state: str | None = None,
     extra: tuple[str, ...] = (),
     no_origin: bool = False,
 ) -> tuple[dict[str, str], subprocess.CompletedProcess]:
@@ -103,8 +101,6 @@ def plan(
     (stub / "bin" / "gh").chmod(0o755)
     if nightly is not None:
         (stub / "nightly-count").write_text(nightly + "\n", encoding="utf-8")
-    if wp_state is not None:
-        (stub / "wp-state").write_text(wp_state + "\n", encoding="utf-8")
     env = dict(os.environ)
     env.update(
         PATH=f"{stub / 'bin'}:{env['PATH']}",
@@ -191,16 +187,6 @@ def main() -> int:
             "nightly.yml" in asked and "head_sha=" in asked and "status=success" in asked,
             asked,
         )
-    with tempfile.TemporaryDirectory() as d:
-        out, proc = plan(Path(d), version="0.5.0", tags=["v0.4.2"], wp_state="success")
-        case(
-            "a green Woodpecker nightly status on this commit skips the suite",
-            out.get("suite") == "skip",
-            f"{out} / {proc.stderr}",
-        )
-    with tempfile.TemporaryDirectory() as d:
-        out, proc = plan(Path(d), version="0.5.0", tags=["v0.4.2"], wp_state="failure")
-        case("a red Woodpecker nightly runs the suite", out.get("suite") == "run", f"{out} / {proc.stderr}")
     with tempfile.TemporaryDirectory() as d:
         out, proc = plan(Path(d), version="0.5.0", tags=["v0.4.2"], nightly=None)
         case("no answer about the nightly runs the suite", out.get("suite") == "run", f"{out} / {proc.stderr}")

@@ -4,7 +4,7 @@
 A release builds one package per row of that file (#1714). There is one row
 per *package*, not per app: the terminal app ships twice, as a Flatpak and as
 a tarball. Adding a package of a kind the workflow already knows how to build
-is one row. A new kind is a stage in `scripts/woodpecker/jobs/release.sh` as well.
+is one row. A new kind is a job in `release.yml` as well.
 
 Each row has an `id` (the app's name in asset names), a `kind`, an `asset`
 pattern, and whatever that kind needs:
@@ -90,7 +90,7 @@ def problems_with(root: Path, rows: list[dict]) -> list[str]:
         where = f"row {index} ({row.get('id', '?')}, {row.get('kind', '?')})"
         kind = row.get("kind")
         if kind not in KINDS:
-            problems.append(f"{where}: kind {kind!r} is not one the release builds ({', '.join(KINDS)})")
+            problems.append(f"{where}: kind {kind!r} is not one release.yml builds ({', '.join(KINDS)})")
             continue
         missing = [key for key in ("id", "asset", *KINDS[kind]) if not row.get(key)]
         if missing:

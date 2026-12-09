@@ -24,9 +24,11 @@ moves when the graph does.
 # Manifests, not `cargo metadata`
 
 `cargo metadata` would answer this too, and more robustly. It also needs a
-toolchain, and `scripts/ci-changes.sh` must answer from a bare checkout in
-seconds. `rust-toolchain.toml` would make the first `cargo` invocation there
-install the pinned toolchain, which is minutes on a fresh machine.
+toolchain, and the `changes` job in `ci.yml` deliberately has none -- it is
+checkout, one `gh api` call and two scripts, and it finishes in six seconds
+while every other job waits on it. `rust-toolchain.toml` would make the first
+`cargo` invocation there install the pinned toolchain, which is minutes on the
+job that gates the pipeline.
 
 So this reads the manifests directly. It only ever needs dependency *names*,
 which is the one thing every spelling agrees on:

@@ -37,14 +37,10 @@ PATH_RULES: list[tuple[str, object]] = [
     (r"^(Cargo\.(toml|lock)|rust-toolchain\.toml)$", ALL),
     (r"^\.cargo/", ALL),
     (r"^\.config/", ALL),
-    # The jobs that build and run the tests, and the checkout and toolchain setup under them.
-    (r"^(\.woodpecker/(clippy|tests|integration|gtk|storyboards)\.yaml|scripts/woodpecker/(lib|run)\.sh"
-     r"|scripts/woodpecker/jobs/(clippy|tests|integration|gtk|storyboards)\.sh)$", ALL),
-    # packaging.rs asserts what the release's Flatpak stage checks.
-    (r"^scripts/woodpecker/jobs/release\.sh$", ["postio-gtk"]),
+    (r"^\.github/(workflows/ci\.yml|actions/)", ALL),
     # How every test binary is built, linked or set up to run.
     (r"^scripts/(linker|cc-wrapper|rustc-wrapper|install-shims|install-nextest|test-home"
-     r")\.(sh|py)$", ALL),
+     r"|restore-mtimes)\.(sh|py)$", ALL),
     (r"^scripts/(headless-runner|test-headless)\.sh$", ["postio-gtk", "postio-widgets"]),
     (r"^docs/config\.md$", ["postio-config"]),
     (r"^docs/keybindings\.md$", ["postio-ui"]),
@@ -55,7 +51,7 @@ PATH_RULES: list[tuple[str, object]] = [
     # not this tier, and the tooling, which has its own self-tests.
     (r"^crates/[^/]+/CLAUDE\.md$", []),
     (r"^(docs|Design|specs|\.specify|\.claude|macos|flatpak|fuzz)/", []),
-    (r"^\.(github|woodpecker)/", []),
+    (r"^\.github/", []),
     (r"^scripts/", []),
     (r"^[^/]*\.md$", []),
     (r"^(LICENSE[^/]*|\.gitignore|\.rgignore|\.gitmessage|\.gitattributes|mise\.toml|deny\.toml"

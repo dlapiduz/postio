@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Strip the claim labels from a closed issue; Woodpecker's `issue-closed` cron runs it for each
-# closed issue still claimed (scripts/woodpecker/jobs/issue-closed.sh).
+# Strip the claim labels from a closed issue; `.github/workflows/issue-closed.yml` runs it on close.
 #
 # Usage: scripts/issue-closed.sh <issue-number>
 #

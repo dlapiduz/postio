@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Install the pinned `cargo-hakari` side by side with its other versions. Idempotent
 # (scripts/lib/pinned-tool.sh says why).
-# `check-workspace-hack.py` runs it and skips, saying so, when it is absent.
+# `check-workspace-hack.py` runs it and skips, saying so, when it is absent; `ci.yml` caches
+# ~/.cargo/bin/cargo-hakari on this file's hash.
 # Regenerating the hack with a different version can reformat it, so a workstation that edits
 # manifests wants this version too.
 set -euo pipefail

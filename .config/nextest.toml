@@ -55,7 +55,7 @@ threads-required = 4
 fail-fast = false
 
 # The outer watchdog must outlast the inner one: CI's `POSTIO_TEST_PATIENCE: "3"` triples the GTK
-# suites' `scaled(120s)` to 360s, so 60s x 8 = 480s. If the patience is raised in `scripts/woodpecker/lib.sh`, raise
+# suites' `scaled(120s)` to 360s, so 60s x 8 = 480s. If the patience is raised in `ci.yml`, raise
 # this with it.
 slow-timeout = { period = "60s", terminate-after = 8 }
 
@@ -90,8 +90,8 @@ filter = 'package(postio-host) & test(/^measurement::first_classification::/)'
 slow-timeout = { period = "120s", terminate-after = 10 }
 
 # What a shared runner runs: `nightly`'s reach minus the measurement that asserts on a stopwatch.
-# A named profile is one definition for both callers (the nightly and the release's suite
-# stage, `scripts/woodpecker/jobs/`); an `-E` in each drifted.
+# A named profile is one definition for both callers (`nightly.yml` and `release.yml`'s release
+# gate); an `-E` in each drifted.
 # `profile.nightly` keeps `all()` on purpose. The two storyboard passes are held out for
 # `profile.ci-storyboards`.
 [profile.ci-full]
@@ -101,7 +101,7 @@ default-filter = 'not ((package(postio-storage) & test(/^measurement::cache_pres
 fail-fast = false
 
 # Read by `scripts/ci-test-budget.py`, which holds the frontends' merge-path cases to their budget
-# (the nightly).
+# (`nightly.yml`).
 [profile.ci-full.junit]
 path = "junit.xml"
 

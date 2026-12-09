@@ -65,12 +65,6 @@ on:
     paths-ignore: ['*.md', 'docs/**']
 """
 
-# Woodpecker pipelines: one on the Linux agent, one on a Mac that may be asleep.
-FIXTURE_WOODPECKER = {
-    "rust.yaml": "when:\n  - event: pull_request\nlabels:\n  platform: linux/amd64\n",
-    "macos.yaml": "when:\n  - event: pull_request\nlabels:\n  platform: darwin/arm64\n",
-}
-
 
 def run(
     *,
@@ -79,7 +73,6 @@ def run(
     watch_status: int = 0,
     grace: int = 1,
     register_timeout: int = 2,
-    woodpecker: bool = False,
 ):
     with tempfile.TemporaryDirectory() as tmp:
         stub_dir = Path(tmp)
@@ -104,14 +97,7 @@ def run(
         env["POSTIO_CHECKS_GRACE"] = str(grace)
         env["POSTIO_CHECKS_REGISTER_TIMEOUT"] = str(register_timeout)
         env["POSTIO_CHECKS_POLL"] = "1"
-        if woodpecker:
-            wp_dir = stub_dir / "woodpecker"
-            wp_dir.mkdir()
-            for name, body in FIXTURE_WOODPECKER.items():
-                (wp_dir / name).write_text(body, encoding="utf-8")
-            env["POSTIO_CI_WOODPECKER_DIR"] = str(wp_dir)
-        else:
-            env["POSTIO_CI_WORKFLOWS_DIR"] = str(workflows_dir)
+        env["POSTIO_CI_WORKFLOWS_DIR"] = str(workflows_dir)
         return patience.run(
             ["bash", str(SCRIPT), "https://example.com/pr/1"],
             capture_output=True,
@@ -139,19 +125,6 @@ PROSE = ["README.md", "docs/archive/engineering-notes.md"]
 CHECK = '[{"name":"build","bucket":"pass"}]'
 FAILED_BUCKET = '[{"name":"build","bucket":"fail"}]'
 NONE = "-"
-WP_RUST_PASS = '[{"name":"ci/woodpecker/rust","bucket":"pass"}]'
-WP_MAC_ASLEEP = (
-    '[{"name":"ci/woodpecker/rust","bucket":"pass"},'
-    '{"name":"ci/woodpecker/macos","bucket":"pending"}]'
-)
-WP_RUST_PENDING = (
-    '[{"name":"ci/woodpecker/rust","bucket":"pending"},'
-    '{"name":"ci/woodpecker/macos","bucket":"pending"}]'
-)
-WP_MAC_FAILED = (
-    '[{"name":"ci/woodpecker/rust","bucket":"pass"},'
-    '{"name":"ci/woodpecker/macos","bucket":"fail"}]'
-)
 
 
 def main() -> int:
@@ -216,38 +189,6 @@ def main() -> int:
         watch_status=0,
         expected_status=1,
         expect_output="not green after watching",
-    )
-
-    case(
-        "Woodpecker: a pending check on the Mac agent does not hold the merge",
-        diff=CODE,
-        json_replies=[WP_MAC_ASLEEP],
-        woodpecker=True,
-        expected_status=0,
-        expect_output="not waiting for ci/woodpecker/macos",
-    )
-    case(
-        "Woodpecker: a Linux check still pending is waited for",
-        diff=CODE,
-        json_replies=[WP_RUST_PENDING, WP_RUST_PENDING, WP_MAC_ASLEEP],
-        woodpecker=True,
-        expected_status=0,
-    )
-    case(
-        "Woodpecker: a failed check on the Mac agent is still obeyed",
-        diff=CODE,
-        json_replies=[WP_MAC_FAILED],
-        woodpecker=True,
-        expected_status=1,
-        expect_output="Checks failed",
-    )
-    case(
-        "Woodpecker: a status check that registers is enough to stop waiting for one",
-        diff=CODE,
-        json_replies=[NONE, WP_RUST_PASS],
-        woodpecker=True,
-        register_timeout=10,
-        expected_status=0,
     )
 
     for failure in FAILURES:

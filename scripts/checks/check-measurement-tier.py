@@ -18,8 +18,8 @@ And one rule the tier must never break:
 
 * **A measurement is never also `#[ignore]`d.** Conflating the two is the bug
   #1450 fixed. `#[ignore]` means *this machine may not have what I need* -- a
-  live IMAP server, a system D-Bus, the real desktop -- and CI's checks job greps
-  the pipelines to be sure nothing ever opts back into those. If a measurement
+  live IMAP server, a system D-Bus, the real desktop -- and `ci.yml` greps the
+  workflows to be sure nothing ever opts back into those. If a measurement
   wore `#[ignore]` too, the only way to run it would be the flag that guard
   forbids, which is exactly the trap the six were in.
 

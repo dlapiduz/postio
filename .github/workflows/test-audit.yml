@@ -1,0 +1,143 @@
+# Spec 012's three questions about the test suite, on a runner of their own
+# (specs/012-test-suite-value). Dispatch-only; inputs reach the shell through `env:`.
+#   inventory  what is there and what it costs, with durations from a JUnit report this job records;
+#   coverage   which cases run nothing a cheaper case does not (scripts/test-coverage-sets.py);
+# removal    whether removing named cases leaves a mutant uncaught (scripts/test-removal-check.sh).
+#
+#   gh workflow run test-audit.yml -f mode=inventory
+#   gh workflow run test-audit.yml -f mode=coverage -f crates='postio-config postio-focus'
+#   gh workflow run test-audit.yml -f mode=removal \
+#       -f files='crates/postio-config/src/keys.rs' \
+#       -f cases='postio-config keys::mod_token_tests::ctrl_stays_literal_on_both'
+name: Test audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inventory, coverage or removal
+        type: choice
+        options: [inventory, coverage, removal]
+        default: inventory
+      crates:
+        description: "coverage: packages to measure, space-separated"
+        default: postio-config
+      files:
+        description: "removal: source files to mutate, space-separated"
+        default: ""
+      cases:
+        description: "removal: the cases to remove, one '<binary id> <test name>' per line"
+        default: ""
+      scope:
+        description: "removal: a nextest filterset both passes run within, e.g. a cluster's suites (optional)"
+        default: ""
+      package:
+        description: "removal: the crate whose files are mutated, when it is not the one cargo-mutants would pick (optional)"
+        default: ""
+      re:
+        description: "removal: mutant-name regexes, one per line, e.g. the functions the cases call (optional)"
+        default: ""
+      test_packages:
+        description: "removal: crates whose tests run against each mutant, space-separated, when the cases live outside the mutated one (optional)"
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+  CARGO_BUILD_JOBS: 4
+
+jobs:
+  audit:
+    name: Test audit (${{ inputs.mode }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+
+      - uses: ./.github/actions/rust-workspace
+
+      - name: Give the GTK suites a runtime directory
+        run: |
+          runtime="${RUNNER_TEMP:-/tmp}/xdg"
+          mkdir -p "$runtime" && chmod 700 "$runtime"
+          echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
+
+      - name: Cache cargo-nextest
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-nextest
+          key: ${{ runner.os }}-cargo-nextest-${{ hashFiles('scripts/install-nextest.sh') }}
+
+      - name: Install cargo-nextest
+        run: scripts/install-nextest.sh
+
+      - name: Install llvm-tools and cargo-llvm-cov
+        if: inputs.mode == 'coverage'
+        run: |
+          rustup component add llvm-tools-preview
+          cargo install cargo-llvm-cov --locked --version 0.9.0
+
+      - name: Install cargo-mutants
+        if: inputs.mode == 'removal'
+        run: cargo install cargo-mutants --locked --version 27.1.0
+
+      - name: Inventory, with durations from a run of the suite
+        if: inputs.mode == 'inventory'
+        env:
+          POSTIO_TEST_PATIENCE: "3"
+        run: |
+          dbus-run-session -- cargo nextest run --workspace --profile ci --no-fail-fast || true
+          scripts/test-inventory.py --junit target/nextest/ci/junit.xml
+
+      - name: Coverage sets
+        if: inputs.mode == 'coverage'
+        env:
+          CRATES: ${{ inputs.crates }}
+        run: |
+          read -r -a crates <<< "$CRATES"
+          packages=()
+          for crate in "${crates[@]}"; do packages+=(-p "$crate"); done
+          scripts/test-inventory.py "${packages[@]}"
+          dbus-run-session -- scripts/test-coverage-sets.py "${packages[@]}"
+
+      - name: Removal check
+        if: inputs.mode == 'removal'
+        env:
+          FILES: ${{ inputs.files }}
+          CASES: ${{ inputs.cases }}
+          SCOPE: ${{ inputs.scope }}
+          PACKAGE: ${{ inputs.package }}
+          RES: ${{ inputs.re }}
+          TEST_PACKAGES: ${{ inputs.test_packages }}
+        run: |
+          read -r -a files <<< "$FILES"
+          cases=()
+          while IFS= read -r line; do
+            [ -n "$line" ] && cases+=("$line")
+          done <<< "$CASES"
+          narrow=()
+          [ -n "$SCOPE" ] && narrow+=(--scope "$SCOPE")
+          [ -n "$PACKAGE" ] && narrow+=(--package "$PACKAGE")
+          while IFS= read -r line; do
+            [ -n "$line" ] && narrow+=(--re "$line")
+          done <<< "$RES"
+          for package in $TEST_PACKAGES; do narrow+=(--test-package "$package"); done
+          dbus-run-session -- scripts/test-removal-check.sh "${narrow[@]}" "${files[@]}" -- "${cases[@]}"
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-audit-${{ inputs.mode }}
+          path: |
+            target/test-audit/*.csv
+            target/test-audit/*.json
+            target/nextest/ci/junit.xml
+          if-no-files-found: ignore
+          retention-days: 30
