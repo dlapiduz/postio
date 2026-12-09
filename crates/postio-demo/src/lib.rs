@@ -1160,6 +1160,43 @@ async fn held_message(
         .ok_or_else(|| "the seed has no message to hold a body back from".to_owned())
 }
 
+/// Stores `text` as the body of `row`'s first message, which the seed leaves undownloaded.
+pub async fn give_first_body(
+    store: &Store,
+    account: AccountId,
+    row: &str,
+    text: &str,
+) -> Result<(), String> {
+    let at = TODAY
+        .iter()
+        .position(|today| today.name == row)
+        .ok_or_else(|| format!("the seed has no row from {row}"))?;
+    let connection = store.connect().await.map_err(text_of)?;
+    let rfc = RfcMessageId::new(format!("<demo.{at}.0@example.test>"));
+    let id = MessageRepository::new(&connection)
+        .ids_by_rfc_message_id(account, &rfc)
+        .await
+        .map_err(text_of)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "the row has no first message".to_owned())?;
+    MessageRepository::new(&connection)
+        .set_body(
+            id,
+            &postio_storage::repository::StoredBody {
+                text: Some(format!("{text}\n")),
+                html: None,
+                headers: None,
+                headers_truncated: false,
+                encoding_problems: false,
+            },
+            postio_model::BodyState::Full,
+        )
+        .await
+        .map_err(text_of)?;
+    Ok(())
+}
+
 pub async fn hold_back_body(store: &Store, account: AccountId) -> Result<(), String> {
     let connection = store.connect().await.map_err(text_of)?;
     let id = held_message(&connection, account).await?;

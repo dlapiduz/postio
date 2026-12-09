@@ -3193,8 +3193,11 @@ fn the_results_are_asked_again_when_their_querys_meaning_is_ready_and_only_then(
     );
     assert_eq!(
         results_reads(&effects),
-        [(ConversationOrder::BestMatch, 0, 3)],
-        "only the top hits are ordered by meaning; the pages stay drawn"
+        [
+            (ConversationOrder::BestMatch, 0, 3),
+            (ConversationOrder::Newest, 0, 50)
+        ],
+        "the top hits and the pages drawn are asked again together, so the count and the dates agree"
     );
 }
 
@@ -3233,22 +3236,18 @@ fn when_meaning_joins_late_the_ring_stays_on_the_row_it_was_on() {
         }
         said.extend(focus.handle_on(Input::Reply(ticket, reply), &rows));
     }
-    let told: Vec<Intent> = shown(&said)
+
+    let drawn: Vec<Option<u64>> = shown(&said)
         .into_iter()
-        .filter(|intent| {
-            matches!(
-                intent,
-                Intent::ResultsPage { .. } | Intent::ResultsCursor(_)
-            )
+        .filter_map(|intent| match intent {
+            Intent::ShowResults(view) => Some(view.cursor),
+            _ => None,
         })
         .collect();
     assert_eq!(
-        told,
-        [
-            Intent::ResultsPage { first: 0, count: 3 },
-            Intent::ResultsCursor(2)
-        ],
-        "an app is told where the ring went, after the rows it redraws"
+        drawn,
+        [Some(2)],
+        "the page drawn after the last answer says where the ring went"
     );
 
     let effects = run(&mut focus, CommandId::OpenMessage, &rows);
@@ -3256,5 +3255,40 @@ fn when_meaning_joins_late_the_ring_stays_on_the_row_it_was_on() {
         opened(&effects),
         [before],
         "meaning moved the row, and the ring went with it"
+    );
+}
+
+#[test]
+fn when_meaning_joins_late_the_page_is_drawn_again_once_every_answer_is_in() {
+    let rows = List::of(3);
+    let mut focus = mac();
+    let opened_results = search(&mut focus, "atlas budget", &rows);
+    let query = opened_results
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Ask(_, Request::ResultsPage { query, .. }) => Some(query.input().to_owned()),
+            _ => None,
+        })
+        .expect("the results were asked");
+    let effects = focus.handle_on(
+        Input::Event(postio_core::Event::SearchRefined { query }),
+        &rows,
+    );
+    let drawn = |effects: &[Effect]| {
+        shown(effects)
+            .iter()
+            .any(|intent| matches!(intent, Intent::ShowResults(_)))
+    };
+    let mut draws = Vec::new();
+    for (ticket, request) in asks(&effects) {
+        let Some(reply) = reply_to(&request) else {
+            continue;
+        };
+        draws.push(drawn(&focus.handle_on(Input::Reply(ticket, reply), &rows)));
+    }
+    assert_eq!(
+        draws,
+        [false, true],
+        "the count and the dates change together, so the page is drawn once, after the last answer"
     );
 }

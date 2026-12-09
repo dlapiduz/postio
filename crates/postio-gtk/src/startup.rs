@@ -157,7 +157,18 @@ fn app_setup(
         Some(transport) => setup.with_model_transport(transport),
         None => setup,
     };
+    #[cfg(feature = "demo")]
+    let setup = if CANNED_MODEL.get() {
+        setup.with_canned_model()
+    } else {
+        setup
+    };
     setup
+}
+
+#[cfg(feature = "demo")]
+thread_local! {
+    pub static CANNED_MODEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn keep_treatments_in_the_store(host: &Host, client: &postio_client::Client) {

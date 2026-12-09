@@ -161,6 +161,29 @@ pub fn g_f_lists_filtered_mail_and_its_number_keys_narrow_it() {
     });
 }
 
+pub fn restoring_a_row_leaves_the_ring_on_the_row_that_moved_up() {
+    crate::gtk_case(async {
+        let fixture = fixture().await;
+        let (window, _client) = fixture.open().await;
+        support::keys(&window, &["g", "f"]);
+        assert!(crate::settle_until(async || listed(&window).len() == 4).await);
+        let view = window.filtered().expect("the view");
+        support::press(&window, "j", gdk::ModifierType::empty());
+        assert_eq!(view.focused_subject().as_deref(), Some("30% off tents"));
+        support::press(&window, "R", gdk::ModifierType::SHIFT_MASK);
+        assert!(
+            crate::settle_until(async || listed(&window).len() == 3).await,
+            "R did not take the row out of Filtered: {:?}",
+            listed(&window)
+        );
+        assert_eq!(
+            view.focused_subject().as_deref(),
+            Some("You have been selected"),
+            "the ring skipped the row that moved up into the restored row's place"
+        );
+    });
+}
+
 struct StripType {
     height: i32,
     place: (i32, gtk::pango::Weight),

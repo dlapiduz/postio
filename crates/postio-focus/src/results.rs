@@ -169,6 +169,7 @@ pub(crate) struct Results {
     pub(crate) expansion: Option<ResultExpansion>,
     default_done: bool,
     pub(crate) opening: Option<crate::walk::ThreadMatches>,
+    refining: usize,
     /// Mail changed while the first page was being read: its answer may predate it, so they are
     /// read once more. A sync's burst costs two reads, not one each.
     stale: bool,
@@ -223,6 +224,7 @@ impl Results {
             expansion: None,
             default_done: false,
             opening: None,
+            refining: 0,
         }
     }
 
@@ -428,13 +430,27 @@ impl Results {
         if self.order != ConversationOrder::BestMatch || self.top.is_none() {
             return Vec::new();
         }
-        vec![Step::Ask(Request::ResultsPage {
+        let mut pages: Vec<u32> = self.pages.keys().copied().collect();
+        pages.sort_unstable();
+        self.refining = 1 + pages.len();
+        let mut steps = vec![Step::Ask(Request::ResultsPage {
             query: self.parsed.clone(),
             order: ConversationOrder::BestMatch,
             offset: 0,
             limit: TOP_HITS,
             stamp: self.stamp,
-        })]
+        })];
+        for page in pages {
+            self.asked.insert(page);
+            steps.push(Step::Ask(Request::ResultsPage {
+                query: self.parsed.clone(),
+                order: ConversationOrder::Newest,
+                offset: page * PAGE,
+                limit: PAGE,
+                stamp: self.stamp,
+            }));
+        }
+        steps
     }
 
     pub(crate) fn again(&mut self, stamp: u64) -> Vec<Step> {
@@ -449,6 +465,7 @@ impl Results {
         self.listed_asked = false;
         self.events.forget();
         self.default_done = false;
+        self.refining = 0;
         self.stale = false;
         let mut steps = Vec::new();
         if self.expansion.take().is_some() {
@@ -821,9 +838,11 @@ impl Results {
             }
         };
         let was_ready = self.ready();
-        if self.frame.is_none() {
+        if self.frame.is_none() || self.refining > 0 {
             self.frame = Some(Frame::of(&results));
         }
+        let refining = self.refining > 0;
+        self.refining = self.refining.saturating_sub(1);
         for held in &results.names.held {
             if !self.held.iter().any(|known| known.0 == held.0) {
                 self.held.push(held.clone());
@@ -873,11 +892,7 @@ impl Results {
                     .position(|hit| hit.best == message)
             });
             if let (Some(at), true) = (moved, self.cursor.is_some_and(|at| at < span.1)) {
-                let at = Some(at as u64);
-                if self.cursor != at {
-                    self.cursor = at;
-                    landed.cursor = at;
-                }
+                self.cursor = Some(at as u64);
             }
         } else {
             let page = offset / PAGE;
@@ -903,6 +918,8 @@ impl Results {
                 _ if rows > 0 => Some(0),
                 _ => None,
             };
+        } else if refining {
+            landed.frame = self.refining == 0;
         } else if self.ready() && span.1 > 0 {
             landed.rows = Some(span);
         }
@@ -1178,7 +1195,6 @@ pub(crate) struct QueryNames<'a> {
 pub(crate) struct Landed {
     pub(crate) frame: bool,
     pub(crate) rows: Option<(u64, u64)>,
-    pub(crate) cursor: Option<u64>,
     pub(crate) passages: Option<Request>,
     pub(crate) remember: Option<(u64, bool)>,
     pub(crate) nothing: bool,

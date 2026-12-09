@@ -75,7 +75,13 @@ impl Compose {
         let thread = thread::ThreadParts::new();
         layout.add_top_bar(&thread.older);
         layout.add_top_bar(&thread.chooser);
-        layout.set_content(Some(&column));
+        let under_the_bars = gtk::ScrolledWindow::builder()
+            .child(&column)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .build();
+        composer.follow_caret_in(&under_the_bars);
+        layout.set_content(Some(&under_the_bars));
         let dialog = adw::Dialog::builder()
             .content_width(focus_dialog::dialog_width(host::WINDOW.0))
             .content_height(focus_dialog::dialog_height(host::WINDOW.1))
@@ -193,6 +199,8 @@ impl Compose {
     }
 
     pub fn sync_forwarded(&self, cap: Option<&str>) {
+        self.composer
+            .set_quote_folded(!self.thread.quoted_expanded());
         if self.thread.quoted_expanded() {
             self.composer.unfold_forwarded();
             self.thread.show_forwarded(&[], None);
