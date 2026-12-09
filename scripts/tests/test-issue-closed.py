@@ -4,13 +4,14 @@
 With auto-merge `issue-land.sh` returns before GitHub closes the issue, the
 reaper drops the claim lock, and `issue-release.sh --stale` walks only locks,
 so nothing removed `in-progress` or `ready` from a merged issue: six in two
-days still wore them. The cleanup now runs on GitHub's own close event.
+days still wore them. A Woodpecker cron now runs the cleanup on every closed
+issue still claimed.
 
 Cases:
   * closed, wearing in-progress and ready -> both removed, other labels kept;
   * closed, wearing neither               -> no edit at all;
   * open again (reopened before the job)  -> no edit: the claim may be live;
-  * the workflow runs the script on every `issues: closed`.
+  * the `issue-closed` cron runs the script on each closed, claimed issue.
 
 Usage: scripts/tests/test-issue-closed.py
 Exit status: 0 all cases behaved, 1 otherwise.
@@ -30,7 +31,8 @@ import patience  # noqa: E402  -- enabled by the sys.path line above
 
 HERE = Path(__file__).resolve().parent.parent
 SCRIPT = HERE / "issue-closed.sh"
-WORKFLOW = HERE.parent / ".github" / "workflows" / "issue-closed.yml"
+PIPELINE = HERE.parent / ".woodpecker" / "issue-closed.yaml"
+JOB = HERE / "woodpecker" / "jobs" / "issue-closed.sh"
 
 GH_STUB = """#!/usr/bin/env bash
 if [ "$1" = "--version" ]; then echo "gh version 2.98.0 (2026-01-01)"; exit 0; fi
@@ -108,14 +110,18 @@ def main() -> int:
             f"exit {result.returncode}, edits {edits}:\n{result.stdout}{result.stderr}",
         )
 
-    workflow = WORKFLOW.read_text(encoding="utf-8") if WORKFLOW.exists() else ""
+    pipeline = PIPELINE.read_text(encoding="utf-8") if PIPELINE.exists() else ""
+    job = JOB.read_text(encoding="utf-8") if JOB.exists() else ""
+    calls = [
+        line for line in job.splitlines()
+        if not line.lstrip().startswith("#") and "scripts/issue-closed.sh" in line
+    ]
     case(
-        "the workflow runs the script on every closed issue",
-        "issues:" in workflow
-        and "types: [closed]" in workflow
-        and "scripts/issue-closed.sh" in workflow
-        and "github.event.issue.number" in workflow,
-        f"{WORKFLOW} is missing or does not run scripts/issue-closed.sh on close",
+        "the issue-closed cron runs the script on each closed, claimed issue",
+        "cron: issue-closed" in pipeline
+        and "scripts/woodpecker/run.sh issue-closed" in pipeline
+        and bool(calls),
+        f"{PIPELINE} must run on the issue-closed cron and {JOB} must call scripts/issue-closed.sh",
     )
 
     if FAILURES:

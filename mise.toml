@@ -10,10 +10,10 @@
 #   mise ls          # what you are actually running
 #
 # mise is optional, and nothing in the build or the test suite reads this
-# file. The one reader is CI's `.github/actions/python`, which takes the
-# `python` pin below and installs exactly that, so a workflow job runs the
-# checks on the interpreter a session does
-# (`scripts/checks/check-toolchain-pinned.py` fails a job that does not). The
+# file. The one reader is CI: `scripts/woodpecker/lib.sh` runs `mise install`
+# before every job, so a pipeline runs the checks on the interpreter a session
+# does (`scripts/checks/check-toolchain-pinned.py` fails a pipeline step that
+# runs Python any other way). The
 # scripts still call `python3`, `gh` and `jq` off `PATH` as they always have,
 # and a box without mise resolves them the way it did yesterday.
 #
@@ -72,10 +72,10 @@ sccache = "0.17.0"
 #
 # Not pinned here for a different reason: **`cargo-nextest`**. It belongs in
 # this list by every argument above — `issue-land.sh` runs the integration
-# tiers through it and `ci.yml` requires it, and it is a published binary that
+# tiers through it and CI's Rust job requires it, and it is a published binary that
 # installs in ~2s rather than one of the minutes-long builds — but mise has no
 # registry entry for it, under any backend. So the pin lives in
-# `scripts/install-nextest.sh`, which is what `ci.yml` runs and what the README
+# `scripts/install-nextest.sh`, which is what CI's jobs run and what the README
 # tells a workstation to run (it installs each version side by side and
 # leaves a shim that resolves the checkout's own pin; see
 # `scripts/lib/pinned-tool.sh`), and this note exists so the absence reads as a

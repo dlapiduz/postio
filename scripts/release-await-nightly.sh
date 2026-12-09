@@ -10,6 +10,9 @@
 # run-here  there is no answer to wait for (cancelled by a newer push, never started, skipped, or
 # the wait ran out): the release runs the suite itself.
 #
+# Woodpecker's nightly answers first, as the commit status ci/woodpecker/nightly. That status covers
+# the whole nightly, coverage included, so red there runs the suite here rather than blocking.
+#
 # Usage: scripts/release-await-nightly.sh
 #   Reads GITHUB_SHA and GITHUB_REPOSITORY. Prints `answer=<answer>` for
 #   $GITHUB_OUTPUT on stdout and the reasoning on stderr. Exits 1 on red.
@@ -39,6 +42,18 @@ while :; do
     if [ "$SECONDS" -gt "$LIMIT" ]; then
         answer run-here "No answer from the nightly on ${SHA} within ${LIMIT}s; running the suite here."
     fi
+
+    woodpecker=$(gh api "repos/${REPO}/commits/${SHA}/status" \
+        --jq '.statuses[] | select(.context == "ci/woodpecker/nightly") | "\(.state) \(.target_url)"' \
+        2>/dev/null) || woodpecker=""
+    case "$woodpecker" in
+        success*) answer green "Woodpecker's nightly passed on ${SHA} (${woodpecker#* })." ;;
+        failure*|error*)
+            answer run-here "Woodpecker's nightly failed on ${SHA} (${woodpecker#* }); its status does not say which job, so the suite runs here." ;;
+        pending*)
+            echo "waiting on Woodpecker's nightly (${woodpecker#* })" >&2
+            sleep "$POLL"; continue ;;
+    esac
 
     if ! run=$(gh api "repos/${REPO}/actions/workflows/nightly.yml/runs?head_sha=${SHA}&event=push&per_page=1" \
         --jq '.workflow_runs[0] // empty | "\(.id) \(.status) \(.conclusion) \(.html_url)"'); then

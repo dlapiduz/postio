@@ -1,0 +1,26 @@
+# The docs site builds (scripts/woodpecker/jobs/docs.sh).
+when:
+  # Pull requests: only a batch (label `batch`) runs the full checks; lane PRs get checks + pr-title.
+  - event: pull_request
+    evaluate: '"batch" in split(CI_COMMIT_PULL_REQUEST_LABELS, ",")'
+  - event: push
+    branch: "gh-readonly-queue/**"
+  - event: manual
+    evaluate: 'WORKFLOW == "ci"'
+
+labels:
+  platform: linux/amd64
+
+# Jobs build in a persistent checkout (scripts/woodpecker/lib.sh); this one only needs the scripts.
+clone:
+  - name: clone
+    image: woodpeckerci/plugin-git
+    settings:
+      depth: 1
+      lfs: false
+
+steps:
+  - name: docs
+    image: postio-ci:latest
+    commands:
+      - scripts/woodpecker/run.sh docs

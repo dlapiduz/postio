@@ -119,8 +119,8 @@ def main() -> int:
         expected="yes",
     )
     case(
-        "nor is a workflow",
-        files=[".github/workflows/ci.yml"],
+        "nor is a pipeline",
+        files=[".woodpecker/rust.yaml"],
         expected="yes",
     )
     case(
