@@ -7,33 +7,25 @@ use postio_ui::saved_search::{self, Verb};
 
 use crate::settings::SettingsError;
 
-/// `key` is the `[saved_searches.<key>]` identity, stable and TOML-safe so a rename cannot orphan
-/// the entry (#292); `name` is what the user called it.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SavedSearchFfi {
-    /// The stable identity every verb below names. Never drawn.
-    pub key: String,
-    pub name: String,
-    pub query: String,
-}
-
-impl From<saved_search::SavedSearch> for SavedSearchFfi {
-    fn from(search: saved_search::SavedSearch) -> Self {
-        Self {
-            key: search.key,
-            name: search.name,
-            query: search.query,
-        }
+ffi_record! {
+    /// `key` is the `[saved_searches.<key>]` identity, stable and TOML-safe so a rename cannot orphan
+    /// the entry (#292); `name` is what the user called it.
+    pub struct SavedSearchFfi from saved_search::SavedSearch {
+        /// The stable identity every verb below names. Never drawn.
+        pub key: String,
+        pub name: String,
+        pub query: String,
     }
 }
 
-/// The rows to draw now, always: a verb that did nothing still answers with the list as it stands.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SavedSearchEditFfi {
-    pub searches: Vec<SavedSearchFfi>,
-    /// The key of the row that changed, or `None` when nothing did: after a reorder focus belongs
-    /// on the row that moved.
-    pub changed: Option<String>,
+ffi_record! {
+    /// The rows to draw now, always: a verb that did nothing still answers with the list as it stands.
+    pub struct SavedSearchEditFfi from saved_search::Edit {
+        pub searches: Vec<SavedSearchFfi> => vec,
+        /// The key of the row that changed, or `None` when nothing did: after a reorder focus belongs
+        /// on the row that moved.
+        pub changed: Option<String>,
+    }
 }
 
 /// Best effort: a machine with no `config.toml`, or one that will not parse, shows no saved
@@ -54,14 +46,7 @@ pub fn save_search(path: String, query: String) -> Result<SavedSearchEditFfi, Se
 
 fn run(path: &str, verb: Verb<'_>) -> Result<SavedSearchEditFfi, SettingsError> {
     saved_search::apply(std::path::Path::new(path), verb)
-        .map(|edit| SavedSearchEditFfi {
-            searches: edit
-                .searches
-                .into_iter()
-                .map(SavedSearchFfi::from)
-                .collect(),
-            changed: edit.changed,
-        })
+        .map(SavedSearchEditFfi::from)
         .map_err(|err| SettingsError::Invalid {
             message: err.to_string(),
         })

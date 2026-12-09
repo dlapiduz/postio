@@ -25,10 +25,27 @@ fi
 
 doc_args=$(wp_out doc_args)
 if [ -n "$doc_args" ]; then
-    # nextest does not run doctests, and does not say so.
-    section "doctests"
-    # shellcheck disable=SC2086
-    nice -n 19 dbus-run-session -- cargo test --doc $doc_args
+    # Only run rustdoc on crates that actually contain Rust doctest fences (not ```text/ignore).
+    doc_pkgs=()
+    if [ "$doc_args" = "--workspace" ]; then
+        candidates=(crates/*)
+    else
+        candidates=()
+        for tok in $doc_args; do
+            [ "$tok" = "-p" ] && continue
+            candidates+=("crates/$tok")
+        done
+    fi
+    for dir in "${candidates[@]}"; do
+        [ -d "$dir/src" ] || continue
+        if grep -rnE '^\s*//[/!]\s*```(\s*$|rust\b)' "$dir/src" >/dev/null 2>&1; then
+            doc_pkgs+=(-p "$(basename "$dir")")
+        fi
+    done
+    if [ ${#doc_pkgs[@]} -gt 0 ]; then
+        section "doctests (${#doc_pkgs[@]} crate(s))"
+        nice -n 19 dbus-run-session -- cargo test --doc "${doc_pkgs[@]}"
+    fi
 fi
 
 section "review bundle self-test"

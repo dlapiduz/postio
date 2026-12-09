@@ -20,24 +20,15 @@ pub struct AccountFfi {
     pub repair: RepairRouteFfi,
 }
 
-/// The routes are not interchangeable: an expired grant is re-consented in a browser, a rotated
-/// app password is typed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum RepairRouteFfi {
-    Nothing,
-    Password,
-    /// Only an account Postio signed in itself; a broker-minted token has no client, so it is
-    /// `Nothing`.
-    Browser,
-}
-
-impl From<postio_ui::account::Repair> for RepairRouteFfi {
-    fn from(repair: postio_ui::account::Repair) -> Self {
-        match repair {
-            postio_ui::account::Repair::Nothing => Self::Nothing,
-            postio_ui::account::Repair::Password => Self::Password,
-            postio_ui::account::Repair::Browser => Self::Browser,
-        }
+ffi_enum! {
+    /// The routes are not interchangeable: an expired grant is re-consented in a browser, a rotated
+    /// app password is typed.
+    pub enum RepairRouteFfi from postio_ui::account::Repair {
+        Nothing,
+        Password,
+        /// Only an account Postio signed in itself; a broker-minted token has no client, so it is
+        /// `Nothing`.
+        Browser,
     }
 }
 

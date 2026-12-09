@@ -2,4 +2,7 @@
 # Files here remain readable directly by path when cited from an ADR or commit.
 docs/archive/
 docs/notes/
-Design/*/source/
+Design/
+crates/postio-storage/tests/schemas/
+macos/.build/
+scripts/tests/

@@ -312,2896 +312,573 @@ const BASE: CommandSpec = CommandSpec {
     requires: MAIL,
 };
 
+macro_rules! cmd {
+    ($id:ident, $title:expr, $key:expr, $contexts:expr $(, $field:ident: $value:expr)* $(,)?) => {
+        CommandSpec {
+            id: CommandId::$id,
+            title: $title,
+            default_binding: $key,
+            contexts: $contexts,
+            $($field: $value,)*
+            ..BASE
+        }
+    };
+}
+
+#[allow(clippy::needless_update)]
 static SPECS: &[CommandSpec] = &[
-    CommandSpec {
-        id: CommandId::NextMessage,
-        title: "Next message",
-        default_binding: "j",
-        alternate_bindings: &["Down"],
-        contexts: ctx(LIST_SURFACES)
-            .with(Context::Filtered)
-            .with(Context::Digest)
+    cmd!(NextMessage, "Next message", "j", ctx(LIST_SURFACES).with(Context::Filtered).with(Context::Digest).with(Context::Results).with(Context::Contacts).with(Context::Outline).with(Context::Calendar).with(Context::CalendarWindow), alternate_bindings: &["Down"]),
+    cmd!(PrevMessage, "Previous message", "k", ctx(LIST_SURFACES).with(Context::Filtered).with(Context::Digest).with(Context::Results).with(Context::Contacts).with(Context::Outline).with(Context::Calendar).with(Context::CalendarWindow), alternate_bindings: &["Up"]),
+    // A binding string spells a sequence with a space between chords; `gg` would read as a key
+    // named "gg".
+    cmd!(
+        FirstMessage,
+        "First message",
+        "g g",
+        ctx(LIST_SURFACES)
             .with(Context::Results)
+            .with(Context::Calendar)
+            .with(Context::CalendarWindow)
+    ),
+    cmd!(
+        LastMessage,
+        "Last message",
+        "G",
+        ctx(LIST_SURFACES)
+            .with(Context::Results)
+            .with(Context::Calendar)
+            .with(Context::CalendarWindow)
+    ),
+    // `Return` is what config.toml documents; `Right` belongs to `expand_thread` in Focus's
+    // lists.
+    cmd!(OpenMessage, "Open message", "Return", ctx(&[Context::List, Context::Conversation, Context::Search, Context::Reader]).with(Context::Filtered).with(Context::Digest).with(Context::Results).with(Context::Outline).with(Context::Calendar).with(Context::CalendarWindow), alternate_bindings: &["o"]),
+    // Changing what an action would hit changes no durable state.
+    cmd!(
+        ToggleSelection,
+        "Toggle selection",
+        "x",
+        ctx(LIST_SURFACES)
+            .with(Context::Results)
+            .with(Context::Filtered)
             .with(Context::Contacts)
-            .with(Context::Outline)
-            .with(Context::Calendar)
-            .with(Context::CalendarWindow),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PrevMessage,
-        title: "Previous message",
-        default_binding: "k",
-        alternate_bindings: &["Up"],
-        contexts: ctx(LIST_SURFACES)
-            .with(Context::Filtered)
-            .with(Context::Digest)
-            .with(Context::Results)
-            .with(Context::Contacts)
-            .with(Context::Outline)
-            .with(Context::Calendar)
-            .with(Context::CalendarWindow),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FirstMessage,
-        title: "First message",
-        // A binding string spells a sequence with a space between chords; `gg` would read as a key
-        // named "gg".
-        default_binding: "g g",
-        contexts: ctx(LIST_SURFACES)
-            .with(Context::Results)
-            .with(Context::Calendar)
-            .with(Context::CalendarWindow),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::LastMessage,
-        title: "Last message",
-        default_binding: "G",
-        contexts: ctx(LIST_SURFACES)
-            .with(Context::Results)
-            .with(Context::Calendar)
-            .with(Context::CalendarWindow),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::OpenMessage,
-        title: "Open message",
-        // `Return` is what config.toml documents; `Right` belongs to `expand_thread` in Focus's
-        // lists.
-        default_binding: "Return",
-        alternate_bindings: &["o"],
-        contexts: ctx(&[
-            Context::List,
-            Context::Conversation,
-            Context::Search,
-            Context::Reader,
-        ])
-        .with(Context::Filtered)
-        .with(Context::Digest)
-        .with(Context::Results)
-        .with(Context::Outline)
-        .with(Context::Calendar)
-        .with(Context::CalendarWindow),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleSelection,
-        title: "Toggle selection",
-        default_binding: "x",
-        contexts: ctx(LIST_SURFACES)
-            .with(Context::Results)
-            .with(Context::Filtered)
-            .with(Context::Contacts),
-        // Changing what an action would hit changes no durable state.
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ExtendSelectionDown,
-        title: "Extend selection down",
-        default_binding: "J",
-        alternate_bindings: &["shift+Down"],
-        // No conversation: inside the pane `J`/`K` walk one thread's messages (#1007).
-        contexts: ctx(SELECTION_SURFACES)
-            .with(Context::Filtered)
-            .with(Context::Contacts),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ExtendSelectionUp,
-        title: "Extend selection up",
-        default_binding: "K",
-        alternate_bindings: &["shift+Up"],
-        contexts: ctx(SELECTION_SURFACES)
-            .with(Context::Filtered)
-            .with(Context::Contacts),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SelectAll,
-        title: "Select all",
-        // `mod+a` stays for the hand that reaches for it from other applications.
-        default_binding: "* a",
-        alternate_bindings: &["mod+a", "X"],
-        contexts: ctx(LIST_SURFACES)
-            .with(Context::Results)
-            .with(Context::Filtered)
-            .with(Context::Contacts),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PrevView,
-        title: "Previous view",
-        // `h` is Focus's remind key, and `Left` is `collapse_thread`'s.
-        default_binding: "u",
-        contexts: ctx(MESSAGE_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Back,
-        title: "Back",
-        default_binding: "Escape",
-        contexts: ContextSet::ANY,
-        requires: CHROME,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleResultOrder,
-        // `alt+o`: the query holds the keyboard, so a bare `O` is a letter in it (#499).
-        title: "Toggle result order",
-        default_binding: "alt+o",
-        contexts: ctx(&[Context::Search]).with(Context::Results),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::NextInConversation,
-        title: "Next message in thread",
-        // `j` walks conversations; these walk the messages of the open one. `]`/`[` are the
-        // defaults,
-        // and `n`/`p` still work.
-        default_binding: "]",
-        alternate_bindings: &["n", "alt+Down"],
-        contexts: ctx(&[Context::List, Context::Conversation, Context::Reader]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PrevInConversation,
-        title: "Previous message in thread",
-        default_binding: "[",
-        alternate_bindings: &["p", "alt+Up"],
-        contexts: ctx(&[Context::List, Context::Conversation, Context::Reader]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleFold,
-        // `z` is Gmail's undo, so folding takes `Z`; plain `space` cost the key every reading
-        // surface turns pages with (#1402).
-        title: "Fold or unfold this message",
-        default_binding: "Z",
-        contexts: ctx(&[Context::Conversation]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ViewOriginal,
-        title: "View original",
-        // `mod`, not a literal `ctrl`: it is Command on a Mac (#669), and `platform_bindings.rs`
-        // requires
-        // the tables to differ only in the primary modifier. Not a bare letter: a rare gesture on a
-        // surface of constant verbs.
-        default_binding: "mod+o",
-        contexts: ctx(MESSAGE_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleReaderView,
-        title: "Reader view",
-        // The composer's `Detach composer` has this key only where the composer is, so the two
-        // never meet.
-        default_binding: "mod+shift+o",
-        // A terminal cannot tell `ctrl+shift+o` from `ctrl+o`, so it needs a key it can send.
-        alternate_bindings: &["alt+o"],
-        contexts: ctx(MESSAGE_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::DarkenMessage,
-        title: "Darken this message",
-        // `alt+d`: `D` stops digesting a sender under the one keymap. The title reads "Show as
-        // sent" while darkened.
-        default_binding: "alt+d",
-        contexts: ctx(MESSAGE_SURFACES),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SwitchTreatment,
-        title: "Show original or app colours",
-        // The shifted open: shows the whole message as sent. Gmail binds no `O`.
-        default_binding: "O",
-        contexts: ctx(&[Context::Reader]),
-        // Focus's open message is where the treatments are drawn; the three-pane readers draw
-        // reader view and the terminal draws text.
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FindInMessage,
-        title: "Find in message",
-        default_binding: "mod+f",
-        contexts: ctx(MESSAGE_SURFACES).with(Context::Source),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FindNext,
-        title: "Next match",
-        default_binding: "mod+g",
-        alternate_bindings: &["F3"],
-        contexts: ctx(MESSAGE_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FindPrevious,
-        title: "Previous match",
-        // The composer's `mod+shift+g` never meets a message surface: compose takes the reading pane over.
-        default_binding: "mod+shift+g",
-        alternate_bindings: &["shift+F3"],
-        contexts: ctx(MESSAGE_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ZoomIn,
-        title: "Zoom in",
-        // `mod+equal` because `+` is shifted on most layouts.
-        default_binding: "mod+plus",
-        alternate_bindings: &["mod+equal", "mod+KP_Add"],
-        contexts: ctx(MESSAGE_SURFACES),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ZoomOut,
-        title: "Zoom out",
-        default_binding: "mod+minus",
-        alternate_bindings: &["mod+KP_Subtract"],
-        contexts: ctx(MESSAGE_SURFACES),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ZoomReset,
-        title: "Actual size",
-        default_binding: "mod+0",
-        alternate_bindings: &["mod+KP_0"],
-        contexts: ctx(MESSAGE_SURFACES),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ExpandAll,
-        title: "Expand all",
-        default_binding: ";",
-        alternate_bindings: &["mod+shift+e"],
-        contexts: ctx(&[Context::Conversation]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Reply,
-        title: "Reply",
-        default_binding: "r",
-        alternate_bindings: &["mod+r"],
-        contexts: ctx(REPLY_SURFACES).with(Context::Results),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ReplyAll,
-        title: "Reply to all",
-        default_binding: "a",
-        alternate_bindings: &["mod+shift+r"],
-        contexts: ctx(REPLY_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Forward,
-        title: "Forward",
-        default_binding: "f",
-        alternate_bindings: &["mod+shift+f"],
-        contexts: ctx(REPLY_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Archive,
-        title: "Archive",
-        default_binding: "e",
-        alternate_bindings: &["mod+shift+a"],
-        contexts: ctx(MESSAGE_SURFACES)
-            .with(Context::Results)
-            .with(Context::Digest),
-        destructive: true,
-        recovery: Recovery::Undo,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Delete,
-        title: "Delete",
-        // `d` is Focus's digest key under the one keymap.
-        default_binding: "#",
-        alternate_bindings: &["Delete"],
-        // Filtered too: nothing deletes automatically, but the person may delete what they see
-        // there.
-        contexts: ctx(MESSAGE_SURFACES)
-            .with(Context::Results)
-            .with(Context::Filtered)
-            .with(Context::Calendar)
-            .with(Context::CalendarWindow),
-        destructive: true,
-        recovery: Recovery::Undo,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Move,
-        title: "Move to…",
-        default_binding: "v",
-        contexts: ctx(MESSAGE_SURFACES).with(Context::Results),
-        recovery: Recovery::Undo,
-        // A unified view has no single account to hold a destination; unavailable beats a no-op
-        // (#182, ADR 0005 Q4).
-        requires: needs(&[Requirement::SingleAccount, Requirement::StoreOpen]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Flag,
-        title: "Flag",
-        default_binding: "s",
-        contexts: ctx(MESSAGE_SURFACES).with(Context::Filtered),
-        recovery: Recovery::Undo,
-        // A flag another client set must be clearable from every app.
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleRead,
-        title: "Mark read or unread",
-        // `ToggleRead` toggles, so both keys reach it: `I` reads an unread message, `U` unreads a
-        // read one.
-        default_binding: "I",
-        alternate_bindings: &["U"],
-        contexts: ctx(MESSAGE_SURFACES)
-            .with(Context::Results)
-            .with(Context::Filtered),
-        recovery: Recovery::Undo,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Snooze,
-        title: "Snooze",
-        default_binding: "b",
-        contexts: ctx(MESSAGE_SURFACES).with(Context::Results),
-        recovery: Recovery::Undo,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Unsnooze,
-        title: "Unsnooze",
-        default_binding: "B",
-        contexts: ctx(MESSAGE_SURFACES),
-        recovery: Recovery::Undo,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::RemindIfNoReply,
-        title: "Remind if no reply…",
-        default_binding: "h",
-        alternate_bindings: &["mod+h"],
-        contexts: ctx(REPLY_SURFACES),
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::AddLabel,
-        title: "Add label…",
-        default_binding: "l",
-        contexts: ctx(MESSAGE_SURFACES).with(Context::Results),
-        recovery: Recovery::Undo,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::AcceptInvite,
-        title: "Accept invitation",
-        default_binding: "y",
-        contexts: ctx(MESSAGE_SURFACES)
-            .with(Context::Calendar)
-            .with(Context::CalendarWindow),
-        // Undone inside a short window, like a send, not from the undo stack (research R9).
-        recovery: Recovery::Window,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::DeclineInvite,
-        title: "Decline invitation",
-        default_binding: "Y",
-        contexts: ctx(MESSAGE_SURFACES)
-            .with(Context::Calendar)
-            .with(Context::CalendarWindow),
-        recovery: Recovery::Window,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::DigestRule,
-        title: "Digest rule…",
-        default_binding: "d",
-        contexts: ctx(MESSAGE_SURFACES).with(Context::Digest),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::StopDigestingSender,
-        title: "Stop digesting this sender",
-        default_binding: "D",
-        contexts: ctx(&[Context::Digest, Context::Reader]),
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ViewSource,
-        title: "Source and verification",
-        default_binding: "V",
-        contexts: ctx(MESSAGE_SURFACES),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Print,
-        title: "Print…",
-        default_binding: "mod+p",
-        contexts: ctx(MESSAGE_SURFACES),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TranslateMessage,
-        title: "Translate",
-        default_binding: "t",
-        contexts: Context::Reader.as_set(),
-        requires: TRANSLATOR_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SummariseThread,
-        title: "Summarise thread",
-        default_binding: "S",
-        contexts: ctx(MESSAGE_SURFACES),
-        requires: needs(&[
-            Requirement::StoreOpen,
-            Requirement::Focus,
-            Requirement::ThreadSummary,
-        ]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CatchMeUp,
-        title: "Catch me up",
-        default_binding: "g h",
-        contexts: ctx(LIST_SURFACES),
-        requires: needs(&[
-            Requirement::StoreOpen,
-            Requirement::Focus,
-            Requirement::CatchUp,
-        ]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ShowModelInput,
-        title: "Show what was sent",
-        default_binding: "g m",
-        contexts: ctx(MESSAGE_SURFACES),
-        requires: needs(&[
-            Requirement::StoreOpen,
-            Requirement::Focus,
-            Requirement::ThreadSummary,
-        ]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::OpenAttachmentOrLink,
-        title: "Open attachment or link…",
-        default_binding: "A",
-        contexts: ctx(MESSAGE_SURFACES),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::DismissMarker,
-        title: "Dismiss marker",
-        default_binding: "-",
-        contexts: ctx(MESSAGE_SURFACES),
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::DismissOrder,
-        title: "Dismiss order",
-        default_binding: "=",
-        contexts: ctx(MESSAGE_SURFACES),
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::DismissBill,
-        title: "Dismiss bill",
-        default_binding: "plus",
-        contexts: ctx(MESSAGE_SURFACES),
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::DismissWarning,
-        title: "Dismiss warning",
-        default_binding: "_",
-        contexts: Context::Reader.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::MoreActions,
-        title: "More actions",
-        default_binding: ".",
-        contexts: Context::Reader.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleReadingPane,
-        title: "Read beside the list or over it",
-        default_binding: "F8",
-        contexts: ctx(&[Context::List]),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Search,
-        title: "Search",
-        default_binding: "/",
-        alternate_bindings: &["alt+mod+f"],
-        contexts: ctx(GO_SURFACES)
-            .with(Context::Results)
-            .with(Context::Outline),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SaveSearch,
-        title: "Save search as folder",
-        // Shares `mod+s` with `save_draft`: the contexts do not overlap.
-        default_binding: "mod+s",
-        contexts: Context::Search.as_set().with(Context::Results),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::BackToWords,
-        title: "Back to words",
-        default_binding: "mod+BackSpace",
-        // A terminal delivers `ctrl+BackSpace` as plain backspace.
-        alternate_bindings: &["alt+BackSpace"],
-        // In the results, where nothing matched, the same key clears the filters rather than add a
-        // second meaning.
-        contexts: Context::Search.as_set().with(Context::Results),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ShowAllResults,
-        title: "Show all results",
-        // Where `mod+Return` sends in the composer: contexts do not overlap.
-        default_binding: "mod+Return",
-        contexts: Context::Search.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ForgetRecent,
-        title: "Forget recent search",
-        // Linux uses Alt+Delete because `alt+BackSpace` is the terminal's back to words
-        // (`binding_offered_on`).
-        default_binding: "alt+BackSpace",
-        alternate_bindings: &["alt+Delete"],
-        contexts: Context::Search.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ExcludeSuggestion,
-        title: "Exclude suggestion",
-        default_binding: "alt+Return",
-        contexts: Context::Search.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::HistoryBack,
-        title: "Back in history",
-        default_binding: "mod+bracketleft",
-        contexts: ctx(&[Context::List, Context::Results]),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::HistoryForward,
-        title: "Forward in history",
-        default_binding: "mod+bracketright",
-        contexts: ctx(&[Context::List, Context::Results]),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ResultsConversations,
-        title: "Show threads",
-        default_binding: "mod+alt+1",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ResultsFiles,
-        title: "Show files",
-        default_binding: "mod+alt+2",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ResultsPeople,
-        title: "Show people",
-        default_binding: "mod+alt+3",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ResultsEvents,
-        title: "Show events",
-        default_binding: "mod+alt+4",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FilterFrom,
-        title: "Filter by sender",
-        default_binding: "alt+f",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FilterTo,
-        title: "Filter by recipient",
-        default_binding: "alt+t",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FilterDate,
-        title: "Filter by date",
-        default_binding: "alt+d",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FilterAnywhere,
-        title: "Filter by folder",
-        default_binding: "alt+w",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FilterLabel,
-        title: "Filter by label",
-        default_binding: "alt+l",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::StepRangeBack,
-        title: "Earlier month",
-        default_binding: "alt+Left",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::StepRangeForward,
-        title: "Later month",
-        default_binding: "alt+Right",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::QuickLook,
-        title: "Quick Look",
-        default_binding: "space",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::NextMatch,
-        title: "Next match",
-        default_binding: "]",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PrevMatch,
-        title: "Previous match",
-        default_binding: "[",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickRelaxation1,
-        title: "Run looser search 1",
-        default_binding: "1",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickRelaxation2,
-        title: "Run looser search 2",
-        default_binding: "2",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickRelaxation3,
-        title: "Run looser search 3",
-        default_binding: "3",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickRelaxation4,
-        title: "Run looser search 4",
-        default_binding: "4",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SaveFile,
-        title: "Save file",
-        default_binding: "mod+Down",
-        contexts: Context::Results.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Compose,
-        title: "Compose",
-        default_binding: "c",
-        alternate_bindings: &["mod+n"],
-        contexts: ctx(MESSAGE_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Send,
-        title: "Send",
-        default_binding: "mod+Return",
-        // `alt+s` first: a terminal delivers it everywhere, where many take `ctrl+Return` or
-        // `alt+Return` for fullscreen.
-        alternate_bindings: &["alt+s", "alt+Return"],
-        contexts: Context::Composer.as_set(),
-        // Not destructive — but it is externally visible and irreversible once
-        // the queue drains, so it earns an undo-send window rather than a modal.
-        recovery: Recovery::Window,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ScheduleSend,
-        title: "Schedule send…",
-        // Its own keystroke, not a modifier on Send's: it opens a picker rather than sending.
-        default_binding: "mod+shift+Return",
-        alternate_bindings: &["alt+S"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SaveDraft,
-        title: "Save draft",
-        default_binding: "mod+s",
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::DiscardDraft,
-        title: "Discard draft",
-        default_binding: "mod+d",
-        contexts: Context::Composer.as_set(),
-        // Typed prose has no other copy anywhere, so this one asks first.
-        destructive: true,
-        recovery: Recovery::Confirm,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::MarkSent,
-        title: "Mark as sent",
-        // Not palette-only: every command is reachable by keyboard (`command_registry.rs`). Not
-        // `mod+shift+s`, which an extension binds in List (#495).
-        default_binding: "mod+shift+m",
-        alternate_bindings: &["alt+m"],
-        contexts: ctx(&[Context::List, Context::Composer]),
-        // No `Undo`: this settles a claim about the world, so the correction is to send again
-        // (#674;
-        // see `Actions::mark_sent`).
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::RetrySend,
-        title: "Retry send",
-        // Moved off `mod+shift+r`: macOS gives Reply to all that chord, and Thunderbird's Reply All
-        // resolves there on Freedesktop. Retry is Postio's own verb, so it yields.
-        default_binding: "mod+shift+y",
-        alternate_bindings: &["alt+r"],
-        // List for the Outbox and Drafts; Composer because the same draft can be open there with
-        // its failure showing (#1487).
-        contexts: ctx(&[Context::List, Context::Composer]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CancelSend,
-        title: "Cancel send",
-        default_binding: "mod+shift+x",
-        alternate_bindings: &["alt+x"],
-        contexts: ctx(&[Context::List, Context::Composer]),
-        // Refused once the submission is in flight (ADR 0021); asking again is `RetrySend`.
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::AttachFile,
-        title: "Attach file…",
-        default_binding: "mod+shift+a",
-        alternate_bindings: &["alt+a"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CopyFields,
-        title: "Cc and Bcc",
-        default_binding: "mod+shift+c",
-        alternate_bindings: &["alt+c"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::InsertImage,
-        title: "Insert image…",
-        default_binding: "mod+shift+g",
-        alternate_bindings: &["alt+g"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::EditExternally,
-        title: "Edit in external editor",
-        // `alt+e` went to `reply_to_latest`; a legacy terminal cannot deliver `ctrl+shift+e`
-        // (`terminal::legacy_deliverable`), hence `alt+shift+e`.
-        default_binding: "mod+shift+e",
-        alternate_bindings: &["alt+shift+e"],
-        contexts: Context::Composer.as_set(),
-        requires: TERMINAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TogglePreview,
-        title: "Toggle preview",
-        default_binding: "mod+shift+p",
-        alternate_bindings: &["alt+p"],
-        contexts: Context::Composer.as_set(),
-        requires: TERMINAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Bold,
-        title: "Bold",
-        default_binding: "mod+b",
-        // ctrl+b is the sidebar everywhere mail is read; the composer is not
-        // a message surface, so the convention every editor shares wins here.
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Italic,
-        title: "Italic",
-        default_binding: "mod+i",
-        alternate_bindings: &["alt+i"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Heading1,
-        title: "Heading 1",
-        // The editors' `mod+alt+<level>` shelf; not `mod+shift+<n>`, which on a Mac is a screenshot.
-        // A terminal cannot send `ctrl+alt+1` (`terminal::legacy_deliverable`), so it gets `alt+1`.
-        default_binding: "mod+alt+1",
-        alternate_bindings: &["alt+1"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Heading2,
-        title: "Heading 2",
-        default_binding: "mod+alt+2",
-        alternate_bindings: &["alt+2"],
-        contexts: Context::Composer.as_set(),
-        destructive: false,
-        recovery: Recovery::None,
-        requires: MAIL,
-    },
-    CommandSpec {
-        id: CommandId::Heading3,
-        title: "Heading 3",
-        default_binding: "mod+alt+3",
-        alternate_bindings: &["alt+3"],
-        contexts: Context::Composer.as_set(),
-        destructive: false,
-        recovery: Recovery::None,
-        requires: MAIL,
-    },
-    CommandSpec {
-        id: CommandId::Heading4,
-        title: "Heading 4",
-        default_binding: "mod+alt+4",
-        alternate_bindings: &["alt+4"],
-        contexts: Context::Composer.as_set(),
-        destructive: false,
-        recovery: Recovery::None,
-        requires: MAIL,
-    },
-    CommandSpec {
-        id: CommandId::Heading5,
-        title: "Heading 5",
-        default_binding: "mod+alt+5",
-        alternate_bindings: &["alt+5"],
-        contexts: Context::Composer.as_set(),
-        destructive: false,
-        recovery: Recovery::None,
-        requires: MAIL,
-    },
-    CommandSpec {
-        id: CommandId::Heading6,
-        title: "Heading 6",
-        default_binding: "mod+alt+6",
-        alternate_bindings: &["alt+6"],
-        contexts: Context::Composer.as_set(),
-        destructive: false,
-        recovery: Recovery::None,
-        requires: MAIL,
-    },
-    CommandSpec {
-        id: CommandId::NormalText,
-        title: "Normal text",
-        // Docs' paragraph style key, on the heading shelf (spec 014 R7).
-        default_binding: "mod+alt+0",
-        alternate_bindings: &["alt+0"],
-        contexts: Context::Composer.as_set(),
-        destructive: false,
-        recovery: Recovery::None,
-        requires: MAIL,
-    },
-    CommandSpec {
-        id: CommandId::BulletList,
-        title: "Bulleted list",
-        default_binding: "mod+shift+8",
-        alternate_bindings: &["alt+8"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::NumberedList,
-        title: "Numbered list",
-        default_binding: "mod+shift+7",
-        alternate_bindings: &["alt+7"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::InsertLink,
-        title: "Insert link…",
-        // Everywhere else this is ctrl+k, and here ctrl+k is the palette —
-        // which is universal or it is not a palette. Shift is the tax.
-        default_binding: "mod+shift+k",
-        alternate_bindings: &["alt+k"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SuggestSubject,
-        title: "Suggest a subject",
-        default_binding: "mod+shift+j",
-        alternate_bindings: &["alt+j"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::QuoteBlock,
-        title: "Quote block",
-        default_binding: "mod+shift+9",
-        alternate_bindings: &["alt+9"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Strikethrough,
-        title: "Strikethrough",
-        // Docs' alt+shift+5 is heading 5's terminal key, and Slack's mod+shift+x is Cancel send here (spec 014 R7).
-        default_binding: "mod+shift+s",
-        alternate_bindings: &["alt+asciitilde"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::InlineCode,
-        title: "Inline code",
-        // GitHub's.
-        default_binding: "mod+e",
-        alternate_bindings: &["alt+grave"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CodeBlock,
-        title: "Code block",
-        default_binding: "mod+alt+c",
-        alternate_bindings: &["alt+C"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CodeLanguage,
-        title: "Code language",
-        default_binding: "mod+alt+C",
-        contexts: Context::Composer.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TaskList,
-        title: "Task list",
-        // Beside the lists' and the quote's mod+shift+7 to 9.
-        default_binding: "mod+shift+6",
-        alternate_bindings: &["alt+t"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleTask,
-        title: "Done or not done",
-        default_binding: "mod+alt+x",
-        alternate_bindings: &["alt+X"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Indent,
-        title: "Indent",
-        // Docs' indent keys.
-        default_binding: "mod+bracketright",
-        alternate_bindings: &["alt+greater"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Outdent,
-        title: "Outdent",
-        default_binding: "mod+bracketleft",
-        alternate_bindings: &["alt+less"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Divider,
-        title: "Divider",
-        default_binding: "mod+alt+minus",
-        alternate_bindings: &["alt+minus"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::LineBreak,
-        title: "Line break",
-        default_binding: "shift+Return",
-        contexts: Context::Composer.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Table,
-        title: "Table",
-        // Not mod+alt+t, which is GNOME's terminal.
-        default_binding: "mod+shift+t",
-        alternate_bindings: &["alt+bar"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ClearFormatting,
-        title: "Clear formatting",
-        // Docs' clear formatting.
-        default_binding: "mod+backslash",
-        alternate_bindings: &["alt+backslash"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TableRowBelow,
-        title: "Add row below",
-        default_binding: "1",
-        contexts: Context::TablePicker.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TableRowAbove,
-        title: "Add row above",
-        default_binding: "2",
-        contexts: Context::TablePicker.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TableColumnRight,
-        title: "Add column right",
-        default_binding: "3",
-        contexts: Context::TablePicker.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TableColumnLeft,
-        title: "Add column left",
-        default_binding: "4",
-        contexts: Context::TablePicker.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TableDeleteRow,
-        title: "Delete row",
-        default_binding: "5",
-        contexts: Context::TablePicker.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TableDeleteColumn,
-        title: "Delete column",
-        default_binding: "6",
-        contexts: Context::TablePicker.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TableAlignLeft,
-        title: "Align column left",
-        default_binding: "l",
-        contexts: Context::TablePicker.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TableAlignCenter,
-        title: "Align column center",
-        default_binding: "c",
-        contexts: Context::TablePicker.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TableAlignRight,
-        title: "Align column right",
-        default_binding: "r",
-        contexts: Context::TablePicker.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TableDelete,
-        title: "Delete table",
-        default_binding: "Delete",
-        contexts: Context::TablePicker.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PasteMarkdown,
-        title: "Paste as Markdown",
-        default_binding: "mod+alt+v",
-        alternate_bindings: &["alt+V"],
-        contexts: Context::Composer.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Formatting,
-        title: "Formatting",
-        default_binding: "mod+alt+f",
-        alternate_bindings: &["alt+F"],
-        contexts: Context::Composer.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleMarkdownSource,
-        title: "Edit as Markdown or rich text",
-        // The terminal's body is Markdown already, so it has nothing to switch to.
-        default_binding: "mod+alt+s",
-        contexts: Context::Composer.as_set(),
-        requires: GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::AttachRemoteImage,
-        title: "Download and attach image",
-        // Fetches only on this press (spec 014 FR-031).
-        default_binding: "mod+alt+i",
-        alternate_bindings: &["alt+I"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
+    ),
+    // No conversation: inside the pane `J`/`K` walk one thread's messages (#1007).
+    cmd!(ExtendSelectionDown, "Extend selection down", "J", ctx(SELECTION_SURFACES).with(Context::Filtered).with(Context::Contacts), alternate_bindings: &["shift+Down"]),
+    cmd!(ExtendSelectionUp, "Extend selection up", "K", ctx(SELECTION_SURFACES).with(Context::Filtered).with(Context::Contacts), alternate_bindings: &["shift+Up"]),
+    // `mod+a` stays for the hand that reaches for it from other applications.
+    cmd!(SelectAll, "Select all", "* a", ctx(LIST_SURFACES).with(Context::Results).with(Context::Filtered).with(Context::Contacts), alternate_bindings: &["mod+a", "X"]),
+    // `h` is Focus's remind key, and `Left` is `collapse_thread`'s.
+    cmd!(PrevView, "Previous view", "u", ctx(MESSAGE_SURFACES)),
+    cmd!(Back, "Back", "Escape", ContextSet::ANY, requires: CHROME),
+    // `alt+o`: the query holds the keyboard, so a bare `O` is a letter in it (#499).
+    cmd!(
+        ToggleResultOrder,
+        "Toggle result order",
+        "alt+o",
+        ctx(&[Context::Search]).with(Context::Results)
+    ),
+    // `j` walks conversations; these walk the messages of the open one. `]`/`[` are the
+    // defaults,
+    // and `n`/`p` still work.
+    cmd!(NextInConversation, "Next message in thread", "]", ctx(&[Context::List, Context::Conversation, Context::Reader]), alternate_bindings: &["n", "alt+Down"]),
+    cmd!(PrevInConversation, "Previous message in thread", "[", ctx(&[Context::List, Context::Conversation, Context::Reader]), alternate_bindings: &["p", "alt+Up"]),
+    // `z` is Gmail's undo, so folding takes `Z`; plain `space` cost the key every reading
+    // surface turns pages with (#1402).
+    cmd!(
+        ToggleFold,
+        "Fold or unfold this message",
+        "Z",
+        ctx(&[Context::Conversation])
+    ),
+    // `mod`, not a literal `ctrl`: it is Command on a Mac (#669), and `platform_bindings.rs`
+    // requires
+    // the tables to differ only in the primary modifier. Not a bare letter: a rare gesture on a
+    // surface of constant verbs.
+    cmd!(
+        ViewOriginal,
+        "View original",
+        "mod+o",
+        ctx(MESSAGE_SURFACES)
+    ),
+    // The composer's `Detach composer` has this key only where the composer is, so the two
+    // never meet.
+    // A terminal cannot tell `ctrl+shift+o` from `ctrl+o`, so it needs a key it can send.
+    cmd!(ToggleReaderView, "Reader view", "mod+shift+o", ctx(MESSAGE_SURFACES), alternate_bindings: &["alt+o"]),
+    // `alt+d`: `D` stops digesting a sender under the one keymap. The title reads "Show as
+    // sent" while darkened.
+    cmd!(DarkenMessage, "Darken this message", "alt+d", ctx(MESSAGE_SURFACES), requires: GRAPHICAL_MAIL),
+    // The shifted open: shows the whole message as sent. Gmail binds no `O`.
+    // Focus's open message is where the treatments are drawn; the three-pane readers draw
+    // reader view and the terminal draws text.
+    cmd!(SwitchTreatment, "Show original or app colours", "O", ctx(&[Context::Reader]), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(
+        FindInMessage,
+        "Find in message",
+        "mod+f",
+        ctx(MESSAGE_SURFACES).with(Context::Source)
+    ),
+    cmd!(FindNext, "Next match", "mod+g", ctx(MESSAGE_SURFACES), alternate_bindings: &["F3"]),
+    // The composer's `mod+shift+g` never meets a message surface: compose takes the reading pane over.
+    cmd!(FindPrevious, "Previous match", "mod+shift+g", ctx(MESSAGE_SURFACES), alternate_bindings: &["shift+F3"]),
+    // `mod+equal` because `+` is shifted on most layouts.
+    cmd!(ZoomIn, "Zoom in", "mod+plus", ctx(MESSAGE_SURFACES), alternate_bindings: &["mod+equal", "mod+KP_Add"], requires: GRAPHICAL_MAIL),
+    cmd!(ZoomOut, "Zoom out", "mod+minus", ctx(MESSAGE_SURFACES), alternate_bindings: &["mod+KP_Subtract"], requires: GRAPHICAL_MAIL),
+    cmd!(ZoomReset, "Actual size", "mod+0", ctx(MESSAGE_SURFACES), alternate_bindings: &["mod+KP_0"], requires: GRAPHICAL_MAIL),
+    cmd!(ExpandAll, "Expand all", ";", ctx(&[Context::Conversation]), alternate_bindings: &["mod+shift+e"]),
+    cmd!(Reply, "Reply", "r", ctx(REPLY_SURFACES).with(Context::Results), alternate_bindings: &["mod+r"]),
+    cmd!(ReplyAll, "Reply to all", "a", ctx(REPLY_SURFACES), alternate_bindings: &["mod+shift+r"]),
+    cmd!(Forward, "Forward", "f", ctx(REPLY_SURFACES), alternate_bindings: &["mod+shift+f"]),
+    cmd!(Archive, "Archive", "e", ctx(MESSAGE_SURFACES).with(Context::Results).with(Context::Digest), alternate_bindings: &["mod+shift+a"], destructive: true, recovery: Recovery::Undo),
+    // `d` is Focus's digest key under the one keymap.
+    // Filtered too: nothing deletes automatically, but the person may delete what they see
+    // there.
+    cmd!(Delete, "Delete", "#", ctx(MESSAGE_SURFACES).with(Context::Results).with(Context::Filtered).with(Context::Calendar).with(Context::CalendarWindow), alternate_bindings: &["Delete"], destructive: true, recovery: Recovery::Undo),
+    // A unified view has no single account to hold a destination; unavailable beats a no-op
+    // (#182, ADR 0005 Q4).
+    cmd!(Move, "Move to…", "v", ctx(MESSAGE_SURFACES).with(Context::Results), recovery: Recovery::Undo, requires: needs(&[Requirement::SingleAccount, Requirement::StoreOpen])),
+    // A flag another client set must be clearable from every app.
+    cmd!(Flag, "Flag", "s", ctx(MESSAGE_SURFACES).with(Context::Filtered), recovery: Recovery::Undo),
+    // `ToggleRead` toggles, so both keys reach it: `I` reads an unread message, `U` unreads a
+    // read one.
+    cmd!(ToggleRead, "Mark read or unread", "I", ctx(MESSAGE_SURFACES).with(Context::Results).with(Context::Filtered), alternate_bindings: &["U"], recovery: Recovery::Undo),
+    cmd!(Snooze, "Snooze", "b", ctx(MESSAGE_SURFACES).with(Context::Results), recovery: Recovery::Undo),
+    cmd!(Unsnooze, "Unsnooze", "B", ctx(MESSAGE_SURFACES), recovery: Recovery::Undo),
+    cmd!(RemindIfNoReply, "Remind if no reply…", "h", ctx(REPLY_SURFACES), alternate_bindings: &["mod+h"], recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(AddLabel, "Add label…", "l", ctx(MESSAGE_SURFACES).with(Context::Results), recovery: Recovery::Undo),
+    // Undone inside a short window, like a send, not from the undo stack (research R9).
+    cmd!(AcceptInvite, "Accept invitation", "y", ctx(MESSAGE_SURFACES).with(Context::Calendar).with(Context::CalendarWindow), recovery: Recovery::Window, requires: FOCUS_MAIL),
+    cmd!(DeclineInvite, "Decline invitation", "Y", ctx(MESSAGE_SURFACES).with(Context::Calendar).with(Context::CalendarWindow), recovery: Recovery::Window, requires: FOCUS_MAIL),
+    cmd!(DigestRule, "Digest rule…", "d", ctx(MESSAGE_SURFACES).with(Context::Digest), requires: FOCUS_MAIL),
+    cmd!(StopDigestingSender, "Stop digesting this sender", "D", ctx(&[Context::Digest, Context::Reader]), recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(ViewSource, "Source and verification", "V", ctx(MESSAGE_SURFACES), requires: FOCUS_MAIL),
+    cmd!(Print, "Print…", "mod+p", ctx(MESSAGE_SURFACES), requires: FOCUS_MAIL),
+    cmd!(TranslateMessage, "Translate", "t", Context::Reader.as_set(), requires: TRANSLATOR_MAIL),
+    cmd!(SummariseThread, "Summarise thread", "S", ctx(MESSAGE_SURFACES), requires: needs(&[Requirement::StoreOpen, Requirement::Focus, Requirement::ThreadSummary])),
+    cmd!(CatchMeUp, "Catch me up", "g h", ctx(LIST_SURFACES), requires: needs(&[Requirement::StoreOpen, Requirement::Focus, Requirement::CatchUp])),
+    cmd!(ShowModelInput, "Show what was sent", "g m", ctx(MESSAGE_SURFACES), requires: needs(&[Requirement::StoreOpen, Requirement::Focus, Requirement::ThreadSummary])),
+    cmd!(OpenAttachmentOrLink, "Open attachment or link…", "A", ctx(MESSAGE_SURFACES), requires: FOCUS_MAIL),
+    cmd!(DismissMarker, "Dismiss marker", "-", ctx(MESSAGE_SURFACES), recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(DismissOrder, "Dismiss order", "=", ctx(MESSAGE_SURFACES), recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(DismissBill, "Dismiss bill", "plus", ctx(MESSAGE_SURFACES), recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(DismissWarning, "Dismiss warning", "_", Context::Reader.as_set(), requires: FOCUS_MAIL),
+    cmd!(MoreActions, "More actions", ".", Context::Reader.as_set(), requires: FOCUS_MAIL),
+    cmd!(ToggleReadingPane, "Read beside the list or over it", "F8", ctx(&[Context::List]), requires: FOCUS_MAIL),
+    cmd!(Search, "Search", "/", ctx(GO_SURFACES).with(Context::Results).with(Context::Outline), alternate_bindings: &["alt+mod+f"]),
+    // Shares `mod+s` with `save_draft`: the contexts do not overlap.
+    cmd!(
+        SaveSearch,
+        "Save search as folder",
+        "mod+s",
+        Context::Search.as_set().with(Context::Results)
+    ),
+    // A terminal delivers `ctrl+BackSpace` as plain backspace.
+    // In the results, where nothing matched, the same key clears the filters rather than add a
+    // second meaning.
+    cmd!(BackToWords, "Back to words", "mod+BackSpace", Context::Search.as_set().with(Context::Results), alternate_bindings: &["alt+BackSpace"], requires: FOCUS_MAIL),
+    // Where `mod+Return` sends in the composer: contexts do not overlap.
+    cmd!(ShowAllResults, "Show all results", "mod+Return", Context::Search.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    // Linux uses Alt+Delete because `alt+BackSpace` is the terminal's back to words
+    // (`binding_offered_on`).
+    cmd!(ForgetRecent, "Forget recent search", "alt+BackSpace", Context::Search.as_set(), alternate_bindings: &["alt+Delete"], requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ExcludeSuggestion, "Exclude suggestion", "alt+Return", Context::Search.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(HistoryBack, "Back in history", "mod+bracketleft", ctx(&[Context::List, Context::Results]), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(HistoryForward, "Forward in history", "mod+bracketright", ctx(&[Context::List, Context::Results]), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ResultsConversations, "Show threads", "mod+alt+1", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ResultsFiles, "Show files", "mod+alt+2", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ResultsPeople, "Show people", "mod+alt+3", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ResultsEvents, "Show events", "mod+alt+4", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(FilterFrom, "Filter by sender", "alt+f", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(FilterTo, "Filter by recipient", "alt+t", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(FilterDate, "Filter by date", "alt+d", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(FilterAnywhere, "Filter by folder", "alt+w", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(FilterLabel, "Filter by label", "alt+l", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(StepRangeBack, "Earlier month", "alt+Left", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(StepRangeForward, "Later month", "alt+Right", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(QuickLook, "Quick Look", "space", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(NextMatch, "Next match", "]", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(PrevMatch, "Previous match", "[", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(PickRelaxation1, "Run looser search 1", "1", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(PickRelaxation2, "Run looser search 2", "2", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(PickRelaxation3, "Run looser search 3", "3", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(PickRelaxation4, "Run looser search 4", "4", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(SaveFile, "Save file", "mod+Down", Context::Results.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(Compose, "Compose", "c", ctx(MESSAGE_SURFACES), alternate_bindings: &["mod+n"]),
+    // `alt+s` first: a terminal delivers it everywhere, where many take `ctrl+Return` or
+    // `alt+Return` for fullscreen.
+    // Not destructive — but it is externally visible and irreversible once
+    // the queue drains, so it earns an undo-send window rather than a modal.
+    cmd!(Send, "Send", "mod+Return", Context::Composer.as_set(), alternate_bindings: &["alt+s", "alt+Return"], recovery: Recovery::Window),
+    // Its own keystroke, not a modifier on Send's: it opens a picker rather than sending.
+    cmd!(ScheduleSend, "Schedule send…", "mod+shift+Return", Context::Composer.as_set(), alternate_bindings: &["alt+S"]),
+    cmd!(SaveDraft, "Save draft", "mod+s", Context::Composer.as_set()),
+    // Typed prose has no other copy anywhere, so this one asks first.
+    cmd!(DiscardDraft, "Discard draft", "mod+d", Context::Composer.as_set(), destructive: true, recovery: Recovery::Confirm),
+    // Not palette-only: every command is reachable by keyboard (`command_registry.rs`). Not
+    // `mod+shift+s`, which an extension binds in List (#495).
+    // No `Undo`: this settles a claim about the world, so the correction is to send again
+    // (#674;
+    // see `Actions::mark_sent`).
+    cmd!(MarkSent, "Mark as sent", "mod+shift+m", ctx(&[Context::List, Context::Composer]), alternate_bindings: &["alt+m"]),
+    // Moved off `mod+shift+r`: macOS gives Reply to all that chord, and Thunderbird's Reply All
+    // resolves there on Freedesktop. Retry is Postio's own verb, so it yields.
+    // List for the Outbox and Drafts; Composer because the same draft can be open there with
+    // its failure showing (#1487).
+    cmd!(RetrySend, "Retry send", "mod+shift+y", ctx(&[Context::List, Context::Composer]), alternate_bindings: &["alt+r"]),
+    // Refused once the submission is in flight (ADR 0021); asking again is `RetrySend`.
+    cmd!(CancelSend, "Cancel send", "mod+shift+x", ctx(&[Context::List, Context::Composer]), alternate_bindings: &["alt+x"]),
+    cmd!(AttachFile, "Attach file…", "mod+shift+a", Context::Composer.as_set(), alternate_bindings: &["alt+a"]),
+    cmd!(CopyFields, "Cc and Bcc", "mod+shift+c", Context::Composer.as_set(), alternate_bindings: &["alt+c"]),
+    cmd!(InsertImage, "Insert image…", "mod+shift+g", Context::Composer.as_set(), alternate_bindings: &["alt+g"]),
+    // `alt+e` went to `reply_to_latest`; a legacy terminal cannot deliver `ctrl+shift+e`
+    // (`terminal::legacy_deliverable`), hence `alt+shift+e`.
+    cmd!(EditExternally, "Edit in external editor", "mod+shift+e", Context::Composer.as_set(), alternate_bindings: &["alt+shift+e"], requires: TERMINAL_MAIL),
+    cmd!(TogglePreview, "Toggle preview", "mod+shift+p", Context::Composer.as_set(), alternate_bindings: &["alt+p"], requires: TERMINAL_MAIL),
+    // ctrl+b is the sidebar everywhere mail is read; the composer is not
+    // a message surface, so the convention every editor shares wins here.
+    cmd!(Bold, "Bold", "mod+b", Context::Composer.as_set()),
+    cmd!(Italic, "Italic", "mod+i", Context::Composer.as_set(), alternate_bindings: &["alt+i"]),
+    // The editors' `mod+alt+<level>` shelf; not `mod+shift+<n>`, which on a Mac is a screenshot.
+    // A terminal cannot send `ctrl+alt+1` (`terminal::legacy_deliverable`), so it gets `alt+1`.
+    cmd!(Heading1, "Heading 1", "mod+alt+1", Context::Composer.as_set(), alternate_bindings: &["alt+1"]),
+    cmd!(Heading2, "Heading 2", "mod+alt+2", Context::Composer.as_set(), alternate_bindings: &["alt+2"]),
+    cmd!(Heading3, "Heading 3", "mod+alt+3", Context::Composer.as_set(), alternate_bindings: &["alt+3"]),
+    cmd!(Heading4, "Heading 4", "mod+alt+4", Context::Composer.as_set(), alternate_bindings: &["alt+4"]),
+    cmd!(Heading5, "Heading 5", "mod+alt+5", Context::Composer.as_set(), alternate_bindings: &["alt+5"]),
+    cmd!(Heading6, "Heading 6", "mod+alt+6", Context::Composer.as_set(), alternate_bindings: &["alt+6"]),
+    // Docs' paragraph style key, on the heading shelf (spec 014 R7).
+    cmd!(NormalText, "Normal text", "mod+alt+0", Context::Composer.as_set(), alternate_bindings: &["alt+0"]),
+    cmd!(BulletList, "Bulleted list", "mod+shift+8", Context::Composer.as_set(), alternate_bindings: &["alt+8"]),
+    cmd!(NumberedList, "Numbered list", "mod+shift+7", Context::Composer.as_set(), alternate_bindings: &["alt+7"]),
+    // Everywhere else this is ctrl+k, and here ctrl+k is the palette —
+    // which is universal or it is not a palette. Shift is the tax.
+    cmd!(InsertLink, "Insert link…", "mod+shift+k", Context::Composer.as_set(), alternate_bindings: &["alt+k"]),
+    cmd!(SuggestSubject, "Suggest a subject", "mod+shift+j", Context::Composer.as_set(), alternate_bindings: &["alt+j"]),
+    cmd!(QuoteBlock, "Quote block", "mod+shift+9", Context::Composer.as_set(), alternate_bindings: &["alt+9"]),
+    // Docs' alt+shift+5 is heading 5's terminal key, and Slack's mod+shift+x is Cancel send here (spec 014 R7).
+    cmd!(Strikethrough, "Strikethrough", "mod+shift+s", Context::Composer.as_set(), alternate_bindings: &["alt+asciitilde"]),
+    // GitHub's.
+    cmd!(InlineCode, "Inline code", "mod+e", Context::Composer.as_set(), alternate_bindings: &["alt+grave"]),
+    cmd!(CodeBlock, "Code block", "mod+alt+c", Context::Composer.as_set(), alternate_bindings: &["alt+C"]),
+    cmd!(CodeLanguage, "Code language", "mod+alt+C", Context::Composer.as_set(), requires: GRAPHICAL_MAIL),
+    // Beside the lists' and the quote's mod+shift+7 to 9.
+    cmd!(TaskList, "Task list", "mod+shift+6", Context::Composer.as_set(), alternate_bindings: &["alt+t"]),
+    cmd!(ToggleTask, "Done or not done", "mod+alt+x", Context::Composer.as_set(), alternate_bindings: &["alt+X"]),
+    // Docs' indent keys.
+    cmd!(Indent, "Indent", "mod+bracketright", Context::Composer.as_set(), alternate_bindings: &["alt+greater"]),
+    cmd!(Outdent, "Outdent", "mod+bracketleft", Context::Composer.as_set(), alternate_bindings: &["alt+less"]),
+    cmd!(Divider, "Divider", "mod+alt+minus", Context::Composer.as_set(), alternate_bindings: &["alt+minus"]),
+    cmd!(LineBreak, "Line break", "shift+Return", Context::Composer.as_set(), requires: GRAPHICAL_MAIL),
+    // Not mod+alt+t, which is GNOME's terminal.
+    cmd!(Table, "Table", "mod+shift+t", Context::Composer.as_set(), alternate_bindings: &["alt+bar"]),
+    // Docs' clear formatting.
+    cmd!(ClearFormatting, "Clear formatting", "mod+backslash", Context::Composer.as_set(), alternate_bindings: &["alt+backslash"]),
+    cmd!(TableRowBelow, "Add row below", "1", Context::TablePicker.as_set(), requires: GRAPHICAL_MAIL),
+    cmd!(TableRowAbove, "Add row above", "2", Context::TablePicker.as_set(), requires: GRAPHICAL_MAIL),
+    cmd!(TableColumnRight, "Add column right", "3", Context::TablePicker.as_set(), requires: GRAPHICAL_MAIL),
+    cmd!(TableColumnLeft, "Add column left", "4", Context::TablePicker.as_set(), requires: GRAPHICAL_MAIL),
+    cmd!(TableDeleteRow, "Delete row", "5", Context::TablePicker.as_set(), requires: GRAPHICAL_MAIL),
+    cmd!(TableDeleteColumn, "Delete column", "6", Context::TablePicker.as_set(), requires: GRAPHICAL_MAIL),
+    cmd!(TableAlignLeft, "Align column left", "l", Context::TablePicker.as_set(), requires: GRAPHICAL_MAIL),
+    cmd!(TableAlignCenter, "Align column center", "c", Context::TablePicker.as_set(), requires: GRAPHICAL_MAIL),
+    cmd!(TableAlignRight, "Align column right", "r", Context::TablePicker.as_set(), requires: GRAPHICAL_MAIL),
+    cmd!(TableDelete, "Delete table", "Delete", Context::TablePicker.as_set(), requires: GRAPHICAL_MAIL),
+    cmd!(PasteMarkdown, "Paste as Markdown", "mod+alt+v", Context::Composer.as_set(), alternate_bindings: &["alt+V"], requires: GRAPHICAL_MAIL),
+    cmd!(Formatting, "Formatting", "mod+alt+f", Context::Composer.as_set(), alternate_bindings: &["alt+F"], requires: GRAPHICAL_MAIL),
+    // The terminal's body is Markdown already, so it has nothing to switch to.
+    cmd!(ToggleMarkdownSource, "Edit as Markdown or rich text", "mod+alt+s", Context::Composer.as_set(), requires: GRAPHICAL_MAIL),
+    // Fetches only on this press (spec 014 FR-031).
+    cmd!(AttachRemoteImage, "Download and attach image", "mod+alt+i", Context::Composer.as_set(), alternate_bindings: &["alt+I"]),
     // -- View and application --------------------------------------------
-    CommandSpec {
-        id: CommandId::Undo,
-        title: "Undo",
-        // `mod+z` too; a terminal delivers it as `ctrl+z` and nothing there suspends.
-        default_binding: "z",
-        alternate_bindings: &["mod+z"],
-        // Also the account list: removal is a soft delete with a toast wired to
-        // `AccountRepository::restore`,
-        // so undo reaches it while the toast is up (#464, ADR 0005 Q6c). Digest, Filtered and
-        // Contacts
-        // edits are undoable on the global stack, so `z` must work there.
-        contexts: ctx(MESSAGE_SURFACES)
-            .with(Context::Accounts)
+    // `mod+z` too; a terminal delivers it as `ctrl+z` and nothing there suspends.
+    // Also the account list: removal is a soft delete with a toast wired to
+    // `AccountRepository::restore`,
+    // so undo reaches it while the toast is up (#464, ADR 0005 Q6c). Digest, Filtered and
+    // Contacts
+    // edits are undoable on the global stack, so `z` must work there.
+    cmd!(Undo, "Undo", "z", ctx(MESSAGE_SURFACES).with(Context::Accounts).with(Context::Digest).with(Context::Filtered).with(Context::Contacts).with(Context::ContactPopover).with(Context::Results).with(Context::Calendar).with(Context::CalendarWindow), alternate_bindings: &["mod+z"]),
+    cmd!(CommandPalette, "Command palette", "mod+k", ContextSet::ANY, requires: CHROME),
+    // Not while composing or searching: there `?` is a character.
+    cmd!(CheatSheet, "Keyboard shortcuts", "?", ctx(SHEET_SURFACES), requires: CHROME),
+    cmd!(Settings, "Settings", "mod+comma", ContextSet::ANY, alternate_bindings: &["alt+comma"]),
+    // Not a letter: a rare act, and every unmodified message-surface key is a verb used dozens
+    // of times a session.
+    // Without Contacts, where `mod+shift+n` is New contact.
+    cmd!(AddAccount, "Add account", "mod+shift+n", ContextSet::ANY.without(Context::Contacts), alternate_bindings: &["alt+n"]),
+    cmd!(EditConfig, "Edit configuration", "mod+e", ctx(MESSAGE_SURFACES), requires: CHROME),
+    cmd!(Quit, "Quit Postio", "mod+q", ContextSet::ANY, requires: CHROME),
+    // The bare `i` is the contact popover's, so images take the modified pair.
+    cmd!(
+        ShowImages,
+        "Show remote images",
+        "alt+i",
+        ctx(MESSAGE_SURFACES)
+    ),
+    cmd!(
+        AlwaysShowImages,
+        "Always show images from this sender",
+        "alt+I",
+        ctx(MESSAGE_SURFACES)
+    ),
+    // Shifted and deliberate: an unsubscribe tells the sender the address is read.
+    cmd!(
+        Unsubscribe,
+        "Unsubscribe from this list",
+        "M",
+        ctx(MESSAGE_SURFACES)
             .with(Context::Digest)
-            .with(Context::Filtered)
             .with(Context::Contacts)
-            .with(Context::ContactPopover)
-            .with(Context::Results)
-            .with(Context::Calendar)
-            .with(Context::CalendarWindow),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CommandPalette,
-        title: "Command palette",
-        default_binding: "mod+k",
-        contexts: ContextSet::ANY,
-        requires: CHROME,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CheatSheet,
-        title: "Keyboard shortcuts",
-        default_binding: "?",
-        // Not while composing or searching: there `?` is a character.
-        contexts: ctx(SHEET_SURFACES),
-        requires: CHROME,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Settings,
-        title: "Settings",
-        default_binding: "mod+comma",
-        alternate_bindings: &["alt+comma"],
-        contexts: ContextSet::ANY,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::AddAccount,
-        title: "Add account",
-        // Not a letter: a rare act, and every unmodified message-surface key is a verb used dozens
-        // of times a session.
-        default_binding: "mod+shift+n",
-        alternate_bindings: &["alt+n"],
-        // Without Contacts, where `mod+shift+n` is New contact.
-        contexts: ContextSet::ANY.without(Context::Contacts),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::EditConfig,
-        title: "Edit configuration",
-        default_binding: "mod+e",
-        contexts: ctx(MESSAGE_SURFACES),
-        requires: CHROME,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Quit,
-        title: "Quit Postio",
-        default_binding: "mod+q",
-        contexts: ContextSet::ANY,
-        requires: CHROME,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ShowImages,
-        title: "Show remote images",
-        // The bare `i` is the contact popover's, so images take the modified pair.
-        default_binding: "alt+i",
-        contexts: ctx(MESSAGE_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::AlwaysShowImages,
-        title: "Always show images from this sender",
-        default_binding: "alt+I",
-        contexts: ctx(MESSAGE_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Unsubscribe,
-        title: "Unsubscribe from this list",
-        // Shifted and deliberate: an unsubscribe tells the sender the address is read.
-        default_binding: "M",
-        contexts: ctx(MESSAGE_SURFACES)
-            .with(Context::Digest)
-            .with(Context::Contacts),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ClearListMail,
-        title: "Clear what the list sent",
-        // `C` for clear: a shifted letter spells a deliberate act, pressed only after `M` and a
-        // look at the count (#1953).
-        default_binding: "C",
-        contexts: ctx(MESSAGE_SURFACES).with(Context::Digest),
-        recovery: Recovery::Undo,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToFolders,
-        title: "Go to folders",
-        default_binding: "g l",
-        contexts: ctx(LIST_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToInbox,
-        title: "Go to inbox",
-        // Targets the role, not a name, so an inbox a provider names otherwise is still where `g i`
-        // goes.
-        default_binding: "g i",
-        contexts: ctx(GO_SURFACES)
+    ),
+    // `C` for clear: a shifted letter spells a deliberate act, pressed only after `M` and a
+    // look at the count (#1953).
+    cmd!(ClearListMail, "Clear what the list sent", "C", ctx(MESSAGE_SURFACES).with(Context::Digest), recovery: Recovery::Undo),
+    cmd!(GoToFolders, "Go to folders", "g l", ctx(LIST_SURFACES)),
+    // Targets the role, not a name, so an inbox a provider names otherwise is still where `g i`
+    // goes.
+    cmd!(
+        GoToInbox,
+        "Go to inbox",
+        "g i",
+        ctx(GO_SURFACES)
             .with(Context::Filtered)
-            .with(Context::Digest),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToDrafts,
-        title: "Go to drafts",
-        default_binding: "g d",
-        contexts: ctx(GO_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToSent,
-        title: "Go to sent",
-        default_binding: "g t",
-        contexts: ctx(GO_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToFlagged,
-        title: "Go to flagged",
-        default_binding: "g s",
-        contexts: ctx(GO_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToArchive,
-        title: "Go to archive",
-        default_binding: "g a",
-        contexts: ctx(GO_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToSnoozed,
-        title: "Go to snoozed",
-        default_binding: "g b",
-        contexts: ctx(GO_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToOutbox,
-        title: "Go to outbox",
-        default_binding: "g o",
-        contexts: ctx(GO_SURFACES),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToJunk,
-        title: "Go to junk",
-        default_binding: "g j",
-        contexts: ctx(GO_SURFACES),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToTrash,
-        title: "Go to trash",
-        default_binding: "g #",
-        contexts: ctx(GO_SURFACES),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToFiltered,
-        title: "Go to Filtered",
-        default_binding: "g f",
-        contexts: ctx(GO_SURFACES),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToDigestRules,
-        title: "Go to digest rules",
-        default_binding: "g r",
-        contexts: ctx(GO_SURFACES),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SavedSearch1,
-        title: "Saved search 1",
-        default_binding: "alt+1",
-        contexts: ctx(GO_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SavedSearch2,
-        title: "Saved search 2",
-        default_binding: "alt+2",
-        contexts: ctx(GO_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SavedSearch3,
-        title: "Saved search 3",
-        default_binding: "alt+3",
-        contexts: ctx(GO_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SavedSearch4,
-        title: "Saved search 4",
-        default_binding: "alt+4",
-        contexts: ctx(GO_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleHasAction,
-        title: "Show only what has an action",
-        default_binding: "!",
-        contexts: ctx(&[Context::List]).with(Context::Results),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleAccountEnabled,
-        title: "Enable or disable account",
-        default_binding: "Return",
-        contexts: ctx(&[Context::Accounts]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::RemoveAccount,
-        title: "Remove account",
-        default_binding: "Delete",
-        contexts: ctx(&[Context::Accounts]),
-        destructive: true,
-        // Removal is a soft delete with a toast wired to `AccountRepository::restore`, so there is
-        // something to undo while the toast is up (#464).
-        recovery: Recovery::Undo,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::UpdateCredential,
-        title: "Update account credential",
-        default_binding: "c",
-        contexts: ctx(&[Context::Accounts]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::RebuildAccountIndex,
-        title: "Rebuild search index",
-        default_binding: "r",
-        contexts: ctx(&[Context::Accounts]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SetDefaultAccount,
-        // "Default", never "primary" or "main": those suggest this account is more the user's
-        // (#960).
-        title: "Set as default account",
-        default_binding: "m",
-        contexts: ctx(&[Context::Accounts]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::MapMailboxRole,
-        title: "Map mailbox role",
-        default_binding: "M",
-        contexts: ctx(&[Context::Accounts]),
-        recovery: Recovery::Undo,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::RenameFolder,
-        title: "Rename folder",
-        default_binding: "F2",
-        contexts: ctx(&[Context::List, Context::Sidebar, Context::Picker]),
-        recovery: Recovery::Undo,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CreateFolder,
-        title: "New folder",
-        default_binding: "F7",
-        contexts: ctx(&[Context::List, Context::Sidebar]),
-        recovery: Recovery::Undo,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::DeleteFolder,
-        title: "Delete folder",
-        default_binding: "shift+F7",
-        contexts: ctx(&[Context::List, Context::Sidebar, Context::Picker]),
-        recovery: Recovery::Undo,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::NextScope,
-        title: "Next scope",
-        default_binding: "g n",
-        contexts: ctx(&[Context::Sidebar, Context::List]),
-        // Deliberately not `SingleAccount`: this is the command that *leaves*
-        // a single-account scope, so requiring one would switch itself off.
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::Refresh,
-        title: "Refresh",
-        // Also the retry for empty and error states: "retry now" and "check now" are one command.
-        default_binding: "F5",
-        contexts: ctx(MESSAGE_SURFACES),
-        ..BASE
-    },
+            .with(Context::Digest)
+    ),
+    cmd!(GoToDrafts, "Go to drafts", "g d", ctx(GO_SURFACES)),
+    cmd!(GoToSent, "Go to sent", "g t", ctx(GO_SURFACES)),
+    cmd!(GoToFlagged, "Go to flagged", "g s", ctx(GO_SURFACES)),
+    cmd!(GoToArchive, "Go to archive", "g a", ctx(GO_SURFACES)),
+    cmd!(GoToSnoozed, "Go to snoozed", "g b", ctx(GO_SURFACES)),
+    cmd!(GoToOutbox, "Go to outbox", "g o", ctx(GO_SURFACES), requires: FOCUS_MAIL),
+    cmd!(GoToJunk, "Go to junk", "g j", ctx(GO_SURFACES), requires: FOCUS_MAIL),
+    cmd!(GoToTrash, "Go to trash", "g #", ctx(GO_SURFACES), requires: FOCUS_MAIL),
+    cmd!(GoToFiltered, "Go to Filtered", "g f", ctx(GO_SURFACES), requires: FOCUS_MAIL),
+    cmd!(GoToDigestRules, "Go to digest rules", "g r", ctx(GO_SURFACES), requires: FOCUS_MAIL),
+    cmd!(SavedSearch1, "Saved search 1", "alt+1", ctx(GO_SURFACES)),
+    cmd!(SavedSearch2, "Saved search 2", "alt+2", ctx(GO_SURFACES)),
+    cmd!(SavedSearch3, "Saved search 3", "alt+3", ctx(GO_SURFACES)),
+    cmd!(SavedSearch4, "Saved search 4", "alt+4", ctx(GO_SURFACES)),
+    cmd!(ToggleHasAction, "Show only what has an action", "!", ctx(&[Context::List]).with(Context::Results), requires: FOCUS_MAIL),
+    cmd!(
+        ToggleAccountEnabled,
+        "Enable or disable account",
+        "Return",
+        ctx(&[Context::Accounts])
+    ),
+    // Removal is a soft delete with a toast wired to `AccountRepository::restore`, so there is
+    // something to undo while the toast is up (#464).
+    cmd!(RemoveAccount, "Remove account", "Delete", ctx(&[Context::Accounts]), destructive: true, recovery: Recovery::Undo),
+    cmd!(
+        UpdateCredential,
+        "Update account credential",
+        "c",
+        ctx(&[Context::Accounts])
+    ),
+    cmd!(
+        RebuildAccountIndex,
+        "Rebuild search index",
+        "r",
+        ctx(&[Context::Accounts])
+    ),
+    // "Default", never "primary" or "main": those suggest this account is more the user's
+    // (#960).
+    cmd!(
+        SetDefaultAccount,
+        "Set as default account",
+        "m",
+        ctx(&[Context::Accounts])
+    ),
+    cmd!(MapMailboxRole, "Map mailbox role", "M", ctx(&[Context::Accounts]), recovery: Recovery::Undo),
+    cmd!(RenameFolder, "Rename folder", "F2", ctx(&[Context::List, Context::Sidebar, Context::Picker]), recovery: Recovery::Undo),
+    cmd!(CreateFolder, "New folder", "F7", ctx(&[Context::List, Context::Sidebar]), recovery: Recovery::Undo),
+    cmd!(DeleteFolder, "Delete folder", "shift+F7", ctx(&[Context::List, Context::Sidebar, Context::Picker]), recovery: Recovery::Undo),
+    // Deliberately not `SingleAccount`: this is the command that *leaves*
+    // a single-account scope, so requiring one would switch itself off.
+    cmd!(
+        NextScope,
+        "Next scope",
+        "g n",
+        ctx(&[Context::Sidebar, Context::List])
+    ),
+    // Also the retry for empty and error states: "retry now" and "check now" are one command.
+    cmd!(Refresh, "Refresh", "F5", ctx(MESSAGE_SURFACES)),
     // -- Reader --------------------------------------------------------
-    CommandSpec {
-        id: CommandId::ScrollReaderDown,
-        title: "Scroll reading pane down",
-        default_binding: "Page_Down",
-        alternate_bindings: &["space"],
-        // The conversation is here too so `Page_Up` and `Page_Down` serve the same surfaces
-        // (#1402).
-        contexts: ctx(&[Context::List, Context::Reader, Context::Conversation]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ScrollReaderUp,
-        title: "Scroll reading pane up",
-        default_binding: "Page_Up",
-        alternate_bindings: &["shift+space"],
-        contexts: ctx(MESSAGE_SURFACES),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickerChoose0,
-        title: "Choose option 0",
-        default_binding: "0",
-        contexts: Context::Picker.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickerChoose1,
-        title: "Choose option 1",
-        default_binding: "1",
-        contexts: Context::Picker.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickerChoose2,
-        title: "Choose option 2",
-        default_binding: "2",
-        contexts: Context::Picker.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickerChoose3,
-        title: "Choose option 3",
-        default_binding: "3",
-        contexts: Context::Picker.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickerChoose4,
-        title: "Choose option 4",
-        default_binding: "4",
-        contexts: Context::Picker.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickerChoose5,
-        title: "Choose option 5",
-        default_binding: "5",
-        contexts: Context::Picker.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickerChoose6,
-        title: "Choose option 6",
-        default_binding: "6",
-        contexts: Context::Picker.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickerChoose7,
-        title: "Choose option 7",
-        default_binding: "7",
-        contexts: Context::Picker.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickerChoose8,
-        title: "Choose option 8",
-        default_binding: "8",
-        contexts: Context::Picker.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickerChoose9,
-        title: "Choose option 9",
-        default_binding: "9",
-        contexts: Context::Picker.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickerTypeDate,
-        title: "Type a date",
-        default_binding: "tab",
-        contexts: Context::Picker.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickerToggle,
-        title: "Toggle option",
-        default_binding: "space",
-        contexts: Context::Picker.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PickerConfirm,
-        title: "Confirm",
-        default_binding: "Return",
-        contexts: Context::Picker.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::NextReference,
-        title: "Next reference",
-        default_binding: "]",
-        contexts: Context::Digest.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PrevReference,
-        title: "Previous reference",
-        default_binding: "[",
-        contexts: Context::Digest.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleDigestSummary,
-        title: "Summary or messages",
-        default_binding: "tab",
-        contexts: Context::Digest.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::RestoreFiltered,
-        title: "Restore to inbox",
-        default_binding: "R",
-        contexts: Context::Filtered.as_set(),
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FilteredTab1,
-        title: "Reason 1",
-        default_binding: "1",
-        contexts: Context::Filtered.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FilteredTab2,
-        title: "Reason 2",
-        default_binding: "2",
-        contexts: Context::Filtered.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FilteredTab3,
-        title: "Reason 3",
-        default_binding: "3",
-        contexts: Context::Filtered.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FilteredTab4,
-        title: "Reason 4",
-        default_binding: "4",
-        contexts: Context::Filtered.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FilteredTab5,
-        title: "Reason 5",
-        default_binding: "5",
-        contexts: Context::Filtered.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FilteredTab6,
-        title: "Reason 6",
-        default_binding: "6",
-        contexts: Context::Filtered.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FilteredTab7,
-        title: "Reason 7",
-        default_binding: "7",
-        contexts: Context::Filtered.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SourceTabVerification,
-        title: "Verification",
-        default_binding: "1",
-        contexts: Context::Source.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SourceTabHeaders,
-        title: "Headers",
-        default_binding: "2",
-        contexts: Context::Source.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SourceTabRaw,
-        title: "Raw",
-        default_binding: "3",
-        contexts: Context::Source.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CopySource,
-        title: "Copy all",
-        default_binding: "mod+c",
-        contexts: Context::Source.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SaveSource,
-        title: "Save as .eml…",
-        default_binding: "mod+s",
-        contexts: Context::Source.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::UnfoldPart,
-        title: "Show",
-        default_binding: "Return",
-        contexts: Context::Source.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::AcceptKey,
-        title: "Accept this key",
-        default_binding: "a",
-        contexts: Context::Source.as_set(),
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ForgetKey,
-        title: "Forget this key",
-        default_binding: "x",
-        contexts: Context::Source.as_set(),
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ImportKey,
-        title: "Import key…",
-        default_binding: "i",
-        contexts: Context::Source.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SweepInbox,
-        title: "Filter what is in the inbox…",
-        default_binding: "F",
-        contexts: Context::List.as_set(),
-        destructive: true,
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CaptureTask,
-        title: "Capture a task…",
-        default_binding: "T",
-        contexts: ctx(CAPTURE_SURFACES),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CaptureNote,
-        title: "Capture a note…",
-        default_binding: "N",
-        contexts: ctx(CAPTURE_SURFACES),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CaptureChangeProject,
-        title: "Change project",
-        default_binding: "mod+p",
-        contexts: Context::Capture.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CaptureUseSubject,
-        title: "Use the subject instead",
-        default_binding: "alt+s",
-        contexts: Context::Capture.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CaptureWrite,
-        title: "Add to the vault",
-        default_binding: "mod+Return",
-        alternate_bindings: &["alt+Return"],
-        contexts: Context::Capture.as_set(),
-        // It appends a line to a note on this computer, which the person
-        // can delete there; Postio never edits a note beyond appending.
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::DigestLikeThis,
-        title: "Digest mail like this",
-        // Whether the dialog offers it at all depends on `[focus.model]`, which the registry does
-        // not
-        // read (`ModelFeature::LikeThis`).
-        default_binding: "L",
-        contexts: Context::List.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::EventFromMessage,
-        title: "Event from this message",
-        default_binding: "E",
-        contexts: Context::Reader.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactFromSignature,
-        title: "Contact from this signature",
-        default_binding: "P",
-        contexts: Context::Reader.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::AcceptOffer,
-        title: "Add what the notice offers",
-        default_binding: "mod+alt+a",
-        contexts: Context::Reader.as_set(),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SuggestReply,
-        title: "Suggest a reply",
-        default_binding: "mod+j",
-        alternate_bindings: &["alt+J"],
-        contexts: Context::Composer.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::RewriteShorter,
-        title: "Rewrite shorter",
-        default_binding: "mod+alt+w",
-        contexts: Context::Composer.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::RewriteFriendlier,
-        title: "Rewrite friendlier",
-        default_binding: "mod+alt+k",
-        contexts: Context::Composer.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::RewriteFormal,
-        title: "Rewrite more formal",
-        default_binding: "mod+alt+p",
-        contexts: Context::Composer.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FixGrammar,
-        title: "Fix spelling and grammar",
-        default_binding: "mod+alt+g",
-        contexts: Context::Composer.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TranslateReply,
-        title: "Translate my reply",
-        default_binding: "mod+shift+l",
-        contexts: Context::Composer.as_set(),
-        requires: TRANSLATOR_COMPOSER,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::UseSuggestion,
-        title: "Use the suggestion",
-        default_binding: "mod+alt+j",
-        alternate_bindings: &["alt+u"],
-        contexts: Context::Composer.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::DismissSuggestion,
-        title: "Dismiss the suggestion",
-        default_binding: "mod+alt+d",
-        contexts: Context::Composer.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
+    // The conversation is here too so `Page_Up` and `Page_Down` serve the same surfaces
+    // (#1402).
+    cmd!(ScrollReaderDown, "Scroll reading pane down", "Page_Down", ctx(&[Context::List, Context::Reader, Context::Conversation]), alternate_bindings: &["space"]),
+    cmd!(ScrollReaderUp, "Scroll reading pane up", "Page_Up", ctx(MESSAGE_SURFACES), alternate_bindings: &["shift+space"]),
+    cmd!(PickerChoose0, "Choose option 0", "0", Context::Picker.as_set(), requires: FOCUS_MAIL),
+    cmd!(PickerChoose1, "Choose option 1", "1", Context::Picker.as_set(), requires: FOCUS_MAIL),
+    cmd!(PickerChoose2, "Choose option 2", "2", Context::Picker.as_set(), requires: FOCUS_MAIL),
+    cmd!(PickerChoose3, "Choose option 3", "3", Context::Picker.as_set(), requires: FOCUS_MAIL),
+    cmd!(PickerChoose4, "Choose option 4", "4", Context::Picker.as_set(), requires: FOCUS_MAIL),
+    cmd!(PickerChoose5, "Choose option 5", "5", Context::Picker.as_set(), requires: FOCUS_MAIL),
+    cmd!(PickerChoose6, "Choose option 6", "6", Context::Picker.as_set(), requires: FOCUS_MAIL),
+    cmd!(PickerChoose7, "Choose option 7", "7", Context::Picker.as_set(), requires: FOCUS_MAIL),
+    cmd!(PickerChoose8, "Choose option 8", "8", Context::Picker.as_set(), requires: FOCUS_MAIL),
+    cmd!(PickerChoose9, "Choose option 9", "9", Context::Picker.as_set(), requires: FOCUS_MAIL),
+    cmd!(PickerTypeDate, "Type a date", "tab", Context::Picker.as_set(), requires: FOCUS_MAIL),
+    cmd!(PickerToggle, "Toggle option", "space", Context::Picker.as_set(), requires: FOCUS_MAIL),
+    cmd!(PickerConfirm, "Confirm", "Return", Context::Picker.as_set(), requires: FOCUS_MAIL),
+    cmd!(NextReference, "Next reference", "]", Context::Digest.as_set(), requires: FOCUS_MAIL),
+    cmd!(PrevReference, "Previous reference", "[", Context::Digest.as_set(), requires: FOCUS_MAIL),
+    cmd!(ToggleDigestSummary, "Summary or messages", "tab", Context::Digest.as_set(), requires: FOCUS_MAIL),
+    cmd!(RestoreFiltered, "Restore to inbox", "R", Context::Filtered.as_set(), recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(FilteredTab1, "Reason 1", "1", Context::Filtered.as_set(), requires: FOCUS_MAIL),
+    cmd!(FilteredTab2, "Reason 2", "2", Context::Filtered.as_set(), requires: FOCUS_MAIL),
+    cmd!(FilteredTab3, "Reason 3", "3", Context::Filtered.as_set(), requires: FOCUS_MAIL),
+    cmd!(FilteredTab4, "Reason 4", "4", Context::Filtered.as_set(), requires: FOCUS_MAIL),
+    cmd!(FilteredTab5, "Reason 5", "5", Context::Filtered.as_set(), requires: FOCUS_MAIL),
+    cmd!(FilteredTab6, "Reason 6", "6", Context::Filtered.as_set(), requires: FOCUS_MAIL),
+    cmd!(FilteredTab7, "Reason 7", "7", Context::Filtered.as_set(), requires: FOCUS_MAIL),
+    cmd!(SourceTabVerification, "Verification", "1", Context::Source.as_set(), requires: FOCUS_MAIL),
+    cmd!(SourceTabHeaders, "Headers", "2", Context::Source.as_set(), requires: FOCUS_MAIL),
+    cmd!(SourceTabRaw, "Raw", "3", Context::Source.as_set(), requires: FOCUS_MAIL),
+    cmd!(CopySource, "Copy all", "mod+c", Context::Source.as_set(), requires: FOCUS_MAIL),
+    cmd!(SaveSource, "Save as .eml…", "mod+s", Context::Source.as_set(), requires: FOCUS_MAIL),
+    cmd!(UnfoldPart, "Show", "Return", Context::Source.as_set(), requires: FOCUS_MAIL),
+    cmd!(AcceptKey, "Accept this key", "a", Context::Source.as_set(), recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(ForgetKey, "Forget this key", "x", Context::Source.as_set(), recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(ImportKey, "Import key…", "i", Context::Source.as_set(), requires: FOCUS_MAIL),
+    cmd!(SweepInbox, "Filter what is in the inbox…", "F", Context::List.as_set(), destructive: true, recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(CaptureTask, "Capture a task…", "T", ctx(CAPTURE_SURFACES), requires: FOCUS_MAIL),
+    cmd!(CaptureNote, "Capture a note…", "N", ctx(CAPTURE_SURFACES), requires: FOCUS_MAIL),
+    cmd!(CaptureChangeProject, "Change project", "mod+p", Context::Capture.as_set(), requires: FOCUS_MAIL),
+    cmd!(CaptureUseSubject, "Use the subject instead", "alt+s", Context::Capture.as_set(), requires: FOCUS_MAIL),
+    // It appends a line to a note on this computer, which the person
+    // can delete there; Postio never edits a note beyond appending.
+    cmd!(CaptureWrite, "Add to the vault", "mod+Return", Context::Capture.as_set(), alternate_bindings: &["alt+Return"], requires: FOCUS_MAIL),
+    // Whether the dialog offers it at all depends on `[focus.model]`, which the registry does
+    // not
+    // read (`ModelFeature::LikeThis`).
+    cmd!(DigestLikeThis, "Digest mail like this", "L", Context::List.as_set(), requires: FOCUS_MAIL),
+    cmd!(EventFromMessage, "Event from this message", "E", Context::Reader.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactFromSignature, "Contact from this signature", "P", Context::Reader.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(AcceptOffer, "Add what the notice offers", "mod+alt+a", Context::Reader.as_set(), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(SuggestReply, "Suggest a reply", "mod+j", Context::Composer.as_set(), alternate_bindings: &["alt+J"], requires: FOCUS_MAIL),
+    cmd!(RewriteShorter, "Rewrite shorter", "mod+alt+w", Context::Composer.as_set(), requires: FOCUS_MAIL),
+    cmd!(RewriteFriendlier, "Rewrite friendlier", "mod+alt+k", Context::Composer.as_set(), requires: FOCUS_MAIL),
+    cmd!(RewriteFormal, "Rewrite more formal", "mod+alt+p", Context::Composer.as_set(), requires: FOCUS_MAIL),
+    cmd!(FixGrammar, "Fix spelling and grammar", "mod+alt+g", Context::Composer.as_set(), requires: FOCUS_MAIL),
+    cmd!(TranslateReply, "Translate my reply", "mod+shift+l", Context::Composer.as_set(), requires: TRANSLATOR_COMPOSER),
+    cmd!(UseSuggestion, "Use the suggestion", "mod+alt+j", Context::Composer.as_set(), alternate_bindings: &["alt+u"], requires: FOCUS_MAIL),
+    cmd!(DismissSuggestion, "Dismiss the suggestion", "mod+alt+d", Context::Composer.as_set(), requires: FOCUS_MAIL),
     // Focus's, drawn: the terminal has no Contacts surface.
-    CommandSpec {
-        id: CommandId::OpenContacts,
-        title: "Contacts",
-        default_binding: "g c",
-        contexts: ctx(GO_SURFACES),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactPopover,
-        title: "Contact popover",
-        default_binding: "i",
-        // Not the search bar: `i` there is a letter being typed.
-        contexts: ctx(MESSAGE_SURFACES)
-            .with(Context::Results)
-            .with(Context::Contacts),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactOpenCard,
-        title: "Open card",
-        default_binding: "mod+i",
-        contexts: Context::ContactPopover.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactAdd,
-        title: "Add contact",
-        default_binding: "mod+Return",
-        contexts: Context::ContactPopover.as_set(),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactIgnore,
-        title: "Ignore sender",
-        default_binding: "mod+BackSpace",
-        contexts: Context::ContactPopover.as_set(),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactArrivalPrev,
-        title: "Arrival: previous",
-        default_binding: "Left",
-        contexts: Context::ContactPopover.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactArrivalNext,
-        title: "Arrival: next",
-        default_binding: "Right",
-        contexts: Context::ContactPopover.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactSetArrival,
-        title: "Choose where this sender's mail arrives",
-        default_binding: "0",
-        contexts: Context::ContactPopover.as_set(),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactShowMail,
-        title: "Show mail",
-        default_binding: "Return",
-        alternate_bindings: &["o"],
-        contexts: ctx(CONTACTS).with(Context::ContactPopover),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactCompose,
-        title: "Write to",
-        default_binding: "c",
-        contexts: ctx(CONTACTS).with(Context::ContactPopover),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactsFilter,
-        title: "Filter contacts",
-        default_binding: "/",
-        contexts: ctx(CONTACTS),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactsTabPrevious,
-        title: "Previous kind tab",
-        default_binding: "[",
-        contexts: ctx(CONTACTS),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactsTabNext,
-        title: "Next kind tab",
-        default_binding: "]",
-        contexts: ctx(CONTACTS),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactsToggleEveryone,
-        title: "Everyone from mail",
-        default_binding: "v e",
-        contexts: ctx(CONTACTS),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactJoin,
-        title: "Merge",
-        // `J` extends the selection being merged and `x` marks it; the id keeps 005's word, "join",
-        // while the screen says Merge.
-        default_binding: "m",
-        contexts: ctx(CONTACTS),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactAddAddress,
-        title: "Add address",
-        default_binding: "plus",
-        contexts: ctx(CONTACTS),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactDetachAddress,
-        title: "Detach address",
-        // Bare `-` rather than `minus`: the Mac draws both as one accelerator and its menu test
-        // rejects two spellings.
-        default_binding: "-",
-        contexts: ctx(CONTACTS),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactSetPreferred,
-        title: "Use this address first",
-        // Not `*`, the first key of Select all's `* a`, which would wait for a second key.
-        default_binding: "P",
-        contexts: ctx(CONTACTS),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactNew,
-        title: "New contact",
-        // Contacts is excluded from `add_account`, which holds `mod+shift+n` in every other
-        // context.
-        default_binding: "mod+shift+n",
-        contexts: ctx(CONTACTS),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactEdit,
-        title: "Edit contact",
-        default_binding: "mod+e",
-        contexts: ctx(CONTACTS),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactSave,
-        title: "Save contact",
-        default_binding: "mod+s",
-        contexts: ctx(CONTACTS),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactDelete,
-        title: "Delete",
-        default_binding: "d",
-        alternate_bindings: &["Delete"],
-        contexts: ctx(CONTACTS),
-        destructive: true,
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-    },
-    CommandSpec {
-        id: CommandId::ContactRestore,
-        title: "Restore contact",
-        default_binding: "r",
-        contexts: ctx(CONTACTS),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactsToggleDeleted,
-        title: "Deleted contacts",
-        default_binding: "v d",
-        contexts: ctx(CONTACTS),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactsSuggestions,
-        title: "Review contacts",
-        default_binding: "g w",
-        contexts: ctx(GO_SURFACES).with(Context::Contacts),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SuggestionDismiss,
-        title: "Not the same person",
-        // Not `X`, which is also Select all's alternate.
-        default_binding: "n",
-        contexts: ctx(CONTACTS),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactGroupNew,
-        title: "New group",
-        default_binding: "g n",
-        contexts: ctx(CONTACTS),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactGroupRename,
-        title: "Rename group",
-        default_binding: "R",
-        contexts: ctx(CONTACTS),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactGroupAdd,
-        title: "Add to group",
-        default_binding: "l",
-        contexts: ctx(CONTACTS),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactGroupRemove,
-        title: "Remove from group",
-        default_binding: "L",
-        contexts: ctx(CONTACTS),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactsImport,
-        title: "Import contacts",
-        default_binding: "v i",
-        contexts: ctx(CONTACTS),
-        // Import only adds, and its summary says what it merged; there is no unit to take back.
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactsExport,
-        title: "Export contacts",
-        default_binding: "v x",
-        contexts: ctx(CONTACTS),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ContactsSync,
-        title: "Sync contacts",
-        default_binding: "v y",
-        contexts: ctx(CONTACTS),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
+    cmd!(OpenContacts, "Contacts", "g c", ctx(GO_SURFACES), requires: FOCUS_GRAPHICAL_MAIL),
+    // Not the search bar: `i` there is a letter being typed.
+    cmd!(ContactPopover, "Contact popover", "i", ctx(MESSAGE_SURFACES).with(Context::Results).with(Context::Contacts), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactOpenCard, "Open card", "mod+i", Context::ContactPopover.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactAdd, "Add contact", "mod+Return", Context::ContactPopover.as_set(), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactIgnore, "Ignore sender", "mod+BackSpace", Context::ContactPopover.as_set(), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactArrivalPrev, "Arrival: previous", "Left", Context::ContactPopover.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactArrivalNext, "Arrival: next", "Right", Context::ContactPopover.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactSetArrival, "Choose where this sender's mail arrives", "0", Context::ContactPopover.as_set(), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactShowMail, "Show mail", "Return", ctx(CONTACTS).with(Context::ContactPopover), alternate_bindings: &["o"], requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactCompose, "Write to", "c", ctx(CONTACTS).with(Context::ContactPopover), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactsFilter, "Filter contacts", "/", ctx(CONTACTS), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactsTabPrevious, "Previous kind tab", "[", ctx(CONTACTS), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactsTabNext, "Next kind tab", "]", ctx(CONTACTS), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactsToggleEveryone, "Everyone from mail", "v e", ctx(CONTACTS), requires: FOCUS_GRAPHICAL_MAIL),
+    // `J` extends the selection being merged and `x` marks it; the id keeps 005's word, "join",
+    // while the screen says Merge.
+    cmd!(ContactJoin, "Merge", "m", ctx(CONTACTS), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactAddAddress, "Add address", "plus", ctx(CONTACTS), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    // Bare `-` rather than `minus`: the Mac draws both as one accelerator and its menu test
+    // rejects two spellings.
+    cmd!(ContactDetachAddress, "Detach address", "-", ctx(CONTACTS), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    // Not `*`, the first key of Select all's `* a`, which would wait for a second key.
+    cmd!(ContactSetPreferred, "Use this address first", "P", ctx(CONTACTS), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    // Contacts is excluded from `add_account`, which holds `mod+shift+n` in every other
+    // context.
+    cmd!(ContactNew, "New contact", "mod+shift+n", ctx(CONTACTS), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactEdit, "Edit contact", "mod+e", ctx(CONTACTS), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactSave, "Save contact", "mod+s", ctx(CONTACTS), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactDelete, "Delete", "d", ctx(CONTACTS), alternate_bindings: &["Delete"], destructive: true, recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactRestore, "Restore contact", "r", ctx(CONTACTS), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactsToggleDeleted, "Deleted contacts", "v d", ctx(CONTACTS), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactsSuggestions, "Review contacts", "g w", ctx(GO_SURFACES).with(Context::Contacts), requires: FOCUS_GRAPHICAL_MAIL),
+    // Not `X`, which is also Select all's alternate.
+    cmd!(SuggestionDismiss, "Not the same person", "n", ctx(CONTACTS), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactGroupNew, "New group", "g n", ctx(CONTACTS), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactGroupRename, "Rename group", "R", ctx(CONTACTS), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactGroupAdd, "Add to group", "l", ctx(CONTACTS), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactGroupRemove, "Remove from group", "L", ctx(CONTACTS), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    // Import only adds, and its summary says what it merged; there is no unit to take back.
+    cmd!(ContactsImport, "Import contacts", "v i", ctx(CONTACTS), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactsExport, "Export contacts", "v x", ctx(CONTACTS), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ContactsSync, "Sync contacts", "v y", ctx(CONTACTS), requires: FOCUS_GRAPHICAL_MAIL),
     // Drawn as pixels: the terminal app keeps its own thread view, so it offers none and keeps the
     // keys free.
-    CommandSpec {
-        id: CommandId::ExpandThread,
-        title: "Expand thread",
-        default_binding: "Right",
-        contexts: ctx(&[Context::List, Context::Results]).with(Context::Filtered),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CollapseThread,
-        title: "Collapse thread",
-        default_binding: "Left",
-        contexts: ctx(&[Context::List, Context::Results]).with(Context::Filtered),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FirstInConversation,
-        title: "First message in thread",
-        default_binding: "{",
-        contexts: Context::Reader.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::LatestInConversation,
-        title: "Latest message in thread",
-        default_binding: "}",
-        contexts: Context::Reader.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::FirstUnreadInConversation,
-        title: "First unread message in thread",
-        default_binding: "g u",
-        contexts: ctx(&[Context::Reader, Context::Outline]),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::OutlineFirstUnread,
-        title: "First unread message",
-        default_binding: "u",
-        contexts: Context::Outline.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ThreadOutline,
-        title: "Thread outline",
-        default_binding: "alt+t",
-        contexts: ctx(&[Context::Reader, Context::List]),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ThreadMenu,
-        title: "Thread menu",
-        default_binding: "alt+period",
-        contexts: Context::Reader.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ReplyToLatest,
-        title: "Reply to latest message",
-        // Not the terminal: there `alt+e` is the composer's external editor.
-        default_binding: "alt+e",
-        contexts: ctx(&[
-            Context::List,
-            Context::Reader,
-            Context::Results,
-            Context::Composer,
-        ]),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::MuteThread,
-        title: "Mute thread",
-        default_binding: "m",
-        contexts: ctx(&[Context::List, Context::Reader, Context::Results]),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SplitThread,
-        title: "Split into its own thread",
-        default_binding: "alt+shift+s",
-        contexts: Context::Reader.as_set(),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::MoveThisMessage,
-        title: "Move this message",
-        default_binding: "alt+v",
-        contexts: ctx(&[Context::Reader, Context::List, Context::Results]),
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::DeleteThisMessage,
-        title: "Delete this message",
-        default_binding: "alt+BackSpace",
-        alternate_bindings: &["alt+Delete"],
-        contexts: ctx(&[Context::Reader, Context::List, Context::Results]),
-        destructive: true,
-        recovery: Recovery::Undo,
-        requires: FOCUS_GRAPHICAL_MAIL,
-    },
-    CommandSpec {
-        id: CommandId::ForwardWhat1,
-        title: "Forward this message",
-        default_binding: "1",
-        contexts: Context::ForwardChooser.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ForwardWhat2,
-        title: "Forward the whole thread",
-        default_binding: "2",
-        contexts: Context::ForwardChooser.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ForwardWhat3,
-        title: "Forward the attachments",
-        default_binding: "3",
-        contexts: Context::ForwardChooser.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ShowNewer,
-        title: "Show newer messages",
-        // Not the terminal: the reply footer is drawn as pixels.
-        default_binding: "mod+shift+Down",
-        contexts: Context::Composer.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ExpandQuoted,
-        title: "Expand quoted text",
-        default_binding: "mod+shift+q",
-        contexts: Context::Composer.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToCalendar,
-        title: "Calendar",
-        default_binding: "g e",
-        alternate_bindings: &["mod+2"],
-        contexts: ctx(SECTIONED),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CalendarPrevious,
-        title: "Earlier",
-        default_binding: "[",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CalendarNext,
-        title: "Later",
-        default_binding: "]",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CalendarToday,
-        title: "Today",
-        default_binding: ".",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToMail,
-        title: "Mail",
-        default_binding: "mod+1",
-        contexts: ctx(SECTIONED),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToToday,
-        title: "Today",
-        default_binding: "g y",
-        alternate_bindings: &["mod+3"],
-        contexts: ctx(SECTIONED),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CalendarDay,
-        title: "Day",
-        default_binding: "1",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CalendarPlan,
-        title: "Plan",
-        default_binding: "2",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CalendarWeek,
-        title: "Week",
-        default_binding: "3",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CalendarMonth,
-        title: "Month",
-        default_binding: "4",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CalendarPreviousDay,
-        title: "Previous day",
-        default_binding: "h",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CalendarNextDay,
-        title: "Next day",
-        default_binding: "l",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PopOut,
-        title: "Open in its own window",
-        // Not next to `ctrl+d`. Discard is the one composer verb that cannot
-        // be undone, and a fat-fingered neighbour of it is a draft gone.
-        default_binding: "mod+shift+o",
-        contexts: ctx(&[Context::Calendar, Context::Composer]),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PopIn,
-        title: "Back into the main window",
-        default_binding: "mod+shift+o",
-        contexts: ctx(&[Context::CalendarWindow, Context::ComposerWindow]),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CloseWindow,
-        title: "Close window",
-        default_binding: "mod+w",
-        contexts: ContextSet::ANY,
-        requires: needs(&[Requirement::Graphical]),
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::NewEvent,
-        title: "New event",
-        default_binding: "c",
-        contexts: ctx(CALENDAR),
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::EditEvent,
-        title: "Edit event",
-        default_binding: "mod+e",
-        contexts: ctx(CALENDAR),
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::MoveEvent,
-        title: "Move to…",
-        default_binding: "v",
-        contexts: ctx(CALENDAR),
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::DuplicateEvent,
-        title: "Duplicate",
-        // Not `mod+d`, which discards a draft in the composer.
-        default_binding: "mod+shift+d",
-        alternate_bindings: &["alt+D"],
-        contexts: ctx(CALENDAR),
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::TentativeInvite,
-        title: "Accept tentatively",
-        default_binding: "alt+y",
-        contexts: ctx(MESSAGE_SURFACES)
-            .with(Context::Calendar)
-            .with(Context::CalendarWindow),
-        recovery: Recovery::Window,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SaveEvent,
-        title: "Save",
-        default_binding: "mod+s",
-        contexts: ctx(CALENDAR),
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SaveAndSendEvent,
-        title: "Save and send",
-        default_binding: "mod+Return",
-        alternate_bindings: &["alt+Return"],
-        contexts: ctx(CALENDAR),
-        recovery: Recovery::Window,
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::EmailAttendees,
-        title: "Email attendees",
-        default_binding: "E",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::RescheduleEvent,
-        title: "Reschedule",
-        default_binding: "r",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ProposeTime,
-        title: "Propose a time",
-        default_binding: "p",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::JoinCall,
-        title: "Join the call",
-        default_binding: "mod+j",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CalendarsPopover,
-        title: "Calendars\u{2026}",
-        default_binding: "C",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleCalendar1,
-        title: "Show or hide calendar 1",
-        default_binding: "1",
-        contexts: Context::CalendarsPopover.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleCalendar2,
-        title: "Show or hide calendar 2",
-        default_binding: "2",
-        contexts: Context::CalendarsPopover.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleCalendar3,
-        title: "Show or hide calendar 3",
-        default_binding: "3",
-        contexts: Context::CalendarsPopover.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleCalendar4,
-        title: "Show or hide calendar 4",
-        default_binding: "4",
-        contexts: Context::CalendarsPopover.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleCalendar5,
-        title: "Show or hide calendar 5",
-        default_binding: "5",
-        contexts: Context::CalendarsPopover.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleCalendar6,
-        title: "Show or hide calendar 6",
-        default_binding: "6",
-        contexts: Context::CalendarsPopover.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleCalendar7,
-        title: "Show or hide calendar 7",
-        default_binding: "7",
-        contexts: Context::CalendarsPopover.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleCalendar8,
-        title: "Show or hide calendar 8",
-        default_binding: "8",
-        contexts: Context::CalendarsPopover.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ToggleCalendar9,
-        title: "Show or hide calendar 9",
-        default_binding: "9",
-        contexts: Context::CalendarsPopover.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ShowAllCalendars,
-        title: "Show all calendars",
-        default_binding: "0",
-        contexts: Context::CalendarsPopover.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ConflictNextField,
-        title: "Next field that differs",
-        default_binding: "j",
-        alternate_bindings: &["Down"],
-        contexts: Context::CalendarConflict.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ConflictPreviousField,
-        title: "Previous field that differs",
-        default_binding: "k",
-        alternate_bindings: &["Up"],
-        contexts: Context::CalendarConflict.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ConflictChooseMine,
-        title: "Choose this computer's",
-        default_binding: "h",
-        alternate_bindings: &["Left"],
-        contexts: Context::CalendarConflict.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::ConflictChooseTheirs,
-        title: "Choose the other side's",
-        default_binding: "l",
-        alternate_bindings: &["Right"],
-        contexts: Context::CalendarConflict.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::KeepMine,
-        title: "Keep mine",
-        default_binding: "1",
-        contexts: Context::CalendarConflict.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::KeepTheirs,
-        title: "Keep theirs",
-        default_binding: "2",
-        contexts: Context::CalendarConflict.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::SaveMix,
-        title: "Save the mix",
-        default_binding: "Return",
-        contexts: Context::CalendarConflict.as_set(),
-        requires: FOCUS_GRAPHICAL_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::GoToProposals,
-        title: "Go to cleanup proposals",
-        default_binding: "g p",
-        contexts: ctx(GO_SURFACES),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::AcceptProposal,
-        title: "Accept the cleanup",
-        default_binding: "#",
-        alternate_bindings: &["Delete"],
-        contexts: Context::Proposal.as_set(),
-        destructive: true,
-        recovery: Recovery::Undo,
-        requires: FOCUS_MAIL,
-    },
-    CommandSpec {
-        id: CommandId::DismissProposal,
-        title: "Dismiss the cleanup",
-        default_binding: "-",
-        contexts: Context::Proposal.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::NextProposal,
-        title: "Next proposal",
-        default_binding: "j",
-        alternate_bindings: &["Down"],
-        contexts: Context::Proposal.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::PreviousProposal,
-        title: "Previous proposal",
-        default_binding: "k",
-        alternate_bindings: &["Up"],
-        contexts: Context::Proposal.as_set(),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
+    cmd!(ExpandThread, "Expand thread", "Right", ctx(&[Context::List, Context::Results]).with(Context::Filtered), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(CollapseThread, "Collapse thread", "Left", ctx(&[Context::List, Context::Results]).with(Context::Filtered), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(FirstInConversation, "First message in thread", "{", Context::Reader.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(LatestInConversation, "Latest message in thread", "}", Context::Reader.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(FirstUnreadInConversation, "First unread message in thread", "g u", ctx(&[Context::Reader, Context::Outline]), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(OutlineFirstUnread, "First unread message", "u", Context::Outline.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ThreadOutline, "Thread outline", "alt+t", ctx(&[Context::Reader, Context::List]), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ThreadMenu, "Thread menu", "alt+period", Context::Reader.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    // Not the terminal: there `alt+e` is the composer's external editor.
+    cmd!(ReplyToLatest, "Reply to latest message", "alt+e", ctx(&[Context::List, Context::Reader, Context::Results, Context::Composer]), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(MuteThread, "Mute thread", "m", ctx(&[Context::List, Context::Reader, Context::Results]), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(SplitThread, "Split into its own thread", "alt+shift+s", Context::Reader.as_set(), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(MoveThisMessage, "Move this message", "alt+v", ctx(&[Context::Reader, Context::List, Context::Results]), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(DeleteThisMessage, "Delete this message", "alt+BackSpace", ctx(&[Context::Reader, Context::List, Context::Results]), alternate_bindings: &["alt+Delete"], destructive: true, recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ForwardWhat1, "Forward this message", "1", Context::ForwardChooser.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ForwardWhat2, "Forward the whole thread", "2", Context::ForwardChooser.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ForwardWhat3, "Forward the attachments", "3", Context::ForwardChooser.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    // Not the terminal: the reply footer is drawn as pixels.
+    cmd!(ShowNewer, "Show newer messages", "mod+shift+Down", Context::Composer.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ExpandQuoted, "Expand quoted text", "mod+shift+q", Context::Composer.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(GoToCalendar, "Calendar", "g e", ctx(SECTIONED), alternate_bindings: &["mod+2"], requires: FOCUS_MAIL),
+    cmd!(CalendarPrevious, "Earlier", "[", ctx(CALENDAR), requires: FOCUS_MAIL),
+    cmd!(CalendarNext, "Later", "]", ctx(CALENDAR), requires: FOCUS_MAIL),
+    cmd!(CalendarToday, "Today", ".", ctx(CALENDAR), requires: FOCUS_MAIL),
+    cmd!(GoToMail, "Mail", "mod+1", ctx(SECTIONED), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(GoToToday, "Today", "g y", ctx(SECTIONED), alternate_bindings: &["mod+3"], requires: FOCUS_MAIL),
+    cmd!(CalendarDay, "Day", "1", ctx(CALENDAR), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(CalendarPlan, "Plan", "2", ctx(CALENDAR), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(CalendarWeek, "Week", "3", ctx(CALENDAR), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(CalendarMonth, "Month", "4", ctx(CALENDAR), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(CalendarPreviousDay, "Previous day", "h", ctx(CALENDAR), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(CalendarNextDay, "Next day", "l", ctx(CALENDAR), requires: FOCUS_GRAPHICAL_MAIL),
+    // Not next to `ctrl+d`. Discard is the one composer verb that cannot
+    // be undone, and a fat-fingered neighbour of it is a draft gone.
+    cmd!(PopOut, "Open in its own window", "mod+shift+o", ctx(&[Context::Calendar, Context::Composer]), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(PopIn, "Back into the main window", "mod+shift+o", ctx(&[Context::CalendarWindow, Context::ComposerWindow]), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(CloseWindow, "Close window", "mod+w", ContextSet::ANY, requires: needs(&[Requirement::Graphical])),
+    cmd!(NewEvent, "New event", "c", ctx(CALENDAR), recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(EditEvent, "Edit event", "mod+e", ctx(CALENDAR), recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(MoveEvent, "Move to…", "v", ctx(CALENDAR), recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    // Not `mod+d`, which discards a draft in the composer.
+    cmd!(DuplicateEvent, "Duplicate", "mod+shift+d", ctx(CALENDAR), alternate_bindings: &["alt+D"], recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(TentativeInvite, "Accept tentatively", "alt+y", ctx(MESSAGE_SURFACES).with(Context::Calendar).with(Context::CalendarWindow), recovery: Recovery::Window, requires: FOCUS_MAIL),
+    cmd!(SaveEvent, "Save", "mod+s", ctx(CALENDAR), recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(SaveAndSendEvent, "Save and send", "mod+Return", ctx(CALENDAR), alternate_bindings: &["alt+Return"], recovery: Recovery::Window, requires: FOCUS_MAIL),
+    cmd!(EmailAttendees, "Email attendees", "E", ctx(CALENDAR), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(RescheduleEvent, "Reschedule", "r", ctx(CALENDAR), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ProposeTime, "Propose a time", "p", ctx(CALENDAR), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(JoinCall, "Join the call", "mod+j", ctx(CALENDAR), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(CalendarsPopover, "Calendars\u{2026}", "C", ctx(CALENDAR), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ToggleCalendar1, "Show or hide calendar 1", "1", Context::CalendarsPopover.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ToggleCalendar2, "Show or hide calendar 2", "2", Context::CalendarsPopover.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ToggleCalendar3, "Show or hide calendar 3", "3", Context::CalendarsPopover.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ToggleCalendar4, "Show or hide calendar 4", "4", Context::CalendarsPopover.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ToggleCalendar5, "Show or hide calendar 5", "5", Context::CalendarsPopover.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ToggleCalendar6, "Show or hide calendar 6", "6", Context::CalendarsPopover.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ToggleCalendar7, "Show or hide calendar 7", "7", Context::CalendarsPopover.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ToggleCalendar8, "Show or hide calendar 8", "8", Context::CalendarsPopover.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ToggleCalendar9, "Show or hide calendar 9", "9", Context::CalendarsPopover.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ShowAllCalendars, "Show all calendars", "0", Context::CalendarsPopover.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ConflictNextField, "Next field that differs", "j", Context::CalendarConflict.as_set(), alternate_bindings: &["Down"], requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ConflictPreviousField, "Previous field that differs", "k", Context::CalendarConflict.as_set(), alternate_bindings: &["Up"], requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ConflictChooseMine, "Choose this computer's", "h", Context::CalendarConflict.as_set(), alternate_bindings: &["Left"], requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ConflictChooseTheirs, "Choose the other side's", "l", Context::CalendarConflict.as_set(), alternate_bindings: &["Right"], requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(KeepMine, "Keep mine", "1", Context::CalendarConflict.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(KeepTheirs, "Keep theirs", "2", Context::CalendarConflict.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(SaveMix, "Save the mix", "Return", Context::CalendarConflict.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(GoToProposals, "Go to cleanup proposals", "g p", ctx(GO_SURFACES), requires: FOCUS_MAIL),
+    cmd!(AcceptProposal, "Accept the cleanup", "#", Context::Proposal.as_set(), alternate_bindings: &["Delete"], destructive: true, recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(DismissProposal, "Dismiss the cleanup", "-", Context::Proposal.as_set(), requires: FOCUS_MAIL),
+    cmd!(NextProposal, "Next proposal", "j", Context::Proposal.as_set(), alternate_bindings: &["Down"], requires: FOCUS_MAIL),
+    cmd!(PreviousProposal, "Previous proposal", "k", Context::Proposal.as_set(), alternate_bindings: &["Up"], requires: FOCUS_MAIL),
 ];
 
 pub fn all() -> impl Iterator<Item = &'static CommandSpec> {

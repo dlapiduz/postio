@@ -1,5 +1,3 @@
-use std::time::{Duration, Instant};
-
 use postio_core::bridge::{Bridge, EventHub, EventSink, EventStream, handler_fn};
 use postio_core::dispatch::Dispatcher;
 use postio_core::invocation::InvocationOutcome;
@@ -15,22 +13,6 @@ fn archiving_bus() -> Dispatcher {
             Ok(())
         })
         .build()
-}
-
-const PATIENCE: Duration = Duration::from_secs(5);
-
-fn next_event(events: &EventStream) -> Event {
-    let deadline = Instant::now() + PATIENCE;
-    loop {
-        if let Some(event) = events.try_next() {
-            return event;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "no event arrived within {PATIENCE:?}"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
 }
 
 fn description(event: &Event) -> String {
@@ -279,7 +261,10 @@ fn bridge_new_still_hands_back_one_working_stream() {
     bridge.commands().send(Command::Refresh).expect("running");
     bridge.shutdown();
 
-    assert_eq!(description(&next_event(&events)), "refresh");
+    assert_eq!(
+        description(&events.try_next().expect("refresh arrived before shutdown")),
+        "refresh"
+    );
 }
 
 fn echo() -> impl postio_core::bridge::CommandHandler {

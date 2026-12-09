@@ -2,25 +2,15 @@
 
 use crate::session::{Session, SessionError, blocking};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct FocusCountsFfi {
-    pub conversations: u32,
-    pub unread: u32,
-    pub has_action: u32,
-    pub filtered_today: u32,
-    /// Show `settings_model_filing_notice` when this is set.
-    pub model_filing_stopped: bool,
-}
-
-impl From<postio_client::protocol::FocusCounts> for FocusCountsFfi {
-    fn from(counts: postio_client::protocol::FocusCounts) -> Self {
-        FocusCountsFfi {
-            conversations: counts.conversations,
-            unread: counts.unread,
-            has_action: counts.has_action,
-            filtered_today: counts.filtered_today,
-            model_filing_stopped: counts.model_filing_stopped,
-        }
+ffi_record! {
+    #[derive(Copy)]
+    pub struct FocusCountsFfi from postio_client::protocol::FocusCounts {
+        pub conversations: u32,
+        pub unread: u32,
+        pub has_action: u32,
+        pub filtered_today: u32,
+        /// Show `settings_model_filing_notice` when this is set.
+        pub model_filing_stopped: bool,
     }
 }
 
@@ -40,25 +30,16 @@ pub struct FocusStripFfi {
     pub digest_rules: Option<String>,
 }
 
-/// What `[sync]` says about telling somebody mail is waiting; `UiEvent::NoticesChanged` says when
-/// it moved.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct NoticesFfi {
-    /// `[sync] notify`: post a notification for new mail.
-    pub notify: bool,
-    /// `[sync] badge`: show the unread count on the app's icon.
-    pub badge: bool,
-    /// `[sync] notify_roles`: the roles of the folders whose arrivals notify.
-    pub notify_roles: Vec<String>,
-}
-
-impl From<&postio_config::SyncConfig> for NoticesFfi {
-    fn from(sync: &postio_config::SyncConfig) -> Self {
-        NoticesFfi {
-            notify: sync.notify,
-            badge: sync.badge,
-            notify_roles: sync.notify_roles.clone(),
-        }
+ffi_record! {
+    /// What `[sync]` says about telling somebody mail is waiting; `UiEvent::NoticesChanged` says when
+    /// it moved.
+    pub struct NoticesFfi from &postio_config::SyncConfig {
+        /// `[sync] notify`: post a notification for new mail.
+        pub notify: bool,
+        /// `[sync] badge`: show the unread count on the app's icon.
+        pub badge: bool,
+        /// `[sync] notify_roles`: the roles of the folders whose arrivals notify.
+        pub notify_roles: Vec<String> => clone,
     }
 }
 

@@ -9,7 +9,7 @@
 # ~270 windows (~7 min), past landing's budget, so the PR's storyboard shards run it.
 set -euo pipefail
 
-TRIGGERS='^(crates/postio-core/src/(registry|command)\.rs$|storyboards/gaps/|crates/postio-gtk/tests/focus_suite/registry_parity\.rs$|crates/postio-ffi/tests/ffi_suite/command_coverage\.rs$)'
+TRIGGERS='^(crates/postio-core/src/(registry|command)\.rs$|storyboards/gaps/|crates/postio-gtk/tests/focus_suite/registry_parity\.rs$|crates/postio-ffi/src/command_coverage\.rs$)'
 
 files=$(cat)
 if printf '%s\n' "$files" | grep -qE "$TRIGGERS"; then
@@ -28,7 +28,7 @@ cargo nextest run -p postio-storyboard --lib \
     -E 'test(=coverage::tests::every_listed_gap_is_a_command_offered_in_its_context)'
 
 echo "--- registry gate: every command reaches a handler on the Mac (command_coverage) ---"
-cargo nextest run -p postio-ffi --test ffi_suite -E 'test(/^command_coverage::/)'
+cargo nextest run -p postio-ffi --lib -E 'test(/^command_coverage::/)'
 
 case " ${UNBUILDABLE:-} " in
     *" postio-gtk "*)

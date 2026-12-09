@@ -26,6 +26,7 @@ pub(crate) fn watch_in_background(
     models: &Arc<Models>,
     config: &FocusConfig,
     busy: &Arc<AtomicBool>,
+    #[cfg(feature = "test-support")] done: &tokio::sync::watch::Sender<u64>,
 ) {
     if busy.swap(true, Ordering::AcqRel) {
         return;
@@ -36,6 +37,8 @@ pub(crate) fn watch_in_background(
         config.clone(),
         Arc::clone(busy),
     );
+    #[cfg(feature = "test-support")]
+    let done = done.clone();
     inner.runtime().clone().spawn(async move {
         match watch_owed(&inner.wiring.database, &models, &config).await {
             Ok(0) => {}
@@ -43,6 +46,8 @@ pub(crate) fn watch_in_background(
             Err(error) => tracing::warn!(%error, "Focus could not read its mail: {error}"),
         }
         busy.store(false, Ordering::Release);
+        #[cfg(feature = "test-support")]
+        done.send_modify(|n| *n += 1);
     });
 }
 

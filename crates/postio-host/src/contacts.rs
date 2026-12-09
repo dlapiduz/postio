@@ -13,7 +13,7 @@ pub enum ExportScope {
 }
 
 pub async fn import_vcards(database: &Store, bytes: &[u8]) -> Result<ImportSummary, String> {
-    let import = postio_vcard::parse(bytes);
+    let import = crate::vcard::parse(bytes);
     let connection = database.connect().await.map_err(|error| {
         tracing::warn!(%error, "could not open the store to import");
         "Could not import those contacts".to_owned()
@@ -70,8 +70,8 @@ fn file_of(rows: &[ExportRow], groups: &[GroupExport]) -> String {
                 .map(|owned| (owned.address.address.clone(), owned.id == person.preferred))
                 .collect();
             let name = person.display_name();
-            postio_vcard::export(
-                &postio_vcard::ExportPerson {
+            crate::vcard::export(
+                &crate::vcard::ExportPerson {
                     uid: &row.uid,
                     name: (!name.is_empty()).then_some(name),
                     emails: &emails,
@@ -85,7 +85,7 @@ fn file_of(rows: &[ExportRow], groups: &[GroupExport]) -> String {
     let groups = groups
         .iter()
         .map(|group| {
-            postio_vcard::export_group(
+            crate::vcard::export_group(
                 &group.uid,
                 &group.name,
                 &group.members,

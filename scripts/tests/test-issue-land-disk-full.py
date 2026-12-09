@@ -135,7 +135,7 @@ def main() -> int:
         while time.monotonic() < deadline:
             if log.exists() and "issue-land exit" in log.read_text(encoding="utf-8"):
                 break
-            time.sleep(0.2)
+            time.sleep(0.01)
         text = log.read_text(encoding="utf-8") if log.exists() else ""
         case("the child refused below the floor", "Refusing to land with" in text
              and "issue-land exit 2" in text, text)

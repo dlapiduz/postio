@@ -184,7 +184,7 @@ def env_for(root: Path, base: Path, stub_dir: Path) -> dict[str, str]:
     environment["CARGO_TARGET_DIR"] = str(base / "target")
     environment["GIT_CONFIG_GLOBAL"] = "/dev/null"
     environment["GIT_CONFIG_SYSTEM"] = "/dev/null"
-    environment["POSTIO_CHECKS_GRACE"] = "1"
+    environment["POSTIO_CHECKS_GRACE"] = "0"
     environment["POSTIO_CHECKS_POLL"] = "1"
     return environment
 

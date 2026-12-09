@@ -616,15 +616,24 @@ fn no_key_means_two_commands_in_one_context_in_any_app() {
 
 #[test]
 fn a_command_has_the_same_key_in_every_app_that_offers_it() {
+    let resolved: Vec<_> = APPS
+        .iter()
+        .map(|&(app, platform)| {
+            (
+                app,
+                platform,
+                Keymap::resolve_on(&KeyBindings::default(), platform),
+            )
+        })
+        .collect();
     for spec in registry::all() {
         let mut keys: Vec<((Frontend, Platform), Vec<String>)> = Vec::new();
-        for (app, platform) in APPS {
+        for &(app, platform, ref keymap) in &resolved {
             if !spec.requires.met_by(open_in(app))
                 || !registry::offered_on(spec.id.into(), platform)
             {
                 continue;
             }
-            let keymap = Keymap::resolve_on(&KeyBindings::default(), platform);
             let expected: Vec<String> = spec
                 .bindings()
                 .filter(|binding| registry::binding_offered_on(spec.id.into(), binding, platform))

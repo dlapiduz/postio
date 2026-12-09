@@ -49,6 +49,7 @@ impl Highlighted {
 
 /// A marker with no partner is dropped rather than trusted: a message can contain the control
 /// characters, and a forged one must not paint a highlight the query did not earn.
+#[doc(hidden)]
 pub fn from_snippet(snippet: &str) -> Highlighted {
     let mut text = String::with_capacity(snippet.len());
     let mut matches = Vec::new();

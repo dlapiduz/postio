@@ -1,5 +1,3 @@
-use std::time::{Duration, Instant};
-
 use postio_core::retention::AutoEmpty;
 use postio_host::Host;
 use postio_model::{Flag, MailboxRole, Message, Operation};
@@ -76,16 +74,9 @@ fn the_idle_passes_purge_old_unflagged_mail_from_trash() {
         junk_days: 0,
         trash_days: 30,
     });
+    let before = host.auto_empty_passes();
     host.start_idle_passes();
-    let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(60));
-    while rt.block_on(purges(&database, account)) < 2 {
-        assert!(
-            Instant::now() < deadline,
-            "the pass never queued the purges"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    std::thread::sleep(Duration::from_millis(200));
+    rt.block_on(host.wait_auto_empty_pass_after(before));
     assert_eq!(
         rt.block_on(purges(&database, account)),
         2,
@@ -96,7 +87,8 @@ fn the_idle_passes_purge_old_unflagged_mail_from_trash() {
 #[test]
 fn off_by_default_leaves_the_trash_alone() {
     let (rt, database, account, host, _blobs) = start(AutoEmpty::default());
+    let before = host.auto_empty_passes();
     host.start_idle_passes();
-    std::thread::sleep(Duration::from_millis(500));
+    rt.block_on(host.wait_auto_empty_pass_after(before));
     assert_eq!(rt.block_on(purges(&database, account)), 0);
 }

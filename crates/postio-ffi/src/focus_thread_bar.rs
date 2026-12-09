@@ -35,12 +35,13 @@ pub struct ThreadBarFfi {
     pub place: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ThreadBannerFfi {
-    pub text: String,
-    pub action: String,
-    /// The button's key, as the keymap has it: "}".
-    pub key: Option<String>,
+ffi_record! {
+    pub struct ThreadBannerFfi from BannerView {
+        pub text: String,
+        pub action: String,
+        /// The button's key, as the keymap has it: "}".
+        pub key: Option<String>,
+    }
 }
 
 impl From<ThreadBarView> for ThreadBarFfi {
@@ -101,53 +102,47 @@ impl From<ThreadBarView> for ThreadBarFfi {
     }
 }
 
-impl From<BannerView> for ThreadBannerFfi {
-    fn from(banner: BannerView) -> Self {
-        ThreadBannerFfi {
-            text: banner.text,
-            action: banner.action,
-            key: banner.key,
-        }
+use postio_ui::thread_outline::{MenuEntry, MenuGroup, OutlineRow, OutlineView, ThreadMenuView};
+
+ffi_record! {
+    pub struct ThreadMenuEntryFfi from MenuEntry {
+        pub command: String => string,
+        pub title: String,
+        pub keycap: Option<String>,
+        pub note: Option<String>,
+        /// Drawn dim and not pickable when false.
+        pub enabled: bool,
     }
 }
 
-use postio_ui::thread_outline::{MenuEntry, MenuGroup, OutlineRow, OutlineView, ThreadMenuView};
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ThreadMenuEntryFfi {
-    pub command: String,
-    pub title: String,
-    pub keycap: Option<String>,
-    pub note: Option<String>,
-    /// Drawn dim and not pickable when false.
-    pub enabled: bool,
+ffi_record! {
+    pub struct ThreadMenuGroupFfi from MenuGroup {
+        /// "Whole thread", "This message only".
+        pub title: String,
+        pub entries: Vec<ThreadMenuEntryFfi> => vec,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ThreadMenuGroupFfi {
-    /// "Whole thread", "This message only".
-    pub title: String,
-    pub entries: Vec<ThreadMenuEntryFfi>,
+ffi_record! {
+    pub struct ThreadMenuFfi from ThreadMenuView {
+        pub groups: Vec<ThreadMenuGroupFfi> => vec,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ThreadMenuFfi {
-    pub groups: Vec<ThreadMenuGroupFfi>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct OutlineRowFfi {
-    pub index: u32,
-    /// Its number as the person counts.
-    pub number: u32,
-    pub message: i64,
-    pub initials: String,
-    pub name: String,
-    pub bold: bool,
-    pub line: String,
-    pub date: String,
-    pub unread: bool,
-    pub current: bool,
+ffi_record! {
+    pub struct OutlineRowFfi from OutlineRow {
+        pub index: u32 => as_u32,
+        /// Its number as the person counts.
+        pub number: u32,
+        pub message: i64 => id,
+        pub initials: String,
+        pub name: String,
+        pub bold: bool,
+        pub line: String,
+        pub date: String,
+        pub unread: bool,
+        pub current: bool,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -156,76 +151,18 @@ pub struct OutlinePersonFfi {
     pub count: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct OutlineFfi {
-    pub rows: Vec<OutlineRowFfi>,
-    pub people: Vec<OutlinePersonFfi>,
-    pub filter: String,
-    pub person: Option<String>,
-    /// The row the keyboard is on, among `rows`.
-    pub cursor: u32,
-    pub first_unread_key: Option<String>,
-}
-
-impl From<MenuEntry> for ThreadMenuEntryFfi {
-    fn from(entry: MenuEntry) -> Self {
-        ThreadMenuEntryFfi {
-            command: entry.command.to_string(),
-            title: entry.title,
-            keycap: entry.keycap,
-            note: entry.note,
-            enabled: entry.enabled,
-        }
-    }
-}
-
-impl From<MenuGroup> for ThreadMenuGroupFfi {
-    fn from(group: MenuGroup) -> Self {
-        ThreadMenuGroupFfi {
-            title: group.title,
-            entries: group.entries.into_iter().map(Into::into).collect(),
-        }
-    }
-}
-
-impl From<ThreadMenuView> for ThreadMenuFfi {
-    fn from(view: ThreadMenuView) -> Self {
-        ThreadMenuFfi {
-            groups: view.groups.into_iter().map(Into::into).collect(),
-        }
-    }
-}
-
-impl From<OutlineRow> for OutlineRowFfi {
-    fn from(row: OutlineRow) -> Self {
-        OutlineRowFfi {
-            index: row.index as u32,
-            number: row.number,
-            message: row.message.get(),
-            initials: row.initials,
-            name: row.name,
-            bold: row.bold,
-            line: row.line,
-            date: row.date,
-            unread: row.unread,
-            current: row.current,
-        }
-    }
-}
-
-impl From<OutlineView> for OutlineFfi {
-    fn from(view: OutlineView) -> Self {
-        OutlineFfi {
-            rows: view.rows.into_iter().map(Into::into).collect(),
-            people: view
-                .people
-                .into_iter()
-                .map(|(name, count)| OutlinePersonFfi { name, count })
-                .collect(),
-            filter: view.filter,
-            person: view.person,
-            cursor: view.cursor as u32,
-            first_unread_key: view.first_unread_key,
-        }
+ffi_record! {
+    pub struct OutlineFfi from (view: OutlineView) {
+        pub rows: Vec<OutlineRowFfi> => vec,
+        pub people: Vec<OutlinePersonFfi> = view
+            .people
+            .into_iter()
+            .map(|(name, count)| OutlinePersonFfi { name, count })
+            .collect(),
+        pub filter: String,
+        pub person: Option<String>,
+        /// The row the keyboard is on, among `rows`.
+        pub cursor: u32 => as_u32,
+        pub first_unread_key: Option<String>,
     }
 }

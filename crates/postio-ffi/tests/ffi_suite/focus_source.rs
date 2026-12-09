@@ -1,5 +1,3 @@
-use std::time::{Duration, Instant};
-
 use postio_ffi::{
     FocusScopeFfi, Session, SourceOverFfi, SourceTabFfi, SourceVerbFfi, SurfaceKindFfi, UiEvent,
 };
@@ -11,20 +9,27 @@ const SUBJECT: &str = "Signed: lock-keeper rota, April";
 async fn on_the_signed_message() -> (std::sync::Arc<Session>, i64) {
     let session = Session::open_demo("signed".to_owned()).expect("the demo opens");
     session.open_focus(FocusScopeFfi::Inbox);
-    let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
-    loop {
-        let found = (0..12).find_map(|at| {
+    let find = |session: &Session| {
+        (0..12).find_map(|at| {
             session
                 .focus_row_at(at)
                 .filter(|row| row.subject == SUBJECT)
                 .map(|row| row.id)
-        });
-        if let Some(id) = found {
-            return (session, id);
-        }
-        assert!(Instant::now() < deadline, "the signed message never landed");
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        })
+    };
+    if let Some(id) = find(&session) {
+        return (session, id);
     }
+    let mut found = None;
+    assert!(
+        heard(&session, 10, |_| {
+            found = find(&session);
+            found.is_some()
+        })
+        .await,
+        "the signed message never landed"
+    );
+    (session, found.expect("the signed message landed"))
 }
 
 fn position_of(session: &Session, id: i64) -> u32 {

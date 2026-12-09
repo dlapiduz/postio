@@ -10,8 +10,6 @@ members = [
     "crates/postio-index",
     "crates/postio-config",
     "crates/postio-account",
-    "crates/postio-jmap",
-    "crates/postio-gmail",
     "crates/postio-render",
     "crates/postio-ui",
     "crates/postio-smtp",
@@ -40,7 +38,6 @@ members = [
     "crates/postio-focus",
     "crates/postio-demo",
     "crates/postio-workspace-hack",
-    "crates/postio-vcard",
     "crates/postio-contact-sync",
 ]
 
@@ -58,8 +55,6 @@ default-members = [
     "crates/postio-index",
     "crates/postio-config",
     "crates/postio-account",
-    "crates/postio-jmap",
-    "crates/postio-gmail",
     "crates/postio-render",
     "crates/postio-ui",
     "crates/postio-smtp",
@@ -87,7 +82,6 @@ default-members = [
     "crates/postio-focus",
     "crates/postio-demo",
     "crates/postio-workspace-hack",
-    "crates/postio-vcard",
     "crates/postio-contact-sync",
 ]
 
@@ -139,8 +133,6 @@ postio-index   = { path = "crates/postio-index" }
 postio-config  = { path = "crates/postio-config" }
 postio-session = { path = "crates/postio-session" }
 postio-account = { path = "crates/postio-account" }
-postio-jmap    = { path = "crates/postio-jmap" }
-postio-gmail   = { path = "crates/postio-gmail" }
 postio-ui      = { path = "crates/postio-ui" }
 postio-render  = { path = "crates/postio-render" }
 postio-smtp    = { path = "crates/postio-smtp" }
@@ -164,7 +156,6 @@ postio-focus = { path = "crates/postio-focus" }
 postio-demo = { path = "crates/postio-demo" }
 postio-mcp = { path = "crates/postio-mcp" }
 postio-workspace-hack = { path = "crates/postio-workspace-hack" }
-postio-vcard   = { path = "crates/postio-vcard" }
 postio-contact-sync = { path = "crates/postio-contact-sync" }
 
 # Third-party crates shared by two or more members (#1498). A member adds features but cannot take

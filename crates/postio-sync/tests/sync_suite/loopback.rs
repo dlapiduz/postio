@@ -757,7 +757,9 @@ async fn a_delivery_during_an_idle_wakes_the_watcher_and_the_pull_finds_it() {
     assert_eq!(path, INBOX);
 
     let (events, arrival) = tokio::join!(backend.idle(&path, timeout, &cancel), async {
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        while !server.commands().iter().any(|c| c.contains("IDLE")) {
+            tokio::task::yield_now().await;
+        }
         server.deliver(INBOX, TestMessage::corpus("list-thread-01-root"))
     });
     let events = events.expect("idle");

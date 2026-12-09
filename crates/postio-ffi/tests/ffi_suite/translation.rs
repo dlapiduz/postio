@@ -1,7 +1,5 @@
 use std::sync::{Arc, Mutex};
 
-use std::time::Duration;
-
 use postio_ffi::{Session, SessionOptions, TranslationFfi, TranslatorFfi, UiEvent};
 
 use crate::focus::heard;
@@ -182,10 +180,11 @@ async fn translate_on_the_open_message_draws_the_translation_and_escape_puts_the
     .await;
     session.set_translation_language("en".to_owned());
     session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
-    let deadline = std::time::Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
-    while session.focus_row_at(0).is_none() {
-        assert!(std::time::Instant::now() < deadline, "the row never landed");
-        tokio::time::sleep(Duration::from_millis(50)).await;
+    if session.focus_row_at(0).is_none() {
+        assert!(
+            heard(&session, 10, |_| session.focus_row_at(0).is_some()).await,
+            "the row never landed"
+        );
     }
     session.focus_activate(0);
     session.focus_surface_opened(postio_ffi::SurfaceKindFfi::Message);

@@ -44,6 +44,9 @@ jiff = { workspace = true }
 # POST-capable one (ADR 0006 Q3).
 # `default-features = false`: its `rustls-ring` feature already turns on `io-http/client`.
 io-http = { version = "0.9", default-features = false, features = ["std"] }
+# No TLS features: connections open on the workspace's own cancellable pimalaya-stream.
+io-gmail = { version = "0.10", default-features = false, features = ["std"] }
+io-jmap = { version = "0.11.1", default-features = false, features = ["std"] }
 # The same imap-types io-imap re-exports, named for `serde`: its impl is the only way to build a
 # date that does not name chrono here (imap/wire_date.rs).
 imap-types = { version = "2.0.0-alpha.8", default-features = false, features = ["serde"], optional = true }

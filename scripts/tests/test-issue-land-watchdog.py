@@ -91,10 +91,10 @@ def main() -> int:
         expect("nothing was pushed or opened", not [c for c in calls if c.startswith("pr ")], f"{calls}")
         hung = int(pid_file.read_text()) if pid_file.exists() else 0
         if hung:
-            for _ in range(20):
+            for _ in range(250):
                 if not alive(hung):
                     break
-                time.sleep(0.25)
+                time.sleep(0.02)
         expect("the gate it was waiting on is gone", hung and not alive(hung),
                f"the hanging check ({hung or 'never started'}) still runs")
         if hung and alive(hung):

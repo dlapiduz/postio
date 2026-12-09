@@ -43,9 +43,42 @@ pub struct FilteredRow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ClientId(pub u64);
 
-/// Each is answered by exactly one `Resp` with the same id.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Req {
+macro_rules! define_req {
+    (
+        $(#[$enum_meta:meta])*
+        pub enum $enum_name:ident {
+            $(
+                $(#[$meta:meta])*
+                $variant:ident
+                $( ( $($tuple:tt)* ) )?
+                $( { $($fields:tt)* } )?,
+            )*
+        }
+    ) => {
+        $(#[$enum_meta])*
+        pub enum $enum_name {
+            $(
+                $(#[$meta])*
+                $variant
+                $( ( $($tuple)* ) )?
+                $( { $($fields)* } )?,
+            )*
+        }
+
+        impl $enum_name {
+            pub fn family(&self) -> &'static str {
+                match self {
+                    $( Self::$variant { .. } => stringify!($variant), )*
+                }
+            }
+        }
+    };
+}
+
+define_req! {
+    /// Each is answered by exactly one `Resp` with the same id.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Req {
     /// Aimed with the frontend's own selection; its effects arrive as events.
     Send(Command, StateSnapshot),
     SendTracked(Command, StateSnapshot),
@@ -556,6 +589,7 @@ pub enum Req {
         address: String,
         treatment: Option<String>,
     },
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

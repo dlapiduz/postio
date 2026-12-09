@@ -1,23 +1,26 @@
 //! `postio_ui::proposal`'s review of an agent's cleanup, counted against the mail now.
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ProposalSenderFfi {
-    pub address: String,
-    pub count: String,
+ffi_record! {
+    pub struct ProposalSenderFfi from &postio_ui::proposal::SenderLine {
+        pub address: String => clone,
+        pub count: String => clone,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ProposalSampleFfi {
-    pub from: String,
-    pub subject: String,
-    pub when: String,
+ffi_record! {
+    pub struct ProposalSampleFfi from &postio_ui::proposal::SampleLine {
+        pub from: String => clone,
+        pub subject: String => clone,
+        pub when: String => clone,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ProposalButtonFfi {
-    pub command: String,
-    pub label: String,
-    pub key: Option<String>,
+ffi_record! {
+    pub struct ProposalButtonFfi from &postio_ui::proposal::ReviewButton {
+        pub command: String => string,
+        pub label: String => clone,
+        pub key: Option<String> => clone,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -26,69 +29,29 @@ pub struct ProposalEmptyFfi {
     pub why: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ProposalReviewFfi {
-    pub title: String,
-    pub subtitle: String,
-    pub count: String,
-    pub moved: Option<String>,
-    pub range: Option<String>,
-    pub senders: Vec<ProposalSenderFfi>,
-    pub samples: Vec<ProposalSampleFfi>,
-    pub warnings: Vec<String>,
-    pub empty: Option<ProposalEmptyFfi>,
-    pub buttons: Vec<ProposalButtonFfi>,
-    pub footer: Vec<crate::settings::KeyHintFfi>,
-}
-
-impl From<&postio_ui::proposal::ReviewView> for ProposalReviewFfi {
-    fn from(view: &postio_ui::proposal::ReviewView) -> Self {
-        ProposalReviewFfi {
-            title: view.title.clone(),
-            subtitle: view.subtitle.to_owned(),
-            count: view.count.clone(),
-            moved: view.moved.clone(),
-            range: view.range.clone(),
-            senders: view
-                .senders
-                .iter()
-                .map(|sender| ProposalSenderFfi {
-                    address: sender.address.clone(),
-                    count: sender.count.clone(),
-                })
-                .collect(),
-            samples: view
-                .samples
-                .iter()
-                .map(|sample| ProposalSampleFfi {
-                    from: sample.from.clone(),
-                    subject: sample.subject.clone(),
-                    when: sample.when.clone(),
-                })
-                .collect(),
-            warnings: view.warnings.clone(),
-            empty: view.empty.as_ref().map(|(title, why)| ProposalEmptyFfi {
-                title: title.clone(),
-                why: why.clone(),
-            }),
-            buttons: view
-                .buttons
-                .iter()
-                .map(|button| ProposalButtonFfi {
-                    command: button.command.to_string(),
-                    label: button.label.clone(),
-                    key: button.key.clone(),
-                })
-                .collect(),
-            footer: view
-                .footer
-                .iter()
-                .map(|hint| crate::settings::KeyHintFfi {
-                    key: hint.key.clone(),
-                    label: hint.label.clone(),
-                })
-                .collect(),
-        }
+ffi_record! {
+    pub struct ProposalReviewFfi from (view: &postio_ui::proposal::ReviewView) {
+        pub title: String => clone,
+        pub subtitle: String = view.subtitle.to_owned(),
+        pub count: String => clone,
+        pub moved: Option<String> => clone,
+        pub range: Option<String> => clone,
+        pub senders: Vec<ProposalSenderFfi> => vec_ref,
+        pub samples: Vec<ProposalSampleFfi> => vec_ref,
+        pub warnings: Vec<String> => clone,
+        pub empty: Option<ProposalEmptyFfi> = view.empty.as_ref().map(|(title, why)| ProposalEmptyFfi {
+            title: title.clone(),
+            why: why.clone(),
+        }),
+        pub buttons: Vec<ProposalButtonFfi> => vec_ref,
+        pub footer: Vec<crate::settings::KeyHintFfi> = view
+            .footer
+            .iter()
+            .map(|hint| crate::settings::KeyHintFfi {
+                key: hint.key.clone(),
+                label: hint.label.clone(),
+            })
+            .collect(),
     }
 }
 

@@ -5,18 +5,10 @@
 use crate::mailbox::MailboxRoleFfi;
 use crate::session::Session;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum BarModeFfi {
-    Search,
-    Commands,
-}
-
-impl From<postio_focus::BarMode> for BarModeFfi {
-    fn from(mode: postio_focus::BarMode) -> Self {
-        match mode {
-            postio_focus::BarMode::Search => BarModeFfi::Search,
-            postio_focus::BarMode::Commands => BarModeFfi::Commands,
-        }
+ffi_enum! {
+    pub enum BarModeFfi from postio_focus::BarMode {
+        Search,
+        Commands,
     }
 }
 
@@ -28,78 +20,44 @@ pub struct BarSelectFfi {
     pub end: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum BarLineKindFfi {
-    Heading,
-    Hint,
-    Command,
-    Correspondent,
-}
-
-impl From<postio_focus::BarLineKind> for BarLineKindFfi {
-    fn from(kind: postio_focus::BarLineKind) -> Self {
-        use postio_focus::BarLineKind as Kind;
-        match kind {
-            Kind::Heading => BarLineKindFfi::Heading,
-            Kind::Hint => BarLineKindFfi::Hint,
-            Kind::Command => BarLineKindFfi::Command,
-            Kind::Correspondent => BarLineKindFfi::Correspondent,
-        }
+ffi_enum! {
+    pub enum BarLineKindFfi from postio_focus::BarLineKind {
+        Heading,
+        Hint,
+        Command,
+        Correspondent,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct BarLineFfi {
-    pub kind: BarLineKindFfi,
-    /// What [`Session::focus_bar_run`] takes to run it. Never reused: a
-    /// token from lines since redrawn runs nothing.
-    pub token: u64,
-    pub title: String,
-    pub detail: Option<String>,
-    /// The key that does the same, as the keymap spells it (`g i`,
-    /// `cmd+k`), or a hint's prefix (`>`, `@`).
-    pub key: Option<String>,
-    /// The registry command the keycap is for, when it is one's: what the
-    /// Mac spells the keycap from.
-    pub command: Option<String>,
-    pub selectable: bool,
-}
-
-impl From<postio_focus::BarLine> for BarLineFfi {
-    fn from(line: postio_focus::BarLine) -> Self {
-        BarLineFfi {
-            kind: line.kind.into(),
-            token: line.token,
-            title: line.title,
-            detail: line.detail,
-            key: line.key,
-            command: line.command.map(|command| command.to_string()),
-            selectable: line.selectable,
-        }
+ffi_record! {
+    pub struct BarLineFfi from (line: postio_focus::BarLine) {
+        pub kind: BarLineKindFfi => into,
+        /// What [`Session::focus_bar_run`] takes to run it. Never reused: a
+        /// token from lines since redrawn runs nothing.
+        pub token: u64,
+        pub title: String,
+        pub detail: Option<String>,
+        /// The key that does the same, as the keymap spells it (`g i`,
+        /// `cmd+k`), or a hint's prefix (`>`, `@`).
+        pub key: Option<String>,
+        /// The registry command the keycap is for, when it is one's: what the
+        /// Mac spells the keycap from.
+        pub command: Option<String> = line.command.map(|command| command.to_string()),
+        pub selectable: bool,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct BarViewFfi {
-    /// The line under the field: "You typed “…”".
-    pub echo: Option<String>,
-    pub lines: Vec<BarLineFfi>,
-    /// The line the highlight goes to, by token. `None` keeps it where it
-    /// is, or puts it on the first selectable line when it is nowhere.
-    pub highlight: Option<u64>,
-    /// The pinned saved searches' names, in order: the saved row. The
-    /// `n`th runs `saved_search_<n>`.
-    pub saved: Vec<String>,
-}
-
-impl From<postio_focus::BarView> for BarViewFfi {
-    fn from(view: postio_focus::BarView) -> Self {
-        BarViewFfi {
-            echo: view.echo,
-            lines: view.lines.into_iter().map(BarLineFfi::from).collect(),
-            highlight: view.highlight,
-            saved: view.saved,
-        }
+ffi_record! {
+    pub struct BarViewFfi from postio_focus::BarView {
+        /// The line under the field: "You typed “…”".
+        pub echo: Option<String>,
+        pub lines: Vec<BarLineFfi> => vec,
+        /// The line the highlight goes to, by token. `None` keeps it where it
+        /// is, or puts it on the first selectable line when it is nowhere.
+        pub highlight: Option<u64>,
+        /// The pinned saved searches' names, in order: the saved row. The
+        /// `n`th runs `saved_search_<n>`.
+        pub saved: Vec<String>,
     }
 }
 

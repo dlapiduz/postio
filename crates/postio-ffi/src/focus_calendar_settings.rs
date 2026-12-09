@@ -8,30 +8,21 @@ use postio_ui::calendar::settings::{
 
 use crate::Session;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SyncStateFfi {
-    Healthy,
-    Unreached,
-    Broken,
-    Waiting,
-}
-
-impl From<SyncState> for SyncStateFfi {
-    fn from(state: SyncState) -> Self {
-        match state {
-            SyncState::Healthy => SyncStateFfi::Healthy,
-            SyncState::Unreached => SyncStateFfi::Unreached,
-            SyncState::Broken => SyncStateFfi::Broken,
-            SyncState::Waiting => SyncStateFfi::Waiting,
-        }
+ffi_enum! {
+    pub enum SyncStateFfi from SyncState {
+        Healthy,
+        Unreached,
+        Broken,
+        Waiting,
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SyncActionFfi {
-    SyncNow,
-    Show,
-    UpdatePassword,
+ffi_enum! {
+    pub enum SyncActionFfi from SyncAction {
+        SyncNow,
+        Show,
+        UpdatePassword,
+    }
 }
 
 impl SyncActionFfi {
@@ -44,79 +35,30 @@ impl SyncActionFfi {
     }
 }
 
-impl From<SyncAction> for SyncActionFfi {
-    fn from(action: SyncAction) -> Self {
-        match action {
-            SyncAction::SyncNow => SyncActionFfi::SyncNow,
-            SyncAction::Show => SyncActionFfi::Show,
-            SyncAction::UpdatePassword => SyncActionFfi::UpdatePassword,
-        }
+ffi_record! {
+    pub struct CalendarSyncRowFfi from SyncRow {
+        pub account: i64 => id,
+        pub title: String,
+        pub detail: String,
+        pub said: String,
+        pub state: SyncStateFfi => into,
+        pub action: Option<SyncActionFfi> => opt,
+        pub changes: Vec<String>,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CalendarSyncRowFfi {
-    pub account: i64,
-    pub title: String,
-    pub detail: String,
-    pub said: String,
-    pub state: SyncStateFfi,
-    pub action: Option<SyncActionFfi>,
-    pub changes: Vec<String>,
-}
-
-impl From<SyncRow> for CalendarSyncRowFfi {
-    fn from(row: SyncRow) -> Self {
-        CalendarSyncRowFfi {
-            account: row.account.get(),
-            title: row.title,
-            detail: row.detail,
-            said: row.said,
-            state: row.state.into(),
-            action: row.action.map(Into::into),
-            changes: row.changes,
-        }
+ffi_record! {
+    pub struct CalendarOffRowFfi from settings::OffRow {
+        pub account: i64 => id,
+        pub title: String,
+        pub detail: String,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CalendarOffRowFfi {
-    pub account: i64,
-    pub title: String,
-    pub detail: String,
-}
-
-impl From<settings::OffRow> for CalendarOffRowFfi {
-    fn from(row: settings::OffRow) -> Self {
-        CalendarOffRowFfi {
-            account: row.account.get(),
-            title: row.title,
-            detail: row.detail,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum CalendarDefaultFfi {
-    WorkHours,
-    OutsideWorkHours,
-}
-
-impl From<CalendarDefault> for CalendarDefaultFfi {
-    fn from(value: CalendarDefault) -> Self {
-        match value {
-            CalendarDefault::WorkHours => CalendarDefaultFfi::WorkHours,
-            CalendarDefault::OutsideWorkHours => CalendarDefaultFfi::OutsideWorkHours,
-        }
-    }
-}
-
-impl From<CalendarDefaultFfi> for CalendarDefault {
-    fn from(value: CalendarDefaultFfi) -> Self {
-        match value {
-            CalendarDefaultFfi::WorkHours => CalendarDefault::WorkHours,
-            CalendarDefaultFfi::OutsideWorkHours => CalendarDefault::OutsideWorkHours,
-        }
+ffi_enum! {
+    pub enum CalendarDefaultFfi <-> CalendarDefault {
+        WorkHours,
+        OutsideWorkHours,
     }
 }
 
@@ -132,75 +74,44 @@ pub struct CalendarReminderChoiceFfi {
     pub label: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CalendarSettingsRowFfi {
-    pub id: i64,
-    pub name: String,
-    pub colour: String,
-    pub shown: bool,
-    pub note: String,
-    pub default_for: Option<CalendarDefaultFfi>,
-    pub choices: Vec<CalendarDefaultChoiceFfi>,
-    pub reminder: Option<u32>,
-    pub reminders: Vec<CalendarReminderChoiceFfi>,
-}
-
-impl From<SettingsRow> for CalendarSettingsRowFfi {
-    fn from(row: SettingsRow) -> Self {
-        CalendarSettingsRowFfi {
-            id: row.id.get(),
-            name: row.name,
-            colour: row.colour,
-            shown: row.shown,
-            note: row.note,
-            default_for: row.default_for.map(Into::into),
-            choices: row
-                .choices
-                .into_iter()
-                .map(|(value, label)| CalendarDefaultChoiceFfi {
-                    value: value.map(Into::into),
-                    label,
-                })
-                .collect(),
-            reminder: row.reminder,
-            reminders: row
-                .reminders
-                .into_iter()
-                .map(|(minutes, label)| CalendarReminderChoiceFfi { minutes, label })
-                .collect(),
-        }
+ffi_record! {
+    pub struct CalendarSettingsRowFfi from (row: SettingsRow) {
+        pub id: i64 => id,
+        pub name: String,
+        pub colour: String,
+        pub shown: bool,
+        pub note: String,
+        pub default_for: Option<CalendarDefaultFfi> => opt,
+        pub choices: Vec<CalendarDefaultChoiceFfi> = row
+            .choices
+            .into_iter()
+            .map(|(value, label)| CalendarDefaultChoiceFfi {
+                value: value.map(Into::into),
+                label,
+            })
+            .collect(),
+        pub reminder: Option<u32>,
+        pub reminders: Vec<CalendarReminderChoiceFfi> = row
+            .reminders
+            .into_iter()
+            .map(|(minutes, label)| CalendarReminderChoiceFfi { minutes, label })
+            .collect(),
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CalendarSettingsGroupFfi {
-    pub heading: String,
-    pub rows: Vec<CalendarSettingsRowFfi>,
+ffi_record! {
+    pub struct CalendarSettingsGroupFfi from settings::SettingsGroup {
+        pub heading: String,
+        pub rows: Vec<CalendarSettingsRowFfi> => vec,
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CalendarsSettingsFfi {
-    pub accounts: Vec<CalendarSyncRowFfi>,
-    pub off: Vec<CalendarOffRowFfi>,
-    pub groups: Vec<CalendarSettingsGroupFfi>,
-    pub footer: String,
-}
-
-impl From<CalendarsSettings> for CalendarsSettingsFfi {
-    fn from(view: CalendarsSettings) -> Self {
-        CalendarsSettingsFfi {
-            accounts: view.accounts.into_iter().map(Into::into).collect(),
-            off: view.off.into_iter().map(Into::into).collect(),
-            groups: view
-                .groups
-                .into_iter()
-                .map(|group| CalendarSettingsGroupFfi {
-                    heading: group.heading,
-                    rows: group.rows.into_iter().map(Into::into).collect(),
-                })
-                .collect(),
-            footer: view.footer,
-        }
+ffi_record! {
+    pub struct CalendarsSettingsFfi from CalendarsSettings {
+        pub accounts: Vec<CalendarSyncRowFfi> => vec,
+        pub off: Vec<CalendarOffRowFfi> => vec,
+        pub groups: Vec<CalendarSettingsGroupFfi> => vec,
+        pub footer: String,
     }
 }
 

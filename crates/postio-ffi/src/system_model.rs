@@ -115,11 +115,13 @@ impl postio_ai::SystemModel for Provided {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct TallyFfi {
-    pub right: u32,
-    pub wrong_marks: u32,
-    pub missed: u32,
+ffi_record! {
+    #[derive(Copy)]
+    pub struct TallyFfi from postio_ai::evaluation::Tally {
+        pub right: u32,
+        pub wrong_marks: u32,
+        pub missed: u32,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
@@ -129,16 +131,6 @@ pub struct EvaluationFfi {
     pub without_model: TallyFfi,
     pub fell_back: u32,
     pub passes: bool,
-}
-
-impl From<postio_ai::evaluation::Tally> for TallyFfi {
-    fn from(tally: postio_ai::evaluation::Tally) -> Self {
-        Self {
-            right: tally.right,
-            wrong_marks: tally.wrong_marks,
-            missed: tally.missed,
-        }
-    }
 }
 
 #[cfg(feature = "testing")]

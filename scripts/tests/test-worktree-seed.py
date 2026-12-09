@@ -96,9 +96,10 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as directory:
         repo, worktrees = world(Path(directory))
-        tree(repo, worktrees, "issue-1", "libolder.rlib")
-        time.sleep(1.1)  # mtimes at one-second resolution on some filesystems
+        older = tree(repo, worktrees, "issue-1", "libolder.rlib")
         focus = tree(repo, worktrees, "postio-gtk", "libwarmest.rlib")
+        old_mtime = time.time() - 60
+        os.utime(older / "target" / "debug" / "deps", (old_mtime, old_mtime))
         lane = tree(repo, worktrees, "focus-walk5-input")
 
         r = seed(repo, worktrees, lane)

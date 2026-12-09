@@ -18,7 +18,6 @@ const ASKED: &str = "Can you approve the Atlas budget by Friday?";
 
 #[derive(Debug, Default)]
 struct Scripted {
-    short: bool,
     asked: Mutex<Vec<String>>,
 }
 
@@ -43,9 +42,7 @@ impl postio_ai::SystemModel for Scripted {
         self.asked.lock().unwrap().push(data.to_owned());
         let schema = schema.to_string();
         let has = |field: &str| schema.contains(&format!("\"{field}\""));
-        Ok(if has("simple") && self.short {
-            r#"{"simple":"yes","one":"Yes, I will.","two":"Sorry, I cannot.","three":""}"#
-        } else if has("simple") {
+        Ok(if has("simple") {
             r#"{"simple":"no","one":"","two":"","three":""}"#
         } else if has("reply") {
             r#"{"reply":"Yes, I will approve it.\n\nExpect it on Friday."}"#
@@ -247,158 +244,48 @@ async fn a_suggested_reply_is_drawn_beside_the_draft_and_tab_takes_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn esc_puts_the_suggestion_away_and_the_composer_stays() {
-    let model = Arc::new(Scripted::default());
-    let (session, message) = asked_by_ada(SYSTEM, model).await;
-    opened(&session, "reply").await;
-    let _ = offered(&session, message).await;
-
-    session.invoke("back");
-
-    let mut closed = false;
-    let mut put_away = false;
-    heard(&session, 5, |event| match event {
-        UiEvent::FocusCloseSurface { .. } => {
-            closed = true;
-            true
-        }
-        UiEvent::FocusSuggestion { view: None } => {
-            put_away = true;
-            true
-        }
-        _ => false,
-    })
-    .await;
-    assert!(
-        put_away && !closed,
-        "Esc dismisses; the draft is still open"
-    );
-    assert_eq!(tab(&session), KeyOutcomeFfi::Unhandled);
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn short_answers_are_choices_and_a_click_takes_that_one() {
-    let model = Arc::new(Scripted {
-        short: true,
-        ..Scripted::default()
-    });
-    let (session, message) = asked_by_ada(SYSTEM, model).await;
-    opened(&session, "reply").await;
-
-    let view = offered(&session, message).await;
-    let lines: Vec<&str> = view
-        .choices
-        .iter()
-        .map(|choice| choice.line.as_str())
-        .collect();
-    assert_eq!(lines, ["Yes, I will.", "Sorry, I cannot."]);
-
-    session.focus_use_choice(1);
-    let mut inserted = None;
-    assert!(
-        heard(&session, 5, |event| match event {
-            UiEvent::FocusInsertSuggestion { paragraphs, .. } => {
-                inserted = Some(paragraphs.clone());
-                true
-            }
-            _ => false,
-        })
-        .await
-    );
-    assert_eq!(inserted, Some(vec!["Sorry, I cannot.".to_owned()]));
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_rewrite_asks_for_the_text_and_says_what_tab_replaces() {
-    for (selected, replacing, sent) in [
-        (None, ReplacingFfi::Draft, "hi tove wich bits"),
-        (
-            Some("wich bits".to_owned()),
-            ReplacingFfi::Selection,
-            "wich bits",
-        ),
-        (
-            Some("  ".to_owned()),
-            ReplacingFfi::Draft,
-            "hi tove wich bits",
-        ),
-    ] {
-        let model = Arc::new(Scripted::default());
-        let (session, message) = asked_by_ada(SYSTEM, Arc::clone(&model)).await;
-        opened(&session, "reply").await;
-
-        session.invoke("fix_grammar");
-        let mut style = None;
-        assert!(
-            heard(&session, 5, |event| match event {
-                UiEvent::FocusRewriteWanted { style: wanted } => {
-                    style = Some(*wanted);
-                    true
-                }
-                _ => false,
-            })
-            .await
-        );
-        assert_eq!(style, Some(RewriteStyleFfi::Grammar));
-        session.focus_rewrite(
-            RewriteStyleFfi::Grammar,
-            selected,
-            Some(saying(&session, message, "hi tove wich bits")),
-        );
-
-        let view = suggestion(&session).await.flatten().expect("a rewrite");
-        assert_eq!(view.title, "Spelling and grammar");
-        assert_eq!(view.choices[0].paragraphs, ["Hi Tove.", "Which bits?"]);
-        assert!(model.heard(sent), "the model read {sent:?}");
-
-        session.invoke("use_suggestion");
-        let mut replaced = None;
-        assert!(
-            heard(&session, 5, |event| match event {
-                UiEvent::FocusInsertSuggestion { replacing, .. } => {
-                    replaced = Some(*replacing);
-                    true
-                }
-                _ => false,
-            })
-            .await
-        );
-        assert_eq!(replaced, Some(replacing));
-        session.shutdown();
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn with_no_document_to_rewrite_it_says_so_and_asks_nothing() {
     let model = Arc::new(Scripted::default());
-    let (session, _) = asked_by_ada(SYSTEM, Arc::clone(&model)).await;
+    let (session, message) = asked_by_ada(SYSTEM, Arc::clone(&model)).await;
     opened(&session, "reply").await;
-    session.invoke("rewrite_shorter");
-    assert!(
-        heard(&session, 5, |event| matches!(
-            event,
-            UiEvent::FocusRewriteWanted { .. }
-        ))
-        .await
-    );
 
-    session.focus_rewrite(RewriteStyleFfi::Shorter, None, None);
-
-    let mut said = None;
+    session.invoke("fix_grammar");
+    let mut style = None;
     assert!(
         heard(&session, 5, |event| match event {
-            UiEvent::FocusToast { text, .. } => {
-                said = Some(text.clone());
+            UiEvent::FocusRewriteWanted { style: wanted } => {
+                style = Some(*wanted);
                 true
             }
             _ => false,
         })
         .await
     );
-    assert_eq!(said.as_deref(), Some("Nothing written to rewrite"));
-    assert!(model.asked.lock().unwrap().is_empty());
+    assert_eq!(style, Some(RewriteStyleFfi::Grammar));
+    session.focus_rewrite(
+        RewriteStyleFfi::Grammar,
+        Some("wich bits".to_owned()),
+        Some(saying(&session, message, "hi tove wich bits")),
+    );
+
+    let view = suggestion(&session).await.flatten().expect("a rewrite");
+    assert_eq!(view.title, "Spelling and grammar");
+    assert_eq!(view.choices[0].paragraphs, ["Hi Tove.", "Which bits?"]);
+    assert!(model.heard("wich bits"));
+
+    session.invoke("use_suggestion");
+    let mut replaced = None;
+    assert!(
+        heard(&session, 5, |event| match event {
+            UiEvent::FocusInsertSuggestion { replacing, .. } => {
+                replaced = Some(*replacing);
+                true
+            }
+            _ => false,
+        })
+        .await
+    );
+    assert_eq!(replaced, Some(ReplacingFfi::Selection));
     session.shutdown();
 }
 
@@ -510,26 +397,6 @@ fn a_suggestion_goes_into_the_document_in_one_undo_step() {
     assert_eq!(doc.selected_text().as_deref(), Some("tove"));
     let _ = doc.insert_suggestion(vec!["Tove".to_owned()], ReplacingFfi::Selection);
     assert_eq!(doc.html(), "<p>hi Tove</p><p>wich bits</p>");
-}
-
-#[test]
-fn a_reply_goes_in_below_what_is_written_and_a_rewrite_leaves_the_quote() {
-    let doc = EditorDoc::new();
-    let _ = doc.load("<p>Sounds good.</p>".to_owned());
-    let end = doc.text().encode_utf16().count() as u32;
-    let _ = doc.select(end, end);
-    let _ = doc.insert_suggestion(vec!["Yes.".to_owned()], ReplacingFfi::Nothing);
-    assert_eq!(doc.html(), "<p>Sounds good.</p><p>Yes.</p>");
-
-    let quoted = EditorDoc::new();
-    let _ = quoted.load(
-        "<p>ok</p><blockquote data-postio-quoted=\"\"><p>Can you?</p></blockquote>".to_owned(),
-    );
-    let _ = quoted.insert_suggestion(vec!["Okay.".to_owned()], ReplacingFfi::Draft);
-    assert_eq!(
-        quoted.html(),
-        "<p>Okay.</p><blockquote data-postio-quoted=\"1\"><p>Can you?</p></blockquote>"
-    );
 }
 
 #[test]

@@ -80,10 +80,34 @@ if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
 fi
 if [ "$1" = "pr" ] && [ "$2" = "checks" ]; then echo "[]"; exit 0; fi
 if [ "$1" = "pr" ] && [ "$2" = "merge" ]; then
-    ( sleep "$PUSH_DELAY"; git push -q "$ORIGIN" "HEAD:refs/heads/main" ) >/dev/null 2>&1 &
-    disown
+    now=$(cat "$STUB_DIR/clock")
+    printf '%s\\n' "$((now + PUSH_DELAY))" > "$STUB_DIR/push_at"
     echo "Merged"
     exit 0
+fi
+exit 0
+"""
+
+DATE_STUB = """#!/usr/bin/env bash
+if [ "$1" = "+%s" ]; then
+    cat "$STUB_DIR/clock"
+    exit 0
+fi
+exec REAL_DATE "$@"
+"""
+
+SLEEP_STUB = """#!/usr/bin/env bash
+now=$(cat "$STUB_DIR/clock")
+inc="${1%%.*}"
+[ -n "$inc" ] || inc=1
+now=$((now + inc))
+printf '%s\\n' "$now" > "$STUB_DIR/clock"
+if [ -f "$STUB_DIR/push_at" ] && [ ! -f "$STUB_DIR/pushed" ]; then
+    target=$(cat "$STUB_DIR/push_at")
+    if [ "$now" -ge "$target" ]; then
+        touch "$STUB_DIR/pushed"
+        REAL_GIT -C "$REPO_DIR" push -q "$ORIGIN" "HEAD:refs/heads/main" >/dev/null 2>&1 || true
+    fi
 fi
 exit 0
 """
@@ -121,9 +145,10 @@ exec REAL_GIT "$@"
 """
 
 GH_STUB_NEVER = GH_STUB_LATE.replace(
-    '( sleep "$PUSH_DELAY"; git push -q "$ORIGIN" "HEAD:refs/heads/main" ) >/dev/null 2>&1 &\n    disown\n',
+    '    now=$(cat "$STUB_DIR/clock")\n    printf \'%s\\n\' "$((now + PUSH_DELAY))" > "$STUB_DIR/push_at"\n',
     "",
 )
+assert "push_at" not in GH_STUB_NEVER, "GH_STUB_NEVER must never schedule a push"
 
 
 def build_sandbox(root: Path) -> None:
@@ -180,12 +205,22 @@ def run_landing(
     origin = base / f"{name}.git"
     stub_dir = base / f"{name}-stub"
     (stub_dir / "bin").mkdir(parents=True)
+    real_date = shutil.which("date")
+    real_git = shutil.which("git")
+    assert real_date and real_git, "date and git must be on PATH"
     (stub_dir / "bin" / "gh").write_text(stub, encoding="utf-8")
     (stub_dir / "bin" / "gh").chmod(0o755)
+    (stub_dir / "bin" / "date").write_text(
+        DATE_STUB.replace("REAL_DATE", real_date), encoding="utf-8"
+    )
+    (stub_dir / "bin" / "date").chmod(0o755)
+    (stub_dir / "bin" / "sleep").write_text(
+        SLEEP_STUB.replace("REAL_GIT", real_git), encoding="utf-8"
+    )
+    (stub_dir / "bin" / "sleep").chmod(0o755)
+    (stub_dir / "clock").write_text("1700000000\n", encoding="utf-8")
     (stub_dir / "calls").write_text("", encoding="utf-8")
     if git_shim is not None:
-        real_git = shutil.which("git")
-        assert real_git, "git is on PATH"
         (stub_dir / "bin" / "git").write_text(git_shim.replace("REAL_GIT", real_git), encoding="utf-8")
         (stub_dir / "bin" / "git").chmod(0o755)
 
@@ -210,8 +245,10 @@ def run_landing(
     environment["PATH"] = f"{stub_dir / 'bin'}:{environment['PATH']}"
     environment["STUB_DIR"] = str(stub_dir)
     environment["ORIGIN"] = str(origin)
+    environment["REPO_DIR"] = str(root)
     environment["PUSH_DELAY"] = push_delay
-    environment["POSTIO_CHECKS_GRACE"] = "1"
+    environment["POSTIO_LAND_WATCHDOG_SECONDS"] = "0"
+    environment["POSTIO_CHECKS_GRACE"] = "0"
     environment["POSTIO_CHECKS_POLL"] = "1"
     environment["POSTIO_LANDED_TIMEOUT"] = "1"
     environment["POSTIO_LANDED_POLL"] = "1"
