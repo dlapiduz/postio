@@ -113,7 +113,7 @@ pub fn runner_info() -> RunnerInfo {
         ("meaning", &["off", "on"][..]),
         ("summaries", &["off", "on"][..]),
         ("bills", &["off", "on"][..]),
-        ("follow_ups", &["off", "on"][..]),
+        ("follow_ups", &["off", "on", "none"][..]),
     ]
     .into_iter()
     .map(|(axis, values)| {
@@ -513,6 +513,21 @@ fn config_path(name: &str) -> PathBuf {
         .join("config.toml")
 }
 
+async fn nothing_awaited(database: &postio_storage::Store) -> Result<(), String> {
+    let connection = database
+        .connect()
+        .await
+        .map_err(|error| error.to_string())?;
+    postio_storage::sql::execute(
+        &connection,
+        "DELETE FROM reminders",
+        postio_storage::sql::bind![],
+    )
+    .await
+    .map(|_| ())
+    .map_err(|error| error.to_string())
+}
+
 async fn await_a_reply(
     database: &postio_storage::Store,
     account: postio_model::AccountId,
@@ -610,6 +625,7 @@ struct Flags {
     summaries: bool,
     bills: bool,
     follow_ups: bool,
+    nothing_waits: bool,
 }
 
 async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Result<Started, String> {
@@ -621,6 +637,7 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
         summaries,
         bills,
         follow_ups,
+        nothing_waits,
     } = flags;
     let model = preset == Some(Preset::Model);
     let translate = preset == Some(Preset::Translate);
@@ -665,6 +682,9 @@ async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Resul
     }
     if follow_ups {
         await_a_reply(&database, account).await?;
+    }
+    if nothing_waits {
+        nothing_awaited(&database).await?;
     }
     let config = if seed == Seed::Watched {
         format!(
@@ -1464,6 +1484,10 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .variant
         .get("follow_ups")
         .is_some_and(|on| on == "on");
+    let nothing_waits = options
+        .variant
+        .get("follow_ups")
+        .is_some_and(|none| none == "none");
     let started = match acting(
         base,
         size,
@@ -1475,6 +1499,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
             summaries,
             bills,
             follow_ups,
+            nothing_waits,
             ..Flags::default()
         },
     )
@@ -1889,6 +1914,26 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
 #[cfg(test)]
 mod tests {
     use super::{chrome_faces, second_window};
+
+    #[test]
+    fn nothing_is_awaited_once_the_seed_forgets_its_reminders() {
+        let waiting = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (database, _) = crate::demo::seeded(crate::demo::Seed::Small).await;
+                let connection = database.connect().await.unwrap();
+                let reminders = postio_storage::repository::ReminderRepository::new(&connection);
+                assert!(
+                    !reminders.waiting(10).await.unwrap().is_empty(),
+                    "the seed awaits a reply or two"
+                );
+                super::nothing_awaited(&database).await.unwrap();
+                reminders.waiting(10).await.unwrap()
+            });
+        assert!(waiting.is_empty());
+    }
 
     #[test]
     fn the_seeded_follow_up_is_a_sent_message_whose_recipient_is_someone_else() {
