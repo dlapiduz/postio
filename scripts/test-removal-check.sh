@@ -7,7 +7,7 @@
 # B) only the mutants A missed that docs/mutants-baseline.txt does not list, re-run with the cases.
 # A mutant B catches is one only these cases catch.
 # Slow and heavy, so it refuses to run where CI is unset unless POSTIO_ALLOW_MUTANTS_HERE=1; on CI,
-# `.github/workflows/test-audit.yml` runs it.
+# Woodpecker's test-audit workflow runs it (`.woodpecker/test-audit.yaml`, a manual run).
 #
 #   scripts/test-removal-check.sh [--scope <filterset>] [--package <crate>] [--re <regex>]...
 #                                 [--test-package <crate>]...
@@ -67,9 +67,11 @@ if [ -z "${CI:-}" ] && [ -z "${POSTIO_ALLOW_MUTANTS_HERE:-}" ]; then
     echo "Refusing to mutate code on a machine other sessions may share." >&2
     echo >&2
     echo "scripts/mutants.sh records why: a full run \"briefly drove this shared" >&2
-    echo "workstation's load average past 14\". Run this on CI instead --" >&2
+    echo "workstation's load average past 14\". Run this on CI instead: a manual" >&2
+    echo "pipeline on main at https://ci.home.lapiduz.com/repos (dlapiduz/postio)" >&2
+    echo "with the variables" >&2
     echo >&2
-    echo "    gh workflow run test-audit.yml -f mode=removal -f files='${FILES[*]}' -f cases='...'" >&2
+    echo "    WORKFLOW=test-audit MODE=removal FILES='${FILES[*]}' CASES='<one case per line>'" >&2
     echo >&2
     echo "-- or, on a machine that is yours alone, set POSTIO_ALLOW_MUTANTS_HERE=1." >&2
     exit 2

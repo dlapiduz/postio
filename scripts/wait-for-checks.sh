@@ -17,6 +17,7 @@
 #   POSTIO_CHECKS_POLL              seconds between polls              (5)
 # POSTIO_CI_WORKFLOWS_DIR         workflow directory to predict from, in place of this repo's real
 # .github/workflows
+# POSTIO_CI_WOODPECKER_DIR        likewise for .woodpecker (either one alone predicts from it alone)
 # No `-e`: the predicate below signals "nothing scheduled" with exit 1, and
 # that is an answer, not a failure.
 set -uo pipefail
@@ -32,9 +33,18 @@ CI_EXPECTED_ARGS=(--base main)
 if [ -n "${POSTIO_CI_WORKFLOWS_DIR:-}" ]; then
     CI_EXPECTED_ARGS+=(--workflows "$POSTIO_CI_WORKFLOWS_DIR")
 fi
-EXPECTED=$(git diff --name-only origin/main...HEAD \
+if [ -n "${POSTIO_CI_WOODPECKER_DIR:-}" ]; then
+    CI_EXPECTED_ARGS+=(--woodpecker "$POSTIO_CI_WOODPECKER_DIR")
+fi
+CHANGED=$(git diff --name-only origin/main...HEAD)
+EXPECTED=$(printf '%s\n' "$CHANGED" \
     | python3 "$HERE/checks/ci-expected-workflows.py" "${CI_EXPECTED_ARGS[@]}")
 SCHEDULED=$?
+# Checks on the Mac agent, a laptop: a failure still blocks, but a pending one is not waited for.
+BEST_EFFORT=$(printf '%s\n' "$CHANGED" \
+    | python3 "$HERE/checks/ci-expected-workflows.py" "${CI_EXPECTED_ARGS[@]}" --best-effort \
+    2>/dev/null | jq -Rsc 'split("\n") | map(select(length > 0))')
+[ -n "$BEST_EFFORT" ] || BEST_EFFORT='[]'
 
 case "$SCHEDULED" in
     0) echo "expecting: $(printf '%s' "$EXPECTED" | tr '\n' ' ')"
@@ -72,20 +82,42 @@ if ! checks_registered; then
     exit 1
 fi
 
-if ! gh pr checks --watch --fail-fast; then
+checks_failed() {
     echo >&2
     echo "Checks failed. $URL is open and the branch is pushed." >&2
     echo "Fix it on this branch and run issue-land.sh again -- do not open a" >&2
     echo "second PR, and do not leave it sitting." >&2
     exit 1
+}
+
+# What is not green, leaving out a best-effort check that is only pending.
+not_green() {
+    gh pr checks --json name,bucket \
+        | jq -c --argjson optional "$BEST_EFFORT" '[.[]
+            | select(.bucket != "pass" and .bucket != "skipping")
+            | select(.bucket != "pending" or ((.name | IN($optional[])) | not))]'
+}
+
+if [ "$BEST_EFFORT" = "[]" ]; then
+    gh pr checks --watch --fail-fast || checks_failed
+else
+    # `--watch` cannot leave a check out, and a sleeping Mac's would hold it forever.
+    while :; do
+        BAD=$(not_green)
+        if printf '%s' "$BAD" | jq -e 'any(.[]; .bucket != "pending")' >/dev/null; then
+            checks_failed
+        fi
+        [ "$BAD" = "[]" ] && break
+        sleep "$POLL"
+    done
+    echo "not waiting for $(printf '%s' "$BEST_EFFORT" | jq -r 'join(", ")'): it runs on a Mac agent that may be asleep."
 fi
 
 # `--watch --fail-fast` exiting 0 is not proof every conclusion has landed: #161 saw it succeed two
 # seconds before CI's FAILURE was recorded.
 # So wait one beat, then read the buckets with `gh --json` without watching.
 sleep "$POLL"
-BAD=$(gh pr checks --json name,bucket \
-    | jq -c '[.[] | select(.bucket != "pass" and .bucket != "skipping")]')
+BAD=$(not_green)
 if [ "$BAD" != "[]" ]; then
     echo >&2
     echo "A check is not green after watching finished. $URL is open and" >&2

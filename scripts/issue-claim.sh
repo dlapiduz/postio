@@ -361,7 +361,7 @@ try:
 except Exception:
     prs = []
 for pr in prs:
-    bad = [c.get("name") for c in pr.get("statusCheckRollup") or []
+    bad = [c.get("name") or c.get("context") for c in pr.get("statusCheckRollup") or []
            if str(c.get("conclusion") or c.get("state") or "").upper() in ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED")]
     if not bad:
         continue

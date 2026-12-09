@@ -78,9 +78,13 @@ if [ "$SKIP_SUITE" = 1 ] && [ "$PUBLISH" = false ]; then
     SUITE=skip
     echo "Suite: skipped on request; this run publishes nothing." >&2
 else
+    # Woodpecker reports the nightly as the commit status ci/woodpecker/nightly; Actions as a run.
+    woodpecker=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/status" \
+        --jq '.statuses[] | select(.context == "ci/woodpecker/nightly") | .state' 2>/dev/null) || woodpecker=""
     green=$(gh api \
         "repos/${GITHUB_REPOSITORY}/actions/workflows/nightly.yml/runs?head_sha=${SHA}&status=success&per_page=1" \
         --jq '.total_count' 2>/dev/null) || green=""
+    [ "$woodpecker" = success ] && green=1
     if [ -n "$green" ] && [ "$green" -gt 0 ] 2>/dev/null; then
         SUITE=skip
         echo "Suite: a green nightly already ran the full suite on ${SHA} — not running it twice." >&2

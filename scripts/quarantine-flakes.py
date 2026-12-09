@@ -22,6 +22,10 @@ What it cannot see: a case that failed and then passed on the flake retry
 inside a job that went green overall -- only failed jobs' logs are read,
 because reading every green job's log costs more than it finds. Only the
 table-driven suites can be held out this way; anything else is reported.
+
+Woodpecker's runs are not read: their logs live on the homelab server
+(https://ci.home.lapiduz.com) behind a token this script does not have.
+Only GitHub Actions history counts, so the window shrinks as Actions retires.
 """
 
 from __future__ import annotations
@@ -230,6 +234,11 @@ def main() -> int:
     ignored = set()
     for _, path in SUITES.values():
         ignored |= ignored_in((ROOT / path).read_text(encoding="utf-8"))
+    print(
+        "note: only GitHub Actions failures are read; Woodpecker's logs need a token for "
+        "https://ci.home.lapiduz.com.",
+        file=sys.stderr,
+    )
     found = candidates(
         gather(arguments.days), ignored, datetime.now(timezone.utc), timedelta(days=arguments.days)
     )
