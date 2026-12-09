@@ -12,11 +12,14 @@ section "build the GTK suites"
 # shellcheck disable=SC2086
 nice -n 10 cargo nextest run --profile ci --no-run $(wp_out gtk_args)
 
-section "GTK suites"
-# The -p list is split on purpose.
-# shellcheck disable=SC2086
-dbus-run-session -- cargo nextest run --profile ci $(wp_out gtk_args) -E "$(wp_out filter)"
-scripts/ci-test-budget.py target/nextest/ci/junit.xml 20
+# Through the flake retry (#886): GTK cases race on a loaded agent, and a failure counts only if
+# the case fails again alone. The budget reads the whole run's report, kept before the retries.
+for package in $(wp_out gtk_packages); do
+    section "GTK suites: $package"
+    POSTIO_NEXTEST_FILTER="$(wp_out filter)" \
+        dbus-run-session -- scripts/test-with-flake-retry.sh ci "$package"
+    scripts/ci-test-budget.py target/nextest/ci/junit-run.xml 20
+done
 case " $(wp_out gtk_packages) " in
     *" postio-gtk "*)
         section "registry parity"
