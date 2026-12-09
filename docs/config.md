@@ -52,7 +52,6 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes; omit for no limit. The store is a cache: it evicts only what is refetchable. |
-| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes. Omit for no limit; the store is a cache and evicts only what is refetchable, never message text or drafts. |
 
 ## `[compose]`
 

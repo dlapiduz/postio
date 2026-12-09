@@ -18,6 +18,7 @@ postio-ffi Intent::DraftReminder
 postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
 postio-ffi Intent::Print # the Mac prints through NSPrintOperation, its own half (#2490)
 postio-ffi Intent::Quit
+postio-ffi Intent::Today # the Mac's third toolbar segment is specs/020 T010, built on a Mac
 postio-tui Intent::CatchUp # the terminal app does not draw the brief yet
 postio-gtk Input::CaptureDue
 postio-gtk Input::CaptureFilter

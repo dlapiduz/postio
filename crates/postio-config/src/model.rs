@@ -32,6 +32,7 @@ pub struct FocusModel {
     pub today_order: bool,
     #[serde(default)]
     pub orders: bool,
+    #[serde(default = "crate::yes")]
     pub image_description: bool,
     #[serde(default)]
     pub vision: bool,
