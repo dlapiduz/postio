@@ -118,7 +118,9 @@ maintainer's decision (FR-071).
   cap rises to 250,000; full-text results are drawn at once within the
   budget, and the meaning results join the same list when the scan
   answers, off the UI path, with the cursor's row kept and a late answer
-  for an older query dropped. Counted reads on both steps.
+  for an older query dropped. Counted reads on both steps. On the Mac the
+  page drawn after the last answer carries the ring's new row, which its
+  table takes; a controller test holds that.
 
 ## Slice E: ask your mail (US5; FR-025)
 
