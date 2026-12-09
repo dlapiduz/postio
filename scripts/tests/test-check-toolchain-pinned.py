@@ -24,141 +24,90 @@ CHECK = HERE / "checks" / "check-toolchain-pinned.py"
 
 FAILURES: list[str] = []
 
-WORKFLOW_PINNED = """\
-jobs:
-  build:
-    steps:
-      - name: Install Rust toolchain
-        run: rustup show active-toolchain
+PIPELINE_PINNED = """\
+when:
+  - event: pull_request
+steps:
+  - name: rust
+    image: bash
+    commands:
+      - scripts/woodpecker/run.sh rust
 """
 
-WORKFLOW_FLOATING = """\
-jobs:
-  build:
-    steps:
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+PIPELINE_FLOATING_INLINE = """\
+steps:
+  - name: rust
+    image: bash
+    commands:
+      - rustup default stable
+      - scripts/woodpecker/run.sh rust
 """
 
-WORKFLOW_FLOATING_INLINE = """\
-jobs:
-  build:
-    steps:
-      - name: Install Rust toolchain
-        run: rustup default stable
+PIPELINE_PYTHON_DIRECT = """\
+steps:
+  - name: title
+    image: bash
+    commands:
+      - python3 scripts/commit-msg.py --title "$T"
 """
 
-WORKFLOW_DATED_NIGHTLY = """\
-jobs:
-  fuzz:
-    steps:
-      - name: Install the fuzzing toolchain
-        run: rustup toolchain install nightly-2026-08-24 --profile minimal
+PIPELINE_SCRIPT_BARE = """\
+steps:
+  - name: checks
+    image: bash
+    commands: [scripts/check.sh]
 """
 
-WORKFLOW_BARE_NIGHTLY = """\
-jobs:
-  fuzz:
-    steps:
-      - name: Install the fuzzing toolchain
-        run: rustup toolchain install nightly --profile minimal
+PIPELINE_PATH_FILTER = """\
+when:
+  - event: pull_request
+    path:
+      - "scripts/woodpecker/jobs/hooks.sh"
+      - ".claude/hooks/**"
+steps:
+  - name: hooks
+    image: bash
+    commands:
+      # python3 scripts/old.py ran here once
+      - scripts/woodpecker/run.sh hooks
 """
 
-
-PYTHON_ACTION = """\
-runs:
-  using: composite
-  steps:
-    - id: version
-      shell: bash
-      run: sed -n 's/^python = "\\(.*\\)"/\\1/p' mise.toml
-    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      with:
-        python-version: ${{ steps.version.outputs.version }}
+LIB = """\
+wp_toolchain() {
+    rustup default "$(sed -n 's/^channel *= *"\\(.*\\)"/\\1/p' rust-toolchain.toml)" >/dev/null
+    mise install --quiet --yes
+}
 """
 
-PYTHON_ACTION_LITERAL = """\
-runs:
-  using: composite
-  steps:
-    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      with:
-        python-version: "3.14.7"
+LIB_WITHOUT_MISE = """\
+wp_toolchain() {
+    # mise install used to run here
+    scripts/install-shims.sh
+}
 """
 
-WORKFLOW_PYTHON_BARE = """\
-jobs:
-  checks:
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Checks
-        run: scripts/check.sh
+JOB_FLOATING = """\
+rustup toolchain install stable --profile minimal
+rustup default stable
 """
 
-WORKFLOW_PYTHON_DIRECT = """\
-jobs:
-  checks:
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Checks
-        run: python3 scripts/commit-msg.py --title "$T"
+JOB_DATED_NIGHTLY = """\
+toolchain=nightly-2026-08-24
+rustup toolchain install nightly-2026-08-24 --profile minimal
+cargo +nightly-2026-08-24 fuzz run parse
 """
 
-WORKFLOW_PYTHON_SET_UP = """\
-jobs:
-  checks:
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/python
-      - name: Checks
-        run: |
-          scripts/check.sh
-          python3 scripts/commit-msg.py --title "$T"
-"""
-
-WORKFLOW_PYTHON_BEFORE_CHECKOUT = """\
-jobs:
-  checks:
-    steps:
-      - uses: ./.github/actions/python
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Checks
-        run: scripts/check.sh
-"""
-
-WORKFLOW_PYTHON_NOT_RUN = """\
-jobs:
-  build:
-    steps:
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          key: ${{ hashFiles('scripts/install-nextest.sh') }}
-      - name: Build
-        run: |
-          # scripts/check.sh runs elsewhere
-          cargo build
-"""
-
-WORKFLOW_SETUP_PYTHON_DIRECT = """\
-jobs:
-  checks:
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-      - name: Checks
-        run: scripts/check.sh
-"""
+JOB_BARE_NIGHTLY = "rustup toolchain install nightly --profile minimal\n"
+JOB_LITERAL_VERSION = "rustup default 1.98.0\n"
+JOB_CARGO_STABLE = "cargo +stable build --workspace\n"
+JOB_COMMENTED = "# never `rustup default stable` here: the file decides\ncargo build\n"
 
 
 def build_tree(
-    root: Path, *, toolchain: str | None, workflow: str, manifest: str | None = None,
-    mise: str | None = None, python_action: str | None = None,
+    root: Path, *, toolchain: str | None, pipeline: str, manifest: str | None = None,
+    mise: str | None = None, lib: str | None = LIB, job: str | None = None,
 ) -> None:
-    """A git repository with an optional rust-toolchain.toml and one workflow.
+    """A git repository with an optional rust-toolchain.toml, one pipeline, its library and job.
 
     `manifest` is the workspace `Cargo.toml`. Omitted for the cases that
     predate the MSRV rule, which is correct: with no manifest there is no
@@ -170,34 +119,36 @@ def build_tree(
         (root / "Cargo.toml").write_text(manifest, encoding="utf-8")
     if mise is not None:
         (root / "mise.toml").write_text(mise, encoding="utf-8")
-    workflows = root / ".github" / "workflows"
-    workflows.mkdir(parents=True)
-    if python_action is not None:
-        action = root / ".github" / "actions" / "python"
-        action.mkdir(parents=True)
-        (action / "action.yml").write_text(python_action, encoding="utf-8")
-    (workflows / "ci.yml").write_text(workflow, encoding="utf-8")
+    pipelines = root / ".woodpecker"
+    pipelines.mkdir(parents=True)
+    (pipelines / "ci.yaml").write_text(pipeline, encoding="utf-8")
+    jobs = root / "scripts" / "woodpecker" / "jobs"
+    jobs.mkdir(parents=True)
+    if lib is not None:
+        (root / "scripts" / "woodpecker" / "lib.sh").write_text(lib, encoding="utf-8")
+    if job is not None:
+        (jobs / "rust.sh").write_text(job, encoding="utf-8")
 
 
 def case(
     name: str,
     *,
     toolchain: str | None,
-    workflow: str,
+    pipeline: str = PIPELINE_PINNED,
     expected: int,
     env_toolchain: str | None = None,
     strict: bool = False,
     manifest: str | None = None,
     mise: str | None = None,
-    python_action: str | None = None,
+    lib: str | None = LIB,
+    job: str | None = None,
 ) -> None:
     """Assert the check's verdict on one tree."""
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        build_tree(root, toolchain=toolchain, workflow=workflow, manifest=manifest, mise=mise,
-                   python_action=python_action)
+        build_tree(root, toolchain=toolchain, pipeline=pipeline, manifest=manifest, mise=mise,
+                   lib=lib, job=job)
         scripts = root / "scripts"
-        scripts.mkdir()
         (scripts / CHECK.name).write_bytes(CHECK.read_bytes())
         argv = [sys.executable, str(scripts / CHECK.name)] + (
             ["--strict"] if strict else []
@@ -217,41 +168,29 @@ def main() -> int:
     exact = '[toolchain]\nchannel = "1.98.0"\n'
 
     case(
-        "an exact pin with a workflow that honours it passes",
+        "an exact pin with a pipeline that honours it passes",
         toolchain=exact,
-        workflow=WORKFLOW_PINNED,
         expected=0,
     )
 
     case(
         "no rust-toolchain.toml at all fails",
         toolchain=None,
-        workflow=WORKFLOW_PINNED,
         expected=1,
     )
+    for label, job, expected in (
+        ("a job that installs `stable` fails even with a pin present", JOB_FLOATING, 1),
+        ("a dated nightly is a pin, not a float", JOB_DATED_NIGHTLY, 0),
+        ("a bare nightly is still refused", JOB_BARE_NIGHTLY, 1),
+        ("a literal version in a job is a second pin and fails", JOB_LITERAL_VERSION, 1),
+        ("`cargo +stable` floats and fails", JOB_CARGO_STABLE, 1),
+        ("a selection named only in a comment passes", JOB_COMMENTED, 0),
+    ):
+        case(label, toolchain=exact, job=job, expected=expected)
     case(
-        "a workflow that installs `stable` fails even with a pin present",
+        "a step command `rustup default stable` fails too",
         toolchain=exact,
-        workflow=WORKFLOW_FLOATING,
-        expected=1,
-    )
-    case(
-        "the one-line `run: rustup default stable` fails too",
-        toolchain=exact,
-        workflow=WORKFLOW_FLOATING_INLINE,
-        expected=1,
-    )
-
-    case(
-        "a dated nightly is a pin, not a float",
-        toolchain=exact,
-        workflow=WORKFLOW_DATED_NIGHTLY,
-        expected=0,
-    )
-    case(
-        "a bare nightly is still refused",
-        toolchain=exact,
-        workflow=WORKFLOW_BARE_NIGHTLY,
+        pipeline=PIPELINE_FLOATING_INLINE,
         expected=1,
     )
 
@@ -262,33 +201,29 @@ def main() -> int:
     case(
         "an MSRV older than the pin fails",
         toolchain=exact,
-        workflow=WORKFLOW_PINNED,
         manifest=manifest_with("1.90"),
         expected=1,
     )
     case(
         "an MSRV matching the pin passes",
         toolchain=exact,
-        workflow=WORKFLOW_PINNED,
         manifest=manifest_with("1.98"),
         expected=0,
     )
     case(
         "no rust-version at all passes",
         toolchain=exact,
-        workflow=WORKFLOW_PINNED,
         manifest=manifest_with(None),
         expected=0,
     )
     case(
         "an MSRV of 1.9 against a 1.10 pin fails",
         toolchain='[toolchain]\nchannel = "1.100.0"\n',
-        workflow=WORKFLOW_PINNED,
         manifest=manifest_with("1.9"),
         expected=1,
     )
 
-    # `channel = "stable"` floats like the workflow did, and mise's RUSTUP_TOOLCHAIN beats
+    # `channel = "stable"` floats like `rustup default stable` did, and mise's RUSTUP_TOOLCHAIN beats
     # rust-toolchain.toml (`rust = "latest"` outlived the 1.99 bump).
     for label, mise_toml, expected in (
         ("mise.toml naming rust is a second pin and fails", '[tools]\npython = "3.14.7"\nrust = "latest"\n', 1),
@@ -296,28 +231,25 @@ def main() -> int:
         ("mise.toml without rust passes", '[tools]\npython = "3.14.7"\n', 0),
         ("rust named only in a comment passes", '# Rust: rust-toolchain.toml owns it\n[tools]\njq = "1.8.1"\n', 0),
     ):
-        case(label, toolchain=exact, workflow=WORKFLOW_PINNED, expected=expected, mise=mise_toml)
+        case(label, toolchain=exact, expected=expected, mise=mise_toml)
 
     for floating in ("stable", "beta", "nightly", "1.98"):
         expected = 0 if floating == "1.98" else 1
         case(
             f'channel = "{floating}" is {"accepted" if expected == 0 else "refused"}',
             toolchain=f'[toolchain]\nchannel = "{floating}"\n',
-            workflow=WORKFLOW_PINNED,
-            expected=expected,
+                expected=expected,
         )
 
     case(
         "a mismatched RUSTUP_TOOLCHAIN warns but passes",
         toolchain=exact,
-        workflow=WORKFLOW_PINNED,
         env_toolchain="1.97.1",
         expected=0,
     )
     case(
         "a mismatched RUSTUP_TOOLCHAIN fails under --strict",
         toolchain=exact,
-        workflow=WORKFLOW_PINNED,
         env_toolchain="1.97.1",
         strict=True,
         expected=1,
@@ -325,25 +257,21 @@ def main() -> int:
     case(
         "a RUSTUP_TOOLCHAIN that agrees with the pin is not a skew",
         toolchain=exact,
-        workflow=WORKFLOW_PINNED,
         env_toolchain="1.98.0-x86_64-unknown-linux-gnu",
         strict=True,
         expected=0,
     )
 
     mise_py = '[tools]\npython = "3.14.7"\n'
-    for label, workflow, action, expected in (
-        ("a job running scripts/ without the python action fails", WORKFLOW_PYTHON_BARE, PYTHON_ACTION, 1),
-        ("a job running python3 without the python action fails", WORKFLOW_PYTHON_DIRECT, PYTHON_ACTION, 1),
-        ("a job that sets the python action up passes", WORKFLOW_PYTHON_SET_UP, PYTHON_ACTION, 0),
-        ("the python action before the checkout fails", WORKFLOW_PYTHON_BEFORE_CHECKOUT, PYTHON_ACTION, 1),
-        ("scripts/ in a cache key or a comment needs nothing", WORKFLOW_PYTHON_NOT_RUN, None, 0),
-        ("a job using actions/setup-python itself fails", WORKFLOW_SETUP_PYTHON_DIRECT, PYTHON_ACTION, 1),
-        ("a python action with a literal version fails", WORKFLOW_PYTHON_SET_UP, PYTHON_ACTION_LITERAL, 1),
-        ("a workflow using the action when it is missing fails", WORKFLOW_PYTHON_SET_UP, None, 1),
+    for label, pipeline, lib, expected in (
+        ("a step running python3 directly fails", PIPELINE_PYTHON_DIRECT, LIB, 1),
+        ("a step running scripts/ outside run.sh fails", PIPELINE_SCRIPT_BARE, LIB, 1),
+        ("a step through run.sh passes", PIPELINE_PINNED, LIB, 0),
+        ("scripts/ in a path filter or a comment needs nothing", PIPELINE_PATH_FILTER, LIB, 0),
+        ("a library that no longer runs mise install fails", PIPELINE_PINNED, LIB_WITHOUT_MISE, 1),
+        ("pipelines without the library fail", PIPELINE_PINNED, None, 1),
     ):
-        case(label, toolchain=exact, workflow=workflow, expected=expected,
-             mise=mise_py, python_action=action)
+        case(label, toolchain=exact, pipeline=pipeline, lib=lib, expected=expected, mise=mise_py)
 
     for failure in FAILURES:
         print(f"FAIL {failure}", file=sys.stderr)

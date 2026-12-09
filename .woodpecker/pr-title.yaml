@@ -1,0 +1,21 @@
+# The PR title as the squash subject (scripts/woodpecker/jobs/pr-title.sh). A title edit arrives as
+# pull_request_metadata.
+when:
+  - event: [pull_request, pull_request_metadata]
+
+labels:
+  platform: linux/amd64
+
+# Jobs build in a persistent checkout (scripts/woodpecker/lib.sh); this one only needs the scripts.
+clone:
+  - name: clone
+    image: woodpeckerci/plugin-git
+    settings:
+      depth: 1
+      lfs: false
+
+steps:
+  - name: pr-title
+    image: postio-ci:latest
+    commands:
+      - scripts/woodpecker/run.sh pr-title --light

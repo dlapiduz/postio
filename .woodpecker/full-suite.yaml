@@ -1,0 +1,29 @@
+# Runs on the homelab's Woodpecker agent, in a container from its postio-ci image (Docker backend).
+# The job is scripts/woodpecker/jobs/full-suite.sh. A manual run selects it with the variable WORKFLOW=full-suite.
+when:
+  # Pull requests: only a batch (label `batch`) runs the full checks; lane PRs get checks + pr-title.
+  - event: pull_request
+    evaluate: '"batch" in split(CI_COMMIT_PULL_REQUEST_LABELS, ",")'
+  - event: pull_request_metadata
+    evaluate: 'CI_PIPELINE_EVENT_REASON contains "label" && "batch" in split(CI_COMMIT_PULL_REQUEST_LABELS, ",")'
+  - event: push
+    branch: "gh-readonly-queue/**"
+  - event: manual
+    evaluate: 'WORKFLOW == "full-suite"'
+
+labels:
+  platform: linux/amd64
+
+# Jobs build in a persistent checkout (scripts/woodpecker/lib.sh); this one only needs the scripts.
+clone:
+  - name: clone
+    image: woodpeckerci/plugin-git
+    settings:
+      depth: 1
+      lfs: false
+
+steps:
+  - name: full-suite
+    image: postio-ci:latest
+    commands:
+      - scripts/woodpecker/run.sh full-suite --light

@@ -4,8 +4,8 @@
 # ${POSTIO_TOOLS_DIR:-~/.local/share/postio-tools}/<cargo-tool>/<version>/bin/ and
 # ~/.cargo/bin/<cargo-tool> becomes `cargo-tool-shim.sh`, which reads the pin from the checkout it
 # runs in. `cargo nextest` is looked up on PATH as `cargo-nextest`, so callers need no cooperation;
-# mise cannot pin nextest and aliases cannot name per-commit versions. CI (GITHUB_ACTIONS set) keeps
-# the plain install, with no shim, so ci.yml's cache keyed on the install script is unchanged.
+# mise cannot pin nextest and aliases cannot name per-commit versions. Woodpecker's agent is a
+# persistent machine like a workstation and gets the shims; GITHUB_ACTIONS keeps the plain install.
 
 PT_LIB=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 

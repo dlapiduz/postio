@@ -1,0 +1,24 @@
+# Runs on the homelab's Woodpecker agent, in a container from its postio-ci image (Docker backend).
+# The job is scripts/woodpecker/jobs/mutants.sh. A manual run selects it with the variable WORKFLOW=mutants.
+when:
+  - event: cron
+    cron: mutants
+  - event: manual
+    evaluate: 'WORKFLOW == "mutants"'
+
+labels:
+  platform: linux/amd64
+
+# Jobs build in a persistent checkout (scripts/woodpecker/lib.sh); this one only needs the scripts.
+clone:
+  - name: clone
+    image: woodpeckerci/plugin-git
+    settings:
+      depth: 1
+      lfs: false
+
+steps:
+  - name: mutants
+    image: postio-ci:latest
+    commands:
+      - scripts/woodpecker/run.sh mutants

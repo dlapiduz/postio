@@ -19,10 +19,13 @@ CI, on a lint nobody wrote.
    channel. ``stable`` in that file floats exactly like ``rustup default
    stable`` did; the point of the pin is that a compiler change becomes a
    commit somebody made on purpose.
-2. No GitHub workflow selects a toolchain of its own. A ``rustup default
-   stable`` anywhere in ``.github/workflows`` silently wins over the file for
-   that job, which is the bug this check exists to prevent -- reintroduced in
-   one line, in a file nobody re-reads.
+2. No CI pipeline selects a toolchain of its own. A ``rustup default
+   stable`` (or ``cargo +stable``) in ``.woodpecker/`` or
+   ``scripts/woodpecker/`` silently wins over the file for that job, which is
+   the bug this check exists to prevent -- reintroduced in one line, in a file
+   nobody re-reads. A literal version there is refused too: it is a second
+   pin. Selecting the file's own channel through a variable is how
+   ``scripts/woodpecker/lib.sh`` gives sandboxes a default, and passes.
 3. ``rust-version`` in the workspace manifest does not claim an MSRV older
    than the pinned compiler. The manifest said ``1.90`` while the pin said
    ``1.98``, so nothing had ever built this workspace on 1.90 and the claim
@@ -39,13 +42,13 @@ CI, on a lint nobody wrote.
    after the 1.99 bump. mise.toml's own header already said it must not.
 
 5. CI runs the repository's Python from ``mise.toml``. The checks are Python
-   scripts and ``mise.toml`` pins the interpreter, but a workflow that calls
-   ``python3`` gets whatever the runner image ships, so local and CI could
-   disagree about the language the gates are written in -- the compiler bug
-   again, one layer up. Every job that runs a repository script or ``python``
-   must use ``./.github/actions/python`` after its checkout; that composite
-   action reads the version from ``mise.toml`` and is the only place allowed
-   to name ``actions/setup-python``, so the version is written once.
+   scripts and ``mise.toml`` pins the interpreter, but a pipeline step that
+   calls ``python3`` directly gets whatever the agent has, so local and CI
+   could disagree about the language the gates are written in -- the compiler
+   bug again, one layer up. Every Woodpecker step that runs a repository
+   script or ``python`` goes through ``scripts/woodpecker/run.sh``, whose
+   ``lib.sh`` runs ``mise install`` from ``mise.toml``, so the version is
+   written once.
 
 # What this check cannot see, and what to do about it
 
@@ -63,7 +66,7 @@ enforced locally. See ``docs/archive/engineering-notes.md``.
 
 # Exit status
 
-0 clean, 1 the pin is missing or a workflow overrides it, 2 could not run.
+0 clean, 1 the pin is missing or a pipeline overrides it, 2 could not run.
 """
 
 from __future__ import annotations
@@ -147,108 +150,103 @@ def mise_pins_rust(root: Path) -> int | None:
     return None if match is None else text[: match.start()].count("\n") + 1
 
 
+# Selecting a toolchain on a CI line: `rustup default|toolchain install|override set <arg>` or
+# `cargo +<arg>`. The argument decides: a channel floats, a literal version is a second pin.
+SELECTS = re.compile(
+    r"\b(?:rustup\s+(?:default|toolchain\s+install|override\s+set)\s+|cargo\s+\+)"
+    r"[\"']?([A-Za-z0-9.\-]+)"
+)
+DATED_NIGHTLY = re.compile(r"^nightly-\d{4}-\d{2}-\d{2}$")
+VERSION = re.compile(r"^\d+\.\d+")
+
+
+def ci_files(root: Path) -> list[Path]:
+    """The Woodpecker pipelines and the scripts their steps run."""
+    pipelines = root / ".woodpecker"
+    scripts = root / "scripts" / "woodpecker"
+    return (
+        sorted(pipelines.glob("*.yml"))
+        + sorted(pipelines.glob("*.yaml"))
+        + sorted(scripts.rglob("*.sh"))
+    )
+
+
 def floating_workflows(root: Path) -> list[str]:
-    """Workflow lines that pick a toolchain instead of honouring the file."""
+    """CI lines that pick a toolchain instead of honouring the file."""
     offenders: list[str] = []
-    workflows = root / ".github" / "workflows"
-    for path in sorted(workflows.glob("*.yml")) + sorted(workflows.glob("*.yaml")):
-        text = path.read_text(encoding="utf-8")
-        for match in FLOATING.finditer(text):
-            line = text[: match.start()].count("\n") + 1
-            offenders.append(f"{path.relative_to(root)}:{line}: {match.group(0).strip()}")
+    for path in ci_files(root):
+        rel = path.relative_to(root)
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if line.lstrip().startswith("#"):
+                continue
+            for match in SELECTS.finditer(line):
+                arg = match.group(1)
+                if arg in ("stable", "beta", "nightly"):
+                    offenders.append(f"{rel}:{number}: {match.group(0).strip()} floats")
+                elif VERSION.match(arg) and not DATED_NIGHTLY.match(arg):
+                    offenders.append(
+                        f"{rel}:{number}: {match.group(0).strip()} is a second pin"
+                    )
     return offenders
 
 
-PYTHON_ACTION = "./.github/actions/python"
-
-# Running the repository's Python in a `run:` body: the interpreter, a `.py` script, or any script
-# under `scripts/`; a cache key or `with:` value is not one.
+# Running the repository's Python in a step command: the interpreter, a `.py` script, or any
+# script under `scripts/`.
 RUNS_PYTHON = re.compile(
     r"\bpython3?\b|\.py\b|(?<![\w./-])scripts/\w|\.claude/hooks"
 )
-JOB_HEAD = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
-RUN_LINE = re.compile(r"^(\s*)(?:-\s+)?run:\s*(.*)$")
+RUNNER = "scripts/woodpecker/run.sh"
+COMMANDS = re.compile(r"^(\s*)commands:\s*(.*)$")
 
 
-def jobs_of(text: str) -> list[tuple[str, int, list[str]]]:
-    """`(name, first line number, lines)` for each job in a workflow."""
+def step_commands(text: str) -> list[tuple[int, str]]:
+    """`(line number, text)` of every step command in a pipeline, comments dropped."""
     lines = text.splitlines()
-    jobs: list[tuple[str, int, list[str]]] = []
-    in_jobs = False
-    for number, line in enumerate(lines, start=1):
-        if line.startswith("jobs:"):
-            in_jobs = True
-        elif in_jobs and line and not line.startswith((" ", "#")):
-            in_jobs = False
-        head = JOB_HEAD.match(line) if in_jobs else None
-        if head:
-            jobs.append((head.group(1), number, []))
-        elif jobs and in_jobs:
-            jobs[-1][2].append(line)
-    return jobs
-
-
-def run_bodies(lines: list[str]) -> str:
-    """The text of every `run:` step in a job, comment lines dropped."""
-    bodies: list[str] = []
+    found: list[tuple[int, str]] = []
     index = 0
     while index < len(lines):
-        found = RUN_LINE.match(lines[index])
+        head = COMMANDS.match(lines[index])
         index += 1
-        if not found:
+        if not head:
             continue
-        indent, rest = len(found.group(1)), found.group(2)
-        if rest.strip() and rest.strip()[0] not in "|>":
-            bodies.append(rest)
+        indent, rest = len(head.group(1)), head.group(2).strip()
+        if rest:
+            found.append((index, rest))
             continue
         while index < len(lines) and (
             not lines[index].strip() or len(lines[index]) - len(lines[index].lstrip()) > indent
         ):
-            bodies.append(lines[index])
+            if lines[index].strip() and not lines[index].lstrip().startswith("#"):
+                found.append((index + 1, lines[index]))
             index += 1
-    return "\n".join(b for b in bodies if not b.lstrip().startswith("#"))
+    return found
 
 
 def python_problems(root: Path) -> list[str]:
-    """Rule 5: workflow jobs that run Python must set it up from mise.toml."""
+    """Rule 5: pipeline steps that run Python must go through run.sh, which uses mise.toml."""
     problems: list[str] = []
-    workflows = root / ".github" / "workflows"
-    uses_action = False
-    for path in sorted(workflows.glob("*.yml")) + sorted(workflows.glob("*.yaml")):
+    pipelines = root / ".woodpecker"
+    paths = sorted(pipelines.glob("*.yml")) + sorted(pipelines.glob("*.yaml"))
+    for path in paths:
         rel = path.relative_to(root)
-        text = path.read_text(encoding="utf-8")
-        for match in re.finditer(r"^\s*(?:-\s+)?uses:\s*actions/setup-python@", text, re.MULTILINE):
-            line = text[: match.start()].count("\n") + 1
-            problems.append(
-                f"{rel}:{line}: names actions/setup-python; use {PYTHON_ACTION}, "
-                f"which reads the version from mise.toml"
-            )
-        for name, first, lines in jobs_of(text):
-            body = "\n".join(lines)
-            has_action = PYTHON_ACTION in body
-            uses_action = uses_action or has_action
-            if has_action:
-                at = body.index(PYTHON_ACTION)
-                checkout = body.find("actions/checkout@")
-                if checkout > at:
-                    problems.append(
-                        f"{rel}: job `{name}` sets Python up before its checkout, "
-                        f"so mise.toml is not there to read"
-                    )
-            elif RUNS_PYTHON.search(run_bodies(lines)):
+        for number, command in step_commands(path.read_text(encoding="utf-8")):
+            if RUNS_PYTHON.search(command) and RUNNER not in command:
                 problems.append(
-                    f"{rel}:{first}: job `{name}` runs Python from the runner image; "
-                    f"add `- uses: {PYTHON_ACTION}` after its checkout"
+                    f"{rel}:{number}: runs Python outside {RUNNER}; run the job through it, "
+                    f"which sets Python up from mise.toml"
                 )
-    action = root / PYTHON_ACTION[2:] / "action.yml"
-    if uses_action and not action.is_file():
-        problems.append(f"{action.relative_to(root)} is missing")
-    elif action.is_file():
-        text = action.read_text(encoding="utf-8")
-        if "mise.toml" not in text or re.search(r"python-version:\s*[\"']?\d", text):
+    library = root / "scripts" / "woodpecker" / "lib.sh"
+    if paths:
+        live = []
+        if library.is_file():
+            live = [
+                line for line in library.read_text(encoding="utf-8").splitlines()
+                if not line.lstrip().startswith("#")
+            ]
+        if not any("mise install" in line for line in live):
             problems.append(
-                f"{action.relative_to(root)} must read the version from mise.toml, "
-                f"not carry one of its own"
+                f"{library.relative_to(root)} must run `mise install`, so CI's Python is "
+                f"mise.toml's"
             )
     return problems
 
@@ -287,8 +285,8 @@ def main() -> int:
     offenders = floating_workflows(root)
     if offenders:
         print(
-            f"toolchain check FAILED: {len(offenders)} workflow step(s) select a "
-            f"floating toolchain, which wins over rust-toolchain.toml ({pinned}):",
+            f"toolchain check FAILED: {len(offenders)} CI line(s) select a "
+            f"toolchain, which wins over rust-toolchain.toml ({pinned}):",
             file=sys.stderr,
         )
         for offender in offenders:
@@ -327,7 +325,7 @@ def main() -> int:
     python = python_problems(root)
     if python:
         print(
-            f"toolchain check FAILED: {len(python)} workflow Python problem(s). "
+            f"toolchain check FAILED: {len(python)} CI Python problem(s). "
             f"mise.toml pins the interpreter the checks run on, and CI must "
             f"use it:",
             file=sys.stderr,
