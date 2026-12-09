@@ -307,7 +307,15 @@ impl Actions {
         if let Some(changed) = self.calendar_verb(command).await? {
             events.emit(Event::CalendarChanged);
             if recording.records().await {
-                let entry = UndoEntry::bulk(changed.kind, 1, changed.inverse);
+                let mut entry = UndoEntry::bulk(changed.kind, 1, changed.inverse);
+                if let Command::SaveEvent {
+                    event: None,
+                    fields: Some(fields),
+                    ..
+                } = command
+                {
+                    entry = entry.naming(fields.title.clone());
+                }
                 self.record_undo(entry, changed.lasts, events).await;
             }
             return Ok(());

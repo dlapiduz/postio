@@ -804,6 +804,13 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::ComingUp { now, stamp } => Reply::Coming {
+            stamp,
+            answer: client
+                .coming_up(now)
+                .await
+                .map_err(|error| error.to_string()),
+        },
         Request::TodayOrder { stamp, messages } => Reply::TodayOrder {
             stamp,
             order: client

@@ -116,6 +116,7 @@ fn screen(needs: &[NeedsYou], events: &[AgendaEntry]) -> today::TodayScreen {
         follow_ups: &[],
         readings: &Default::default(),
         brief: None,
+        coming: &[],
     })
 }
 
@@ -209,7 +210,17 @@ fn an_event_says_when_it_is_and_whether_it_overlaps_another() {
 fn the_cursor_is_one_row_across_both_parts() {
     let needs = [mail(1, MarkerKind::Question), mail(2, MarkerKind::Todo)];
     let events = [event(3, "Vendor call", at(7, 15, 0), 45)];
-    let rows = today::row_count(&needs, &events, &[], &[], &[], None, now(), &TimeZone::UTC);
+    let rows = today::row_count(
+        &needs,
+        &events,
+        &[],
+        &[],
+        &[],
+        &[],
+        None,
+        now(),
+        &TimeZone::UTC,
+    );
     assert_eq!(rows, 3);
 
     let screen = today::screen(&today::Inputs {
@@ -224,6 +235,7 @@ fn the_cursor_is_one_row_across_both_parts() {
         follow_ups: &[],
         readings: &Default::default(),
         brief: None,
+        coming: &[],
         loaded: true,
     });
     let ringed: Vec<&str> = screen
@@ -256,6 +268,7 @@ fn a_row_carries_the_models_why_only_when_it_has_one() {
         follow_ups: &[],
         readings: &Default::default(),
         brief: None,
+        coming: &[],
     });
     let shown = &part(&screen, PartKind::NeedsYou).rows;
     let said: Vec<Option<&str>> = shown.iter().map(|row| row.why.as_deref()).collect();
@@ -289,6 +302,7 @@ fn with_orders(orders: &[postio_model::Order]) -> today::TodayScreen {
         follow_ups: &[],
         readings: &Default::default(),
         brief: None,
+        coming: &[],
     })
 }
 
@@ -334,7 +348,17 @@ fn the_ring_walks_on_into_the_orders() {
     let events = [event(3, "Vendor call", at(7, 15, 0), 45)];
     let orders = [parcel(1, postio_model::OrderStatus::Shipped, Some("4821"))];
     assert_eq!(
-        today::row_count(&[], &events, &orders, &[], &[], None, now(), &TimeZone::UTC),
+        today::row_count(
+            &[],
+            &events,
+            &orders,
+            &[],
+            &[],
+            &[],
+            None,
+            now(),
+            &TimeZone::UTC
+        ),
         2
     );
 }
@@ -359,6 +383,7 @@ fn what_the_mail_says_about_arrival_follows_the_status() {
         follow_ups: &[],
         readings: &readings,
         brief: None,
+        coming: &[],
     });
     assert_eq!(
         part(&screen, PartKind::OnTheWay).rows[0].detail,
@@ -390,6 +415,7 @@ fn with_bills(bills: &[postio_model::Bill]) -> today::TodayScreen {
         follow_ups: &[],
         readings: &Default::default(),
         brief: None,
+        coming: &[],
     })
 }
 
@@ -443,7 +469,7 @@ fn the_ring_walks_on_into_the_bills() {
         jiff::civil::date(2026, 12, 24),
     )];
     assert_eq!(
-        today::row_count(&[], &[], &[], &bills, &[], None, now(), &TimeZone::UTC),
+        today::row_count(&[], &[], &[], &bills, &[], &[], None, now(), &TimeZone::UTC),
         1
     );
 }
@@ -483,6 +509,7 @@ fn with_brief(brief: Option<&today::Brief>, cursor: Option<usize>) -> today::Tod
         follow_ups: &[],
         readings: &Default::default(),
         brief,
+        coming: &[],
     })
 }
 
@@ -526,6 +553,7 @@ fn with_no_brief_there_is_no_part_and_the_rows_count_the_same_way() {
             &[],
             &[],
             &[],
+            &[],
             None,
             now(),
             &TimeZone::UTC
@@ -536,6 +564,7 @@ fn with_no_brief_there_is_no_part_and_the_rows_count_the_same_way() {
     assert_eq!(
         today::row_count(
             &[mail(1, MarkerKind::Question)],
+            &[],
             &[],
             &[],
             &[],
@@ -580,7 +609,17 @@ fn a_long_brief_shows_a_few_lines_and_a_row_for_the_rest_so_the_other_parts_stay
     assert_eq!(last.key, RowKey::BriefMore);
     assert_eq!(last.title, "3 more lines");
     assert_eq!(
-        today::row_count(&[], &[], &[], &[], &[], Some(&brief), now(), &TimeZone::UTC),
+        today::row_count(
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            Some(&brief),
+            now(),
+            &TimeZone::UTC
+        ),
         today::BRIEF_SHOWN + 1
     );
 }
@@ -614,6 +653,7 @@ fn with_follow_ups(waits: &[postio_model::today::FollowUp]) -> today::TodayScree
         follow_ups: waits,
         readings: &Default::default(),
         brief: None,
+        coming: &[],
     })
 }
 
@@ -640,6 +680,7 @@ fn follow_ups_are_a_part_of_questions_still_unanswered_and_hidden_while_none_wai
             &[],
             &[],
             &[waiting(7, "x", "Grace", at(4, 10, 0))],
+            &[],
             None,
             now(),
             &TimeZone::UTC
@@ -678,4 +719,85 @@ fn a_follow_up_dates_what_was_sent_one_way_however_old_it_is() {
             "To Grace \u{b7} sent Tue 30 Dec 2025",
         ]
     );
+}
+
+fn booked(message: i64, title: &str, day: i8, place: &str) -> postio_model::today::ComingUp {
+    postio_model::today::ComingUp {
+        message: MessageId::new(message),
+        title: title.to_owned(),
+        start: at(day, 9, 30),
+        place: place.to_owned(),
+    }
+}
+
+fn with_coming(coming: &[postio_model::today::ComingUp]) -> today::TodayScreen {
+    today::screen(&today::Inputs {
+        needs: &[],
+        events: &[],
+        now: now(),
+        zone: &TimeZone::UTC,
+        cursor: None,
+        loaded: true,
+        whys: &Default::default(),
+        orders: &[],
+        bills: &[],
+        follow_ups: &[],
+        readings: &Default::default(),
+        brief: None,
+        coming,
+    })
+}
+
+#[test]
+fn coming_up_is_a_part_only_while_something_falls_in_the_week() {
+    let quiet = with_coming(&[]);
+    assert!(quiet.parts.iter().all(|p| p.kind != PartKind::ComingUp));
+    let busy = with_coming(&[booked(5, "Flight to Lisbon", 12, "Gate 4")]);
+    assert_eq!(busy.parts.last().map(|p| p.kind), Some(PartKind::ComingUp));
+}
+
+#[test]
+fn a_booking_says_what_when_and_where_and_offers_to_add_it() {
+    let screen = with_coming(&[booked(5, "Flight to Lisbon", 12, "Gate 4")]);
+    let row = &part(&screen, PartKind::ComingUp).rows[0];
+    assert_eq!(row.title, "Flight to Lisbon");
+    assert_eq!(row.detail, "Sat 12 Dec 09:30 \u{b7} Gate 4");
+    assert_eq!(row.mark, "Add to calendar");
+    assert_eq!(row.key, RowKey::Coming(MessageId::new(5)));
+}
+
+#[test]
+fn the_soonest_booking_comes_first_and_only_the_week_ahead_shows() {
+    let screen = with_coming(&[
+        booked(1, "Later", 13, ""),
+        booked(2, "Sooner", 11, ""),
+        booked(3, "Too far", 25, ""),
+    ]);
+    let titles: Vec<_> = part(&screen, PartKind::ComingUp)
+        .rows
+        .iter()
+        .map(|row| row.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Sooner", "Later"]);
+}
+
+#[test]
+fn on_a_booking_the_footer_names_what_return_does() {
+    let keymap = postio_core::Keymap::resolve_on(
+        &postio_config::KeyBindings::default(),
+        postio_config::paths::Platform::Freedesktop,
+    );
+    let key = today::RowKey::Coming(MessageId::new(5));
+    let on_booking = today::footer(&keymap, Some(&key));
+    let open = on_booking
+        .iter()
+        .find(|hint| hint.key == "Return")
+        .expect("a key for Return");
+    assert_eq!(open.label, "open to add to calendar");
+    let elsewhere = today::footer(&keymap, None);
+    let open = elsewhere
+        .iter()
+        .find(|hint| hint.key == "Return")
+        .expect("a key for Return");
+    assert_eq!(open.label, "open");
 }

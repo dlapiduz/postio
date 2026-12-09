@@ -249,6 +249,7 @@ impl Req {
             Req::ComposeCheck { .. } => "ComposeCheck",
             Req::RulesFromWords(_) => "RulesFromWords",
             Req::EventFromProse(_) => "EventFromProse",
+            Req::ComingUp(_) => "ComingUp",
             Req::ContactFromSignature(_) => "ContactFromSignature",
             Req::SaveFilterRules(_) => "SaveFilterRules",
             Req::UnsaveFilterRules(_) => "UnsaveFilterRules",
@@ -2311,6 +2312,18 @@ impl Client {
             Req::EventFromProse(message),
             "an event from a message",
             only!(Resp::EventFromProse),
+        )
+        .await
+    }
+
+    pub async fn coming_up(
+        &self,
+        now: jiff::Timestamp,
+    ) -> Result<Vec<postio_model::today::ComingUp>, StoreError> {
+        self.read(
+            Req::ComingUp(now),
+            "what is coming up",
+            only!(Resp::ComingUp),
         )
         .await
     }

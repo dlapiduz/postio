@@ -1967,6 +1967,9 @@ impl Inner {
             Req::RulesFromWords(sentence) => focus::rules::from_words(self, sentence)
                 .await
                 .map_or_else(Resp::Failed, Resp::RulesFromWords),
+            Req::ComingUp(now) => focus::event::coming_up(self, now)
+                .await
+                .map_or_else(Resp::Failed, Resp::ComingUp),
             Req::EventFromProse(message) => focus::event::from_prose(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::EventFromProse),
