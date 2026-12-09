@@ -1304,6 +1304,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::SuggestSubject,
+        title: "Suggest a subject",
+        default_binding: "mod+shift+j",
+        alternate_bindings: &["alt+j"],
+        contexts: Context::Composer.as_set(),
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::QuoteBlock,
         title: "Quote block",
         default_binding: "mod+shift+9",

@@ -1930,11 +1930,21 @@ button.focus-compose-detach {
 
 .focus-compose .postio-compose-warning,
 .focus-compose .postio-compose-tracking-notice,
+.focus-compose .postio-compose-note,
+.focus-compose .postio-compose-suggestion-keys,
 .focus-compose-surface .postio-compose-warning,
-.focus-compose-surface .postio-compose-tracking-notice {
+.focus-compose-surface .postio-compose-tracking-notice,
+.focus-compose-surface .postio-compose-note,
+.focus-compose-surface .postio-compose-suggestion-keys {
   padding: 4px 0;
   font-size: var(--postio-text-small);
   color: var(--postio-ink-secondary);
+}
+
+.focus-compose .postio-compose-suggestion,
+.focus-compose-surface .postio-compose-suggestion {
+  padding: 2px 0 6px 0;
+  margin-left: 64px;
 }
 
 .focus-compose-label-chip {

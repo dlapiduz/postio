@@ -1947,6 +1947,17 @@ impl Inner {
             Req::OrderReading(orders) => focus::order_reading(self, orders)
                 .await
                 .map_or_else(Resp::Failed, Resp::OrderReading),
+            Req::ComposeCheck {
+                account,
+                text,
+                answering,
+                attached,
+            } => Resp::ComposeCheck(
+                focus::compose_check(self, account, text, answering, attached).await,
+            ),
+            Req::ComposeSubject { account, text } => {
+                Resp::ComposeSubject(focus::compose_subject(self, account, text).await)
+            }
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),

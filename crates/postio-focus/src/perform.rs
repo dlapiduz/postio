@@ -753,6 +753,32 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         ),
+        Request::ComposeCheck {
+            composition,
+            token,
+            account,
+            text,
+            answering,
+            attached,
+        } => Reply::ComposeCheck {
+            composition,
+            token,
+            note: client
+                .compose_check(account, text, answering, attached)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::ComposeSubject {
+            composition,
+            account,
+            text,
+        } => Reply::ComposeSubject {
+            composition,
+            subject: client
+                .compose_subject(account, text)
+                .await
+                .map_err(|error| error.to_string()),
+        },
         Request::CalendarRange { from, to, stamp } => Reply::CalendarRange {
             stamp,
             answer: client

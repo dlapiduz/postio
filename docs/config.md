@@ -52,6 +52,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes; omit for no limit. The store is a cache: it evicts only what is refetchable. |
+| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes. Omit for no limit; the store is a cache and evicts only what is refetchable, never message text or drafts. |
 
 ## `[compose]`
 
@@ -87,7 +88,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 Focus's settings: what it files away, what it holds into digests, and the model and vault it may use. The desktop app and the terminal read them; the macOS app reads none. The contract they are built to is [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).
 
-Focus writes to this file itself (restoring a sender, stopping a marker kind, making or removing a digest rule), the way the settings window saves: what it does not own is kept as written. A running app picks the change up as it would an edit in `$EDITOR`.
+Focus writes to this file itself, as the settings window does, and keeps what it does not own as written. A running app picks up a change as it would an edit in `$EDITOR`.
 
 Every table below, filled in:
 
@@ -191,6 +192,8 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `follow_ups` | boolean | `false` | Bring back a sent question nobody answered. |
 | `scam_warnings` | boolean | `false` | Warn when a stranger asks for a password or payment. |
 | `gist` | boolean | `false` | A one-line gist under a long message's subject. |
+| `compose_subject` | boolean | `true` | Suggest subjects. |
+| `compose_checks` | boolean | `true` | Flag missing attachments, unanswered questions. |
 
 **Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. It uses the model you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app.
 

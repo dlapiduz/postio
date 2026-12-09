@@ -502,6 +502,16 @@ pub enum Req {
     DismissWarning(MessageId),
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
+    ComposeSubject {
+        account: postio_model::AccountId,
+        text: String,
+    },
+    ComposeCheck {
+        account: postio_model::AccountId,
+        text: String,
+        answering: Option<MessageId>,
+        attached: bool,
+    },
     RulesFromWords(String),
     EventFromProse(MessageId),
     ContactFromSignature(MessageId),
@@ -708,6 +718,13 @@ pub struct Watched {
     pub gist: Option<String>,
 }
 
+/// Each with the sentence of the draft or the message that it rests on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComposeNote {
+    Attachment(String),
+    Unanswered(String),
+}
+
 /// Queries in the one language, never text a model wrote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LikeThisRule {
@@ -856,6 +873,8 @@ pub enum Resp {
     Surfaced(Vec<postio_model::listing::Surfaced>),
     DigestPreview(DigestPreview),
     DigestLikeThis(Option<LikeThisRule>),
+    ComposeSubject(Option<String>),
+    ComposeCheck(Option<ComposeNote>),
     RulesFromWords(Option<RulesProposal>),
     EventFromProse(Option<EventProposal>),
     ContactFromSignature(Option<ContactProposal>),

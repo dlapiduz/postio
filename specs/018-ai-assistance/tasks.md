@@ -158,8 +158,8 @@ maintainer's decision (FR-071).
 - [ ] T034 Rewrite a draft or a selection (shorter, friendlier, more formal,
   spelling and grammar), beside the draft until `Tab`.
 - [ ] T035 Short replies for a message that asks one simple thing.
-- [ ] T036 A subject from the body.
-- [ ] T037 Checks before sending (a missing attachment, an unanswered
+- [x] T036 A subject from the body.
+- [x] T037 Checks before sending (a missing attachment, an unanswered
   question), debounced, never delaying Send (FR-067).
 
 ## Slice I: attachments and media (US9, US12; C4 to C6, C16, C17, C22)

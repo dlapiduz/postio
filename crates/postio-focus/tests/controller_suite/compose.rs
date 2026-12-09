@@ -1198,3 +1198,318 @@ fn a_choice_that_is_not_there_is_ignored_and_tab_takes_the_first() {
     assert!(shown(&focus.handle_on(Input::UseChoice(5), &rows)).is_empty());
     assert!(!shown(&run(&mut focus, CommandId::UseSuggestion, &rows)).is_empty());
 }
+
+fn with_model(subject: bool) -> postio_config::FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         compose_subject = {subject}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+fn the_draft_wanted(effects: &[Effect]) -> Option<postio_focus::DraftEdit> {
+    shown(effects).into_iter().find_map(|intent| match intent {
+        Intent::ComposerDraftWanted(edit) => Some(edit),
+        _ => None,
+    })
+}
+
+fn written(text: &str) -> Box<postio_model::Draft> {
+    let mut draft = postio_model::Draft::new(AccountId::new(1));
+    draft.body.text = Some(text.to_owned());
+    Box::new(draft)
+}
+
+fn subject_asked(effects: &[Effect]) -> Option<(Ticket, u64, AccountId, String)> {
+    asked(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::ComposeSubject {
+                composition,
+                account,
+                text,
+            } => Some((ticket, composition, account, text)),
+            _ => None,
+        })
+}
+
+fn subject_suggested(effects: &[Effect]) -> Option<(String, String)> {
+    shown(effects).into_iter().find_map(|intent| match intent {
+        Intent::SubjectSuggested { text, source } => Some((text, source)),
+        _ => None,
+    })
+}
+
+fn composing_with_model(subject: bool) -> (FocusController, List) {
+    let mut focus = linux();
+    let _ = focus.handle(Input::Config(with_model(subject)));
+    let rows = List::received(1);
+    landed(&mut focus, &rows);
+    composing(&mut focus, &rows);
+    (focus, rows)
+}
+
+#[test]
+fn without_a_model_or_with_its_switch_off_the_composer_offers_no_subject() {
+    let (mut focus, rows) = composing_with_model(false);
+    let effects = run(&mut focus, CommandId::SuggestSubject, &rows);
+    assert!(the_draft_wanted(&effects).is_none(), "its switch is off");
+    let mut focus = linux();
+    let rows = List::received(1);
+    landed(&mut focus, &rows);
+    composing(&mut focus, &rows);
+    let effects = run(&mut focus, CommandId::SuggestSubject, &rows);
+    assert!(the_draft_wanted(&effects).is_none(), "no model section");
+}
+
+#[test]
+fn a_subject_is_asked_from_the_body_and_comes_back_as_a_suggestion_not_a_draft_edit() {
+    let (mut focus, rows) = composing_with_model(true);
+
+    let wanted = run(&mut focus, CommandId::SuggestSubject, &rows);
+    let edit = the_draft_wanted(&wanted).expect("the draft is asked for");
+    assert_eq!(edit, postio_focus::DraftEdit::SuggestSubject);
+
+    let given = focus.handle_on(
+        Input::ComposerDraft(edit, written("Here are the slides for Thursday.")),
+        &rows,
+    );
+    let (ticket, composition, account, text) = subject_asked(&given).expect("the model is asked");
+    assert_eq!(text, "Here are the slides for Thursday.");
+    assert_eq!(account, AccountId::new(1));
+    assert!(
+        saved(&given).is_none(),
+        "asking is not an edit of the draft"
+    );
+
+    let answered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ComposeSubject {
+                composition,
+                subject: Ok(Some("Slides for Thursday".to_owned())),
+            },
+        ),
+        &rows,
+    );
+    assert_eq!(
+        subject_suggested(&answered),
+        Some(("Slides for Thursday".to_owned(), "a-small-model".to_owned()))
+    );
+    assert!(
+        timers(&answered).is_empty(),
+        "no autosave is armed by a suggestion"
+    );
+}
+
+#[test]
+fn nothing_is_asked_of_an_empty_body_and_an_answer_for_another_composition_is_dropped() {
+    let (mut focus, rows) = composing_with_model(true);
+    let wanted = run(&mut focus, CommandId::SuggestSubject, &rows);
+    let edit = the_draft_wanted(&wanted).expect("asked");
+    let empty = focus.handle_on(Input::ComposerDraft(edit, written("  ")), &rows);
+    assert!(subject_asked(&empty).is_none());
+    assert!(
+        toasts(&empty)
+            .iter()
+            .any(|(text, _)| text.contains("Write")),
+        "{:?}",
+        toasts(&empty)
+    );
+
+    let given = focus.handle_on(
+        Input::ComposerDraft(edit, written("Some words here.")),
+        &rows,
+    );
+    let (ticket, composition, ..) = subject_asked(&given).expect("asked");
+    let stale = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ComposeSubject {
+                composition: composition + 1,
+                subject: Ok(Some("Late answer".to_owned())),
+            },
+        ),
+        &rows,
+    );
+    assert!(subject_suggested(&stale).is_none());
+}
+
+#[test]
+fn a_model_with_no_subject_to_offer_says_so() {
+    let (mut focus, rows) = composing_with_model(true);
+    let wanted = run(&mut focus, CommandId::SuggestSubject, &rows);
+    let edit = the_draft_wanted(&wanted).expect("asked");
+    let given = focus.handle_on(
+        Input::ComposerDraft(edit, written("Some words here.")),
+        &rows,
+    );
+    let (ticket, composition, ..) = subject_asked(&given).expect("asked");
+    let answered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ComposeSubject {
+                composition,
+                subject: Ok(None),
+            },
+        ),
+        &rows,
+    );
+    assert!(subject_suggested(&answered).is_none());
+    assert!(
+        toasts(&answered)
+            .iter()
+            .any(|(text, _)| text.contains("subject"))
+    );
+}
+
+fn check_asked(
+    effects: &[Effect],
+) -> Option<(Ticket, u64, u64, bool, Option<postio_model::MessageId>)> {
+    asked(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::ComposeCheck {
+                composition,
+                token,
+                attached,
+                answering,
+                ..
+            } => Some((ticket, composition, token, attached, answering)),
+            _ => None,
+        })
+}
+
+fn noted(effects: &[Effect]) -> Option<Option<String>> {
+    shown(effects).into_iter().find_map(|intent| match intent {
+        Intent::DraftNote(line) => Some(line),
+        _ => None,
+    })
+}
+
+fn check_timer(effects: &[Effect]) -> Option<u64> {
+    timers(effects)
+        .into_iter()
+        .find(|(_, after)| *after == postio_focus::CHECK_AFTER)
+        .map(|(token, _)| token)
+}
+
+fn drafted_check(focus: &mut FocusController, rows: &List, text: &str) -> Vec<Effect> {
+    let edited = focus.handle_on(Input::ComposerEdited, rows);
+    let token = check_timer(&edited).expect("a check is scheduled after the edit");
+    let wanted = focus.handle_on(Input::Timer(token), rows);
+    let edit = the_draft_wanted(&wanted).expect("the draft is asked for");
+    assert_eq!(edit, postio_focus::DraftEdit::CheckDraft);
+    focus.handle_on(Input::ComposerDraft(edit, written(text)), rows)
+}
+
+#[test]
+fn a_draft_is_checked_after_a_pause_and_the_answer_is_a_quiet_line() {
+    let (mut focus, rows) = composing_with_model(true);
+    let given = drafted_check(&mut focus, &rows, "The slides are attached.");
+    let (ticket, composition, token, attached, _) =
+        check_asked(&given).expect("the model is asked");
+    assert!(!attached);
+    assert!(saved(&given).is_none(), "checking is not saving");
+
+    let answered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ComposeCheck {
+                composition,
+                token,
+                note: Ok(Some(postio_client::protocol::ComposeNote::Attachment(
+                    "The slides are attached.".to_owned(),
+                ))),
+            },
+        ),
+        &rows,
+    );
+    let line = noted(&answered)
+        .expect("a line is shown")
+        .expect("with words");
+    assert!(line.contains("none is attached"), "{line}");
+    assert!(line.contains("The slides are attached."), "{line}");
+}
+
+#[test]
+fn with_its_switch_off_or_no_model_nothing_is_scheduled() {
+    let mut focus = linux();
+    let rows = List::received(1);
+    landed(&mut focus, &rows);
+    composing(&mut focus, &rows);
+    assert!(check_timer(&focus.handle_on(Input::ComposerEdited, &rows)).is_none());
+
+    let mut focus = linux();
+    let _ = focus.handle(Input::Config(
+        postio_config::Config::from_toml_str(
+            "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+             compose_checks = false\n",
+        )
+        .expect("a config")
+        .focus,
+    ));
+    landed(&mut focus, &rows);
+    composing(&mut focus, &rows);
+    assert!(check_timer(&focus.handle_on(Input::ComposerEdited, &rows)).is_none());
+}
+
+#[test]
+fn an_empty_draft_asks_nothing_and_clears_an_old_line() {
+    let (mut focus, rows) = composing_with_model(true);
+    let given = drafted_check(&mut focus, &rows, "   ");
+    assert!(check_asked(&given).is_none());
+    assert_eq!(noted(&given), Some(None));
+}
+
+#[test]
+fn pressing_send_drops_a_check_still_running_and_never_waits_for_it() {
+    let (mut focus, rows) = composing_with_model(true);
+    let given = drafted_check(&mut focus, &rows, "The slides are attached.");
+    let (ticket, composition, token, ..) = check_asked(&given).expect("asked");
+
+    let _ = focus.handle_on(
+        Input::SendQueued {
+            draft: postio_model::DraftId::new(1),
+            at: None,
+        },
+        &rows,
+    );
+    let late = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ComposeCheck {
+                composition,
+                token,
+                note: Ok(Some(postio_client::protocol::ComposeNote::Unanswered(
+                    "Can you come?".to_owned(),
+                ))),
+            },
+        ),
+        &rows,
+    );
+    assert!(noted(&late).is_none(), "an answer after Send is dropped");
+}
+
+#[test]
+fn a_newer_edit_makes_an_older_check_stale() {
+    let (mut focus, rows) = composing_with_model(true);
+    let given = drafted_check(&mut focus, &rows, "First words.");
+    let (ticket, composition, token, ..) = check_asked(&given).expect("asked");
+    let _ = focus.handle_on(Input::ComposerEdited, &rows);
+    let late = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ComposeCheck {
+                composition,
+                token,
+                note: Ok(Some(postio_client::protocol::ComposeNote::Unanswered(
+                    "Can you come?".to_owned(),
+                ))),
+            },
+        ),
+        &rows,
+    );
+    assert!(noted(&late).is_none());
+}

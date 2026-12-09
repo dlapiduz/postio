@@ -442,6 +442,18 @@ const ENTRIES: &[Entry] = &[
         description: "A one-line gist under a long message's subject.",
     },
     Entry {
+        path: "focus.model.compose_subject",
+        kind: "boolean",
+        default: "true",
+        description: "Suggest subjects.",
+    },
+    Entry {
+        path: "focus.model.compose_checks",
+        kind: "boolean",
+        default: "true",
+        description: "Flag missing attachments, unanswered questions.",
+    },
+    Entry {
         path: "focus.vault.path",
         kind: "string",
         default: "none (required)",
@@ -550,10 +562,9 @@ const PROSE: &[(&str, &str)] = &[
          is \
          [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).\n\
          \n\
-         Focus writes to this file itself (restoring a sender, stopping a marker \
-         kind, making or removing a digest rule), the way the settings window \
-         saves: what it does not own is kept as written. A running app picks \
-         the change up as it would an edit in `$EDITOR`.\n\
+         Focus writes to this file itself, as the settings window does, and \
+         keeps what it does not own as written. A running app picks up a change \
+         as it would an edit in `$EDITOR`.\n\
          \n\
          Every table below, filled in:\n\
          \n\

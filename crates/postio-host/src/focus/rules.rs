@@ -745,3 +745,80 @@ pub(crate) async fn order_reading(
         .readings(&orders, &name)
         .await?)
 }
+
+pub(crate) async fn compose_subject(
+    inner: &Inner,
+    account: postio_model::AccountId,
+    text: String,
+) -> Option<String> {
+    let config = inner.wiring.focus.config()?;
+    let models = inner
+        .focus
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|focus| std::sync::Arc::clone(&focus.models))?;
+    let composing = models.composing(&config, postio_config::ModelFeature::ComposeSubject)?;
+    tokio::task::spawn_blocking(move || {
+        composing.subject(&postio_ai::Written {
+            text: &text,
+            account: Some(account),
+        })
+    })
+    .await
+    .ok()?
+    .ok()?
+}
+
+pub(crate) async fn compose_check(
+    inner: &Inner,
+    account: postio_model::AccountId,
+    text: String,
+    answering: Option<MessageId>,
+    attached: bool,
+) -> Option<postio_client::protocol::ComposeNote> {
+    use postio_client::protocol::ComposeNote;
+    let config = inner.wiring.focus.config()?;
+    let models = inner
+        .focus
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|focus| std::sync::Arc::clone(&focus.models))?;
+    let composing = models.composing(&config, postio_config::ModelFeature::ComposeChecks)?;
+    let asked = match answering {
+        Some(message) => {
+            let reader = inner.wiring.database.read().await.ok()?;
+            let body = postio_storage::repository::MessageRepository::new(&reader)
+                .body(message)
+                .await
+                .ok()?;
+            drop(reader);
+            let body = postio_model::MessageBody {
+                text: body.as_ref().and_then(|body| body.text.clone()),
+                html: body.and_then(|body| body.html),
+            };
+            tokio::task::spawn_blocking(move || postio_body::own_text(&body))
+                .await
+                .ok()
+        }
+        None => None,
+    };
+    tokio::task::spawn_blocking(move || {
+        composing.check(
+            &postio_ai::Written {
+                text: &text,
+                account: Some(account),
+            },
+            asked.as_deref(),
+            attached,
+        )
+    })
+    .await
+    .ok()?
+    .ok()?
+    .map(|check| match check {
+        postio_ai::Check::MissingAttachment { sentence } => ComposeNote::Attachment(sentence),
+        postio_ai::Check::Unanswered { question } => ComposeNote::Unanswered(question),
+    })
+}

@@ -37,7 +37,9 @@ pub(crate) use due::{deliver_due, fire_reminders, settle_answers, settle_replied
 pub(crate) use embedding::earlier_within;
 pub(crate) use embedding::{earlier_about, meaning_of, nearest_of, progress as embedding_progress};
 pub(crate) use query_suggestion::suggest_query;
-pub(crate) use rules::{like_this, order_reading, today_order, today_why};
+pub(crate) use rules::{
+    compose_check, compose_subject, like_this, order_reading, today_order, today_why,
+};
 pub(crate) use suggest::{rewrite, suggest_reply};
 pub(crate) use summary::{attachment_summary, digest_summary};
 pub(crate) use surfaced::surfaced;

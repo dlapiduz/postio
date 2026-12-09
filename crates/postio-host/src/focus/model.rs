@@ -33,7 +33,9 @@ pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
         | ModelFeature::ReplySuggestion
         | ModelFeature::Rewrite
         | ModelFeature::ShortReplies
-        | ModelFeature::CommandsFromWords => None,
+        | ModelFeature::CommandsFromWords
+        | ModelFeature::ComposeSubject
+        | ModelFeature::ComposeChecks => None,
     }
 }
 
@@ -158,6 +160,15 @@ impl Models {
     pub(crate) fn order_reader(&self, config: &FocusConfig) -> Option<Arc<OrderReader>> {
         self.client(config, ModelFeature::Orders)
             .map(|client| Arc::new(OrderReader::new(client)))
+    }
+
+    pub(crate) fn composing(
+        &self,
+        config: &FocusConfig,
+        feature: ModelFeature,
+    ) -> Option<Arc<postio_ai::Composing>> {
+        self.client(config, feature)
+            .map(|client| Arc::new(postio_ai::Composing::new(client)))
     }
 
     pub(crate) fn filing(&self, config: &FocusConfig) -> Option<Arc<FilingModel>> {

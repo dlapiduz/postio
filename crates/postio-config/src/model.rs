@@ -75,6 +75,10 @@ pub struct FocusModel {
     pub transcription: bool,
     #[serde(default)]
     pub filing: bool,
+    #[serde(default = "crate::yes")]
+    pub compose_subject: bool,
+    #[serde(default = "crate::yes")]
+    pub compose_checks: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -116,7 +120,9 @@ impl AccountSwitches {
             | ModelFeature::ContactFromSignature
             | ModelFeature::FollowUps
             | ModelFeature::ScamWarnings
-            | ModelFeature::Gist => None,
+            | ModelFeature::Gist
+            | ModelFeature::ComposeSubject
+            | ModelFeature::ComposeChecks => None,
         }
         .unwrap_or(true)
     }
@@ -146,10 +152,12 @@ pub enum ModelFeature {
     ReplySuggestion,
     Rewrite,
     ShortReplies,
+    ComposeSubject,
+    ComposeChecks,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 17] = [
+    pub const ALL: [ModelFeature; 19] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
@@ -159,6 +167,8 @@ impl ModelFeature {
         ModelFeature::TodayWhy,
         ModelFeature::AttachmentSummary,
         ModelFeature::Filing,
+        ModelFeature::ComposeSubject,
+        ModelFeature::ComposeChecks,
         ModelFeature::ThreadSummary,
         ModelFeature::QuerySuggestion,
         ModelFeature::AskMail,
@@ -201,6 +211,8 @@ impl FocusModel {
             ModelFeature::Gist => self.gist,
             ModelFeature::AttachmentSummary => self.attachment_summary,
             ModelFeature::Filing => self.filing,
+            ModelFeature::ComposeSubject => self.compose_subject,
+            ModelFeature::ComposeChecks => self.compose_checks,
             ModelFeature::ThreadSummary => self.thread_summary,
             ModelFeature::QuerySuggestion => self.query_suggestion,
             ModelFeature::AskMail => self.ask_mail,

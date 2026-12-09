@@ -241,6 +241,8 @@ impl Req {
             Req::Watched(_) => "Watched",
             Req::DismissWarning(_) => "DismissWarning",
             Req::DigestLikeThis(_) => "DigestLikeThis",
+            Req::ComposeSubject { .. } => "ComposeSubject",
+            Req::ComposeCheck { .. } => "ComposeCheck",
             Req::RulesFromWords(_) => "RulesFromWords",
             Req::EventFromProse(_) => "EventFromProse",
             Req::ContactFromSignature(_) => "ContactFromSignature",
@@ -2259,6 +2261,20 @@ impl Client {
         .await
     }
 
+    /// A subject for what was written, `None` when no model answers or the switch is off.
+    pub async fn compose_subject(
+        &self,
+        account: postio_model::AccountId,
+        text: String,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::ComposeSubject { account, text },
+            "a subject",
+            only!(Resp::ComposeSubject),
+        )
+        .await
+    }
+
     pub async fn attachment_summary(
         &self,
         attachment: postio_model::ids::AttachmentId,
@@ -2309,6 +2325,27 @@ impl Client {
     ) -> Result<(), StoreError> {
         self.done(Req::UnsaveFilterRules(rules), "taken back filter rules")
             .await
+    }
+
+    /// `None` when nothing is wrong, no model answers, or the switch is off.
+    pub async fn compose_check(
+        &self,
+        account: postio_model::AccountId,
+        text: String,
+        answering: Option<MessageId>,
+        attached: bool,
+    ) -> Result<Option<crate::protocol::ComposeNote>, StoreError> {
+        self.read(
+            Req::ComposeCheck {
+                account,
+                text,
+                answering,
+                attached,
+            },
+            "a check of the draft",
+            only!(Resp::ComposeCheck),
+        )
+        .await
     }
 
     pub async fn digest_summary(
