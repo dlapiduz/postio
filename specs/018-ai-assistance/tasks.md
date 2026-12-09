@@ -153,13 +153,18 @@ maintainer's decision (FR-071).
 
 - [x] T032 `postio-ai`: `ReplySuggester` (R4).
 - [ ] T033 The composer's suggestion block, `mod+j`, `Tab`, `Esc`, one undo
-  step, never saved or synced before `Tab`.
+  step, never saved or synced before `Tab`. Done: the controller, the host,
+  the Mac, and GTK's block. Left, both Linux: a GTK display test of the block
+  (only the subject's has one), and the terminal's block, which
+  `driver-parity-baseline.txt` still lists as owed.
 
 ## Slice H: writing help (US10; C18 to C21)
 
 - [ ] T034 Rewrite a draft or a selection (shorter, friendlier, more formal,
-  spelling and grammar), beside the draft until `Tab`.
-- [ ] T035 Short replies for a message that asks one simple thing.
+  spelling and grammar), beside the draft until `Tab`. Done and left as
+  T033: it is the same block.
+- [ ] T035 Short replies for a message that asks one simple thing. Done and
+  left as T033: the answers are the block's choices.
 - [x] T036 A subject from the body.
 - [x] T037 Checks before sending (a missing attachment, an unanswered
   question), debounced, never delaying Send (FR-067).
@@ -204,7 +209,7 @@ maintainer's decision (FR-071).
 
 - [x] T043 Filter rules from a sentence, read by the one rule loader, saved
   on Return (FR-068).
-- [ ] T044 Commands from a sentence: a query and a command, shown, run on
+- [x] T044 Commands from a sentence: a query and a command, shown, run on
   Return with their usual undo. On the Mac the row rides the dropdown the
   bar already draws (the verb strong, the query beside it, "do it" in the
   footer) and Return posts through the shared request path; an FFI test and

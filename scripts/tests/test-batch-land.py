@@ -381,12 +381,16 @@ def finish_closes_what_a_merged_batch_carried(base: Path) -> None:
         {"number": 80, "state": "CLOSED", "body": f"<!-- batch: 5@{SHA[5]} 6@{SHA[6]} -->",
          "mergeCommit": None},
         {"number": 95, "state": "OPEN", "body": f"<!-- batch: 6@{SHA[6]} -->", "mergeCommit": None},
+        {"number": 96, "state": "MERGED", "body": f"<!-- batch: 4@{SHA[4]} -->",
+         "mergeCommit": {"oid": "fed4321"}},
     ])
+    queued = [{"name": "ready-for-batch"}, {"name": "in-batch"}]
     box.answers("list-in-batch.json", [
-        {"number": 1, "headRefOid": SHA[1]},
-        {"number": 3, "headRefOid": SHA[7]},
-        {"number": 5, "headRefOid": SHA[5]},
-        {"number": 6, "headRefOid": SHA[6]},
+        {"number": 1, "headRefOid": SHA[1], "labels": queued},
+        {"number": 3, "headRefOid": SHA[7], "labels": queued},
+        {"number": 4, "headRefOid": SHA[4], "labels": [{"name": "in-batch"}]},
+        {"number": 5, "headRefOid": SHA[5], "labels": queued},
+        {"number": 6, "headRefOid": SHA[6], "labels": queued},
     ])
     result = box.run("--finish")
     calls = box.calls()
@@ -399,6 +403,10 @@ def finish_closes_what_a_merged_batch_carried(base: Path) -> None:
          "--add-label batched" in edit and "--remove-label ready-for-batch" in edit
          and "--remove-label in-batch" in edit, detail)
     case("and it is closed", "pr close 1" in calls, detail)
+    by_hand = next((c for c in calls if c.startswith("pr edit 4 ")), "")
+    case("one labelled by hand loses only the labels it has: gh refuses to remove another",
+         by_hand == "pr edit 4 --add-label batched --remove-label in-batch"
+         and "pr close 4" in calls, detail)
     case("one already closed is left alone", not any(" 2 " in f"{c} " and c.startswith(
         ("pr comment", "pr edit", "pr close")) for c in calls), detail)
     case("one pushed to after it was batched is told what did not land",
@@ -412,7 +420,7 @@ def finish_closes_what_a_merged_batch_carried(base: Path) -> None:
     case("unless another open batch holds them",
          not any(c.startswith("pr edit 6 ") for c in calls), detail)
 
-    box.answers("list-in-batch.json", [{"number": 6, "headRefOid": SHA[6]}])
+    box.answers("list-in-batch.json", [{"number": 6, "headRefOid": SHA[6], "labels": queued}])
     (box.stub / "calls").write_text("", encoding="utf-8")
     box.run("--finish")
     case("finishing twice does nothing more",
