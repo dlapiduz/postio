@@ -93,7 +93,7 @@ fn an_event_in_the_prose_is_offered_as_a_notice_on_the_message_and_nothing_is_sa
     let effects = answered_event(&mut focus, &rows, Ok(Some(thursday())));
 
     let banner = offer_of(&effects).flatten().expect("a notice");
-    assert!(banner.text.contains("Thursday 4 June, 15:00"), "{banner:?}");
+    assert!(banner.text.contains("Thu 4 Jun 15:00"), "{banner:?}");
     assert!(
         banner.text.contains("Can we meet Thursday at 3"),
         "{banner:?}"

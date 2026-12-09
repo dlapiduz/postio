@@ -339,7 +339,7 @@ fn coming_rows(coming: &[ComingUp], now: jiff::Timestamp, zone: &TimeZone) -> Ve
         .into_iter()
         .map(|item| {
             let at = item.start.to_zoned_datetime(zone.clone());
-            let when = format!("{}, {}", at.strftime("%A %-d %B"), times::time(at.time()));
+            let when = format!("{} {}", at.strftime("%a %-d %b"), times::time(at.time()));
             TodayRow {
                 key: RowKey::Coming(item.message),
                 title: item.title.clone(),
@@ -348,7 +348,7 @@ fn coming_rows(coming: &[ComingUp], now: jiff::Timestamp, zone: &TimeZone) -> Ve
                 } else {
                     format!("{when} \u{b7} {}", item.place)
                 },
-                mark: "Add to calendar".to_owned(),
+                mark: crate::offer::ADD_EVENT.to_owned(),
                 why: None,
                 cursor: false,
             }

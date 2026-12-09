@@ -759,7 +759,7 @@ fn a_booking_says_what_when_and_where_and_offers_to_add_it() {
     let screen = with_coming(&[booked(5, "Flight to Lisbon", 12, "Gate 4")]);
     let row = &part(&screen, PartKind::ComingUp).rows[0];
     assert_eq!(row.title, "Flight to Lisbon");
-    assert_eq!(row.detail, "Saturday 12 December, 09:30 \u{b7} Gate 4");
+    assert_eq!(row.detail, "Sat 12 Dec 09:30 \u{b7} Gate 4");
     assert_eq!(row.mark, "Add to calendar");
     assert_eq!(row.key, RowKey::Coming(MessageId::new(5)));
 }

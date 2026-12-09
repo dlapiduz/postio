@@ -56,7 +56,7 @@ key     = "j"
 id      = "walked"
 key     = "j"
 check   = { view = "today" }
-expect  = "The cursor is on the last row, Flight to Lisbon under a Coming up part, written Thursday 4 June, 09:00 · Gate 4 with Add to calendar, and the footer says Return opens it to add to the calendar."
+expect  = "The cursor is on the last row, Flight to Lisbon under a Coming up part, written Thu 4 Jun 09:00 · Gate 4 with Add to calendar, and the footer says Return opens it to add to the calendar."
 
 [[step]]
 id      = "offered"

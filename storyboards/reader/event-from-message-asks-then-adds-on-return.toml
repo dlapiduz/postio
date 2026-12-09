@@ -41,7 +41,7 @@ expect  = "The thread's first message is shown, and it says the crew arrives Mon
 command = "event_from_message"
 settle  = { watch_ms = 800 }
 check   = { view = "reader" }
-expect  = "A notice sits between the header and the text: Monday 8 June, 08:00, the title Crew arrives and the author's own words in quotes, with Add to calendar and its key, Return. The message's text sits a little lower to make room and nothing is in the calendar yet."
+expect  = "A notice sits between the header and the text: Mon 8 Jun 08:00, the title Crew arrives and the author's own words in quotes, with Add to calendar and its key, Return. The message's text sits a little lower to make room and nothing is in the calendar yet. The action row no longer offers Event, whose work the notice now does."
 
 [[step]]
 key     = "Return"
