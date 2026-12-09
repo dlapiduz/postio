@@ -136,6 +136,7 @@ pub enum EnvEvent {
     Reply,
     FirstSyncProgress,
     FirstSyncThrottled,
+    MeaningReady,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -567,7 +568,7 @@ mod tests {
     }
 
     #[test]
-    fn event_accepts_only_the_nine_names() {
+    fn event_accepts_only_the_ten_names() {
         for name in [
             "new_mail",
             "mailboxes_changed",
@@ -578,6 +579,7 @@ mod tests {
             "reply",
             "first_sync_progress",
             "first_sync_throttled",
+            "meaning_ready",
         ] {
             let board = ok(&format!("{HEAD}[[step]]\nevent = \"{name}\"\n"));
             assert!(matches!(board.steps[0].input, Input::Event(_)), "{name}");

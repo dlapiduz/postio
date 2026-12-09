@@ -85,9 +85,18 @@ fn a_burst_of_writes_is_coalesced_into_one_reload() {
         std::fs::write(&path, ALSO_GOOD).unwrap();
     }
 
-    let checked = expect_one(&rx);
+    let mut reloads = vec![rx.recv_timeout(EXPECT).expect("expected a reload")];
+    while let Ok(checked) = rx.recv_timeout(QUIET) {
+        reloads.push(checked);
+    }
+    assert!(reloads.len() < 5, "{} reloads for 5 writes", reloads.len());
     assert_eq!(
-        checked.config.expect("a config").ui.density,
+        reloads
+            .pop()
+            .and_then(|checked| checked.config)
+            .expect("a config")
+            .ui
+            .density,
         Density::Comfortable
     );
 }

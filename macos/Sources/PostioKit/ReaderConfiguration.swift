@@ -12,6 +12,8 @@ public enum ReaderConfiguration {
     /// `postio_ui::reader::document::FONT_SCHEME` (ADR 0023).
     public static let fontScheme = "postio-font"
 
+    static let writingToolsNone = -1
+
     /// `@MainActor` because `WKWebViewConfiguration` is, and scheme handlers are called back there,
     /// which is why `resolveCid` is synchronous.
     @MainActor
@@ -28,6 +30,11 @@ public enum ReaderConfiguration {
         // delegate, which sets it again per navigation.
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+
+        // By name: declared only for macOS 15 targets. Writing Tools may send mail text to Apple.
+        if configuration.responds(to: NSSelectorFromString("setWritingToolsBehavior:")) {
+            configuration.setValue(Self.writingToolsNone, forKey: "writingToolsBehavior")
+        }
 
         // Media never plays on its own.
         configuration.mediaTypesRequiringUserActionForPlayback = .all
