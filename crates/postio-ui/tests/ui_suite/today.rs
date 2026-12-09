@@ -719,6 +719,8 @@ fn a_follow_up_dates_what_was_sent_one_way_however_old_it_is() {
             "To Grace \u{b7} sent Tue 30 Dec 2025",
         ]
     );
+}
+
 fn booked(message: i64, title: &str, day: i8, place: &str) -> postio_model::today::ComingUp {
     postio_model::today::ComingUp {
         message: MessageId::new(message),
