@@ -64,6 +64,36 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.0" date="2026-12-09" type="development">
+      <description>
+        <p>Postio 0.9.0 is an alpha. It adds Today, and help from a language model that runs on your own computer. Nothing from your mail leaves the machine: on a Mac, Postio uses the Mac's own model; on Linux, a model you run yourself. Every model feature is off until you turn it on in Settings, under Model.</p>
+        <p>**Today**</p>
+        <ul>
+          <li>A third view beside Mail and Calendar (⌘3 or Ctrl+3, or `g y`): what needs you and today's calendar, each row with a line saying why it is there.</li>
+          <li>Parts that show only when they have something in them: Catch me up after a day or more away, Coming up (bookings, check-ins, flights and appointments in the next week, added to the calendar with Return), Bills due (until paid or dismissed with `e`), Follow-ups (questions you sent that have no answer yet) and your orders.</li>
+        </ul>
+        <p>**Reading**</p>
+        <ul>
+          <li>A summary of a thread (`S`), and a brief of what arrived while you were away.</li>
+          <li>What is in an attachment, a description of a picture, and the words of a voice message.</li>
+          <li>A message translated into your language, with Esc back to the original.</li>
+          <li>A gist line under a long message, a warning on mail that looks like a scam (never a mark that something is safe), and a question you sent coming back when it has no answer.</li>
+          <li>Earlier threads about the same thing, under the open message.</li>
+        </ul>
+        <p>**Writing**</p>
+        <ul>
+          <li>In the composer: a suggested reply, a rewrite (shorter, friendlier, more formal, or just the spelling and grammar), short answers to a simple question, a subject from the body, and a reply in the thread's language. A suggestion waits beside your draft until you take it with Tab.</li>
+          <li>Checks before sending: an attachment you mentioned but did not add, or a question you left unanswered.</li>
+          <li>On the Mac, Writing Tools in the composer.</li>
+        </ul>
+        <p>**Finding and filing**</p>
+        <ul>
+          <li>Search by meaning alongside the words, for mailboxes up to 250,000 messages.</li>
+          <li>A command or a search from a sentence typed in the bar, and filter rules written in words.</li>
+          <li>The model can file new mail, and Settings says when it has stopped and why.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.4" date="2026-12-05" type="development">
       <description>
         <p>Postio 0.8.4 is an alpha. It makes Focus's filtering leave mail you need to act on in the inbox.</p>
