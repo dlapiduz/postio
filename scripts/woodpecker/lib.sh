@@ -127,7 +127,7 @@ wp_scratch() {
     rm -rf "$scratch" target/tmp target/test-home
     mkdir -p "$scratch/tmp" "$scratch/test-home" target/tmp
     ln -s "$scratch/test-home" target/test-home
-    export TMPDIR="$scratch/tmp" POSTIO_TEST_SCRATCH="$scratch/databases"
+    export TMPDIR="$scratch/tmp"
 }
 
 # The event as postio's scripts name it (`pull_request`, `merge_group`, `push`, `schedule`,
@@ -236,9 +236,10 @@ wp_storyboards() {
     for k in $(seq 1 "$shards"); do
         # niced: they share the agent with other workflows' merge-path tests, whose 10 s budget
         # is wall-clock, and the shards have no budget of their own.
-        # Its own database scratch: postio-storage's sweep reclaims by count across one root.
+        # Shards share a container, so each its own database scratch: postio-storage's sweep
+        # reclaims by count across one root, and took another shard's template mid-copy.
         POSTIO_STORYBOARD_SHARD="$k/$shards" POSTIO_TEST_DISPLAY="postio-storyboards-$k" \
-            POSTIO_TEST_SCRATCH="${POSTIO_TEST_SCRATCH:-${TMPDIR:-/tmp}}/shard-$k" \
+            POSTIO_TEST_SCRATCH="${TMPDIR:-/tmp}/scratch-shard-$k" \
             nice -n 10 dbus-run-session -- "$@" > "$WP_TREE/target/storyboards-$k.log" 2>&1 &
         pids="$pids $!"
     done
