@@ -88,6 +88,7 @@ impl ModelLayer for NeedsActionModel {
                 instructions: &instructions,
                 data: text.as_str(),
                 account: Some(mail.account_id),
+                image: None,
             })
             .map_err(|_| Unavailable)?;
         let found = read(&answer, text);

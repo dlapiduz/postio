@@ -480,6 +480,7 @@ pub enum Req {
         entry: postio_vault::NoteEntry,
     },
     DigestSummary(postio_model::DeliveryId),
+    DescribeImage(postio_model::ids::AttachmentId),
     ThreadSummary(MessageId),
     ModelInput,
     /// `away`: answer only when the mark is a day old or more, and read nothing otherwise.
@@ -882,6 +883,7 @@ pub enum Resp {
     Rewrite(Option<String>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     Watched(Watched),
+    ImageDescription(Option<String>),
     ThreadSummary(ThreadSummaryReply),
     ModelInput(Option<String>),
     SuggestedQuery(Option<postio_ui::search_view::SuggestedQuery>),

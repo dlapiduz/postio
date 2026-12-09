@@ -336,6 +336,19 @@ impl FocusConfig {
             .is_some_and(|model| model.text_recognition)
     }
 
+    /// A runtime says whether its model takes images; the system model is asked, so it is offered.
+    pub fn describes_images(&self) -> bool {
+        match self.model_for(crate::model::ModelFeature::ImageDescription) {
+            Some(crate::model::ModelSource::Runtime { .. }) => self.vision(),
+            Some(crate::model::ModelSource::System) => true,
+            None => false,
+        }
+    }
+
+    pub fn vision(&self) -> bool {
+        self.model.as_ref().is_some_and(|model| model.vision)
+    }
+
     pub fn transcription(&self) -> bool {
         self.model.as_ref().is_some_and(|model| model.transcription)
     }

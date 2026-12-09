@@ -32,6 +32,9 @@ pub struct FocusModel {
     pub today_order: bool,
     #[serde(default)]
     pub orders: bool,
+    pub image_description: bool,
+    #[serde(default)]
+    pub vision: bool,
     #[serde(default = "crate::yes")]
     pub thread_summary: bool,
     #[serde(default = "crate::yes")]
@@ -115,6 +118,7 @@ impl AccountSwitches {
             | ModelFeature::ShortReplies
             | ModelFeature::CommandsFromWords
             | ModelFeature::AttachmentSummary
+            | ModelFeature::ImageDescription
             | ModelFeature::RulesFromWords
             | ModelFeature::EventFromProse
             | ModelFeature::ContactFromSignature
@@ -136,6 +140,7 @@ pub enum ModelFeature {
     TodayWhy,
     TodayOrder,
     Orders,
+    ImageDescription,
     RulesFromWords,
     EventFromProse,
     ContactFromSignature,
@@ -157,10 +162,11 @@ pub enum ModelFeature {
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 19] = [
+    pub const ALL: [ModelFeature; 20] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
+        ModelFeature::ImageDescription,
         ModelFeature::RulesFromWords,
         ModelFeature::EventFromProse,
         ModelFeature::ContactFromSignature,
@@ -203,6 +209,7 @@ impl FocusModel {
             ModelFeature::TodayWhy => self.today_why,
             ModelFeature::TodayOrder => self.today_order,
             ModelFeature::Orders => self.orders,
+            ModelFeature::ImageDescription => self.image_description,
             ModelFeature::RulesFromWords => self.rules_from_words,
             ModelFeature::EventFromProse => self.event_from_prose,
             ModelFeature::ContactFromSignature => self.contact_from_signature,
@@ -538,6 +545,35 @@ mod tests {
 
     fn section(text: &str) -> FocusModel {
         toml::from_str(text).expect("a model section")
+    }
+
+    #[test]
+    fn describing_an_image_is_offered_where_the_model_can_see() {
+        let focus = |text: &str| -> crate::FocusConfig {
+            toml::from_str(&format!("[model]\n{text}")).expect("a section")
+        };
+        let runtime = "endpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"m\"\n";
+        assert!(
+            !focus(runtime).describes_images(),
+            "a runtime says so itself"
+        );
+        assert!(focus(&format!("{runtime}vision = true")).describes_images());
+        assert!(
+            !focus(&format!(
+                "{runtime}vision = true\nimage_description = false"
+            ))
+            .describes_images()
+        );
+        assert!(focus("endpoint = \"system\"").describes_images());
+        assert!(!crate::FocusConfig::default().describes_images());
+    }
+
+    #[test]
+    fn describing_images_is_on_but_the_runtime_takes_none_until_it_says_so() {
+        assert!(section("endpoint = \"system\"").image_description);
+        assert!(!section("image_description = false").image_description);
+        assert!(!section("endpoint = \"system\"").vision);
+        assert!(section("vision = true").vision);
     }
 
     #[test]

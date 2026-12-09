@@ -31,9 +31,29 @@ pub trait SystemModelFfi: Send + Sync {
         timeout_ms: u64,
     ) -> Result<String, SystemModelError>;
 
+    fn takes_images(&self) -> bool;
+
+    fn ask_with_image(
+        &self,
+        instructions: String,
+        data: String,
+        schema: String,
+        mime_type: String,
+        image: Vec<u8>,
+        timeout_ms: u64,
+    ) -> Result<String, SystemModelError>;
+
     fn is_available(&self) -> bool;
 
     fn identity(&self) -> String;
+}
+
+fn refusal(error: SystemModelError) -> postio_ai::SystemRefusal {
+    match error {
+        SystemModelError::Unavailable => postio_ai::SystemRefusal::Unavailable,
+        SystemModelError::Declined => postio_ai::SystemRefusal::Declined,
+        SystemModelError::Malformed { message } => postio_ai::SystemRefusal::Malformed(message),
+    }
 }
 
 pub(crate) struct Provided(pub(crate) Arc<dyn SystemModelFfi>);
@@ -59,13 +79,31 @@ impl postio_ai::SystemModel for Provided {
                 schema.to_string(),
                 u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX),
             )
-            .map_err(|error| match error {
-                SystemModelError::Unavailable => postio_ai::SystemRefusal::Unavailable,
-                SystemModelError::Declined => postio_ai::SystemRefusal::Declined,
-                SystemModelError::Malformed { message } => {
-                    postio_ai::SystemRefusal::Malformed(message)
-                }
-            })
+            .map_err(refusal)
+    }
+
+    fn takes_images(&self) -> bool {
+        self.0.takes_images()
+    }
+
+    fn ask_with_image(
+        &self,
+        instructions: &str,
+        data: &str,
+        schema: &serde_json::Value,
+        image: postio_ai::Image<'_>,
+        timeout: Duration,
+    ) -> Result<String, postio_ai::SystemRefusal> {
+        self.0
+            .ask_with_image(
+                instructions.to_owned(),
+                data.to_owned(),
+                schema.to_string(),
+                image.mime.to_owned(),
+                image.bytes.to_vec(),
+                u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX),
+            )
+            .map_err(refusal)
     }
 
     fn is_available(&self) -> bool {
@@ -179,6 +217,26 @@ mod tests {
             self.reply.clone()
         }
 
+        fn takes_images(&self) -> bool {
+            true
+        }
+
+        fn ask_with_image(
+            &self,
+            _: String,
+            _: String,
+            schema: String,
+            mime_type: String,
+            image: Vec<u8>,
+            timeout_ms: u64,
+        ) -> Result<String, SystemModelError> {
+            self.asked
+                .lock()
+                .unwrap()
+                .push((format!("{schema} {mime_type} {}", image.len()), timeout_ms));
+            self.reply.clone()
+        }
+
         fn is_available(&self) -> bool {
             true
         }
@@ -205,6 +263,23 @@ mod tests {
         assert_eq!(
             swift.asked.lock().unwrap().as_slice(),
             [(r#"{"type":"object"}"#.to_owned(), 30_000)]
+        );
+    }
+
+    #[test]
+    fn an_image_crosses_with_its_type_and_the_mac_says_whether_it_takes_one() {
+        let (model, swift) = provided(Ok(r#"{"description":"A harbor."}"#.to_owned()));
+        assert!(model.takes_images());
+        let schema = serde_json::json!({ "type": "object" });
+        let image = postio_ai::Image {
+            mime: "image/png",
+            bytes: b"png!",
+        };
+        let answer = model.ask_with_image("Say.", "data", &schema, image, Duration::from_secs(30));
+        assert_eq!(answer.as_deref(), Ok(r#"{"description":"A harbor."}"#));
+        assert_eq!(
+            swift.asked.lock().unwrap().as_slice(),
+            [(r#"{"type":"object"} image/png 4"#.to_owned(), 30_000)]
         );
     }
 

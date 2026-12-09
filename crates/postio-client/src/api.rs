@@ -230,6 +230,7 @@ impl Req {
             Req::Surfaced => "Surfaced",
             Req::DigestPreview { .. } => "DigestPreview",
             Req::DigestSummary(_) => "DigestSummary",
+            Req::DescribeImage(_) => "DescribeImage",
             Req::ThreadSummary(_) => "ThreadSummary",
             Req::ModelInput => "ModelInput",
             Req::AskMail { .. } => "AskMail",
@@ -2219,6 +2220,18 @@ impl Client {
             Req::DigestLikeThis(message),
             "a rule for mail like this",
             only!(Resp::DigestLikeThis),
+        )
+        .await
+    }
+
+    pub async fn describe_image(
+        &self,
+        attachment: postio_model::ids::AttachmentId,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::DescribeImage(attachment),
+            "a description of an image",
+            only!(Resp::ImageDescription),
         )
         .await
     }

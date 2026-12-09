@@ -75,6 +75,7 @@ impl Rewriter {
             instructions: ASKED,
             data: &data,
             account: rewrite.account,
+            image: None,
         })?;
         read(&answer, rewrite)
     }

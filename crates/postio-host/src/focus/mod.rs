@@ -41,7 +41,7 @@ pub(crate) use rules::{
     compose_check, compose_subject, like_this, order_reading, today_order, today_why,
 };
 pub(crate) use suggest::{rewrite, suggest_reply};
-pub(crate) use summary::{attachment_summary, digest_summary};
+pub(crate) use summary::{attachment_summary, describe_image, digest_summary};
 pub(crate) use surfaced::surfaced;
 pub(crate) use thread_summary::{last_model_input, thread_summary};
 pub(crate) use watching::{dismiss_warning, watched};

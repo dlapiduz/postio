@@ -50,6 +50,7 @@ impl CommandSuggester {
             instructions: ASKED,
             data: &data,
             account: None,
+            image: None,
         })?;
         let proposed = readable(&answer, today);
         tracing::debug!(

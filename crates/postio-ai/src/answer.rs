@@ -44,6 +44,7 @@ impl Answerer {
             instructions: ASKED,
             data: &data,
             account: Some(newest.account),
+            image: None,
         })?;
         let kept: Vec<ThreadStatement> = statements(&answer, &shown)
             .into_iter()

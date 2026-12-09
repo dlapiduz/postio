@@ -50,6 +50,7 @@ mod hit_composer;
 mod hostile_mail;
 mod icon_buttons;
 mod idle_passes;
+mod image_description;
 mod input_method;
 mod invitations;
 mod keyboard_home;
@@ -1394,6 +1395,23 @@ const CASES: &[(&str, fn())] = &[
     (
         "registry_parity::every_offered_command_that_is_whole_reaches_a_handler",
         registry_parity::every_offered_command_that_is_whole_reaches_a_handler as fn(),
+    ),
+    (
+        "image_description::the_chooser_offers_describe_on_a_picture_only_where_the_model_sees",
+        image_description::the_chooser_offers_describe_on_a_picture_only_where_the_model_sees
+            as fn(),
+    ),
+    (
+        "image_description::a_picture_is_described_not_summarised_and_a_document_the_other_way_round",
+        image_description::a_picture_is_described_not_summarised_and_a_document_the_other_way_round as fn(),
+    ),
+    (
+        "image_description::pressing_describe_with_nothing_to_say_tells_the_person_so",
+        image_description::pressing_describe_with_nothing_to_say_tells_the_person_so as fn(),
+    ),
+    (
+        "image_description::a_description_is_drawn_as_plain_characters",
+        image_description::a_description_is_drawn_as_plain_characters as fn(),
     ),
     (
         "attachment_summary::the_chooser_offers_whats_in_it_only_while_its_switch_has_a_model_behind_it",

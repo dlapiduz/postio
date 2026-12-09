@@ -19,7 +19,7 @@ pub(crate) struct World {
     message: MessageId,
     pub(crate) account: postio_model::AccountId,
     pub(crate) database: postio_storage::Store,
-    blob_dir: std::path::PathBuf,
+    pub(crate) blob_dir: std::path::PathBuf,
     _blobs: tempfile::TempDir,
 }
 

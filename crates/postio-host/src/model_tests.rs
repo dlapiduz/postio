@@ -3263,3 +3263,117 @@ fn with_the_checks_switch_off_nothing_connects() {
     assert_eq!(note, None);
     assert_eq!(runtime.connections(), 0);
 }
+
+fn seeing(vision: bool, image_description: bool) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-vision-model\"\n\
+         needs_action = false\ndigest_summary = false\nlike_this = false\n\
+         vision = {vision}\nimage_description = {image_description}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+fn an_attachment(world: &World, mime: &str, bytes: Option<&[u8]>) -> postio_model::AttachmentId {
+    let blobs = postio_storage::BlobStore::open(
+        world.blob_dir.clone(),
+        &postio_storage::test_support::blob_keys(),
+    )
+    .expect("the same blob store");
+    let stored = bytes.map(|bytes| blobs.put(bytes).expect("stored"));
+    letter_from_tove(world, saturday_noon(), "A picture.", |message| {
+        let mut part = postio_model::Attachment::new(
+            postio_model::MessageId::UNASSIGNED,
+            mime,
+            bytes.map_or(0, |bytes| bytes.len() as u64),
+        );
+        part.filename = Some("picture".to_owned());
+        part.part_id = Some("2".to_owned());
+        part.blob_id = stored;
+        message.attachments.push(part);
+    });
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::sql::all(&connection, "SELECT id FROM attachments", (), |row| {
+            use postio_storage::sql::RowExt as _;
+            Ok(postio_model::AttachmentId::new(row.col(0)?))
+        })
+        .await
+        .expect("its parts")[0]
+    })
+}
+
+#[test]
+fn an_image_on_this_machine_is_described_by_a_model_that_takes_images() {
+    let world = World::new();
+    let picture = an_attachment(&world, "image/png", Some(b"\x89PNGfake"));
+    let runtime = FakeRuntime::always(Reply::content(r#"{"description":"A harbor at dawn."}"#));
+    focus_with(&world, seeing(true, true), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let said = world
+        .rt
+        .block_on(client.describe_image(picture))
+        .expect("a read");
+
+    assert_eq!(said.as_deref(), Some("A harbor at dawn."));
+    let requests = runtime.requests();
+    let url = requests[0].body["messages"][1]["content"][1]["image_url"]["url"]
+        .as_str()
+        .expect("the image went as a data url");
+    assert!(url.starts_with("data:image/png;base64,"), "{url}");
+}
+
+#[test]
+fn nothing_is_described_off_this_machine_off_a_non_image_or_where_the_model_sees_nothing() {
+    let cases: [(&str, Option<&[u8]>, FocusConfig); 5] = [
+        ("image/png", None, seeing(true, true)),
+        ("application/pdf", Some(b"%PDF"), seeing(true, true)),
+        ("image/png", Some(b"\x89PNG"), seeing(false, true)),
+        ("image/png", Some(b"\x89PNG"), seeing(true, false)),
+        ("image/png", Some(b"\x89PNG"), FocusConfig::default()),
+    ];
+    for (mime, bytes, config) in cases {
+        let world = World::new();
+        let picture = an_attachment(&world, mime, bytes);
+        let runtime = FakeRuntime::always(Reply::content(r#"{"description":"x"}"#));
+        focus_with(&world, config, &runtime);
+        let client = world
+            .host()
+            .connect(postio_client::protocol::ClientKind::Test);
+
+        assert_eq!(
+            world
+                .rt
+                .block_on(client.describe_image(picture))
+                .expect("a read"),
+            None,
+            "{mime} {bytes:?}"
+        );
+        assert_eq!(runtime.connections(), 0);
+    }
+}
+
+#[test]
+fn the_mac_s_model_is_handed_the_picture_only_if_it_says_it_takes_one() {
+    for (sees, expected) in [(true, Some("A harbor.")), (false, None)] {
+        let world = World::new();
+        let picture = an_attachment(&world, "image/png", Some(b"\x89PNGfake"));
+        let system = FakeSystemModel::always(Ok(r#"{"description":"A harbor."}"#.to_owned()))
+            .taking_images(sees);
+        on_the_system(&world, on_the_system_model(false), Some(&system));
+        let client = world
+            .host()
+            .connect(postio_client::protocol::ClientKind::Test);
+
+        let said = world
+            .rt
+            .block_on(client.describe_image(picture))
+            .expect("a read");
+
+        assert_eq!(said.as_deref(), expected);
+        assert_eq!(system.asks().len(), usize::from(sees));
+    }
+}

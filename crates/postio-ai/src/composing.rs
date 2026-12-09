@@ -76,6 +76,7 @@ impl Composing {
             instructions: SUBJECT_ASKED,
             data: &text,
             account: written.account,
+            image: None,
         })?;
         Ok(one_line(&answer))
     }
@@ -101,6 +102,7 @@ impl Composing {
             instructions: CHECK_ASKED,
             data: &data,
             account: written.account,
+            image: None,
         })?;
         Ok(found(&answer, written.text, answering, attached))
     }

@@ -71,6 +71,7 @@ impl Gists {
                 instructions: ASKED,
                 data: text.as_str(),
                 account,
+                image: None,
             })
             .map_err(|_| Unavailable)?;
         let line = answer

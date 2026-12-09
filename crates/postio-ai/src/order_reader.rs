@@ -70,6 +70,7 @@ impl OrderReader {
             instructions: ASKED,
             data: &data,
             account: mail.account,
+            image: None,
         })?;
         let reading = OrderReading {
             arrival: said(&answer, "arrival", mail),

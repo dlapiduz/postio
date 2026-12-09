@@ -41,6 +41,7 @@ impl ContactFromSignature {
             instructions: ASKED,
             data: text,
             account: None,
+            image: None,
         })?;
         read(&answer, text)
     }

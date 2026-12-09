@@ -39,6 +39,7 @@ impl ShortReplies {
             instructions: ASKED,
             data: &data,
             account: Some(message.account),
+            image: None,
         })?;
         read(&answer)
     }

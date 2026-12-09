@@ -1961,6 +1961,9 @@ impl Inner {
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),
+            Req::DescribeImage(attachment) => focus::describe_image(self, attachment)
+                .await
+                .map_or_else(Resp::Failed, Resp::ImageDescription),
             Req::RulesFromWords(sentence) => focus::rules::from_words(self, sentence)
                 .await
                 .map_or_else(Resp::Failed, Resp::RulesFromWords),

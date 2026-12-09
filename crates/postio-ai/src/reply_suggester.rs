@@ -40,6 +40,7 @@ impl ReplySuggester {
             instructions: ASKED,
             data: &data,
             account: Some(thread.account),
+            image: None,
         })?;
         read(&answer)
     }

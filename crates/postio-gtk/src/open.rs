@@ -261,8 +261,7 @@ impl OpenMessage {
         if let Some(button) = toolbar.button(CommandId::MoreActions) {
             let button = button.widget();
             more.set_parent(&button);
-            // A popover is its parent's to let go of, or GTK warns as the
-            // button is finalized.
+            // A popover is its parent's to let go of, or GTK warns on finalize.
             let held = more.downgrade();
             button.connect_destroy(move |_| {
                 if let Some(more) = held.upgrade() {
@@ -1936,6 +1935,7 @@ impl OpenMessage {
                 name,
                 size: postio_ui::format::human_size(part.size),
                 id: part.id,
+                picture: part.mime_type.to_ascii_lowercase().starts_with("image/"),
             });
         }
         choices

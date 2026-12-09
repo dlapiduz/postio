@@ -238,6 +238,50 @@ pub(crate) fn line_of(json: Option<&str>) -> Option<String> {
     serde_json::from_str::<DigestSummary>(json?).ok()?.line()
 }
 
+pub(crate) async fn describe_image(
+    inner: &Inner,
+    attachment: postio_model::AttachmentId,
+) -> Result<Option<String>, StoreError> {
+    let Some(config) = inner.wiring.focus.config() else {
+        return Ok(None);
+    };
+    let models = inner
+        .focus
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|focus| Arc::clone(&focus.models));
+    let Some(client) =
+        models.and_then(|models| models.client(&config, ModelFeature::ImageDescription))
+    else {
+        return Ok(None);
+    };
+    let describer = postio_ai::ImageDescriber::new(client);
+    if !describer.takes_images() {
+        return Ok(None);
+    }
+    let Some((mime, bytes)) =
+        crate::parts::local_bytes(&inner.wiring.database, &inner.wiring.blobs, attachment).await
+    else {
+        return Ok(None);
+    };
+    if !mime.to_ascii_lowercase().starts_with("image/") {
+        return Ok(None);
+    }
+    let answered = tokio::task::spawn_blocking(move || {
+        describer.describe(
+            postio_ai::Image {
+                mime: &mime,
+                bytes: &bytes,
+            },
+            None,
+        )
+    })
+    .await
+    .unwrap_or(Err(AiError::Down));
+    Ok(answered.ok())
+}
+
 pub(crate) async fn attachment_summary(
     inner: &Inner,
     attachment: postio_model::AttachmentId,

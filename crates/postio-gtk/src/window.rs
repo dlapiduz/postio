@@ -5587,13 +5587,14 @@ impl FocusWindow {
         });
         self.imp().choices.replace(choices.clone());
         let window = self.downgrade();
+        let describe = self.imp().focus_config.borrow().describes_images();
         let summarise = self
             .imp()
             .focus_config
             .borrow()
             .model_for(postio_config::model::ModelFeature::AttachmentSummary)
             .is_some();
-        crate::chooser::dialog(&choices, at, summarise, move |pick| {
+        crate::chooser::dialog(&choices, at, describe, summarise, move |pick| {
             if let Some(window) = window.upgrade() {
                 window.pick_choice(pick);
             }
@@ -5716,8 +5717,13 @@ impl FocusWindow {
             Pick::Open(index) => self.open_choice(index),
             Pick::Save(index) => self.save_choice(index),
             Pick::SaveAll => self.save_all_parts(),
+            Pick::Describe(index) => self.describe_choice(index),
             Pick::Summarise(index) => self.summarise_choice(index),
         }
+    }
+
+    pub fn show_image_description(&self, name: &str, text: &str) {
+        crate::chooser::described(name, text).present(Some(self));
     }
 
     pub fn show_attachment_summary(
@@ -5726,6 +5732,42 @@ impl FocusWindow {
         summary: &postio_model::summary::AttachmentSummary,
     ) {
         crate::chooser::said(name, summary).present(Some(self));
+    }
+
+    fn describe_choice(&self, index: usize) {
+        let choice = self.imp().choices.borrow().get(index).cloned();
+        self.imp().choices.borrow_mut().clear();
+        let (Some(crate::chooser::Choice::Part { id, name, .. }), Some(client)) =
+            (choice, self.imp().client.borrow().clone())
+        else {
+            return;
+        };
+        self.imp()
+            .toast
+            .show_notice(&postio_ui::reader::parts::describing(&name));
+        self.follow_toast();
+        let window = self.downgrade();
+        glib::spawn_future_local(async move {
+            // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
+            let said = client.describe_image(id).await;
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            match said {
+                Ok(Some(text)) if !text.is_empty() => window.show_image_description(&name, &text),
+                Ok(_) => {
+                    window
+                        .imp()
+                        .toast
+                        .show_notice(&postio_ui::reader::parts::nothing_to_describe(&name));
+                    window.follow_toast();
+                }
+                Err(error) => {
+                    window.imp().toast.show_notice(&error.to_string());
+                    window.follow_toast();
+                }
+            }
+        });
     }
 
     fn summarise_choice(&self, index: usize) {
@@ -7245,6 +7287,17 @@ impl FocusWindow {
             {
                 app.insert(
                     "focus.chooser.summaries".to_owned(),
+                    serde_json::json!("offered"),
+                );
+            }
+            if self.imp().focus_config.borrow().describes_images()
+                && !self.choices_shown().is_empty()
+                && self.imp().choices.borrow().iter().any(|choice| {
+                    matches!(choice, crate::chooser::Choice::Part { picture: true, .. })
+                })
+            {
+                app.insert(
+                    "focus.chooser.describe".to_owned(),
                     serde_json::json!("offered"),
                 );
             }

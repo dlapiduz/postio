@@ -66,6 +66,7 @@ impl ThreadSummariser {
             instructions: ASKED,
             data: &data,
             account: Some(newest.account),
+            image: None,
         })?;
         let statements = statements(&answer, &shown);
         tracing::debug!(

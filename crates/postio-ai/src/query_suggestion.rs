@@ -40,6 +40,7 @@ impl QuerySuggester {
             instructions: ASKED,
             data: &data,
             account: None,
+            image: None,
         })?;
         let query = readable(&answer, today);
         tracing::debug!(kept = query.is_some(), "the model suggested a query");

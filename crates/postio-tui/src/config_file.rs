@@ -36,6 +36,7 @@ impl Read {
                     .focus
                     .model_for(postio_config::model::ModelFeature::LikeThis)
                     .is_some(),
+                describe_images: config.focus.describes_images(),
                 attachment_summary: config
                     .focus
                     .model_for(postio_config::model::ModelFeature::AttachmentSummary)

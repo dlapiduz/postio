@@ -118,6 +118,7 @@ impl Pressing {
             instructions: RANKED,
             data: &data,
             account,
+            image: None,
         })?;
         Ok(permutation(&answer, candidates.len()))
     }
@@ -137,6 +138,7 @@ impl Pressing {
             instructions: &instructions,
             data: message.text,
             account: message.account,
+            image: None,
         })?;
         Ok(read(&answer, message.text))
     }

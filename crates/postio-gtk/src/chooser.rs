@@ -23,6 +23,7 @@ pub enum Choice {
         name: String,
         size: String,
         id: AttachmentId,
+        picture: bool,
     },
 }
 
@@ -39,6 +40,7 @@ impl Choice {
 pub enum Pick {
     Open(usize),
     Save(usize),
+    Describe(usize),
     Summarise(usize),
     SaveAll,
 }
@@ -58,6 +60,7 @@ pub enum SavePick {
 pub fn dialog(
     choices: &[Choice],
     at: Option<usize>,
+    describe: bool,
     summarise: bool,
     chosen: impl Fn(Pick) + 'static,
 ) -> adw::Dialog {
@@ -97,7 +100,19 @@ pub fn dialog(
                 }
             });
             row.add_suffix(&save);
-            if summarise {
+            if describe && matches!(choice, Choice::Part { picture: true, .. }) {
+                let ask = gtk::Button::with_label(postio_ui::reader::parts::DESCRIBE);
+                ask.add_css_class("flat");
+                ask.set_valign(gtk::Align::Center);
+                ask.set_tooltip_text(Some("Say what this picture shows"));
+                let (chosen, close) = (Rc::clone(&chosen), Rc::clone(&close));
+                ask.connect_clicked(move |_| {
+                    chosen(Pick::Describe(index));
+                    close();
+                });
+                row.add_suffix(&ask);
+            }
+            if summarise && !matches!(choice, Choice::Part { picture: true, .. }) {
                 let ask = gtk::Button::with_label(postio_ui::reader::parts::WHATS_IN_IT);
                 ask.add_css_class("flat");
                 ask.set_valign(gtk::Align::Center);
@@ -158,6 +173,14 @@ pub fn dialog(
         }
         None => dialog.set_focus(Some(&list)),
     }
+    dialog
+}
+
+pub fn described(name: &str, text: &str) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::new(Some(&postio_ui::reader::parts::about(name)), Some(text));
+    dialog.set_body_use_markup(false);
+    dialog.add_response("close", "Close");
+    dialog.set_close_response("close");
     dialog
 }
 

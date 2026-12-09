@@ -62,6 +62,7 @@ impl FollowUps {
                 instructions: ASKED,
                 data: text.as_str(),
                 account,
+                image: None,
             })
             .map_err(|_| Unavailable)?;
         if answer.get("kind").and_then(Value::as_str) != Some("question") {
