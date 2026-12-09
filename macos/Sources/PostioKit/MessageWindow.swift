@@ -17,6 +17,8 @@ public protocol MessageWindowSource: AnyObject, Sendable {
     func clearListMail(_ message: Int64, _ delete: Bool) -> String?
     func readingAttachment(_ name: String) -> String
     func attachmentSummary(_ attachment: Int64, name: String) async -> AttachmentSaidFfi
+    func earlierAbout(_ message: Int64) async -> EarlierFfi?
+    func openConversation(_ link: String)
 }
 
 extension PostioSession: MessageWindowSource {}
@@ -96,6 +98,11 @@ public final class MessageWindowModel {
     public private(set) var notice: String?
     public private(set) var said: Said?
     public private(set) var summary: ThreadSummaryFfi?
+    /// Other conversations about the displayed message. Asked once its words are drawn and apart
+    /// from the work `settled` waits for, so neither the body nor a fresh window waits on the scan.
+    public private(set) var earlier: EarlierFfi?
+    @ObservationIgnored private var earlierFor: Int64?
+    @ObservationIgnored private var earlierTask: Task<Void, Never>?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var away = false
     /// Not started again for this message until another is shown.
@@ -204,6 +211,9 @@ public final class MessageWindowModel {
         noticeTask?.cancel()
         said = nil
         summary = nil
+        earlier = nil
+        earlierFor = nil
+        earlierTask?.cancel()
         if wasOpen != (false, false) { tell() }
     }
 
@@ -489,6 +499,24 @@ public final class MessageWindowModel {
         view = screen.view
         document = screen.document
         arrive(at: screen.message)
+        if earlierFor != screen.message { askEarlier(about: screen.message) }
+    }
+
+    private func askEarlier(about message: Int64) {
+        earlierFor = message
+        earlier = nil
+        earlierTask?.cancel()
+        let source = engine
+        earlierTask = Task { [weak self] in
+            let found = await Task.detached { await source.earlierAbout(message) }.value
+            guard let self, self.displayed == message, self.earlierFor == message else { return }
+            self.earlier = found
+        }
+    }
+
+    public func openEarlier(_ row: EarlierRowFfi) {
+        guard place != nil else { return }
+        engine.openConversation(row.link)
     }
 
     public func showSummary(_ view: ThreadSummaryFfi?) {

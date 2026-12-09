@@ -144,6 +144,8 @@ public struct MessageContentView<BodyView: View>: View {
     let leave: () -> Void
     let clear: (Bool?) -> Void
     let openAttachment: (Int64) -> Void
+    let earlier: EarlierFfi?
+    let openEarlier: (EarlierRowFfi) -> Void
     let bodyView: (FocusReaderDocumentFfi, MessageHeaderWords.Card?) -> BodyView
 
     public init(
@@ -156,6 +158,8 @@ public struct MessageContentView<BodyView: View>: View {
         leave: @escaping () -> Void = {},
         clear: @escaping (Bool?) -> Void = { _ in },
         openAttachment: @escaping (Int64) -> Void = { _ in },
+        earlier: EarlierFfi? = nil,
+        openEarlier: @escaping (EarlierRowFfi) -> Void = { _ in },
         @ViewBuilder body: @escaping (FocusReaderDocumentFfi, MessageHeaderWords.Card?) -> BodyView
     ) {
         self.words = words
@@ -167,6 +171,8 @@ public struct MessageContentView<BodyView: View>: View {
         self.leave = leave
         self.clear = clear
         self.openAttachment = openAttachment
+        self.earlier = earlier
+        self.openEarlier = openEarlier
         bodyView = body
     }
 
@@ -190,7 +196,8 @@ public struct MessageContentView<BodyView: View>: View {
     }
 
     private func scroll(column: CGFloat) -> some View {
-        let blocks = MessageBlock.blocks(words: words, document: document, unsubscribe: unsubscribe)
+        let blocks = MessageBlock.blocks(
+            words: words, document: document, unsubscribe: unsubscribe, earlier: earlier)
         return ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
@@ -257,6 +264,8 @@ public struct MessageContentView<BodyView: View>: View {
                 .foregroundStyle(.tertiary)
         case .attachments:
             MessageAttachments(attachments: words.attachments, open: openAttachment)
+        case let .earlier(earlier):
+            EarlierConversations(earlier: earlier, open: openEarlier)
         }
     }
 }
@@ -278,6 +287,7 @@ public enum MessageBlock: Equatable, Identifiable {
     case body
     case caveat(String)
     case attachments
+    case earlier(EarlierFfi)
 
     public var id: String {
         switch self {
@@ -294,6 +304,7 @@ public enum MessageBlock: Equatable, Identifiable {
         case .body: "body"
         case .caveat: "caveat"
         case .attachments: "attachments"
+        case .earlier: "earlier"
         }
     }
 
@@ -304,7 +315,8 @@ public enum MessageBlock: Equatable, Identifiable {
     public static func blocks(
         words: MessageHeaderWords,
         document: FocusReaderDocumentFfi?,
-        unsubscribe: Unsubscribing.State
+        unsubscribe: Unsubscribing.State,
+        earlier: EarlierFfi? = nil
     ) -> [MessageBlock] {
         var blocks: [MessageBlock] = []
         if let banner = words.thread.banner { blocks.append(.olderBanner(banner)) }
@@ -322,6 +334,7 @@ public enum MessageBlock: Equatable, Identifiable {
             if let caveat = document.caveat { blocks.append(.caveat(caveat)) }
         }
         if !words.attachments.isEmpty { blocks.append(.attachments) }
+        if let earlier, document != nil { blocks.append(.earlier(earlier)) }
         return blocks
     }
 
@@ -346,6 +359,7 @@ public enum MessageBlock: Equatable, Identifiable {
             if case .renderMode = previous { MessageRhythm.modeLineToBody } else { MessageRhythm.cardToBody }
         case .caveat: MessageRhythm.modeLineToBody
         case .attachments: MessageRhythm.bodyToAttachments
+        case .earlier: MessageRhythm.bodyToAttachments
         }
     }
 }
@@ -663,6 +677,36 @@ struct MessageFlow: Layout {
             subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
             x += size.width + spacing
             line = max(line, size.height)
+        }
+    }
+}
+
+struct EarlierConversations: View {
+    let earlier: EarlierFfi
+    let open: (EarlierRowFfi) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Divider()
+            Text(earlier.heading)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.top, 8)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(earlier.rows, id: \.message) { row in
+                Button {
+                    open(row)
+                } label: {
+                    Text(row.line)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 }

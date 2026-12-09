@@ -537,6 +537,14 @@ public final class PostioSession {
         await inner.attachmentSummary(attachment: attachment, name: name)
     }
 
+    public nonisolated func earlierAbout(_ message: Int64) async -> EarlierFfi? {
+        await inner.earlierAbout(message: message)
+    }
+
+    public nonisolated func openConversation(_ link: String) {
+        inner.focusOpenLink(uri: link)
+    }
+
     /// Never on the main actor, as `openAttachment`.
     public nonisolated func saveAttachment(_ message: Int64, _ attachment: Int64, to: String) throws -> String {
         try inner.saveAttachment(message: message, attachment: attachment, to: to)

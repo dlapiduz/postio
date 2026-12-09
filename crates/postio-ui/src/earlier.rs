@@ -12,6 +12,19 @@ pub struct EarlierRow {
     pub count: Option<String>,
 }
 
+impl EarlierRow {
+    pub fn line(&self) -> String {
+        let count = self
+            .count
+            .as_deref()
+            .map_or_else(String::new, |count| format!(" ({count})"));
+        format!(
+            "{}{count} \u{b7} {} \u{b7} {}",
+            self.subject, self.from, self.when
+        )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EarlierView {
     pub heading: &'static str,
@@ -47,4 +60,31 @@ pub fn view(found: &[MessageSummary], now: jiff::ZonedDateTime) -> Option<Earlie
         heading: HEADING,
         rows,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(count: Option<&str>) -> EarlierRow {
+        EarlierRow {
+            message: MessageId::new(7),
+            subject: "Harbor lease renewal".to_owned(),
+            from: "Tove Lindqvist".to_owned(),
+            when: "Mar 3".to_owned(),
+            count: count.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_row_is_one_line_of_subject_sender_and_when_with_its_count_when_it_has_one() {
+        assert_eq!(
+            row(None).line(),
+            "Harbor lease renewal \u{b7} Tove Lindqvist \u{b7} Mar 3"
+        );
+        assert_eq!(
+            row(Some("4")).line(),
+            "Harbor lease renewal (4) \u{b7} Tove Lindqvist \u{b7} Mar 3"
+        );
+    }
 }

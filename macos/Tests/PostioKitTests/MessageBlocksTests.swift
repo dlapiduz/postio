@@ -42,6 +42,24 @@ import Testing
         MessageBlock.blocks(words: words(), document: document, unsubscribe: state)
     }
 
+    @Test func earlierConversationsAreTheLastThingUnderTheMessageAndAbsentWhenThereAreNone() {
+        let earlier = EarlierFfi(
+            heading: "Earlier about this",
+            rows: [
+                EarlierRowFfi(
+                    message: 41, line: "Harbor lease renewal \u{b7} Tove Lindqvist \u{b7} Mar 3",
+                    link: "postio://message/41")
+            ])
+        let drawn = MessageBlock.blocks(
+            words: Self.words(), document: Self.document(), unsubscribe: .offered, earlier: earlier)
+        #expect(drawn.last == .earlier(earlier))
+        #expect(drawn.firstIndex(of: .body)! < drawn.count - 1)
+        #expect(!Self.blocks(Self.document()).contains { if case .earlier = $0 { true } else { false } })
+        let unread = MessageBlock.blocks(
+            words: Self.words(), document: nil, unsubscribe: .offered, earlier: earlier)
+        #expect(!unread.contains(.earlier(earlier)), "nothing sits under words that are not there yet")
+    }
+
     @Test func theHeaderSaysWhatItIsAboutAndWhoItIsFrom() {
         let drawn = Self.blocks(Self.document())
         #expect(drawn.contains(.subject("Harbor API draft v3")))

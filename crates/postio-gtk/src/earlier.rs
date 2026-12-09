@@ -17,14 +17,7 @@ pub fn section(view: &EarlierView, open: Open) -> gtk::Box {
     heading.set_xalign(0.0);
     section.append(&heading);
     for row in &view.rows {
-        let count = row
-            .count
-            .as_deref()
-            .map_or_else(String::new, |count| format!(" ({count})"));
-        let said = format!(
-            "{}{count} \u{b7} {} \u{b7} {}",
-            row.subject, row.from, row.when
-        );
+        let said = row.line();
         let line = gtk::Label::new(Some(&said));
         line.set_xalign(0.0);
         line.set_ellipsize(gtk::pango::EllipsizeMode::End);

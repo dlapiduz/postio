@@ -1322,6 +1322,7 @@ pub struct FocusController {
     footer: footer::Footer,
     walk_asked: Option<walk::Opening>,
     walk_seed: Option<ThreadView>,
+    linked: Option<RowFacts>,
     /// Something must take the thread bar away when no walk is left to own it.
     bar_up: bool,
     bar_room: u32,
@@ -1380,6 +1381,7 @@ impl FocusController {
             footer: footer::Footer::default(),
             walk_asked: None,
             walk_seed: None,
+            linked: None,
             bar_up: false,
             bar_room: walk::DEFAULT_ROOM,
             thread_ui: thread_menu::ThreadUi::default(),
@@ -2606,7 +2608,8 @@ impl FocusController {
             _ => {
                 let row = position
                     .and_then(|at| rows.facts(at))
-                    .or_else(|| self.hit_facts(reading))?;
+                    .or_else(|| self.hit_facts(reading))
+                    .or_else(|| self.linked.clone().filter(|row| row.id == reading))?;
                 let mut steps = self.verbs.command_on(id, &row)?;
                 if self.leaves_the_list(id)
                     && let Some(mut at) = position
