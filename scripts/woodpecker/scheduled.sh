@@ -67,3 +67,32 @@ wp_finish() {
     fi
     wp_record_run "$name" success
 }
+
+# Succeeds when this run's commit is one main has moved past and the newer commit's own run (every
+# push to main starts a nightly) tests all of it: the run then has nothing to add, and waiting its
+# turn and running anyway held an agent slot for hours behind each merge. Never for a release's
+# (its green stands in for the release's suite) or a pipeline whose files are unknown, and never
+# while the last recorded run is red: that verdict stands until a later run replaces it.
+wp_superseded() {
+    local name=$1 tip head last sha status
+    case "${CI_PIPELINE_EVENT:-}" in push | cron) ;; *) return 1 ;; esac
+    if [ "${CI_PIPELINE_EVENT}" = push ]; then
+        case "${CI_PIPELINE_FILES:-}" in
+            "" | "[]") echo "this push's files are unknown: running"; return 1 ;;
+            *'"Cargo.toml"'* | *'"docs/releases/'*) echo "a release's $name: running"; return 1 ;;
+        esac
+    fi
+    git fetch --quiet --no-tags origin "+refs/heads/main:refs/remotes/origin/main" || return 1
+    tip=$(git rev-parse origin/main)
+    head=$(git rev-parse HEAD)
+    [ "$tip" != "$head" ] || return 1
+    git merge-base --is-ancestor "$head" "$tip" || return 1
+    last="$(wp_results_dir "$name")/last"
+    [ -s "$last" ] || return 1
+    read -r sha status < "$last"
+    if [ "$status" != success ]; then
+        echo "the last $name run was $status at $sha: running"
+        return 1
+    fi
+    echo "superseded: main is at $tip, whose own $name run tests this; skipping"
+}

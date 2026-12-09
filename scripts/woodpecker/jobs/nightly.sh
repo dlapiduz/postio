@@ -5,12 +5,14 @@
 . scripts/woodpecker/scheduled.sh
 
 # One nightly at a time: a schedule firing during the post-merge run waits for it, then finds
-# nothing new. Everything here but the timed GTK run is niced: batches' feedback comes first.
+# nothing new, and a run that main has since moved past finds itself superseded
+# (wp_superseded). Everything here but the timed GTK run is niced: batches' feedback comes
+# first.
 if command -v flock >/dev/null 2>&1; then
     exec 8>"${HOMELAB_CI_CACHE:?}/postio/nightly.lock"
     flock 8
 fi
-if ! wp_anything_new nightly --rerun-failed; then
+if ! wp_anything_new nightly --rerun-failed || wp_superseded nightly; then
     return 0
 fi
 
