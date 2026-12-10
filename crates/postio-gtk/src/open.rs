@@ -1161,7 +1161,7 @@ impl OpenMessage {
         self.begin_hit(message, "");
         self.present(parent.upcast_ref());
         self.show_message(message);
-        self.read_hit_thread(message);
+        self.read_opened_row(message, true);
     }
 
     pub fn open_other(&self, message: MessageId, subject: &str) {
@@ -1169,7 +1169,7 @@ impl OpenMessage {
         self.hit.set(None);
         self.begin_hit(message, subject);
         self.show_message(message);
-        self.read_hit_thread(message);
+        self.read_opened_row(message, true);
     }
 
     pub fn show_in_place(&self, message: MessageId) {
