@@ -4,6 +4,9 @@ mod backend_parity;
 mod caldav_discovery;
 mod discovery;
 mod egress;
+mod fastmail_live;
+mod gmail_backend;
+mod gmail_live;
 mod imap_body;
 mod imap_body_memory;
 mod imap_fetch;
@@ -14,6 +17,7 @@ mod imap_pool;
 mod imap_session;
 mod imap_stalls;
 mod io_imap_search_defect;
+mod jmap_backend;
 mod keychain;
 mod mailbox_delete;
 #[cfg(feature = "maildir")]

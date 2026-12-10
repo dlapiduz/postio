@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use postio_core::bridge::{Bridge, EventStream, handler_fn};
@@ -66,12 +66,16 @@ fn commands_are_handled_in_the_order_they_were_sent() {
 
 #[test]
 fn sending_never_blocks_the_calling_thread() {
-    let (bridge, events) = Bridge::new(handler_fn(|command: Command, events| async move {
-        tokio::time::sleep(Duration::from_millis(250)).await;
-        events.emit(Event::ActionCompleted {
-            description: command.id().to_string(),
-            undoable: false,
-        });
+    let (open_tx, open_rx) = tokio::sync::watch::channel(false);
+    let (bridge, events) = Bridge::new(handler_fn(move |command: Command, events| {
+        let mut rx = open_rx.clone();
+        async move {
+            let _ = rx.wait_for(|open| *open).await;
+            events.emit(Event::ActionCompleted {
+                description: command.id().to_string(),
+                undoable: false,
+            });
+        }
     }))
     .expect("the runtime starts");
 
@@ -79,14 +83,15 @@ fn sending_never_blocks_the_calling_thread() {
         bridge.commands().send(Command::Refresh).expect("running");
     }
 
-    // Asserted as ordering, not a stopwatch (#1068): each handler sleeps 250ms, so a `send` that
-    // waited would let an event through before the next send.
+    // Asserted as ordering with a gate, not a sleep (#1068): the handler cannot finish until
+    // `open_tx` flips true, so every `send` returns without waiting for the backend.
     assert!(
         events.try_next().is_none(),
         "a handler ran to completion while the caller was still sending, so \
          `send` is waiting for the backend the UI thread must never await"
     );
 
+    let _ = open_tx.send(true);
     assert_eq!(description(&next_event(&events)), "refresh");
 }
 
@@ -94,12 +99,14 @@ fn sending_never_blocks_the_calling_thread() {
 fn work_offloaded_onto_the_runtime_does_not_delay_the_next_command() {
     let finished = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&finished);
+    let (release_tx, release_rx) = tokio::sync::watch::channel(false);
     let (bridge, events) = Bridge::new(handler_fn(move |command: Command, events| {
         let counter = Arc::clone(&counter);
+        let mut release = release_rx.clone();
         async move {
             if matches!(command, Command::Refresh) {
                 tokio::spawn(async move {
-                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    let _ = release.wait_for(|open| *open).await;
                     counter.fetch_add(1, Ordering::SeqCst);
                 });
             }
@@ -117,18 +124,18 @@ fn work_offloaded_onto_the_runtime_does_not_delay_the_next_command() {
         .send(Command::ToggleFold)
         .expect("running");
 
-    let start = Instant::now();
     assert_eq!(description(&next_event(&events)), "refresh");
     assert_eq!(description(&next_event(&events)), "toggle_fold");
-    assert!(
-        start.elapsed() < Duration::from_millis(250),
-        "the spawned sleep stalled the queue"
-    );
     assert_eq!(
         finished.load(Ordering::SeqCst),
         0,
-        "the sleep is still running"
+        "the offloaded work is still gated"
     );
+
+    let _ = release_tx.send(true);
+    postio_test_support::wait_until("the offloaded task to finish after release", || {
+        finished.load(Ordering::SeqCst) == 1
+    });
 }
 
 #[test]
@@ -166,19 +173,36 @@ fn commands_may_be_sent_from_many_threads_at_once() {
 fn shutdown_finishes_the_queued_work_and_joins() {
     let handled = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&handled);
+    let entered = Arc::new(AtomicBool::new(false));
+    let first_entered = Arc::clone(&entered);
+    let (release_tx, release_rx) = tokio::sync::watch::channel(false);
     let (bridge, _events) = Bridge::new(handler_fn(move |_command: Command, _events| {
         let counter = Arc::clone(&counter);
+        let first_entered = Arc::clone(&first_entered);
+        let mut release = release_rx.clone();
         async move {
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            if !first_entered.swap(true, Ordering::SeqCst) {
+                let _ = release.wait_for(|open| *open).await;
+            }
             counter.fetch_add(1, Ordering::SeqCst);
         }
     }))
     .expect("the runtime starts");
 
+    let commands = bridge.commands();
     for _ in 0..16 {
-        bridge.commands().send(Command::Refresh).expect("running");
+        commands.send(Command::Refresh).expect("running");
     }
-    bridge.shutdown();
+    postio_test_support::wait_until("the first command to enter the handler", || {
+        entered.load(Ordering::SeqCst)
+    });
+
+    let shutdown = std::thread::spawn(move || bridge.shutdown());
+    postio_test_support::wait_until("shutdown to close the command queue", || {
+        commands.is_closed()
+    });
+    let _ = release_tx.send(true);
+    shutdown.join().expect("shutdown finishes");
 
     assert_eq!(handled.load(Ordering::SeqCst), 16);
 }
@@ -187,23 +211,31 @@ fn shutdown_finishes_the_queued_work_and_joins() {
 fn a_handler_slower_than_the_shutdown_timeout_does_not_panic_the_caller() {
     // #817: a merely slow handler must not turn a scheduling delay into a torn-down caller; the
     // second `shutdown_timeout` window gives the pump another chance.
+    let entered = Arc::new(AtomicBool::new(false));
+    let started = Arc::clone(&entered);
     let (bridge, _events) = Bridge::builder()
         .worker_threads(1)
-        .shutdown_timeout(Duration::from_millis(20))
-        .build(handler_fn(|_command: Command, _events| async move {
-            tokio::time::sleep(Duration::from_millis(200)).await;
+        .shutdown_timeout(Duration::from_millis(5))
+        .build(handler_fn(move |_command: Command, _events| {
+            let started = Arc::clone(&started);
+            async move {
+                started.store(true, Ordering::SeqCst);
+                std::future::pending::<()>().await;
+            }
         }))
         .expect("the runtime starts");
 
     bridge.commands().send(Command::Refresh).expect("running");
+    postio_test_support::wait_until("the slow handler to start", || {
+        entered.load(Ordering::SeqCst)
+    });
     bridge.shutdown();
 }
 
 #[test]
 fn shutdown_does_not_wait_for_detached_background_work() {
     let (bridge, _events) = Bridge::new(handler_fn(|_command: Command, _events| async move {
-        // POSTIO-NOT-A-WAIT: the stuck task is the subject; the test returns without it.
-        tokio::spawn(async { tokio::time::sleep(Duration::from_secs(60)).await });
+        tokio::spawn(std::future::pending::<()>());
     }))
     .expect("the runtime starts");
 

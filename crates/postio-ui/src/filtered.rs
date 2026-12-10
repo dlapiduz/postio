@@ -112,6 +112,27 @@ pub fn footer(keymap: &Keymap, rows: bool) -> Vec<Hint> {
     said
 }
 
+pub fn row_footer(keymap: &Keymap, title: String, rows: bool) -> crate::scope::FooterView {
+    let mut keys: Vec<Hint> = Vec::new();
+    if rows {
+        keys.extend(hints::pair(
+            keymap,
+            CommandId::NextMessage,
+            CommandId::PrevMessage,
+            "move",
+        ));
+    }
+    keys.extend(footer(keymap, rows));
+    crate::scope::FooterView {
+        title,
+        keys: keys
+            .into_iter()
+            .map(|hint| (hints::short(&hint.key), hint.label))
+            .collect(),
+        note: None,
+    }
+}
+
 pub const EMPTY: &str = "Nothing is filtered here";
 
 /// The selection bar's verbs over Filtered. Delete and Flag stay keys; Archive is absent since the

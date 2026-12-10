@@ -1,52 +1,19 @@
 use postio_model::mailbox::{Mailbox, MailboxRole};
 
-/// What a folder is for: a sidebar built from names would show `[Gmail]/All Mail` for Archive, and
-/// `a` would archive to the wrong place.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum MailboxRoleFfi {
-    Inbox,
-    Archive,
-    Sent,
-    Drafts,
-    Trash,
-    Junk,
-    Flagged,
-    Snoozed,
-    Outbox,
-    Regular,
-}
-
-impl From<MailboxRole> for MailboxRoleFfi {
-    fn from(role: MailboxRole) -> Self {
-        match role {
-            MailboxRole::Inbox => MailboxRoleFfi::Inbox,
-            MailboxRole::Archive => MailboxRoleFfi::Archive,
-            MailboxRole::Sent => MailboxRoleFfi::Sent,
-            MailboxRole::Drafts => MailboxRoleFfi::Drafts,
-            MailboxRole::Trash => MailboxRoleFfi::Trash,
-            MailboxRole::Junk => MailboxRoleFfi::Junk,
-            MailboxRole::Flagged => MailboxRoleFfi::Flagged,
-            MailboxRole::Snoozed => MailboxRoleFfi::Snoozed,
-            MailboxRole::Outbox => MailboxRoleFfi::Outbox,
-            MailboxRole::Regular => MailboxRoleFfi::Regular,
-        }
-    }
-}
-
-impl From<MailboxRoleFfi> for MailboxRole {
-    fn from(role: MailboxRoleFfi) -> Self {
-        match role {
-            MailboxRoleFfi::Inbox => MailboxRole::Inbox,
-            MailboxRoleFfi::Archive => MailboxRole::Archive,
-            MailboxRoleFfi::Sent => MailboxRole::Sent,
-            MailboxRoleFfi::Drafts => MailboxRole::Drafts,
-            MailboxRoleFfi::Trash => MailboxRole::Trash,
-            MailboxRoleFfi::Junk => MailboxRole::Junk,
-            MailboxRoleFfi::Flagged => MailboxRole::Flagged,
-            MailboxRoleFfi::Snoozed => MailboxRole::Snoozed,
-            MailboxRoleFfi::Outbox => MailboxRole::Outbox,
-            MailboxRoleFfi::Regular => MailboxRole::Regular,
-        }
+ffi_enum! {
+    /// What a folder is for: a sidebar built from names would show `[Gmail]/All Mail` for Archive, and
+    /// `a` would archive to the wrong place.
+    pub enum MailboxRoleFfi <-> MailboxRole {
+        Inbox,
+        Archive,
+        Sent,
+        Drafts,
+        Trash,
+        Junk,
+        Flagged,
+        Snoozed,
+        Outbox,
+        Regular,
     }
 }
 

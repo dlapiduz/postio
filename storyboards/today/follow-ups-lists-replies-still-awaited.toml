@@ -1,0 +1,57 @@
+# Today lists the questions the person sent that nobody has answered, from the
+# sent-mail scan (specs/020-today T024, spec 018 C9). Return opens the thread,
+# and the part goes while none waits.
+#
+# The defect: Today on `main` has no such part, so the first step fails there.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/020-today T024" }
+seed   = "small"
+vary   = { follow_ups = ["on"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+id      = "opened"
+key     = "mod+3"
+check   = { view = "today" }
+expect  = "Today has a Follow-ups part under the others with rows for questions sent and not answered, the oldest first, each with the subject of the message sent, who it went to and when. The part sits below Needs you and Calendar."
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+id      = "open"
+key     = "Return"
+check   = { view = "reader", app.focus.reader.place = "From Today" }
+expect  = "The first Follow-ups row has the cursor and the thread its question was sent in opens in the reader, with the subject of the row that was open."

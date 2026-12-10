@@ -17,6 +17,8 @@ pub struct Reason {
     pub kind: ReasonKind,
     pub source: Option<SourceName>,
     pub layer: Layer,
+    /// Time-sensitive mail is not filed before this; until then it stays in the inbox.
+    pub waits_until: Option<jiff::Timestamp>,
 }
 
 /// The store's `CHECK` spells the same six.

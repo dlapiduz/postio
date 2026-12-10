@@ -6,6 +6,42 @@ use std::time::Duration;
 
 use crate::hints::{self, Hint};
 
+/// What a sentence in the command bar may ask for; the registry's commands run it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandVerb {
+    Archive,
+    Delete,
+    MarkRead,
+    MarkUnread,
+    Flag,
+}
+
+impl CommandVerb {
+    pub fn phrase(self, count: usize) -> String {
+        let noun = if count == 1 { "message" } else { "messages" };
+        match self {
+            CommandVerb::Archive => format!("Archive {count} {noun}"),
+            CommandVerb::Delete => format!("Delete {count} {noun}"),
+            CommandVerb::MarkRead => format!("Mark {count} {noun} read"),
+            CommandVerb::MarkUnread => format!("Mark {count} {noun} unread"),
+            CommandVerb::Flag => format!("Flag {count} {noun}"),
+        }
+    }
+}
+
+/// The messages the query found, so what Return runs is what was shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuggestedCommand {
+    pub verb: CommandVerb,
+    pub messages: Vec<postio_model::MessageId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuggestedQuery {
+    pub query: String,
+    pub command: Option<SuggestedCommand>,
+}
+
 pub fn cheat_sheet() -> [(&'static str, &'static str); 8] {
     [
         ("from:", "person or address"),
@@ -114,8 +150,17 @@ pub const EXAMPLE: &str = "invoices from ada last month";
 pub const TOP_HITS: &str = "Top hits";
 pub const TOP_HITS_NOTE: &str = "ranked by sender, recency and where the words matched";
 pub const NARROW_TO: &str = "Narrow to";
+pub const SUGGESTED: &str = "Suggested";
+pub const RETURN_ASKS: &str = "ask your mail";
+pub const RETURN_RUNS: &str = "run query";
+pub const RETURN_DOES: &str = "do it";
+pub const ASK_MAIL: &str = "Ask your mail";
+pub const ASK_MAIL_DETAIL: &str = "Reads the best matches and answers, citing each one";
+pub const READING_MAIL: &str = "Reading your mail\u{2026}";
+pub const ANSWER: &str = "Answer";
+pub const NOTHING_IN_MAIL: &str = "I couldn't find that in your mail";
 pub const SHOW_ALL_DETAIL: &str = "in the main window, with filters, a timeline and Quick Look";
-pub const NOTHING_DETAIL: &str = "Return offers looser searches";
+pub const NOTHING_DETAIL: &str = "Opens the results, with looser searches";
 
 pub fn results_count(n: u64, capped: bool) -> String {
     match (n, capped) {
@@ -324,15 +369,7 @@ pub fn shown_match(
 }
 
 pub fn location(location: &Location) -> String {
-    match location {
-        Location::Page(page) => format!("Page {page}"),
-        Location::Sheet { name, row } => format!("Sheet \u{2018}{name}\u{2019}, row {row}"),
-        Location::Slide(slide) => format!("Slide {slide}"),
-        Location::Paragraph(paragraph) => format!("Paragraph {paragraph}"),
-        Location::Line(line) => format!("Line {line}"),
-        Location::Table { index, row } => format!("Table {index}, row {row}"),
-        Location::ImageText => "Text in an image".to_owned(),
-    }
+    location.label()
 }
 
 pub const TOP_HITS_RESULTS_NOTE: &str = "why each one ranked is under the sender";
@@ -1830,6 +1867,22 @@ pub fn single_match_snippet(number: usize, total: usize, who: &str, words: &str)
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_command_from_words_says_what_it_will_do_to_how_many() {
+        let said = |verb: CommandVerb, count| verb.phrase(count);
+        assert_eq!(said(CommandVerb::Archive, 14), "Archive 14 messages");
+        assert_eq!(said(CommandVerb::Delete, 1), "Delete 1 message");
+        assert_eq!(said(CommandVerb::MarkRead, 3), "Mark 3 messages read");
+        assert_eq!(said(CommandVerb::MarkUnread, 2), "Mark 2 messages unread");
+        assert_eq!(said(CommandVerb::Flag, 5), "Flag 5 messages");
+    }
+
+    #[test]
+    fn a_transcript_says_transcript_and_an_image_says_text_in_an_image() {
+        assert_eq!(location(&Location::Transcript), "Transcript");
+        assert_eq!(location(&Location::ImageText), "Text in an image");
+    }
+
     use super::*;
 
     fn zat(year: i32, month: u32, day: u32) -> jiff::ZonedDateTime {

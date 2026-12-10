@@ -102,7 +102,7 @@ fn the_idle_passes_resume_an_arrival_whose_body_check_completed() {
             Instant::now() < deadline,
             "the deferred arrival was never filed"
         );
-        std::thread::sleep(Duration::from_millis(20));
+        std::thread::yield_now();
     }
 }
 
@@ -232,28 +232,34 @@ fn the_idle_passes_leave_a_code_in_the_inbox_after_its_check() {
     host.enable_focus(FocusSetup::default());
     host.start_idle_passes();
 
-    std::thread::sleep(postio_test_support::scaled(Duration::from_millis(500)));
-    let (mailbox, pending) = rt.block_on(async {
-        let connection = database.connect().await.expect("checkout");
-        let stored = MessageRepository::new(&connection)
-            .get(message)
+    let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(60));
+    loop {
+        let (mailbox, pending) = rt.block_on(async {
+            let connection = database.connect().await.expect("checkout");
+            let stored = MessageRepository::new(&connection)
+                .get(message)
+                .await
+                .expect("a read")
+                .expect("stored");
+            let pending = postio_storage::sql::first(
+                &connection,
+                "SELECT auto_filing_pending FROM messages WHERE id = ?1",
+                [message.get()],
+                |row| postio_storage::sql::RowExt::col::<bool>(row, 0),
+            )
             .await
             .expect("a read")
-            .expect("stored");
-        let pending = postio_storage::sql::first(
-            &connection,
-            "SELECT auto_filing_pending FROM messages WHERE id = ?1",
-            [message.get()],
-            |row| postio_storage::sql::RowExt::col::<bool>(row, 0),
-        )
-        .await
-        .expect("a read")
-        .expect("the flag");
-        (stored.mailbox_id, pending)
-    });
-    assert_eq!(mailbox, inbox, "the code stays in the inbox");
-    assert!(
-        !pending,
-        "the deferral is settled even though nothing moved"
-    );
+            .expect("the flag");
+            (stored.mailbox_id, pending)
+        });
+        if !pending {
+            assert_eq!(mailbox, inbox, "the code stays in the inbox");
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the deferral was never settled even though nothing moved (mailbox={mailbox:?})"
+        );
+        std::thread::yield_now();
+    }
 }

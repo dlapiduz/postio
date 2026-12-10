@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use postio_config::paths::Platform;
 use postio_config::{Config, KeyBindings, validate};
@@ -379,8 +379,8 @@ fn the_config_in_force_is_readable_for_the_subsystems_that_want_it() {
     assert_eq!(config.ui.density, postio_config::Density::Compact);
 }
 
-#[test]
-fn a_save_in_an_external_editor_lands_without_a_restart() {
+#[tokio::test]
+async fn a_save_in_an_external_editor_lands_without_a_restart() {
     let directory = tempfile::tempdir().expect("a temporary directory");
     let path = directory.path().join("config.toml");
     std::fs::write(&path, "[keys]\narchive = \"x\"\n").expect("write the fixture");
@@ -399,17 +399,17 @@ fn a_save_in_an_external_editor_lands_without_a_restart() {
 
     std::fs::write(&path, "[keys]\narchive = \"z\"\n").expect("save from the editor");
 
-    let deadline = Instant::now() + PATIENCE;
-    loop {
-        if let Some(event) = stream.try_next() {
-            if matches!(event, Event::ConfigReloaded { .. }) {
-                break;
+    tokio::time::timeout(PATIENCE, async {
+        loop {
+            match stream.next().await {
+                Some(Event::ConfigReloaded { .. }) => break,
+                Some(_) => continue,
+                None => panic!("event stream closed before config reload"),
             }
-            continue;
         }
-        assert!(Instant::now() < deadline, "no reload within {PATIENCE:?}");
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("no reload within {PATIENCE:?}"));
 
     assert_eq!(
         config.read(|service| service

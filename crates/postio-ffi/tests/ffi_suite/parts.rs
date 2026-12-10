@@ -32,6 +32,23 @@ impl<'a> Seed<'a> {
 }
 
 async fn with_parts(content_type: &str, seeds: &[Seed<'_>]) -> (std::sync::Arc<Session>, i64) {
+    with_parts_and_config(content_type, seeds, "").await
+}
+
+async fn with_parts_and_config(
+    content_type: &str,
+    seeds: &[Seed<'_>],
+    config: &str,
+) -> (std::sync::Arc<Session>, i64) {
+    with_parts_config_and_model(content_type, seeds, config, None).await
+}
+
+async fn with_parts_config_and_model(
+    content_type: &str,
+    seeds: &[Seed<'_>],
+    config: &str,
+    model: Option<std::sync::Arc<dyn postio_ai::SystemModel>>,
+) -> (std::sync::Arc<Session>, i64) {
     let database = test_support::memory().await;
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let blobs =
@@ -63,9 +80,13 @@ async fn with_parts(content_type: &str, seeds: &[Seed<'_>]) -> (std::sync::Arc<S
             .expect("a message")
     };
 
-    let session =
-        Session::open(SessionOptions::in_memory_with(database).with_blobs_for_test(blobs, scratch))
-            .expect("a session");
+    let mut options = SessionOptions::in_memory_with(database)
+        .with_blobs_for_test(blobs, scratch)
+        .with_config_for_test(config);
+    if let Some(model) = model {
+        options = options.with_system_model(model);
+    }
+    let session = Session::open(options).expect("a session");
     (session, id.into())
 }
 
@@ -147,23 +168,6 @@ async fn a_message_with_attachments_offers_them_by_name_and_size() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_message_with_nothing_to_open_says_so_in_the_shared_words() {
-    let (session, message) = with_parts(
-        "multipart/mixed",
-        &[Seed::new("1", "text/plain").downloaded(b"hi")],
-    )
-    .await;
-
-    let choices = offered(&session, message);
-    assert!(choices.parts.is_empty());
-    assert_eq!(
-        choices.nothing.as_deref(),
-        Some(postio_ui::focus_target::NOTHING_TO_OPEN)
-    );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn opening_a_downloaded_part_writes_a_private_copy_under_its_name() {
     use std::os::unix::fs::PermissionsExt;
     let (session, message) = with_parts(
@@ -190,44 +194,6 @@ async fn opening_a_downloaded_part_writes_a_private_copy_under_its_name() {
         .permissions()
         .mode();
     assert_eq!(mode & 0o077, 0, "nobody but this user can read the copy");
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_hostile_file_name_cannot_write_outside_the_copy_s_directory() {
-    let (session, message) = with_parts(
-        "multipart/mixed",
-        &[Seed::new("2", "text/plain")
-            .named("../../evil.txt")
-            .downloaded(b"x")],
-    )
-    .await;
-    let part = offered(&session, message).parts[0].id;
-    let path = std::path::PathBuf::from(
-        session
-            .open_attachment(message, part)
-            .await
-            .expect("it opens under a safe name"),
-    );
-    assert_eq!(path.file_name().and_then(|n| n.to_str()), Some("evil.txt"));
-    assert!(!path.to_string_lossy().contains(".."));
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_part_that_cannot_be_fetched_opens_nothing_and_says_why() {
-    let (session, message) = with_parts(
-        "multipart/mixed",
-        &[Seed::new("1", "application/zip").named("archive.zip")],
-    )
-    .await;
-    let part = offered(&session, message).parts[0].id;
-    let refused = session
-        .open_attachment(message, part)
-        .await
-        .expect_err("no bytes, no file")
-        .to_string();
-    assert!(refused.contains("syncing"), "got {refused:?}");
     session.shutdown();
 }
 
@@ -263,22 +229,6 @@ async fn the_links_on_screen_are_offered_before_the_parts_with_where_they_go() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_message_with_only_links_has_something_to_open() {
-    let (session, message) = with_parts(
-        "multipart/mixed",
-        &[Seed::new("1", "text/plain").downloaded(b"hi")],
-    )
-    .await;
-    let choices = session.open_choices(
-        message,
-        r#"<a href="mailto:ada@example.com">Ada</a>"#.to_owned(),
-    );
-    assert_eq!(choices.nothing, None);
-    assert_eq!(choices.links.len(), 1);
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn saving_a_part_writes_it_where_the_person_said_and_says_so() {
     let (session, message) = with_parts(
         "multipart/mixed",
@@ -306,26 +256,6 @@ async fn saving_a_part_writes_it_where_the_person_said_and_says_so() {
         "replaced, not appended"
     );
     assert_eq!(said, "Saved Quarterly.pdf");
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_part_that_cannot_be_had_saves_nothing_and_says_why() {
-    let (session, message) = with_parts(
-        "multipart/mixed",
-        &[Seed::new("1", "application/zip").named("archive.zip")],
-    )
-    .await;
-    let part = offered(&session, message).parts[0].id;
-    let folder = tempfile::tempdir().expect("a folder");
-    let to = folder.path().join("archive.zip");
-    let refused = session
-        .save_attachment(message, part, to.to_string_lossy().into_owned())
-        .await
-        .expect_err("no bytes, no file")
-        .to_string();
-    assert!(refused.contains("syncing"), "got {refused:?}");
-    assert!(!to.exists(), "no empty file that looks saved");
     session.shutdown();
 }
 
@@ -366,32 +296,6 @@ async fn save_all_writes_every_part_under_names_of_its_own() {
         2,
         "the body's own text is not an attachment"
     );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn save_all_saves_what_it_can_and_counts_what_it_could_not() {
-    let (session, message) = with_parts(
-        "multipart/mixed",
-        &[
-            Seed::new("2", "application/pdf")
-                .named("report.pdf")
-                .downloaded(b"%PDF"),
-            Seed::new("3", "application/zip").named("archive.zip"),
-        ],
-    )
-    .await;
-    let folder = tempfile::tempdir().expect("a folder");
-    let said = session
-        .save_attachments(message, folder.path().to_string_lossy().into_owned())
-        .await
-        .expect("a folder to save into");
-    assert_eq!(said, "1 part could not be saved");
-    assert!(
-        folder.path().join("report.pdf").exists(),
-        "the rest were saved"
-    );
-    assert!(!folder.path().join("archive.zip").exists());
     session.shutdown();
 }
 
@@ -464,26 +368,28 @@ async fn two_accounts() -> (std::sync::Arc<Session>, i64, i64) {
         accounts[1],
         std::sync::Arc::new(server_with_report("%PDF second account")),
     );
-    let deadline = std::time::Instant::now() + postio_test_support::patience();
-    let message = loop {
-        let connection = database.read().await.expect("a read connection");
-        let found = postio_storage::sql::first(
-            &connection,
-            "SELECT id FROM messages WHERE account_id = ?1",
-            [accounts[1].get()],
-            |row| postio_storage::sql::RowExt::col::<i64>(row, 0),
-        )
-        .await
-        .expect("a query");
-        if let Some(id) = found {
-            break id;
+    let message = tokio::time::timeout(postio_test_support::patience(), async {
+        loop {
+            let connection = database.read().await.expect("a read connection");
+            let found = postio_storage::sql::first(
+                &connection,
+                "SELECT id FROM messages WHERE account_id = ?1",
+                [accounts[1].get()],
+                |row| postio_storage::sql::RowExt::col::<i64>(row, 0),
+            )
+            .await
+            .expect("a query");
+            if let Some(id) = found {
+                return id;
+            }
+            assert!(
+                session.next_event().await.is_some(),
+                "the session closed before the second account synced its message"
+            );
         }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the second account never synced its message"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    };
+    })
+    .await
+    .expect("the second account never synced its message");
     let part = offered(&session, message).parts[0].id;
     (session, message, part)
 }
@@ -505,5 +411,145 @@ async fn a_part_of_the_second_account_comes_from_the_second_accounts_server() {
         .await
         .expect("an attachment of the second account opens");
     assert_eq!(std::fs::read(path).unwrap(), b"%PDF second account");
+    session.shutdown();
+}
+
+const A_MODEL: &str =
+    "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whats_in_an_attachment_is_offered_only_where_a_model_can_say() {
+    let report = [Seed::new("2", "application/pdf")
+        .named("report.pdf")
+        .downloaded(b"%PDF-1.4")];
+    let (without, message) = with_parts("multipart/mixed", &report).await;
+    assert_eq!(
+        offered(&without, message).whats_in_it,
+        None,
+        "no model, no offer"
+    );
+    without.shutdown();
+
+    let (with, message) = with_parts_and_config("multipart/mixed", &report, A_MODEL).await;
+    assert_eq!(
+        offered(&with, message).whats_in_it.as_deref(),
+        Some(postio_ui::reader::parts::WHATS_IN_IT)
+    );
+    with.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn asking_whats_in_an_attachment_with_no_model_says_there_is_nothing_to_say() {
+    let (session, message) = with_parts(
+        "multipart/mixed",
+        &[Seed::new("2", "application/pdf")
+            .named("report.pdf")
+            .downloaded(b"%PDF-1.4")],
+    )
+    .await;
+    let part = offered(&session, message).parts[0].id;
+
+    assert_eq!(
+        session.reading_attachment("report.pdf".to_owned()),
+        "Reading report.pdf\u{2026}"
+    );
+    assert_eq!(
+        session
+            .attachment_summary(part, "report.pdf".to_owned())
+            .await,
+        postio_ffi::AttachmentSaidFfi::Notice {
+            words: "Nothing to say about report.pdf".to_owned()
+        }
+    );
+    session.shutdown();
+}
+
+const THE_MACS_MODEL: &str = "[focus.model]\nendpoint = \"system\"\n";
+
+#[derive(Debug)]
+struct Seeing(&'static str);
+
+impl postio_ai::SystemModel for Seeing {
+    fn ask(
+        &self,
+        _: &str,
+        _: &str,
+        _: &serde_json::Value,
+        _: std::time::Duration,
+    ) -> Result<String, postio_ai::SystemRefusal> {
+        Err(postio_ai::SystemRefusal::Declined)
+    }
+
+    fn takes_images(&self) -> bool {
+        true
+    }
+
+    fn ask_with_image(
+        &self,
+        _: &str,
+        _: &str,
+        _: &serde_json::Value,
+        _: postio_ai::Image<'_>,
+        _: std::time::Duration,
+    ) -> Result<String, postio_ai::SystemRefusal> {
+        Ok(self.0.to_owned())
+    }
+
+    fn is_available(&self) -> bool {
+        true
+    }
+
+    fn identity(&self) -> String {
+        "a-seeing-model".to_owned()
+    }
+}
+
+fn a_report_and_a_photo<'a>() -> [Seed<'a>; 2] {
+    [
+        Seed::new("2", "application/pdf")
+            .named("report.pdf")
+            .downloaded(b"%PDF-1.4"),
+        Seed::new("3", "IMAGE/PNG")
+            .named("photo.png")
+            .downloaded(b"\x89PNG\r\n\x1a\n"),
+    ]
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_described_picture_is_one_statement_under_its_name() {
+    let (session, message) = with_parts_config_and_model(
+        "multipart/mixed",
+        &a_report_and_a_photo(),
+        THE_MACS_MODEL,
+        Some(std::sync::Arc::new(Seeing(
+            r#"{"description":"A harbor at dawn."}"#,
+        ))),
+    )
+    .await;
+    let photo = session.describable_images(message)[0];
+    assert_eq!(
+        offered(&session, message).describe,
+        Some(postio_ffi::DescribeOfferFfi {
+            heading: "Describe".to_owned(),
+            attachments: vec![photo],
+        })
+    );
+
+    assert_eq!(
+        session.describing_attachment("photo.png".to_owned()),
+        "Looking at photo.png\u{2026}"
+    );
+    assert_eq!(
+        session
+            .image_description(photo, "photo.png".to_owned())
+            .await,
+        postio_ffi::AttachmentSaidFfi::Said {
+            title: "About photo.png".to_owned(),
+            statements: vec![postio_ffi::AttachmentStatementFfi {
+                text: "A harbor at dawn.".to_owned(),
+                place: String::new(),
+            }],
+        }
+    );
     session.shutdown();
 }

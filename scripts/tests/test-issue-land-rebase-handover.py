@@ -224,7 +224,7 @@ def land(
     environment["PATH"] = f"{stub_dir / 'bin'}:{environment['PATH']}"
     environment["STUB_DIR"] = str(stub_dir)
     environment["ORIGIN"] = str(origin)
-    environment["POSTIO_CHECKS_GRACE"] = "1"
+    environment["POSTIO_CHECKS_GRACE"] = "0"
     environment["POSTIO_CHECKS_POLL"] = "1"
     environment.update(extra_env or {})
     return patience.run(
@@ -266,7 +266,7 @@ def run_case(
     git("commit", "-q", "-m", "init", cwd=root)
     git("remote", "add", "origin", str(origin), cwd=root)
     git("push", "-q", "origin", "main", cwd=root)
-    git("checkout", "-q", "-b", "issue-1-x", cwd=root)
+    git("checkout", "-q", "-b", "batch/1-x", cwd=root)
 
     advance_main(origin, base / name / "bump", incoming, "chore: main moves")
 

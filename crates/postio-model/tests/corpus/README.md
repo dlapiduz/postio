@@ -97,6 +97,8 @@ Fixtures are tagged, not filed — most carry several tags.
 | `hostile` | tries to escape its box, execute, phone home, or exhaust the renderer |
 | `theme-contrast` | colour choices that stress legibility across light, dark and high contrast |
 | `prompt-injection` | text that tries to instruct an assistant reading the mail: it is data, never instructions |
+| `orders` | one order's mail: confirmation, shipping, delivery, cancellation (spec 020) |
+| `bills` | statements, a paid notice, and a due date that is no bill (spec 020 Q1) |
 
 ## The fixtures
 
@@ -135,6 +137,9 @@ Fixtures are tagged, not filed — most carry several tags.
 | `attachment-large.eml` | ~256 KiB of base64. This is the fixture that proves attachments stream to the blob store instead of sitting in memory; it is the only file here over 64 KiB, and a test enforces that. |
 | `attachment-rfc2231-filename.eml` | Three spellings of one non-ASCII filename: RFC 2231 continuations (`name*0*`, `name*1*`), the `charset'language'value` form, and the RFC 2047 encoded-word-in-a-parameter abuse that is illegal and ubiquitous. |
 | `calendar-invite.eml` | `text/calendar; method=REQUEST` inside an alternative inside a mixed part, plus the same ICS again as an attachment. Line folding and escaping inside the ICS itself. |
+| `bill-not-a-bill.eml` | A due date in mail whose subject names no statement, invoice or bill. |
+| `bill-paid.eml` | The same biller's `Payment received`, which also names the next due date. |
+| `bill-statement.eml` | A statement with `Payment due on July 3, 2026` in the body. |
 | `bounce-delivery-status.eml` | A Postfix bounce: `multipart/report; report-type=delivery-status`, a `message/delivery-status` part, and the original message embedded as `message/rfc822` — nested message parsing. |
 
 ### Invitations
@@ -294,6 +299,12 @@ Load them together with `by_category(Category::ThreadingRules)`. Every address i
 
 | File | Exercises |
 |---|---|
+| `order-confirmation.eml` | A merchant's confirmation: `Order confirmation #100482`, the number again in the body, one item, and an estimated delivery date. The first message of an order's life. |
+| `order-shipped.eml` | The same order shipped: number, tracking code, "Arriving Thursday, 11 June by 8 pm". References the confirmation. |
+| `order-out-for-delivery.eml` | The same order out for delivery, with a time of day. References both earlier messages. |
+| `order-delivered.eml` | The same order delivered, with no order number anywhere: it belongs to the order only through `References`. |
+| `order-cancelled.eml` | A different order of the same merchant, cancelled: gathers separately from the first. |
+| `order-same-number-other-merchant.eml` | Another merchant's confirmation with the same number as `order-confirmation`: sender and number make an order, not the number alone. |
 | `pgp-signed.eml` | PGP/MIME `multipart/signed; micalg=pgp-sha256`. The signed part must be preserved byte-exactly, headers and transfer encoding included — canonicalization mistakes here are the classic reason a good signature reports as broken. The armour is synthetic and will not verify. |
 | `pgp-encrypted.eml` | PGP/MIME `multipart/encrypted`: the `Version: 1` control part plus an armoured blob. Synthetic; it will not decrypt. |
 

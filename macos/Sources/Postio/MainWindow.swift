@@ -59,6 +59,9 @@ struct MainWindow: View {
             if let calendar = engine.calendar, calendar.shownInMain {
                 CalendarScreen(model: calendar)
             }
+            if let today = engine.today, today.isOpen {
+                TodayScreen(model: today)
+            }
             if let io = engine.contactsIo, let sheet = io.sheet {
                 ContactsIoSheetView(sheet: sheet, model: io)
             }
@@ -67,6 +70,7 @@ struct MainWindow: View {
         .animation(nil, value: engine.results?.isOpen)
         .animation(nil, value: engine.contactsView?.isOpen)
         .animation(nil, value: engine.calendar?.shownInMain)
+        .animation(nil, value: engine.today?.isOpen)
         .animation(nil, value: engine.rulesList?.isOpen)
         .background(HistorySwipeInstaller(engine: engine))
         // A child window rather than an overlay (`CommandBarPanel`).
@@ -136,6 +140,9 @@ struct MainWindow: View {
             if let banner = engine.states.banner {
                 BannerStrip(words: BannerStripWords(banner)) { engine.run($0) }
                     .transition(.opacity)
+            }
+            if let brief = engine.brief {
+                SummaryCard(view: brief)
             }
             list
             if let words = engine.actionBarWords {
@@ -327,20 +334,21 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     static let compose = MainToolbarLayout.compose
     static let sync = MainToolbarLayout.sync
     static let search = MainToolbarLayout.search
-    static let back = NSToolbarItem.Identifier("postio.results.back")
-    static let query = NSToolbarItem.Identifier("postio.results.query")
-    static let save = NSToolbarItem.Identifier("postio.results.save")
+    static let back = MainToolbarLayout.back
+    static let query = MainToolbarLayout.query
+    static let save = MainToolbarLayout.save
 
     static let sections = MainToolbarLayout.sections
 
     static let inboxItems = MainToolbarLayout.inboxItems
-    static let resultsItems: [NSToolbarItem.Identifier] = [back, query, save]
+    static let resultsItems = MainToolbarLayout.resultsItems
 
     private var showingResults = false
     private lazy var queryBox: ResultsQueryBox = makeQueryBox()
     private lazy var backView = NSHostingView(rootView: ResultsBackButton(engine: engine))
     private lazy var saveView = NSHostingView(rootView: SaveSearchButton(engine: engine))
     private lazy var sectionsView = NSHostingView(rootView: sectionControl())
+    private let syncText = ToolbarSyncText()
 
     private func sectionControl() -> SectionControl {
         SectionControl(tabs: engine.calendar?.sections ?? []) { [weak engine] command in
@@ -381,6 +389,11 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
             guard let self else { return }
             self.sectionsView.rootView = self.sectionControl()
         }
+        engine.syncLabelChanged = { [weak self] in
+            guard let self else { return }
+            self.syncText.show(self.engine.states.syncLabel)
+        }
+        syncText.show(engine.states.syncLabel)
         layoutSearch()
         NotificationCenter.default.addObserver(
             forName: NSWindow.didResizeNotification, object: window, queue: .main
@@ -487,7 +500,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
             return item
         case Self.sync:
             let item = NSToolbarItem(itemIdentifier: identifier)
-            item.view = NSHostingView(rootView: SyncLabelView(engine: engine))
+            item.view = syncText.field
             item.label = "Sync"
             return item
         case Self.search:
@@ -576,8 +589,8 @@ private struct ResultsBackButton: View {
                     KeyCap(cap)
                 }
             }
-            .padding(.leading, 4)
-            .padding(.trailing, 6)
+            .padding(.leading, ToolbarGlass.isDrawn ? 11 : 4)
+            .padding(.trailing, ToolbarGlass.isDrawn ? 12 : 6)
             .frame(height: 28)
             .contentShape(Rectangle())
         }
@@ -600,23 +613,14 @@ private struct SaveSearchButton: View {
                 }
             }
             .padding(.leading, 10)
-            .padding(.trailing, 8)
+            .padding(.trailing, ToolbarGlass.isDrawn ? 12 : 8)
             .frame(height: 30)
-            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.separator, lineWidth: 1))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7)
+                    .strokeBorder(.separator, lineWidth: ToolbarGlass.isDrawn ? 0 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .fixedSize()
-    }
-}
-
-/// The words are `postio_ui::focus_state::sync_label`'s; a Swift copy is the drift the FFI event ends.
-private struct SyncLabelView: View {
-    let engine: Engine
-
-    var body: some View {
-        if let label = engine.states.syncLabel {
-            ToolbarSyncLabel(label: label)
-        }
     }
 }

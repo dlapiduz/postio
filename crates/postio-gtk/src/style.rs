@@ -136,10 +136,12 @@ mod tests {
             || rule.starts_with(".focus-digest-summary-statement.focus-digest-summary-focused ")
             || rule.starts_with(".focus-thread-chip-current ")
             || rule.starts_with(".focus-new-reply-banner ")
+            || rule.starts_with(".focus-offer-banner ")
             || rule.starts_with(".focus-older-reply ")
             || rule.starts_with(".focus-forward-card-selected ")
             || rule.starts_with(".focus-outline-cursor ")
             || rule.starts_with(".focus-grid-ringed ")
+            || rule.starts_with(".focus-today-row.focus-today-cursor ")
             || rule == ".focus-thread-dot { color }"
             || rule.contains(".focus-marker")
             || rule.contains(".focus-has-action:checked")
@@ -174,6 +176,21 @@ mod tests {
             .filter(|(found, name, _)| found == selector && name == property)
             .map(|(_, _, value)| value)
             .next_back()
+    }
+
+    #[test]
+    fn only_the_current_section_button_has_a_ground() {
+        let sheets = [SHARED, COLOURS, SURFACES];
+        assert_eq!(
+            winning(
+                &sheets,
+                ".focus-sections button.focus-section:not(.focus-section-active)",
+                "background-color"
+            )
+            .as_deref(),
+            Some("transparent"),
+            "Mail and Calendar keep the linked buttons' grey, so Today reads no more selected than they do"
+        );
     }
 
     #[test]

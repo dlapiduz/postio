@@ -13,5 +13,6 @@ mod perf_budget;
 mod platform_bindings;
 mod selection;
 mod state;
+mod today_keys;
 mod unbound_key;
 mod undo;

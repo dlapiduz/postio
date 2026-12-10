@@ -5,6 +5,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 use postio_body::{Block, Document, Inline, Presentation, markdown};
 use postio_model::contact_group::RecipientCandidate;
 use postio_model::{Draft, MessageBody};
+use postio_ui::compose::Replacing;
 use postio_ui::terminal::SafeText;
 use ratatui_textarea::TextArea;
 use tui_input::Input;
@@ -80,6 +81,12 @@ enum Remote {
     Refused(postio_ui::compose::RemoteRefusal),
 }
 
+#[derive(Debug)]
+struct TakenSuggestion {
+    undo_steps: usize,
+    lines_after: Vec<String>,
+}
+
 pub struct Composer {
     /// A save made before the last one's id came back still updates the same row.
     generation: u64,
@@ -105,6 +112,10 @@ pub struct Composer {
     suggestion: usize,
     /// An answer for anything else is dropped.
     asking: Option<String>,
+    subject_offer: Option<(String, String)>,
+    subject_taken: Option<(String, String)>,
+    suggestion_taken: Option<TakenSuggestion>,
+    note: Option<String>,
 }
 
 impl std::fmt::Debug for Composer {
@@ -178,6 +189,10 @@ impl Composer {
             suggestions: Vec::new(),
             suggestion: 0,
             asking: None,
+            subject_offer: None,
+            subject_taken: None,
+            suggestion_taken: None,
+            note: None,
             draft,
         }
     }
@@ -276,16 +291,7 @@ impl Composer {
         edit: impl FnOnce(&str, std::ops::Range<usize>) -> postio_ui::editor::markdown_edit::Edit,
     ) {
         let before = self.body.lines().join("\n");
-        let offset = |row: usize, column: usize| -> usize {
-            let lines = self.body.lines();
-            let above: usize = lines.iter().take(row).map(|line| line.len() + 1).sum();
-            let line = lines.get(row).map_or("", String::as_str);
-            above
-                + line
-                    .char_indices()
-                    .nth(column)
-                    .map_or(line.len(), |(at, _)| at)
-        };
+        let offset = |row: usize, column: usize| offset_in(self.body.lines(), row, column);
         let selection = match self.body.selection_range() {
             Some(((r0, c0), (r1, c1))) => offset(r0, c0)..offset(r1, c1),
             None => {
@@ -350,6 +356,12 @@ impl Composer {
 
     /// Answers whether anything changed.
     pub fn type_key(&mut self, key: KeyEvent) -> bool {
+        if matches!(
+            key.code,
+            KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete
+        ) {
+            self.subject_offer = None;
+        }
         match key.code {
             KeyCode::Tab => {
                 self.field = self.step(1);
@@ -576,7 +588,146 @@ impl Composer {
         }
     }
 
+    pub fn set_note(&mut self, note: Option<String>) {
+        self.note = note;
+    }
+
+    pub fn note(&self) -> Option<&str> {
+        self.note.as_deref()
+    }
+
+    pub fn offer_subject(&mut self, text: &str, source: &str) {
+        self.subject_offer = Some((text.to_owned(), source.to_owned()));
+        self.field = Field::Subject;
+    }
+
+    pub fn subject_offer(&self) -> Option<(&str, &str)> {
+        self.subject_offer
+            .as_ref()
+            .map(|(text, source)| (text.as_str(), source.as_str()))
+    }
+
+    fn subject_key(&mut self, key: KeyEvent) -> bool {
+        if key.code == KeyCode::Char('z')
+            && key.modifiers == crossterm::event::KeyModifiers::CONTROL
+            && let Some((before, after)) = self.subject_taken.take()
+            && self.subject.value() == after
+        {
+            self.subject = Input::default().with_value(before);
+            self.edits += 1;
+            return true;
+        }
+        if self.field != Field::Subject || !key.modifiers.is_empty() {
+            return false;
+        }
+        match key.code {
+            KeyCode::Tab => {
+                let Some((text, _)) = self.subject_offer.take() else {
+                    return false;
+                };
+                let before = self.subject.value().to_owned();
+                self.subject = Input::default().with_value(text.clone());
+                self.subject_taken = Some((before, text));
+                self.edits += 1;
+                true
+            }
+            KeyCode::Esc => self.subject_offer.take().is_some(),
+            _ => false,
+        }
+    }
+
+    pub fn own_text(&self) -> String {
+        postio_body::own_text(&self.draft().body)
+    }
+
+    pub fn rewrite_source(&self) -> (String, bool) {
+        match self.selected() {
+            Some(text) if self.field == Field::Body => (text, true),
+            _ => (self.own_text(), false),
+        }
+    }
+
+    fn own_text_end(&self) -> (usize, usize) {
+        let markdown = self.markdown();
+        let own = match self.quote.is_empty() {
+            true => markdown.as_str(),
+            false => postio_body::quote::without_attribution(&markdown),
+        }
+        .trim_end();
+        let row = own.matches('\n').count();
+        let column = own[own.rfind('\n').map_or(0, |at| at + 1)..]
+            .chars()
+            .count();
+        (row, column)
+    }
+
+    fn selected(&self) -> Option<String> {
+        let ((r0, c0), (r1, c1)) = self.body.selection_range()?;
+        let lines = self.body.lines();
+        let text = lines.join("\n");
+        let (start, end) = (offset_in(lines, r0, c0), offset_in(lines, r1, c1));
+        (start < end).then(|| text[start..end].to_owned())
+    }
+
+    pub fn insert_suggestion(&mut self, paragraphs: &[String], replacing: Replacing) {
+        let words = SafeText::new(&paragraphs.join("\n\n").replace("\r\n", "\n"));
+        let mut text = words.as_str().to_owned();
+        match replacing {
+            Replacing::Draft => {
+                let (row, column) = self.own_text_end();
+                let jump = |at: usize| u16::try_from(at).unwrap_or(u16::MAX);
+                self.body.cancel_selection();
+                self.body
+                    .move_cursor(ratatui_textarea::CursorMove::Jump(0, 0));
+                self.body.start_selection();
+                self.body
+                    .move_cursor(ratatui_textarea::CursorMove::Jump(jump(row), jump(column)));
+            }
+            Replacing::Selection => {}
+            Replacing::Nothing => {
+                self.body.cancel_selection();
+                let ratatui_textarea::DataCursor(row, column) = self.body.cursor();
+                let lines = self.body.lines();
+                let above = lines[..row].iter().any(|line| !line.trim().is_empty());
+                let before: String = lines[row].chars().take(column).collect();
+                if above || !before.trim().is_empty() {
+                    text.insert_str(0, "\n\n");
+                }
+            }
+        }
+        let undo_steps = usize::from(self.selected().is_some()) + usize::from(!text.is_empty());
+        self.body.insert_str(&text);
+        self.field = Field::Body;
+        self.suggestion_taken = Some(TakenSuggestion {
+            undo_steps,
+            lines_after: self.body.lines().to_vec(),
+        });
+        self.edits += 1;
+    }
+
+    fn suggestion_undo_key(&mut self, key: KeyEvent) -> bool {
+        let undo = matches!(key.code, KeyCode::Char('z' | 'u'))
+            && key.modifiers == crossterm::event::KeyModifiers::CONTROL;
+        if !undo || self.field != Field::Body {
+            return false;
+        }
+        let Some(taken) = self.suggestion_taken.take() else {
+            return false;
+        };
+        if self.body.lines() != taken.lines_after.as_slice() {
+            return false;
+        }
+        for _ in 0..taken.undo_steps {
+            self.body.undo();
+        }
+        self.edits += 1;
+        true
+    }
+
     pub fn completion_key(&mut self, key: KeyEvent) -> bool {
+        if self.subject_key(key) || self.suggestion_undo_key(key) {
+            return true;
+        }
         if self.suggestions.is_empty() {
             return false;
         }
@@ -720,6 +871,16 @@ impl Composer {
         draft.body_markdown = Some(markdown);
         draft
     }
+}
+
+fn offset_in(lines: &[String], row: usize, column: usize) -> usize {
+    let above: usize = lines.iter().take(row).map(|line| line.len() + 1).sum();
+    let line = lines.get(row).map_or("", String::as_str);
+    above
+        + line
+            .char_indices()
+            .nth(column)
+            .map_or(line.len(), |(at, _)| at)
 }
 
 /// The text part is the written document's plain alternative, then the quote's text: `**bold**`
@@ -1267,5 +1428,149 @@ pub(crate) mod tests {
         composer.type_key(key(KeyCode::Left, KeyModifiers::NONE));
         composer.insert("b ");
         assert_eq!(composer.markdown(), "a b c");
+    }
+
+    fn on_subject(subject: &str) -> Composer {
+        let mut composer = fresh();
+        tab(&mut composer);
+        assert_eq!(composer.field(), Field::Subject);
+        typed(&mut composer, subject);
+        composer
+    }
+
+    #[test]
+    fn a_suggested_subject_is_not_in_the_draft_until_tab_and_tab_is_one_undo_step() {
+        let mut composer = on_subject("Draft");
+        composer.offer_subject("Slides for Thursday", "a-small-model");
+
+        assert_eq!(composer.value(Field::Subject), "Draft");
+        assert_eq!(composer.draft().subject, "Draft");
+        assert_eq!(
+            composer.subject_offer().map(|(text, _)| text),
+            Some("Slides for Thursday")
+        );
+
+        assert!(composer.completion_key(key(KeyCode::Tab, KeyModifiers::NONE)));
+        assert_eq!(composer.value(Field::Subject), "Slides for Thursday");
+        assert_eq!(
+            composer.field(),
+            Field::Subject,
+            "Tab took it and did not move on"
+        );
+        assert!(composer.subject_offer().is_none());
+
+        assert!(composer.completion_key(key(KeyCode::Char('z'), KeyModifiers::CONTROL)));
+        assert_eq!(composer.value(Field::Subject), "Draft");
+    }
+
+    #[test]
+    fn escape_dismisses_a_suggested_subject_and_typing_over_it_does_too() {
+        let mut composer = on_subject("");
+        composer.offer_subject("Slides for Thursday", "a-small-model");
+        assert!(composer.completion_key(key(KeyCode::Esc, KeyModifiers::NONE)));
+        assert!(composer.subject_offer().is_none());
+        assert_eq!(composer.value(Field::Subject), "");
+
+        composer.offer_subject("Slides for Thursday", "a-small-model");
+        typed(&mut composer, "M");
+        assert!(composer.subject_offer().is_none());
+    }
+
+    #[test]
+    fn a_suggestion_is_taken_only_on_the_subject_field() {
+        let mut composer = on_subject("");
+        composer.offer_subject("Slides for Thursday", "a-small-model");
+        composer.type_key(key(KeyCode::BackTab, KeyModifiers::SHIFT));
+        assert!(!composer.completion_key(key(KeyCode::Tab, KeyModifiers::NONE)));
+        assert_eq!(composer.value(Field::Subject), "");
+    }
+
+    fn paragraphs(words: &[&str]) -> Vec<String> {
+        words.iter().map(|&words| words.to_owned()).collect()
+    }
+
+    fn undo(composer: &mut Composer) -> bool {
+        composer.completion_key(key(KeyCode::Char('z'), KeyModifiers::CONTROL))
+    }
+
+    #[test]
+    fn a_suggested_reply_goes_in_apart_from_what_is_written_and_one_undo_takes_it_out() {
+        let mut composer = in_body("Thanks");
+        composer.body.move_cursor(ratatui_textarea::CursorMove::End);
+        let before = composer.edits();
+
+        composer.insert_suggestion(
+            &paragraphs(&["Yes, I will.", "Friday."]),
+            Replacing::Nothing,
+        );
+
+        assert_eq!(composer.markdown(), "Thanks\n\nYes, I will.\n\nFriday.");
+        assert!(composer.edits() > before, "taking it is an edit");
+        assert!(undo(&mut composer));
+        assert_eq!(composer.markdown(), "Thanks");
+    }
+
+    #[test]
+    fn a_suggestion_in_an_empty_body_starts_at_its_top() {
+        let mut composer = in_body("");
+        composer.insert_suggestion(&paragraphs(&["Yes."]), Replacing::Nothing);
+        assert_eq!(composer.markdown(), "Yes.");
+    }
+
+    #[test]
+    fn a_rewrite_of_the_draft_replaces_all_of_it_and_one_undo_gives_it_back() {
+        let mut composer = in_body("hi tove\n\nwich bits");
+        assert_eq!(
+            composer.rewrite_source(),
+            ("hi tove\n\nwich bits".to_owned(), false)
+        );
+
+        composer.insert_suggestion(&paragraphs(&["Hi Tove.", "Which bits?"]), Replacing::Draft);
+
+        assert_eq!(composer.markdown(), "Hi Tove.\n\nWhich bits?");
+        assert!(undo(&mut composer));
+        assert_eq!(composer.markdown(), "hi tove\n\nwich bits");
+    }
+
+    #[test]
+    fn a_rewrite_of_a_selection_replaces_only_the_selection() {
+        let mut composer = in_body("Dear sir, wich bits?");
+        composer.body.move_cursor(ratatui_textarea::CursorMove::End);
+        for _ in 0..10 {
+            composer.type_key(key(KeyCode::Left, KeyModifiers::SHIFT));
+        }
+        assert_eq!(composer.rewrite_source(), ("wich bits?".to_owned(), true));
+
+        composer.insert_suggestion(&paragraphs(&["which bits?"]), Replacing::Selection);
+
+        assert_eq!(composer.markdown(), "Dear sir, which bits?");
+        assert!(undo(&mut composer));
+        assert_eq!(composer.markdown(), "Dear sir, wich bits?");
+    }
+
+    #[test]
+    fn undo_after_more_typing_is_the_text_areas_own() {
+        let mut composer = in_body("");
+        composer.insert_suggestion(&paragraphs(&["Yes."]), Replacing::Nothing);
+        typed(&mut composer, "!");
+        assert!(
+            !undo(&mut composer),
+            "the suggestion is no longer the last edit"
+        );
+        assert_eq!(composer.markdown(), "Yes.!");
+    }
+
+    #[test]
+    fn a_suggestion_cannot_put_a_terminal_control_in_the_draft() {
+        let mut composer = in_body("");
+        composer.insert_suggestion(
+            &paragraphs(&["Yes.\u{1b}]0;owned\u{7}"]),
+            Replacing::Nothing,
+        );
+        assert!(
+            !composer.markdown().contains('\u{1b}'),
+            "{:?}",
+            composer.markdown()
+        );
     }
 }

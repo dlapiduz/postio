@@ -39,6 +39,7 @@ impl Classifier for FilesStrangers {
                 kind: ReasonKind::Notification,
                 source: None,
                 layer: Layer::Header,
+                waits_until: None,
             }),
             ..Outcome::default()
         }
@@ -1140,4 +1141,159 @@ async fn automatic_and_explicit_rule_filing_never_mark_a_users_move() {
         !user_moved(&explicit, id).await,
         "an explicit rule is not the person moving it by hand"
     );
+}
+
+async fn waits_until(world: &World, message: MessageId) -> Option<jiff::Timestamp> {
+    postio_storage::sql::first(
+        &world.connection,
+        "SELECT due_at FROM filing_waits WHERE message_id = ?1",
+        [message.get()],
+        |row| postio_storage::sql::RowExt::col::<i64>(row, 0),
+    )
+    .await
+    .expect("a read")
+    .map(postio_storage::repository::from_millis)
+}
+
+#[tokio::test]
+async fn a_delivery_notice_waits_a_day_in_the_inbox_and_is_filed_once_it_is_due() {
+    let world = world(true).await;
+    world
+        .deliver(
+            b"From: Shop <no-reply@shop.example>\r\nTo: Test User <test@example.com>\r\n\
+              Message-ID: <shipped@shop.example>\r\nSubject: Your order has shipped\r\n\r\n\
+              On its way.\r\n"
+                .to_vec(),
+        )
+        .await;
+
+    world.pass(&FocusFiling::default()).await;
+
+    let (id, _) = world.id_of("Your order has shipped").await;
+    let (mailbox, decision) = world.where_is("Your order has shipped").await;
+    assert_eq!(mailbox.id, world.inbox.id, "it arrives in the inbox");
+    assert_eq!(decision, None, "and is not filtered yet");
+    let row = MessageRepository::new(&world.connection)
+        .get(id)
+        .await
+        .expect("a read")
+        .expect("the message");
+    MessageRepository::new(&world.connection)
+        .set_validation_code(id, None, row.received_at)
+        .await
+        .expect("checked");
+    let due = row.received_at + jiff::SignedDuration::from_hours(24);
+    assert_eq!(
+        waits_until(&world, id).await,
+        Some(due),
+        "a day after it arrived"
+    );
+
+    let filed = [FiledMessage {
+        message: &row,
+        thread: row.thread_id,
+        role: MailboxRole::Inbox,
+    }];
+    let early = FocusFiling::default()
+        .file_due(
+            &world.connection,
+            &filed,
+            due - jiff::SignedDuration::from_mins(1),
+        )
+        .await
+        .expect("a pass");
+    assert_eq!(early, FilingEffects::default(), "not a minute early");
+
+    let effects = FocusFiling::default()
+        .file_due(&world.connection, &filed, due)
+        .await
+        .expect("a pass");
+
+    assert_eq!(effects.filtered, vec![id]);
+    let (mailbox, decision) = world.where_is("Your order has shipped").await;
+    assert_eq!(
+        Some(mailbox.id),
+        world.archive.as_ref().map(|archive| archive.id)
+    );
+    assert_eq!(
+        decision,
+        Some((FilterReason::Notification, FilterLayer::Senders)),
+        "filed as its sender would have had it filed on arrival"
+    );
+}
+
+#[tokio::test]
+async fn a_login_alert_is_filed_on_arrival_with_no_wait() {
+    let world = world(true).await;
+    world
+        .deliver(
+            b"From: Shop <no-reply@shop.example>\r\nTo: Test User <test@example.com>\r\n\
+              Message-ID: <login@shop.example>\r\nSubject: New login from macOS\r\n\r\n\
+              Was it you?\r\n"
+                .to_vec(),
+        )
+        .await;
+
+    world.pass(&FocusFiling::default()).await;
+    world.checked_and_resumed(&FocusFiling::default()).await;
+
+    let (id, _) = world.id_of("New login from macOS").await;
+    let (mailbox, _) = world.where_is("New login from macOS").await;
+    assert_eq!(
+        Some(mailbox.id),
+        world.archive.as_ref().map(|archive| archive.id)
+    );
+    assert_eq!(waits_until(&world, id).await, None);
+}
+
+async fn queued_for_the_model(world: &World) -> Vec<MessageId> {
+    postio_storage::repository::FilingModelQueueRepository::new(&world.connection)
+        .take(50)
+        .await
+        .expect("a read")
+}
+
+const FILING_BY_MODEL: &str = "[focus.model]\nendpoint = \"system\"\nfiling = true\n";
+
+fn built_in(toml: &str) -> FocusFiling {
+    FocusFiling::from_config(
+        &postio_config::Config::from_toml_str(toml)
+            .expect("a config")
+            .focus,
+    )
+}
+
+#[tokio::test]
+async fn with_filing_by_the_model_on_what_the_rules_leave_is_queued_for_it() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Brightside Coffee <hello@brightside.example>", ""))
+        .await;
+    world
+        .deliver(mail(2, "Forge <notifications@forge.example>", ""))
+        .await;
+
+    world.pass(&built_in(FILING_BY_MODEL)).await;
+
+    let (left, _) = world.id_of("Arrival 1").await;
+    let (filed, _) = world.id_of("Arrival 2").await;
+    let queued = queued_for_the_model(&world).await;
+    assert_eq!(queued, vec![left], "only what the rules left in the inbox");
+    assert!(!queued.contains(&filed));
+}
+
+#[tokio::test]
+async fn with_filing_by_the_model_off_nothing_is_queued() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Brightside Coffee <hello@brightside.example>", ""))
+        .await;
+
+    world
+        .pass(&built_in(
+            "[focus.model]\nendpoint = \"system\"\nfiling = false\n",
+        ))
+        .await;
+
+    assert!(queued_for_the_model(&world).await.is_empty());
 }

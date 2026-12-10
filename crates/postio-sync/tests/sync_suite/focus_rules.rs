@@ -123,10 +123,16 @@ fn corpus() -> Vec<Case> {
             Filtered(Receipt, Senders, "Shop"),
         ),
         case(
-            "Your parcel is on its way",
+            "Tracking number for order 4821",
             "Parcels <tracking@parcels.example>",
             "",
             Filtered(Shipping, Senders, "Parcels"),
+        ),
+        case(
+            "Your parcel is on its way",
+            "Parcels <tracking@parcels.example>",
+            "",
+            Inbox,
         ),
         case(
             "Deploy finished",

@@ -2,15 +2,19 @@
 //! A user-written rule wins over a guessed reason; without Archive, filtered mail stays in the
 //! inbox. Four statements per arrival plus one per batch for the body-check gate.
 
-use postio_classify::{Digests, Facts, Layer, Outcome, ReasonKind, Rules, Senders};
+use postio_classify::{
+    Digests, Facts, Layer, ModelLayer, Orders, Outcome, ReasonKind, Rules, Senders,
+};
 use postio_config::{FocusConfig, FocusFilter};
-use postio_model::{AccountId, EmailAddress, MailboxId, MailboxRole, MessageId, ThreadId};
+use postio_model::{
+    AccountId, EmailAddress, MailboxId, MailboxRole, MessageId, OrderEvent, ThreadId,
+};
 use postio_storage::Connection;
 use postio_storage::actions::{self, Relocation};
 use postio_storage::repository::{
-    CorrespondentRepository, DigestRepository, FilterDecision, FilterDecisionRepository,
-    FilterLayer, FilterReason, IdentityRepository, MailboxRepository, MessageRepository,
-    ReminderRepository, ThreadRepository,
+    CorrespondentRepository, DigestRepository, FilingModelQueueRepository, FilingWaitRepository,
+    FilterDecision, FilterDecisionRepository, FilterLayer, FilterReason, IdentityRepository,
+    MailboxRepository, MessageRepository, OrderRepository, ReminderRepository, ThreadRepository,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -61,10 +65,28 @@ impl Rules for BuiltIn {
     }
 }
 
+struct WithModel {
+    rules: BuiltIn,
+    model: Arc<dyn ModelLayer + Send + Sync>,
+}
+
+impl std::fmt::Debug for WithModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WithModel").finish_non_exhaustive()
+    }
+}
+
+impl Classifier for WithModel {
+    fn at_filing(&self, message: &FiledMessage<'_>, facts: &dyn Facts) -> Outcome {
+        postio_classify::at_filing_with(message, facts, &self.rules, Some(&*self.model))
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct FocusFiling {
     classifier: Arc<dyn Classifier>,
     filtering: bool,
+    asks_model: bool,
     filter: FocusFilter,
     blocked: BTreeSet<String>,
     filtered_out: BTreeMap<String, String>,
@@ -85,6 +107,7 @@ impl FocusFiling {
         FocusFiling {
             classifier,
             filtering: true,
+            asks_model: false,
             filter: FocusFilter::default(),
             blocked: BTreeSet::new(),
             filtered_out: BTreeMap::new(),
@@ -93,6 +116,9 @@ impl FocusFiling {
 
     pub fn configured(mut self, config: &FocusConfig) -> Self {
         self.filtering = config.filtering;
+        self.asks_model = config
+            .model_for(postio_config::ModelFeature::Filing)
+            .is_some();
         self.filter = config.filter.clone();
         self.blocked = config.blocked_addresses();
         self.filtered_out = config.filtered_out_addresses();
@@ -202,6 +228,8 @@ struct Plan<'m> {
     holds: Vec<(MessageId, postio_classify::RuleName)>,
     filings: Vec<(&'m postio_model::Message, Decided, MailboxId)>,
     deferred: Vec<&'m postio_model::Message>,
+    waits: Vec<(MessageId, jiff::Timestamp)>,
+    for_model: Vec<MessageId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -222,6 +250,19 @@ impl FocusFiling {
         pass
     }
 
+    /// A sweep's guards and rules, then `model` for what they leave open: the pass the model's
+    /// queue is drained through.
+    pub fn asking(config: &FocusConfig, model: Arc<dyn ModelLayer + Send + Sync>) -> Self {
+        let mut config = config.clone();
+        config.digests.clear();
+        let mut pass = FocusFiling::sweeping(&config);
+        pass.classifier = Arc::new(WithModel {
+            rules: BuiltIn::from_config(&config),
+            model,
+        });
+        pass
+    }
+
     /// Which of `filed` this pass would file away, writing nothing; decides exactly as `file_away`,
     /// so the preview count is what the sweep moves.
     pub async fn would_file_away(
@@ -229,7 +270,9 @@ impl FocusFiling {
         connection: &Connection,
         filed: &[FiledMessage<'_>],
     ) -> Result<Vec<MessageId>, SyncError> {
-        let plan = self.plan(connection, filed, Mode::Sweep).await?;
+        let plan = self
+            .plan(connection, filed, Mode::Sweep, jiff::Timestamp::now())
+            .await?;
         Ok(plan
             .blocks
             .iter()
@@ -256,9 +299,19 @@ impl FocusFiling {
         transaction: &Connection,
         filed: &[FiledMessage<'_>],
     ) -> Result<FilingEffects, SyncError> {
-        let plan = self.plan(transaction, filed, Mode::Sweep).await?;
-        self.carry_out(transaction, plan, false, jiff::Timestamp::now())
+        self.file_due(transaction, filed, jiff::Timestamp::now())
             .await
+    }
+
+    /// `file_away` as of `now`: time-sensitive mail whose wait is over is filed like any other.
+    pub async fn file_due(
+        &self,
+        transaction: &Connection,
+        filed: &[FiledMessage<'_>],
+        now: jiff::Timestamp,
+    ) -> Result<FilingEffects, SyncError> {
+        let plan = self.plan(transaction, filed, Mode::Sweep, now).await?;
+        self.carry_out(transaction, plan, false, now).await
     }
 
     async fn plan<'m>(
@@ -266,6 +319,7 @@ impl FocusFiling {
         transaction: &Connection,
         filed: &[FiledMessage<'m>],
         mode: Mode,
+        now: jiff::Timestamp,
     ) -> Result<Plan<'m>, SyncError> {
         let mut own: Option<Arc<BTreeSet<String>>> = None;
         let mut archives: BTreeMap<AccountId, Option<MailboxId>> = BTreeMap::new();
@@ -282,11 +336,7 @@ impl FocusFiling {
                 plan.holds.push((message.message.id, rule));
                 continue;
             }
-            let explicit = self.filtered_out_by(message.message);
-            if explicit.is_none() && outcome.filter.as_ref().is_none_or(|_| !self.filtering) {
-                continue;
-            }
-            let (decided, automatic_decision) = match explicit {
+            let (decided, automatic_decision) = match self.filtered_out_by(message.message) {
                 Some(name) => (
                     Decided {
                         reason: FilterReason::Chosen,
@@ -296,7 +346,16 @@ impl FocusFiling {
                     false,
                 ),
                 None => {
-                    let reason = outcome.filter.expect("checked above");
+                    let Some(reason) = outcome.filter.filter(|_| self.filtering) else {
+                        if self.asks_model && self.filtering && message.role == MailboxRole::Inbox {
+                            plan.for_model.push(message.message.id);
+                        }
+                        continue;
+                    };
+                    if let Some(until) = reason.waits_until.filter(|until| *until > now) {
+                        plan.waits.push((message.message.id, until));
+                        continue;
+                    }
                     (
                         Decided {
                             reason: stored_reason(reason.kind),
@@ -410,6 +469,13 @@ impl FocusFiling {
                     .await?;
                 effects.held.push(message);
             }
+            let waits = FilingWaitRepository::new(transaction);
+            for (message, until) in plan.waits {
+                waits.wait(message, until).await?;
+            }
+            FilingModelQueueRepository::new(transaction)
+                .queue(&plan.for_model, now)
+                .await?;
         }
         let mut leaving: BTreeMap<(AccountId, MailboxId), BTreeMap<MailboxId, Vec<MessageId>>> =
             BTreeMap::new();
@@ -475,9 +541,17 @@ impl FilingPass for FocusFiling {
         filed: &[FiledMessage<'_>],
     ) -> Result<FilingEffects, SyncError> {
         let now = jiff::Timestamp::now();
-        let plan = self.plan(transaction, filed, Mode::Arrival).await?;
+        let plan = self.plan(transaction, filed, Mode::Arrival, now).await?;
         let effects = self.carry_out(transaction, plan, true, now).await?;
         answer_reminders(transaction, filed, now).await?;
+        let blocked = effects.blocked.clone();
+        let recorded = postio_storage::transaction(transaction, |scope| async move {
+            record_orders(&scope, filed, &blocked).await
+        })
+        .await;
+        if let Err(error) = recorded {
+            tracing::warn!(arrivals = filed.len(), %error, "recording orders failed; the filing stands");
+        }
         if !effects.filtered.is_empty() || !effects.held.is_empty() || !effects.blocked.is_empty() {
             tracing::debug!(
                 arrivals = filed.len(),
@@ -572,6 +646,44 @@ impl FilingPass for FocusFiling {
         }
         Ok(effects)
     }
+}
+
+async fn record_orders(
+    transaction: &Connection,
+    filed: &[FiledMessage<'_>],
+    blocked: &[MessageId],
+) -> Result<(), SyncError> {
+    let orders = OrderRepository::new(transaction);
+    for message in filed {
+        let mail = message.message;
+        let from_the_person = matches!(
+            message.role,
+            MailboxRole::Sent | MailboxRole::Drafts | MailboxRole::Outbox | MailboxRole::Junk
+        );
+        let Some(domain) = mail.from.first().and_then(EmailAddress::domain) else {
+            continue;
+        };
+        if from_the_person || blocked.contains(&mail.id) {
+            continue;
+        }
+        let Some(mention) = Orders::shipped().read(mail.subject.as_deref().unwrap_or_default(), "")
+        else {
+            continue;
+        };
+        orders
+            .record(&OrderEvent {
+                account: mail.account_id,
+                message: mail.id,
+                thread: message.thread,
+                domain: domain.to_ascii_lowercase(),
+                sent_at: mail.date.unwrap_or(mail.received_at),
+                status: mention.status,
+                status_at: mention.status_at,
+                number: mention.number,
+            })
+            .await?;
+    }
+    Ok(())
 }
 
 /// A reply names what it answers (`In-Reply-To` or `References`), is not in the person's own

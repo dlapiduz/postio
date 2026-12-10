@@ -1,0 +1,32 @@
+# The composer's "Suggest a subject" command (specs/018-ai-assistance C20,
+# T036). With a model configured it asks for a subject from the body alone
+# and shows the answer under the Subject field, outside the draft until Tab.
+# The runner has no model that answers, so this films the command being
+# there and being honest when the model offers nothing: the draft is left
+# as written and a toast says why. The suggestion itself is drawn and taken
+# by the widget and the terminal's own cases.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-ai-assistance T036" }
+proof  = "base"
+vary   = { summaries = ["on"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+command = "reply"
+check   = { composer.open = true, keyboard.field = "body" }
+
+[[step]]
+type    = "Here are the slides for Thursday's review."
+check   = { composer.open = true, keyboard.field = "body" }
+
+[[step]]
+command = "suggest_subject"
+check   = { composer.open = true, keyboard.field = "body" }
+
+[[step]]
+id      = "ask"
+wait    = { until = { notice.text = "The model had no subject to suggest" } }
+check   = { composer.open = true, keyboard.field = "body", notice.undo = false }
+expect  = "The composer stays open with the body as written and the Subject still the reply's own Re: line: nothing was put into the draft. A short toast says the model had no subject to suggest."

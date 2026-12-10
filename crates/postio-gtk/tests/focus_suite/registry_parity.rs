@@ -13,8 +13,15 @@ use postio_core::{
 use crate::support;
 
 const NOT_YET: &[&str] = &[
+    "dismiss_warning",
+    "summarise_thread",
+    "catch_me_up",
+    "show_model_input",
     "go_to_calendar",
     "go_to_mail",
+    "go_to_today",
+    "dismiss_order",
+    "dismiss_bill",
     "calendar_previous",
     "calendar_next",
     "calendar_today",
@@ -25,6 +32,7 @@ const NOT_YET: &[&str] = &[
     "calendar_previous_day",
     "calendar_next_day",
     "pop_out",
+    "suggest_subject",
     "pop_in",
     "new_event",
     "edit_event",
@@ -143,6 +151,14 @@ const NOT_YET: &[&str] = &[
     "line_break",
     "paste_markdown",
     "formatting",
+    "suggest_reply",
+    "rewrite_shorter",
+    "rewrite_friendlier",
+    "rewrite_formal",
+    "fix_grammar",
+    "translate_reply",
+    "use_suggestion",
+    "dismiss_suggestion",
     "toggle_markdown_source",
     "attach_remote_image",
     "unsubscribe",
@@ -177,6 +193,9 @@ const NOT_YET: &[&str] = &[
     "prev_reference",
     "toggle_digest_summary",
     "digest_like_this",
+    "event_from_message",
+    "contact_from_signature",
+    "accept_offer",
     "restore_filtered",
     "filtered_tab_1",
     "filtered_tab_2",
@@ -244,6 +263,9 @@ const NOT_YET: &[&str] = &[
 fn focus_commands_on_linux() -> impl Iterator<Item = &'static CommandSpec> {
     registry::all().filter(|spec| {
         spec.requires.offered_by(Frontend::Focus)
+            && !spec
+                .requires
+                .contains(postio_core::registry::Requirement::Translator)
             && registry::offered_on(ActionId::Builtin(spec.id), Platform::Freedesktop)
     })
 }
@@ -251,7 +273,7 @@ fn focus_commands_on_linux() -> impl Iterator<Item = &'static CommandSpec> {
 pub fn every_focus_command_has_a_key_a_bar_row_and_a_control() {
     crate::gtk_case(async {
         let (_fixture, window) = support::three_in_the_inbox().await;
-        let keymap = Keymap::defaults();
+        let keymap = Keymap::resolve_on(&Default::default(), Platform::Freedesktop);
         let bar = window.command_bar_rows();
         let controls = window.controls();
         let mut missing = Vec::new();

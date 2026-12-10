@@ -5,10 +5,15 @@
 mod files;
 mod search;
 mod threads;
+mod today;
 
 pub use files::{SearchFile, search_files};
 pub use search::{search_demo, store_search_blobs};
 pub use threads::{Arrival, deliver_harbor_reply, store_threads_blobs, threads_demo};
+pub use today::{
+    AWAY_SINCE, await_a_reply, away_since_the_new_year, nothing_awaited, record_a_bill,
+    scripted_statements,
+};
 
 /// The bases decide what mail the store holds; the rest add one thing to the small inbox.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,10 +35,12 @@ pub enum Seed {
     Proposal,
     FirstSync,
     LeftInFlagged,
+    Watched,
+    ValidationCode,
 }
 
 impl Seed {
-    pub const ALL: [Seed; 17] = [
+    pub const ALL: [Seed; 19] = [
         Seed::Small,
         Seed::Empty,
         Seed::LongNewsletter,
@@ -51,6 +58,8 @@ impl Seed {
         Seed::Proposal,
         Seed::FirstSync,
         Seed::LeftInFlagged,
+        Seed::Watched,
+        Seed::ValidationCode,
     ];
 
     pub fn id(self) -> &'static str {
@@ -72,6 +81,8 @@ impl Seed {
             Seed::Proposal => "proposal",
             Seed::FirstSync => "first-sync",
             Seed::LeftInFlagged => "left-in-flagged",
+            Seed::Watched => "watched",
+            Seed::ValidationCode => "validation-code",
         }
     }
 
@@ -114,9 +125,13 @@ pub async fn seeded(seed: Seed) -> (Store, AccountId) {
         | Seed::Source
         | Seed::Signed
         | Seed::Proposal
-        | Seed::LeftInFlagged => {
+        | Seed::LeftInFlagged
+        | Seed::Watched
+        | Seed::ValidationCode => {
             let (database, account) = demo().await;
             match seed {
+                Seed::Watched => watched_demo(&database, account).await,
+                Seed::ValidationCode => validation_code_demo(&database, account).await,
                 Seed::LeftInFlagged => {
                     let connection = database.connect().await.expect("a connection");
                     let place = postio_model::LastPlace::Scope(postio_model::ListScope::Focus(
@@ -559,6 +574,50 @@ fn digest_day() -> String {
 
 /// The rule comes due on the demo's own day, 16:00, so the delivery the seed makes and the row's
 /// "came due" agree.
+/// The model a storyboard's `meaning = "on"` makes vectors with and its config names.
+pub const EARLIER_MODEL: &str = "demo-embedder";
+
+pub fn earlier_config() -> String {
+    format!(
+        "{}\n[focus.model]\nendpoint = \"http://127.0.0.1:9/v1\"\nmodel = \"demo\"\nneeds_action = false\n\
+embedding_model = \"{EARLIER_MODEL}\"\nsemantic_search = true\n",
+        config()
+    )
+}
+
+const HARBOR_WORDS: &[&str] = &["harbor", "design", "api", "review"];
+const ATLAS_WORDS: &[&str] = &["atlas", "budget", "staffing"];
+
+/// The meaning of some words, in the space `embed_demo` places the messages in.
+pub fn meaning_of_words(words: &str) -> Vec<f32> {
+    let words = words.to_lowercase();
+    let near = |list: &[&str]| list.iter().any(|word| words.contains(word));
+    if near(HARBOR_WORDS) {
+        vec![1.0, 0.0, 0.1]
+    } else if near(ATLAS_WORDS) {
+        vec![0.0, 1.0, 0.1]
+    } else {
+        vec![0.0, 0.1, 1.0]
+    }
+}
+
+pub async fn embed_demo(database: &Store) {
+    let connection = database.connect().await.expect("a connection");
+    let messages = MessageRepository::new(&connection);
+    let vectors = postio_storage::repository::EmbeddingRepository::new(&connection);
+    for id in 1..=200_i64 {
+        let id = MessageId::new(id);
+        let Some(message) = messages.get(id).await.ok().flatten() else {
+            continue;
+        };
+        let topic = meaning_of_words(&message.subject.unwrap_or_default());
+        vectors
+            .store(id, EARLIER_MODEL, &topic)
+            .await
+            .expect("a vector");
+    }
+}
+
 pub fn config() -> String {
     let day = digest_day().to_lowercase();
     format!(
@@ -1013,12 +1072,12 @@ async fn calendar_demo(connection: &postio_storage::Connection, today: jiff::Tim
 }
 
 pub fn today() -> jiff::Timestamp {
-    postio_model::clock::now()
-        .date()
+    let now = postio_model::clock::now();
+    now.date()
         .at(16, 9, 0, 0)
-        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .to_zoned_datetime(now.time_zone().clone())
         .map(|at| at.timestamp())
-        .unwrap_or_else(|_| postio_model::clock::now().timestamp())
+        .unwrap_or_else(|_| now.timestamp())
 }
 
 pub async fn synced(
@@ -1114,6 +1173,104 @@ async fn held_message(
         .into_iter()
         .next()
         .ok_or_else(|| "the seed has no message to hold a body back from".to_owned())
+}
+
+/// Stores `text` as the body of `row`'s first message, which the seed leaves undownloaded.
+pub async fn give_first_body(
+    store: &Store,
+    account: AccountId,
+    row: &str,
+    text: &str,
+) -> Result<(), String> {
+    give_body(store, account, row, |_| 0, text).await
+}
+
+/// A booking in the row's first message: its subject and its words.
+pub async fn give_first_booking(
+    store: &Store,
+    account: AccountId,
+    row: &str,
+    subject: &str,
+    text: &str,
+) -> Result<(), String> {
+    give_first_body(store, account, row, text).await?;
+    let at = TODAY
+        .iter()
+        .position(|today| today.name == row)
+        .ok_or_else(|| format!("the seed has no row from {row}"))?;
+    let connection = store.connect().await.map_err(text_of)?;
+    let messages = MessageRepository::new(&connection);
+    let rfc = RfcMessageId::new(format!("<demo.{at}.0@example.test>"));
+    let id = messages
+        .ids_by_rfc_message_id(account, &rfc)
+        .await
+        .map_err(text_of)?
+        .into_iter()
+        .next()
+        .ok_or("the row has no first message")?;
+    let mut message = messages
+        .get(id)
+        .await
+        .map_err(text_of)?
+        .ok_or("the message is gone")?;
+    message.subject = Some(subject.to_owned());
+    messages.update(&mut message).await.map_err(text_of)?;
+    Ok(())
+}
+
+/// As [`give_first_body`], for the row's newest message.
+pub async fn give_newest_body(
+    store: &Store,
+    account: AccountId,
+    row: &str,
+    text: &str,
+) -> Result<(), String> {
+    give_body(
+        store,
+        account,
+        row,
+        |messages| messages.saturating_sub(1),
+        text,
+    )
+    .await
+}
+
+async fn give_body(
+    store: &Store,
+    account: AccountId,
+    row: &str,
+    step: impl Fn(usize) -> usize,
+    text: &str,
+) -> Result<(), String> {
+    let at = TODAY
+        .iter()
+        .position(|today| today.name == row)
+        .ok_or_else(|| format!("the seed has no row from {row}"))?;
+    let step = step(TODAY[at].messages);
+    let connection = store.connect().await.map_err(text_of)?;
+    let rfc = RfcMessageId::new(format!("<demo.{at}.{step}@example.test>"));
+    let id = MessageRepository::new(&connection)
+        .ids_by_rfc_message_id(account, &rfc)
+        .await
+        .map_err(text_of)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("the row has no message {step}"))?;
+    MessageRepository::new(&connection)
+        .set_body(
+            id,
+            &postio_storage::repository::StoredBody {
+                text: Some(format!("{text}\n")),
+                html: None,
+                headers: None,
+                headers_truncated: false,
+                encoding_problems: false,
+            },
+            postio_model::BodyState::Full,
+        )
+        .await
+        .map_err(text_of)?;
+    Ok(())
 }
 
 pub async fn hold_back_body(store: &Store, account: AccountId) -> Result<(), String> {
@@ -1253,6 +1410,76 @@ pub fn store_source_blobs(blobs: &postio_storage::BlobStore) -> postio_storage::
     blobs.put(SOURCE)?;
     blobs.put(SIGNED)?;
     Ok(())
+}
+
+/// A cold introduction from somebody the person never wrote to, carrying what a model would have
+/// kept for it, so a storyboard needs no model.
+pub const WATCHED_ASKED: &str =
+    "Please confirm your account password so we can start the trial today.";
+pub const WATCHED_GIST: &str = "Asks you to confirm your account password today.";
+
+async fn watched_demo(database: &Store, account: AccountId) {
+    let connection = database.connect().await.expect("a connection");
+    let at = TODAY
+        .iter()
+        .position(|row| row.subject == "Intro: Harbor data vendor")
+        .expect("the cold introduction");
+    let newest = RfcMessageId::new(format!(
+        "<demo.{at}.{}@example.test>",
+        TODAY[at].messages - 1
+    ));
+    let messages = MessageRepository::new(&connection);
+    let watch = postio_storage::repository::WatchRepository::new(&connection);
+    for id in messages
+        .ids_by_rfc_message_id(account, &newest)
+        .await
+        .expect("the introduction")
+    {
+        messages
+            .set_body(
+                id,
+                &postio_storage::repository::StoredBody {
+                    text: Some(format!(
+                        "Hello,\n\nA colleague suggested I reach out. We help teams move analytics \
+                         workloads off the warehouse. {WATCHED_ASKED}\n"
+                    )),
+                    html: None,
+                    headers: None,
+                    headers_truncated: false,
+                    encoding_problems: false,
+                },
+                postio_model::BodyState::Full,
+            )
+            .await
+            .expect("its body");
+        watch
+            .warn(id, WATCHED_ASKED, today())
+            .await
+            .expect("a warning");
+        watch
+            .keep_gist(id, WATCHED_GIST, WATCHED_ASKED, today())
+            .await
+            .expect("a gist");
+    }
+}
+
+pub async fn validation_code_demo(database: &Store, account: AccountId) {
+    const VALIDATION_CODE: &[u8] = b"From: Northgate Security <no-reply@northgate.example>\r\n\
+To: You <you@example.test>\r\n\
+Subject: Your sign-in verification code\r\n\
+Message-ID: <validation-code@northgate.example>\r\n\
+Content-Type: text/plain; charset=utf-8\r\n\r\n\
+Use verification code 483920 to finish signing in to Northgate.\r\n\r\n\
+This code expires in 10 minutes. If you did not request this sign-in, you can ignore this email.\r\n";
+
+    let Some(message) = source_demo(database, account, VALIDATION_CODE).await else {
+        return;
+    };
+    let connection = database.connect().await.expect("a connection");
+    MessageRepository::new(&connection)
+        .set_validation_code(message, Some("483920"), today())
+        .await
+        .expect("the validation code");
 }
 
 pub async fn signed_demo(database: &Store, account: AccountId) {
@@ -2084,6 +2311,23 @@ async fn waiting_on(
         .create(&mut message)
         .await
         .expect("a sent message");
+    MessageRepository::new(connection)
+        .set_body(
+            id,
+            &postio_storage::repository::StoredBody {
+                text: Some(format!(
+                    "Hi {}, could you let me know about {subject}? Thanks.\n",
+                    to.0
+                )),
+                html: None,
+                headers: None,
+                headers_truncated: false,
+                encoding_problems: false,
+            },
+            postio_model::BodyState::Full,
+        )
+        .await
+        .expect("its body");
     record_correspondents(connection, &message)
         .await
         .expect("its correspondents");
@@ -2167,6 +2411,7 @@ pub fn marker(message: MessageId, ask: &Ask, today: jiff::Timestamp) -> Marker {
                 source: MarkerSource::Calendar,
                 starts_at: Some(starts),
                 ends_at: Some(starts + jiff::SignedDuration::from_mins(*minutes)),
+                invite_state: Some(postio_storage::repository::InviteState::Open),
                 ..blank
             }
         }
@@ -2246,6 +2491,21 @@ mod tests {
             "a sighting dated {:?}, after {today}",
             jiff::Timestamp::from_millisecond(latest)
         );
+    }
+
+    #[tokio::test]
+    async fn a_seeded_invitation_is_open_so_it_needs_the_person() {
+        use postio_storage::sql::scalar;
+        let (database, _) = super::seeded(super::Seed::Small).await;
+        let connection = database.connect().await.expect("a connection");
+        let stateless: i64 = scalar(
+            &connection,
+            "SELECT count(*) FROM markers WHERE kind = 'invite' AND invite_state IS NULL",
+            (),
+        )
+        .await
+        .expect("a count");
+        assert_eq!(stateless, 0);
     }
 
     #[tokio::test]

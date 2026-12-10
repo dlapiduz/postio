@@ -9,7 +9,11 @@ import Testing
     static let offer = UnsubscribeOfferFfi(
         listIdentifier: "news.example.org", summary: summary, action: "Unsubscribe")
 
-    static func words() -> MessageHeaderWords {
+    static let warning = ThreadBannerFfi(
+        text: "\u{201c}Please confirm your password today.\u{201d} Be careful.",
+        action: "Dismiss warning", key: "_")
+
+    static func words(warning: ThreadBannerFfi? = nil, warned: Bool = true) -> MessageHeaderWords {
         let action = FocusRowActionFfi(command: "dismiss_marker", label: "Dismiss")
         let view = FocusMessageViewFfi(
             message: 7, subject: "Harbor API draft v3", position: "Message 1 of 3",
@@ -20,17 +24,17 @@ import Testing
                     people: [FocusPersonFfi(name: "Ada Lovelace", address: "ada@example.com")],
                     more: nil, all: "Ada Lovelace <ada@example.com>")
             ],
-            date: "Today, 15:22", marker: nil, dismiss: action, actions: [],
+            date: "Today, 15:22", marker: nil, dismiss: action, warning: warning, actions: [],
             more: nil, attachments: [], signed: nil,
             validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
-        return MessageHeaderWords(view: view, binding: { _ in nil })
+        return MessageHeaderWords(view: view, warned: warned, binding: { _ in nil })
     }
 
     static func wordsWithCode(_ code: String) -> MessageHeaderWords {
         let action = FocusRowActionFfi(command: "dismiss_marker", label: "Dismiss")
         let view = FocusMessageViewFfi(
             message: 7, subject: "Your code", position: "", labels: [], addLabel: action,
-            fields: [], date: "", marker: nil, dismiss: action, actions: [],
+            fields: [], date: "", marker: nil, dismiss: action, warning: nil, actions: [],
             more: nil, attachments: [], signed: nil,
             validationCode: code, copyCodeLabel: "Copy code", codeLabel: "Code")
         return MessageHeaderWords(view: view, binding: { _ in nil })
@@ -55,19 +59,37 @@ import Testing
 
     static func document(
         unsubscribe: UnsubscribeOfferFfi? = nil, caveat: String? = nil,
-        senderWarning: String? = nil
+        senderWarning: String? = nil, translation: TranslatedWordsFfi? = nil
     ) -> FocusReaderDocumentFfi {
         FocusReaderDocumentFfi(
             html: "<p>7</p>", notice: nil, caveat: caveat, senderWarning: senderWarning, unsubscribe: unsubscribe,
             treatmentShown: .appColours, treatmentClassified: .appColours, renderMode: nil,
             sender: "ada@example.com", senderChoice: nil, windowWidth: 720, columnWidth: 560,
-            foldsIntoMore: false, paperFloor: 0.85)
+            foldsIntoMore: false, paperFloor: 0.85, translation: translation)
     }
 
     static func blocks(
         _ document: FocusReaderDocumentFfi?, state: Unsubscribing.State = .offered
     ) -> [MessageBlock] {
         MessageBlock.blocks(words: words(), document: document, unsubscribe: state)
+    }
+
+    @Test func earlierConversationsAreTheLastThingUnderTheMessageAndAbsentWhenThereAreNone() {
+        let earlier = EarlierFfi(
+            heading: "Earlier about this",
+            rows: [
+                EarlierRowFfi(
+                    message: 41, line: "Harbor lease renewal \u{b7} Tove Lindqvist \u{b7} Mar 3",
+                    link: "postio://message/41")
+            ])
+        let drawn = MessageBlock.blocks(
+            words: Self.words(), document: Self.document(), unsubscribe: .offered, earlier: earlier)
+        #expect(drawn.last == .earlier(earlier))
+        #expect(drawn.firstIndex(of: .body)! < drawn.count - 1)
+        #expect(!Self.blocks(Self.document()).contains { if case .earlier = $0 { true } else { false } })
+        let unread = MessageBlock.blocks(
+            words: Self.words(), document: nil, unsubscribe: .offered, earlier: earlier)
+        #expect(!unread.contains(.earlier(earlier)), "nothing sits under words that are not there yet")
     }
 
     @Test func theHeaderSaysWhatItIsAboutAndWhoItIsFrom() {
@@ -104,6 +126,28 @@ import Testing
         #expect(
             !left.contains { if case .unsubscribe = $0 { true } else { false } },
             "its absence is the confirmation")
+    }
+
+    @Test func aFlaggedMessageSaysWhatItAsksUnderItsLabelsUntilDismissed() {
+        func ids(_ words: MessageHeaderWords) -> [String] {
+            MessageBlock.blocks(words: words, document: Self.document(), unsubscribe: .offered).map(\.id)
+        }
+        let flagged = Self.words(warning: Self.warning)
+        #expect(flagged.warning == Self.warning, "the engine's sentence, verb and key")
+        #expect(Array(ids(flagged).prefix(4)) == ["subject", "labels", "warning", "sender"])
+        #expect(!ids(Self.words(warning: Self.warning, warned: false)).contains("warning"), "dismissed")
+        #expect(!ids(Self.words()).contains("warning"), "most mail carries no line")
+    }
+
+    @Test func aTranslatedBodyIsMarkedRightAboveItAndTheOriginalIsNot() {
+        let words = TranslatedWordsFfi(
+            note: "Translated on this Mac",
+            verb: FocusVerbFfi(command: "back", label: "Original", folds: false),
+            replaces: "translate_message")
+        let blocks = Self.blocks(Self.document(translation: words))
+        let body = blocks.firstIndex(of: .body)
+        #expect(body != nil && blocks.firstIndex(of: .translated("Translated on this Mac")) == body.map { $0 - 1 })
+        #expect(!Self.blocks(Self.document()).contains { $0.id == "translated" })
     }
 
     @Test func aBodyThatLostAPartSaysSoUnderIt() {

@@ -25,6 +25,7 @@ pub mod settings;
 pub mod sheet;
 pub mod state;
 pub mod strip;
+pub mod today;
 pub mod topbar;
 pub mod wrap;
 use ratatui::Frame;
@@ -67,7 +68,9 @@ pub fn draw(frame: &mut Frame, app: &App, theme: &Theme, now: jiff::ZonedDateTim
         topbar::draw(frame, window.top, app, theme, &mut hits);
         let tab = app.composer_detached() && app.focus() == Focus::Composer;
         if !tab {
-            if app.calendar().is_some() {
+            if app.today().is_some() {
+                today::strip(frame, window.strip, theme);
+            } else if app.calendar().is_some() {
                 calendar::strip(frame, window.strip, theme);
             } else if app.filtered().is_some() {
                 filtered::strip(frame, window.strip, app, theme, &mut hits);
@@ -88,6 +91,9 @@ pub fn draw(frame: &mut Frame, app: &App, theme: &Theme, now: jiff::ZonedDateTim
             state::banner(frame, row, &banner, app, theme, &mut hits);
         }
         match app.front() {
+            _ if let Some(screen) = app.today() => {
+                today::body(frame, body, screen, theme, &mut hits);
+            }
             _ if let Some(view) = app.calendar() => {
                 calendar::body(frame, body, view, app.editor_field(), theme, &mut hits);
             }
@@ -292,7 +298,7 @@ mod tests {
     use ratatui::backend::TestBackend;
 
     use super::*;
-    use crate::app::{Input, update};
+    use crate::app::{Effect, Input, update};
     use crate::caps::{Background, Colour};
     use crate::test_support::{
         app_with_keys, buffer, hits_of, places, saved_search, screen, seed_places,
@@ -775,6 +781,225 @@ mod tests {
         ] {
             assert!(screen.contains(said), "{said} missing:\n{screen}");
         }
+    }
+
+    #[test]
+    fn the_model_section_offers_none_and_your_own_runtime_and_never_the_macs() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut app = with_places((200, 30));
+        let config = postio_config::Config::from_toml_str(
+            "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"llama\"\n",
+        )
+        .expect("a config");
+        let accounts = app.accounts().to_vec();
+        update(
+            &mut app,
+            Input::Places(crate::places::Places {
+                accounts,
+                features: crate::config_file::Read::of(&config).features,
+                ..Default::default()
+            }),
+        );
+        update(
+            &mut app,
+            Input::Key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::ALT)),
+        );
+        while app.settings().expect("open").current() != postio_ui::settings::Section::Model {
+            update(
+                &mut app,
+                Input::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+            );
+        }
+        let screen = screen(200, 30, &app);
+        for wanted in [
+            "None",
+            "\u{25cf} Your own runtime",
+            "http://127.0.0.1:11434/v1",
+            "llama",
+            "Lives in config.toml, [focus.model]",
+        ] {
+            assert!(screen.contains(wanted), "{wanted} missing:\n{screen}");
+        }
+        assert!(
+            !screen.contains("This Mac's model (Apple"),
+            "the terminal cannot reach it:\n{screen}"
+        );
+    }
+
+    #[test]
+    fn the_model_section_says_why_filing_stopped() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut app = with_places((200, 30));
+        let config = postio_config::Config::from_toml_str(
+            "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"llama\"\nfiling = true\n",
+        )
+        .expect("a config");
+        let accounts = app.accounts().to_vec();
+        update(
+            &mut app,
+            Input::Places(crate::places::Places {
+                accounts,
+                features: crate::config_file::Read::of(&config).features,
+                ..Default::default()
+            }),
+        );
+        app.counts_for_tests(postio_client::protocol::FocusCounts {
+            model_filing_stopped: true,
+            ..Default::default()
+        });
+        update(
+            &mut app,
+            Input::Key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::ALT)),
+        );
+        while app.settings().expect("open").current() != postio_ui::settings::Section::Model {
+            update(
+                &mut app,
+                Input::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+            );
+        }
+        let screen = screen(200, 30, &app);
+        assert!(
+            screen.contains("Filing by the model stopped because you corrected its filing."),
+            "the reason is missing:\n{screen}"
+        );
+        assert!(screen.contains("Turn Filing off and on to start it again."));
+    }
+
+    fn on_the_model_section(config: &str, stopped: bool) -> App {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut app = with_places((200, 30));
+        let config = postio_config::Config::from_toml_str(config).expect("a config");
+        let accounts = app.accounts().to_vec();
+        update(
+            &mut app,
+            Input::Places(crate::places::Places {
+                accounts,
+                features: crate::config_file::Read::of(&config).features,
+                ..Default::default()
+            }),
+        );
+        app.counts_for_tests(postio_client::protocol::FocusCounts {
+            model_filing_stopped: stopped,
+            ..Default::default()
+        });
+        update(
+            &mut app,
+            Input::Key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::ALT)),
+        );
+        while app.settings().expect("open").current() != postio_ui::settings::Section::Model {
+            update(
+                &mut app,
+                Input::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+            );
+        }
+        app
+    }
+
+    #[test]
+    fn space_in_the_model_section_turns_filing_off_and_on() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let space = || Input::Key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
+        let mut app = on_the_model_section(
+            "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"llama\"\nfiling = true\n",
+            true,
+        );
+        let screen_now = screen(200, 30, &app);
+        assert!(
+            screen_now.contains("Filing: on \u{b7} Space turns it off"),
+            "{screen_now}"
+        );
+        assert!(
+            screen_now.contains(postio_ui::model_settings::FILING_DETAIL),
+            "{screen_now}"
+        );
+
+        let effects = update(&mut app, space());
+        assert!(
+            effects.contains(&Effect::SetModelSwitch {
+                feature: postio_config::ModelFeature::Filing,
+                on: false
+            }),
+            "{effects:?}"
+        );
+        let screen_now = screen(200, 30, &app);
+        assert!(
+            screen_now.contains("Filing: off \u{b7} Space turns it on"),
+            "{screen_now}"
+        );
+        assert!(
+            !screen_now.contains("Filing by the model stopped"),
+            "{screen_now}"
+        );
+
+        let effects = update(&mut app, space());
+        assert!(
+            effects.contains(&Effect::SetModelSwitch {
+                feature: postio_config::ModelFeature::Filing,
+                on: true
+            }),
+            "{effects:?}"
+        );
+        let screen_now = screen(200, 30, &app);
+        assert!(screen_now.contains("Filing: on"), "{screen_now}");
+        assert!(
+            !screen_now.contains("Filing by the model stopped"),
+            "filing starts afresh:\n{screen_now}"
+        );
+    }
+
+    #[test]
+    fn without_a_model_the_model_section_has_no_filing_switch() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut app = on_the_model_section("", false);
+        assert!(!screen(200, 30, &app).contains("Filing:"));
+        let effects = update(
+            &mut app,
+            Input::Key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE)),
+        );
+        assert!(
+            !effects
+                .iter()
+                .any(|effect| matches!(effect, Effect::SetModelSwitch { .. })),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn the_model_section_says_how_far_the_meaning_index_has_read() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut app = with_places((200, 30));
+        let config = postio_config::Config::from_toml_str(
+            "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"llama\"\nsemantic_search = true\n",
+        )
+        .expect("a config");
+        let accounts = app.accounts().to_vec();
+        update(
+            &mut app,
+            Input::Places(crate::places::Places {
+                accounts,
+                features: crate::config_file::Read::of(&config).features,
+                ..Default::default()
+            }),
+        );
+        update(
+            &mut app,
+            Input::Key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::ALT)),
+        );
+        let mut asked = false;
+        while app.settings().expect("open").current() != postio_ui::settings::Section::Model {
+            let effects = update(
+                &mut app,
+                Input::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+            );
+            asked |= effects.contains(&crate::app::Effect::ReadEmbedding);
+        }
+        assert!(
+            asked,
+            "arriving at the Model section asks the host how far it has read"
+        );
+        update(&mut app, Input::Embedding(Some((12_400, 81_700))));
+        let screen = screen(200, 30, &app);
+        assert!(screen.contains("12,400 of 81,700 messages"), "{screen}");
     }
 
     #[test]

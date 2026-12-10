@@ -221,6 +221,7 @@ pub fn every_section_focus_shows_is_reachable_and_appearance_is_not() {
             "Shortcuts",
             "Sync & storage",
             "Privacy",
+            "Model",
             "Agents",
             "Config file",
         ];
@@ -725,6 +726,158 @@ pub fn agents_in_settings_shows_the_log_and_revokes_from_the_file() {
             .await,
             "the revoke reached the file: {:?}",
             std::fs::read_to_string(&path)
+        );
+    });
+}
+
+fn relative_luminance(colour: [f32; 3]) -> f32 {
+    let linear = |c: f32| {
+        if c <= 0.039_28 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(colour[0]) + 0.7152 * linear(colour[1]) + 0.0722 * linear(colour[2])
+}
+
+fn over(top: &gtk::gdk::RGBA, ground: [f32; 3]) -> [f32; 3] {
+    let a = top.alpha();
+    [
+        top.red() * a + ground[0] * (1.0 - a),
+        top.green() * a + ground[1] * (1.0 - a),
+        top.blue() * a + ground[2] * (1.0 - a),
+    ]
+}
+
+fn painted(widget: &gtk::Widget) -> (Option<gtk::gdk::RGBA>, Option<gtk::gdk::RGBA>) {
+    use gtk::gsk::{BorderNode, ClipNode, ColorNode, ContainerNode, RenderNode, TransformNode};
+    fn walk(
+        node: &RenderNode,
+        fill: &mut Option<gtk::gdk::RGBA>,
+        edge: &mut Option<gtk::gdk::RGBA>,
+    ) {
+        if let Some(color) = node.downcast_ref::<ColorNode>() {
+            fill.get_or_insert(color.color());
+        } else if let Some(border) = node.downcast_ref::<BorderNode>() {
+            edge.get_or_insert(border.colors()[0]);
+        } else if let Some(container) = node.downcast_ref::<ContainerNode>() {
+            for index in 0..container.n_children() {
+                walk(&container.child(index), fill, edge);
+            }
+        } else if let Some(transform) = node.downcast_ref::<TransformNode>() {
+            walk(&transform.child(), fill, edge);
+        } else if let Some(clip) = node.downcast_ref::<ClipNode>() {
+            walk(&clip.child(), fill, edge);
+        }
+    }
+    let paintable = gtk::WidgetPaintable::new(Some(widget));
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(
+        &snapshot,
+        f64::from(widget.width()),
+        f64::from(widget.height()),
+    );
+    let (mut fill, mut edge) = (None, None);
+    if let Some(node) = snapshot.to_node() {
+        walk(&node, &mut fill, &mut edge);
+    }
+    (fill, edge)
+}
+
+async fn model_pane(window: &postio_gtk::window::FocusWindow) -> adw::Dialog {
+    mod_comma(window);
+    let dialog = settings_shown(window).await.expect("Settings opened");
+    let (_, model) = section_rows(&dialog)
+        .into_iter()
+        .find(|(name, _)| name == "Model")
+        .expect("Model is listed");
+    support::click(window, &model, 1);
+    assert!(crate::settle_until(async || pane_title(&dialog) == "Model").await);
+    dialog
+}
+
+fn face(node: &gtk::gsk::RenderNode) -> Option<String> {
+    use gtk::gsk::{ClipNode, ContainerNode, TextNode, TransformNode};
+    use gtk::pango::prelude::FontExt;
+    if let Some(text) = node.downcast_ref::<TextNode>() {
+        return text
+            .font()
+            .describe()
+            .family()
+            .map(|family| family.to_string());
+    }
+    if let Some(container) = node.downcast_ref::<ContainerNode>() {
+        return (0..container.n_children()).find_map(|index| face(&container.child(index)));
+    }
+    if let Some(clip) = node.downcast_ref::<ClipNode>() {
+        return face(&clip.child());
+    }
+    node.downcast_ref::<TransformNode>()
+        .and_then(|transform| face(&transform.child()))
+}
+
+/// The Model pane as Focus draws it: the chosen segment is outlined at WCAG 1.4.11's 3:1, its
+/// sentence is in the reading face, and it names itself once.
+pub fn the_model_pane_reads_at_a_glance() {
+    crate::gtk_case(async {
+        let (_fixture, window, _directory, _path) = one_message_under("").await;
+        let dialog = model_pane(&window).await;
+        let segments: Vec<gtk::ToggleButton> = support::with_class(&dialog, "postio-segment")
+            .into_iter()
+            .filter(|widget| widget.is_mapped())
+            .filter_map(|widget| widget.downcast::<gtk::ToggleButton>().ok())
+            .collect();
+        let chosen = segments
+            .iter()
+            .find(|b| b.is_active())
+            .expect("a chosen segment");
+        let other = segments
+            .iter()
+            .find(|b| !b.is_active())
+            .expect("an unchosen segment");
+        assert!(
+            crate::settle_until(async || painted(other.upcast_ref()).0.is_some()).await,
+            "the segments were never drawn"
+        );
+        let (ground, _) = painted(other.upcast_ref());
+        let ground = ground.expect("an unchosen segment has a fill");
+        let ground = [ground.red(), ground.green(), ground.blue()];
+        let (fill, edge) = painted(chosen.upcast_ref());
+        let fill = fill.map_or(ground, |fill| over(&fill, ground));
+        let edge = over(&edge.expect("the chosen segment has an outline"), fill);
+        let (lighter, darker) = {
+            let (a, b) = (relative_luminance(edge), relative_luminance(ground));
+            (a.max(b), a.min(b))
+        };
+        let ratio = (lighter + 0.05) / (darker + 0.05);
+        assert!(
+            ratio >= 3.0,
+            "the chosen segment's outline is {ratio:.2}:1 against the pane, under 3:1"
+        );
+        let said = support::only(&dialog, "postio-settings-model-said");
+        let drawn = || {
+            let paintable = gtk::WidgetPaintable::new(Some(&said));
+            let snapshot = gtk::Snapshot::new();
+            paintable.snapshot(&snapshot, f64::from(said.width()), f64::from(said.height()));
+            snapshot.to_node().and_then(|node| face(&node))
+        };
+        assert!(
+            crate::settle_until(async || drawn().is_some()).await,
+            "the line under the choice was never drawn"
+        );
+        let family = drawn().unwrap_or_default();
+        assert!(
+            !family.contains("Mono"),
+            "a sentence is set in {family:?}, the face for keys and addresses"
+        );
+        let said = support::texts(&support::only(&dialog, "postio-settings-pane"));
+        let named: Vec<&String> = said.iter().filter(|text| *text == "Model").collect();
+        assert_eq!(
+            named.len(),
+            1,
+            "the pane says Model {} times: its title, then a group heading repeating it",
+            named.len()
         );
     });
 }

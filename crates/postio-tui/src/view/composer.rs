@@ -282,7 +282,44 @@ fn thread_rows(
             plain(SafeText::new(&said).as_str().to_owned(), dim),
         );
     }
-    if writing.chooser.is_some() || writing.older.is_some() {
+    if let Some(suggested) = &writing.suggestion {
+        use postio_ui::compose::{DISMISS_SUGGESTION, USE_SUGGESTION};
+        put(
+            frame,
+            hits,
+            plain(suggested.title.clone(), text.add_modifier(Modifier::BOLD)),
+        );
+        let safe = |words: &str| SafeText::new(words).as_str().to_owned();
+        let mut actions = Vec::new();
+        if let [only] = suggested.choices.as_slice() {
+            for paragraph in only {
+                for line in crate::view::wrap::wrap(&Line::raw(safe(paragraph)), room) {
+                    put(frame, hits, plain(line.to_string(), text));
+                }
+            }
+            actions.push((
+                Span::styled(format!("{USE_SUGGESTION} {}", cap("Tab")), text),
+                Some(Target::ComposerAction("use_suggestion")),
+            ));
+        } else {
+            for (at, choice) in suggested.choices.iter().enumerate() {
+                let key = if at == 0 { cap("Tab") } else { String::new() };
+                let said = format!(" › {} {key}", safe(&choice.join(" ")));
+                let target = Some(Target::Surface(Part::SuggestionChoice, at));
+                put(
+                    frame,
+                    hits,
+                    vec![(Span::styled(fit(&said, room), text), target)],
+                );
+            }
+        }
+        actions.push((
+            Span::styled(format!("{DISMISS_SUGGESTION} {}", cap("Escape")), dim),
+            Some(Target::ComposerAction("dismiss_suggestion")),
+        ));
+        put(frame, hits, actions);
+    }
+    if writing.chooser.is_some() || writing.older.is_some() || writing.suggestion.is_some() {
         put(frame, hits, plain("─".repeat(room), dim));
     }
     (rows.y + rows.height).min(end)
@@ -351,6 +388,30 @@ pub fn draw(
         if here {
             y = draw_suggestions(frame, area, y, composer, theme);
         }
+        if field == Field::Subject
+            && let Some((text, source)) = composer.subject_offer()
+            && y < area.y + area.height
+        {
+            let offer = SafeText::new(text);
+            let width = usize::from(value_width);
+            let lines = [
+                (fit(&format!("› {offer}"), width), Role::Text),
+                (
+                    fit(&postio_ui::compose::suggestion_keys(source), width),
+                    Role::Dim,
+                ),
+            ];
+            for (line, role) in lines {
+                if y >= area.y + area.height {
+                    break;
+                }
+                frame.render_widget(
+                    Line::styled(line, theme.style(role)),
+                    Rect::new(area.x + LABEL, y, value_width, 1),
+                );
+                y += 1;
+            }
+        }
     }
     if y < area.y + area.height {
         frame.render_widget(
@@ -407,6 +468,16 @@ pub fn draw(
                 theme.style(Role::Dim),
             ),
         ]));
+    }
+    if let Some(note) = composer.note() {
+        let note = SafeText::new(note);
+        listed.insert(
+            0,
+            Line::styled(
+                fit(note.as_str(), usize::from(area.width)),
+                theme.style(Role::Dim),
+            ),
+        );
     }
     let needed = u16::try_from(listed.len()).unwrap_or(u16::MAX);
     if needed > 0 && height > needed {

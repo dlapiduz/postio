@@ -319,7 +319,10 @@ impl ComposerHost for DialogHost {
     fn window_command(&self, id: CommandId) -> bool {
         if !matches!(
             id,
-            CommandId::PopOut | CommandId::PopIn | CommandId::CloseWindow
+            CommandId::PopOut
+                | CommandId::PopIn
+                | CommandId::CloseWindow
+                | CommandId::SuggestSubject
         ) {
             return false;
         }

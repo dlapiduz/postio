@@ -17,6 +17,7 @@ pub(crate) struct Writing {
     pub older: Option<OlderReplyView>,
     pub newer: Vec<postio_model::listing::MessageSummary>,
     pub quoted: bool,
+    pub suggestion: Option<postio_ui::compose::Suggested>,
 }
 
 impl App {
@@ -45,7 +46,42 @@ impl App {
                     None => Vec::new(),
                 };
             }
+            Intent::DraftNote(line) => {
+                if let Some(composer) = self.composer.as_mut() {
+                    composer.set_note(line);
+                }
+            }
+            Intent::SubjectSuggested { text, source } => {
+                if let Some(composer) = self.composer.as_mut() {
+                    composer.offer_subject(&text, &source);
+                }
+            }
             Intent::ComposerDraft(draft) => return self.redraft(*draft),
+            Intent::SuggestReplyWanted => {
+                return match self.composer.as_ref().map(|composer| composer.own_text()) {
+                    Some(draft) => self.tell(Told::SuggestReply { draft }),
+                    None => Vec::new(),
+                };
+            }
+            Intent::RewriteWanted(style) => {
+                return match self.composer.as_ref().map(|c| c.rewrite_source()) {
+                    Some((text, selection)) => self.tell(Told::Rewrite {
+                        style,
+                        text,
+                        selection,
+                    }),
+                    None => Vec::new(),
+                };
+            }
+            Intent::Suggestion(suggested) => writing.suggestion = suggested,
+            Intent::InsertSuggestion(paragraphs, replacing) => {
+                let Some(composer) = self.composer.as_mut() else {
+                    return Vec::new();
+                };
+                composer.insert_suggestion(&paragraphs, replacing);
+                self.focus = Focus::Composer;
+                return self.edited();
+            }
             Intent::NewerMessages(Some(ids)) => return vec![Effect::ReadNewer(ids)],
             Intent::ForwardChooser(view) => {
                 writing.on_chooser |= writing.chooser.is_none();
@@ -57,6 +93,17 @@ impl App {
             _ => return Vec::new(),
         }
         vec![Effect::Redraw]
+    }
+
+    pub(super) fn suggestion_key(
+        &mut self,
+        key: &crossterm::event::KeyEvent,
+    ) -> Option<Vec<Effect>> {
+        let tab = key.code == crossterm::event::KeyCode::Tab && key.modifiers.is_empty();
+        if !tab || self.writing.suggestion.is_none() {
+            return None;
+        }
+        Some(self.tell(Told::Command(postio_core::CommandId::UseSuggestion)))
     }
 
     pub(super) fn newer_read(
@@ -224,6 +271,272 @@ mod tests {
     use super::*;
     use crate::app::{Input, update};
     use crate::test_support::{app, key, type_text};
+
+    #[test]
+    fn a_suggested_subject_is_drawn_under_the_subject_and_tab_takes_it() {
+        use crate::test_support::screen;
+        let mut app = app((120, 36));
+        app.compose(postio_model::Draft::new(postio_model::AccountId::new(1)));
+        update(&mut app, key(KeyCode::Tab, KeyModifiers::NONE));
+        let _ = app.show_composer_intent(Intent::SubjectSuggested {
+            text: "Slides for Thursday".to_owned(),
+            source: "a-small-model".to_owned(),
+        });
+
+        let drawn = screen(120, 36, &app);
+        assert!(drawn.contains("Slides for Thursday"), "{drawn}");
+        assert!(
+            drawn.contains("Suggestion from a-small-model \u{b7} Tab use \u{b7} Esc dismiss"),
+            "{drawn}"
+        );
+        assert_eq!(app.composer().expect("open").draft().subject, "");
+
+        update(&mut app, key(KeyCode::Tab, KeyModifiers::NONE));
+        assert_eq!(
+            app.composer().expect("open").draft().subject,
+            "Slides for Thursday"
+        );
+        assert!(!screen(120, 36, &app).contains("Tab use"));
+    }
+
+    fn writing_with_a_model(size: (u16, u16)) -> App {
+        let mut app = app(size);
+        let mut places = crate::test_support::places_with_features();
+        places.features.section = crate::places::Section::new(crate::test_support::with_model());
+        crate::test_support::seed_places(&mut app, places);
+        app.compose(postio_model::Draft::new(postio_model::AccountId::new(1)));
+        app
+    }
+
+    #[test]
+    fn a_subject_the_model_suggests_reaches_the_screen() {
+        use crate::test_support::{asked, screen};
+        let mut app = writing_with_a_model((120, 36));
+        for _ in 0..2 {
+            update(&mut app, key(KeyCode::Tab, KeyModifiers::NONE));
+        }
+        type_text(&mut app, "Here are the slides for Thursday.");
+
+        let effects = update(&mut app, key(KeyCode::Char('j'), KeyModifiers::ALT));
+        let (ticket, composition) = asked(&effects)
+            .into_iter()
+            .find_map(|(ticket, request)| match request {
+                postio_focus::Request::ComposeSubject { composition, .. } => {
+                    Some((ticket, composition))
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("alt+j asks for a subject: {effects:?}"));
+        update(
+            &mut app,
+            Input::FocusReply(
+                ticket,
+                postio_focus::Reply::ComposeSubject {
+                    composition,
+                    subject: Ok(Some("Slides for Thursday".to_owned())),
+                },
+            ),
+        );
+
+        let drawn = screen(120, 36, &app);
+        assert!(drawn.contains("› Slides for Thursday"), "{drawn}");
+    }
+
+    fn replying_with_a_model() -> App {
+        use crate::test_support::{conversation, local, places_with_features, press, show_focus};
+        let mut app = app(SIZE);
+        let mut places = places_with_features();
+        places.features.section = crate::places::Section::new(crate::test_support::with_model());
+        crate::test_support::seed_places(&mut app, places);
+        let thread = conversation(1, "Ada", "Tide gate", "", local(23, 9, 0));
+        show_focus(
+            &mut app,
+            vec![postio_ui::focus_list::FocusRow::conversation(thread)],
+        );
+        update(&mut app, press('r'));
+        let found = crate::composer::tests::a_message_and_its_account();
+        update(
+            &mut app,
+            Input::ReplySource {
+                kind: ReplyKind::Reply,
+                found: Some(Box::new(found)),
+            },
+        );
+        assert!(app.composer().is_some(), "r opened a reply");
+        app
+    }
+
+    const SIZE: (u16, u16) = (120, 36);
+
+    fn answered(
+        app: &mut App,
+        keys: &str,
+        answer: impl FnOnce(u64) -> postio_focus::Reply,
+    ) -> postio_focus::Request {
+        let effects = crate::test_support::press_keys(app, keys);
+        let (ticket, stamp, request) = crate::test_support::asked(&effects)
+            .into_iter()
+            .find_map(|(ticket, request)| match request {
+                postio_focus::Request::SuggestReply { stamp, .. }
+                | postio_focus::Request::Rewrite { stamp, .. } => Some((ticket, stamp, request)),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{keys} asks the model: {effects:?}"));
+        update(app, Input::FocusReply(ticket, answer(stamp)));
+        request
+    }
+
+    fn suggested(choices: &[&[&str]]) -> impl FnOnce(u64) -> postio_focus::Reply {
+        let choices = choices
+            .iter()
+            .map(|choice| choice.iter().map(|&words| words.to_owned()).collect())
+            .collect();
+        move |stamp| postio_focus::Reply::ReplySuggested {
+            stamp,
+            answer: Ok(Some(choices)),
+        }
+    }
+
+    fn written(app: &App) -> String {
+        app.composer().expect("still writing").own_text()
+    }
+
+    fn at(drawn: &str, words: &str) -> (u16, u16) {
+        drawn
+            .lines()
+            .enumerate()
+            .find_map(|(row, line)| {
+                let column = line.find(words)?;
+                Some((
+                    u16::try_from(line[..column].chars().count()).ok()?,
+                    u16::try_from(row).ok()?,
+                ))
+            })
+            .unwrap_or_else(|| panic!("{words:?} is not drawn:\n{drawn}"))
+    }
+
+    #[test]
+    fn a_suggested_reply_waits_above_the_draft_until_tab_and_one_undo_takes_it_back() {
+        use crate::test_support::screen;
+        let mut app = replying_with_a_model();
+        type_text(&mut app, "Sounds");
+        let asked = answered(
+            &mut app,
+            "<A-J>",
+            suggested(&[&["Yes, I will approve it.", "Expect it on Friday."]]),
+        );
+        assert!(
+            matches!(&asked, postio_focus::Request::SuggestReply { draft, .. } if draft == "Sounds"),
+            "the model is asked with what is written: {asked:?}"
+        );
+
+        let drawn = screen(SIZE.0, SIZE.1, &app);
+        for words in [
+            "Suggested reply",
+            "Yes, I will approve it.",
+            "Expect it on Friday.",
+            "Use it Tab",
+            "Dismiss Esc",
+        ] {
+            assert!(drawn.contains(words), "{words:?}:\n{drawn}");
+        }
+        assert_eq!(written(&app), "Sounds", "outside the draft until Tab");
+        let saved = crate::test_support::press_keys(&mut app, "<C-s>");
+        assert!(
+            saved.iter().all(|effect| !matches!(
+                effect,
+                Effect::SaveDraft { draft, .. } if draft.body_markdown.as_deref().is_some_and(|body| body.contains("approve"))
+            )),
+            "never saved before Tab: {saved:?}"
+        );
+
+        update(&mut app, key(KeyCode::Tab, KeyModifiers::NONE));
+        assert_eq!(
+            written(&app),
+            "Sounds\n\nYes, I will approve it.\n\nExpect it on Friday."
+        );
+        assert!(!screen(SIZE.0, SIZE.1, &app).contains("Suggested reply"));
+
+        update(&mut app, key(KeyCode::Char('z'), KeyModifiers::CONTROL));
+        assert_eq!(written(&app), "Sounds", "one undo step");
+    }
+
+    #[test]
+    fn escape_puts_the_suggestion_away_and_leaves_the_composer_open() {
+        use crate::test_support::screen;
+        let mut app = replying_with_a_model();
+        answered(&mut app, "<A-J>", suggested(&[&["Yes."]]));
+        assert!(screen(SIZE.0, SIZE.1, &app).contains("Suggested reply"));
+
+        update(&mut app, key(KeyCode::Esc, KeyModifiers::NONE));
+
+        assert!(!screen(SIZE.0, SIZE.1, &app).contains("Suggested reply"));
+        assert_eq!(written(&app), "");
+        assert_eq!(
+            app.focus(),
+            Focus::Composer,
+            "Esc dismissed, it did not leave"
+        );
+    }
+
+    #[test]
+    fn short_answers_are_each_a_choice_tab_takes_the_first_and_a_click_any() {
+        use crate::test_support::{click_at, screen};
+        let mut app = replying_with_a_model();
+        answered(
+            &mut app,
+            "<A-J>",
+            suggested(&[&["Yes, I will."], &["Sorry, I cannot."]]),
+        );
+        let drawn = screen(SIZE.0, SIZE.1, &app);
+        assert!(drawn.contains("› Yes, I will. Tab"), "{drawn}");
+        assert!(drawn.contains("› Sorry, I cannot."), "{drawn}");
+
+        click_at(&mut app, SIZE, at(&drawn, "Sorry, I cannot."));
+
+        assert_eq!(written(&app), "Sorry, I cannot.");
+    }
+
+    #[test]
+    fn a_rewrite_of_the_draft_is_offered_beside_it_and_tab_replaces_it() {
+        use crate::test_support::screen;
+        let mut app = replying_with_a_model();
+        type_text(&mut app, "hi tove wich bits");
+        answered(&mut app, "<C-A-g>", |stamp| {
+            postio_focus::Reply::Rewritten {
+                stamp,
+                answer: Ok(Some("Hi Tove, which bits?".to_owned())),
+            }
+        });
+
+        let drawn = screen(SIZE.0, SIZE.1, &app);
+        assert!(drawn.contains("Spelling and grammar"), "{drawn}");
+        assert!(drawn.contains("Hi Tove, which bits?"), "{drawn}");
+        assert_eq!(written(&app), "hi tove wich bits");
+
+        update(&mut app, key(KeyCode::Tab, KeyModifiers::NONE));
+        assert_eq!(written(&app), "Hi Tove, which bits?");
+        let editor = app.composer().expect("still writing").markdown();
+        assert!(
+            editor.ends_with("Ada wrote:"),
+            "the attribution stays: {editor:?}"
+        );
+        update(&mut app, key(KeyCode::Char('z'), KeyModifiers::CONTROL));
+        assert_eq!(written(&app), "hi tove wich bits");
+    }
+
+    #[test]
+    fn a_note_about_the_draft_is_drawn_under_the_editor_and_leaves_when_cleared() {
+        use crate::test_support::screen;
+        let mut app = app((120, 36));
+        app.compose(postio_model::Draft::new(postio_model::AccountId::new(1)));
+        let note = "Not yet answered: \u{201c}Can you come?\u{201d}".to_owned();
+        let _ = app.show_composer_intent(Intent::DraftNote(Some(note.clone())));
+        assert!(screen(120, 36, &app).contains(&note));
+
+        let _ = app.show_composer_intent(Intent::DraftNote(None));
+        assert!(!screen(120, 36, &app).contains("Not yet answered"));
+    }
 
     #[test]
     fn escape_leaves_the_composer_and_saves_what_was_written() {

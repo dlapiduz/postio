@@ -143,8 +143,9 @@ def main() -> int:
         worktrees = base / "worktrees"
 
         older = sibling(repo, worktrees, 1, "libolder.rlib")
-        time.sleep(1.1)  # mtimes at one-second resolution on some filesystems
         newer = sibling(repo, worktrees, 2, "libnewer.rlib")
+        old_mtime = time.time() - 60
+        os.utime(older / "target" / "debug" / "deps", (old_mtime, old_mtime))
 
         result = claim(repo, base, stub_dir, "4242")
         tree = worktrees / "issue-4242"

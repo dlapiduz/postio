@@ -478,7 +478,7 @@ fn the_go_to_keys_go_to_their_places() {
     );
     let mut focus = mac();
     assert_eq!(
-        shown(&run(&mut focus, CommandId::GoToFiltered, &rows)),
+        shown_but_the_footer(&run(&mut focus, CommandId::GoToFiltered, &rows)),
         vec![Intent::ShowFiltered]
     );
     for command in [
@@ -723,7 +723,7 @@ fn the_popover_lists_filtered_while_focus_files_mail() {
     let filtered = focus.places("filtered");
     assert_eq!(filtered.len(), 1);
     let effects = focus.handle_on(Input::OpenPlace(filtered[0].0), &rows);
-    assert_eq!(shown(&effects), vec![Intent::ShowFiltered]);
+    assert_eq!(shown_but_the_footer(&effects), vec![Intent::ShowFiltered]);
 }
 
 /// The popover open by then is told the places changed, and a token it read before is spent rather
@@ -1634,6 +1634,51 @@ mod dropdown {
     }
 
     #[test]
+    fn when_meaning_joins_late_the_highlight_stays_on_the_hit_it_was_on() {
+        let rows = List::of(3);
+        let mut focus = mac_search();
+        let _ = opened(&mut focus, &rows);
+        let effects = searched(&mut focus, "atlas budget", atlas_budget(), &rows);
+        let hits = dropdown(&effects).sections[0].rows.clone();
+        let ringed = text(&hits[1].title);
+        let _ = focus.handle(Input::SearchHighlighted(hits[1].token));
+
+        let query = postio_search::parse("atlas budget", jiff::civil::date(2026, 12, 6));
+        let again = focus.handle(Input::Event(postio_core::Event::SearchRefined {
+            query: query.input().to_owned(),
+        }));
+        let mut late = atlas_budget();
+        late.hits.rotate_right(1);
+        let landed = answer(
+            &mut focus,
+            &again,
+            is_conversations,
+            |request| {
+                let Request::Conversations { stamp, .. } = request else {
+                    unreachable!()
+                };
+                Reply::Conversations {
+                    stamp: *stamp,
+                    answer: Ok(Box::new(late)),
+                }
+            },
+            &rows,
+        );
+
+        let view = dropdown(&landed);
+        let selected = view.sections[0]
+            .rows
+            .iter()
+            .find(|row| Some(row.token) == view.select)
+            .map(|row| text(&row.title));
+        assert_eq!(
+            selected,
+            Some(ringed),
+            "meaning moved the hit, the highlight followed"
+        );
+    }
+
+    #[test]
     fn narrow_to_pills_over_a_capped_search_are_floors() {
         let rows = List::of(3);
         let mut focus = mac_search();
@@ -2208,7 +2253,11 @@ mod dropdown {
         };
         assert_eq!(row.kind, DropdownRowKind::ShowAll);
         assert_eq!(text(&row.title), "Nothing matches both filters");
-        assert_eq!(text(&row.detail), "Return offers looser searches");
+        assert_eq!(
+            text(&row.detail),
+            "Opens the results, with looser searches",
+            "the keycap beside it names the key; the words must not name another"
+        );
         assert_eq!(
             row.key.as_deref(),
             focus.keymap().binding(CommandId::ShowAllResults)
@@ -3013,6 +3062,495 @@ mod dropdown {
         let _ = typed(&mut focus, "atlas budget", &rows);
         assert!(focus.answers(CommandId::ShowAllResults));
     }
+
+    const SUGGESTING: &str =
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n";
+
+    fn suggesting(focus: &mut FocusController) {
+        let config = postio_config::Config::from_toml_str(SUGGESTING)
+            .expect("a config")
+            .focus;
+        let _ = focus.handle(Input::Config(config));
+    }
+
+    fn is_suggestion(request: &Request) -> bool {
+        matches!(request, Request::SuggestQuery { .. })
+    }
+
+    fn suggested_for(
+        focus: &mut FocusController,
+        effects: &[Effect],
+        query: Option<&str>,
+        rows: &List,
+    ) -> Vec<Effect> {
+        answer(
+            focus,
+            effects,
+            is_suggestion,
+            |request| {
+                let Request::SuggestQuery { stamp, .. } = request else {
+                    unreachable!()
+                };
+                Reply::SuggestedQuery {
+                    stamp: *stamp,
+                    query: query.map(|query| postio_ui::search_view::SuggestedQuery {
+                        query: query.to_owned(),
+                        command: None,
+                    }),
+                }
+            },
+            rows,
+        )
+    }
+
+    #[test]
+    fn words_the_bar_could_not_place_ask_for_a_suggested_query_only_with_a_model() {
+        let rows = List::of(3);
+        let mut plain = mac_search();
+        let _ = opened(&mut plain, &rows);
+        let effects = typed(&mut plain, "atlas budget", &rows);
+        assert!(
+            !asked(&effects).iter().any(is_suggestion),
+            "no model, no ask"
+        );
+
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let effects = typed(&mut focus, "atlas budget", &rows);
+        let request = asked(&effects)
+            .into_iter()
+            .find(is_suggestion)
+            .expect("the words are offered to the model");
+        let Request::SuggestQuery { words, saved, .. } = &request else {
+            unreachable!()
+        };
+        assert_eq!(words, "atlas budget");
+        assert!(!saved.is_empty(), "the saved searches' names go with them");
+        assert_eq!(request.lane(), Some(Lane::Suggested));
+
+        let typed_query = typed(&mut focus, "from:ada budget", &rows);
+        assert!(
+            !asked(&typed_query).iter().any(is_suggestion),
+            "an operator the bar placed needs no model"
+        );
+    }
+
+    #[test]
+    fn a_suggested_query_joins_the_dropdown_as_one_chip_that_runs_it() {
+        let rows = List::of(3);
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let effects = typed(&mut focus, "budget numbers ada sent", &rows);
+        let effects = suggested_for(&mut focus, &effects, Some("from:ada subject:budget"), &rows);
+        let view = dropdown(&effects);
+        let section = view
+            .sections
+            .iter()
+            .find(|section| section.title == "Suggested")
+            .unwrap_or_else(|| panic!("a Suggested section in {view:?}"));
+        assert_eq!(section.rows.len(), 1);
+        assert_eq!(text(&section.rows[0].title), "from:ada subject:budget");
+        assert!(
+            section.rows[0].selectable && section.pills.is_empty(),
+            "a row, reached by the arrows and Return like the rows around it"
+        );
+
+        let run = focus.handle_on(Input::BarRun(section.rows[0].token), &rows);
+        let opened_text = shown(&run).into_iter().find_map(|intent| match intent {
+            Intent::OpenBar { text, .. } => Some(text),
+            _ => None,
+        });
+        assert_eq!(opened_text.as_deref(), Some("from:ada subject:budget"));
+    }
+
+    fn command_suggested_for(
+        focus: &mut FocusController,
+        effects: &[Effect],
+        verb: postio_ui::search_view::CommandVerb,
+        rows: &List,
+    ) -> Vec<Effect> {
+        answer(
+            focus,
+            effects,
+            is_suggestion,
+            |request| {
+                let Request::SuggestQuery { stamp, .. } = request else {
+                    unreachable!()
+                };
+                Reply::SuggestedQuery {
+                    stamp: *stamp,
+                    query: Some(postio_ui::search_view::SuggestedQuery {
+                        query: "from:ada subject:budget".to_owned(),
+                        command: Some(postio_ui::search_view::SuggestedCommand {
+                            verb,
+                            messages: vec![MessageId::new(7), MessageId::new(9)],
+                        }),
+                    }),
+                }
+            },
+            rows,
+        )
+    }
+
+    fn posted(effects: &[Effect]) -> Vec<postio_core::Command> {
+        asked(effects)
+            .into_iter()
+            .filter_map(|request| match request {
+                Request::Post(command) => Some(command),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_suggested_command_says_what_it_will_do_to_how_many_and_runs_only_on_return() {
+        use postio_ui::search_view::CommandVerb;
+        let rows = List::of(3);
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let effects = typed(&mut focus, "archive budget mail ada sent", &rows);
+        let effects = command_suggested_for(&mut focus, &effects, CommandVerb::Archive, &rows);
+        assert!(
+            posted(&effects).is_empty(),
+            "nothing runs before Return: {effects:?}"
+        );
+        let view = dropdown(&effects);
+        let row = &view
+            .sections
+            .iter()
+            .find(|section| section.title == "Suggested")
+            .expect("a Suggested section")
+            .rows[0];
+        assert_eq!(text(&row.title), "Archive 2 messages");
+        assert_eq!(text(&row.detail), "from:ada subject:budget");
+
+        let run = focus.handle_on(Input::BarRun(row.token), &rows);
+        assert_eq!(
+            posted(&run),
+            vec![postio_core::Command::Archive {
+                target: postio_core::MessageTarget::Messages(vec![
+                    MessageId::new(7),
+                    MessageId::new(9)
+                ]),
+            }]
+        );
+        assert!(
+            shown(&run)
+                .iter()
+                .any(|intent| matches!(intent, Intent::CloseSurface(_))),
+            "the bar closes so the undo toast is seen: {run:?}"
+        );
+    }
+
+    #[test]
+    fn each_verb_runs_as_the_registry_command_it_names() {
+        use postio_core::{Command, MessageTarget};
+        use postio_ui::search_view::CommandVerb;
+        let these = || MessageTarget::Messages(vec![MessageId::new(7), MessageId::new(9)]);
+        for (verb, command) in [
+            (CommandVerb::Delete, Command::Delete { target: these() }),
+            (
+                CommandVerb::MarkRead,
+                Command::ToggleRead {
+                    target: these(),
+                    unread: Some(false),
+                },
+            ),
+            (
+                CommandVerb::MarkUnread,
+                Command::ToggleRead {
+                    target: these(),
+                    unread: Some(true),
+                },
+            ),
+            (
+                CommandVerb::Flag,
+                Command::Flag {
+                    target: these(),
+                    flagged: Some(true),
+                },
+            ),
+        ] {
+            let rows = List::of(3);
+            let mut focus = mac_search();
+            suggesting(&mut focus);
+            let _ = opened(&mut focus, &rows);
+            let effects = typed(&mut focus, "do it to budget mail ada sent", &rows);
+            let effects = command_suggested_for(&mut focus, &effects, verb, &rows);
+            let token = dropdown(&effects)
+                .sections
+                .iter()
+                .find(|section| section.title == "Suggested")
+                .expect("a Suggested section")
+                .rows[0]
+                .token;
+            let run = focus.handle_on(Input::BarRun(token), &rows);
+            assert_eq!(posted(&run), vec![command], "{verb:?}");
+        }
+    }
+
+    #[test]
+    fn a_suggestion_for_words_since_changed_is_dropped_and_none_draws_nothing() {
+        let rows = List::of(3);
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let first = typed(&mut focus, "budget numbers", &rows);
+        let _ = typed(&mut focus, "budget numbers ada", &rows);
+        let late = suggested_for(&mut focus, &first, Some("from:ada"), &rows);
+        assert!(late.is_empty(), "a late answer is not drawn: {late:?}");
+
+        let second = typed(&mut focus, "budget numbers ada sent", &rows);
+        let none = suggested_for(&mut focus, &second, None, &rows);
+        assert!(
+            try_dropdown(&none)
+                .is_none_or(|view| view.sections.iter().all(|s| s.title != "Suggested")),
+            "nothing suggested, nothing drawn"
+        );
+    }
+
+    fn is_ask(request: &Request) -> bool {
+        matches!(request, Request::AskMail { .. })
+    }
+
+    fn statement(number: u32, message: i64) -> postio_client::protocol::AskedStatement {
+        postio_client::protocol::AskedStatement {
+            number,
+            message: MessageId::new(message),
+            sender: "Dr Okafor".to_owned(),
+            text: "Thursday 3 Dec at 15:00.".to_owned(),
+            excerpt: "confirmed for Thursday 3 Dec at 15:00".to_owned(),
+        }
+    }
+
+    fn ask_section(view: &DropdownView) -> Option<&postio_focus::DropdownSection> {
+        view.sections.iter().find(|section| {
+            section
+                .rows
+                .iter()
+                .any(|row| text(&row.title) == "Ask your mail")
+        })
+    }
+
+    fn section<'a>(
+        view: &'a DropdownView,
+        title: &str,
+    ) -> Option<&'a postio_focus::DropdownSection> {
+        view.sections.iter().find(|section| section.title == title)
+    }
+
+    #[test]
+    fn a_sentence_ending_in_a_question_mark_offers_ask_your_mail_last_and_only_with_a_model() {
+        let rows = List::of(3);
+        let mut plain = mac_search();
+        let _ = opened(&mut plain, &rows);
+        let effects = typed(&mut plain, "when is the dentist appointment?", &rows);
+        assert!(try_dropdown(&effects).is_none_or(|view| ask_section(&view).is_none()));
+
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let effects = typed(&mut focus, "atlas budget", &rows);
+        assert!(
+            ask_section(&dropdown(&effects)).is_none(),
+            "no question mark"
+        );
+
+        let effects = typed(&mut focus, "when is the dentist appointment?", &rows);
+        let view = dropdown(&effects);
+        assert_eq!(
+            view.sections
+                .last()
+                .map(|section| text(&section.rows[0].title)),
+            Some("Ask your mail".to_owned()),
+            "the last row: {view:?}"
+        );
+        assert!(
+            !asked(&effects).iter().any(is_ask),
+            "nothing is sent until the person chooses it"
+        );
+    }
+
+    #[test]
+    fn choosing_it_asks_and_waits_then_the_answer_cites_messages_that_open() {
+        let rows = List::of(3);
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let effects = typed(&mut focus, "when is the dentist appointment?", &rows);
+        let token = ask_section(&dropdown(&effects)).expect("offered").rows[0].token;
+        let counted = asked(&effects)
+            .into_iter()
+            .find_map(|request| match request {
+                Request::Conversations { query, .. } => Some(query),
+                _ => None,
+            })
+            .expect("the dropdown's own search");
+
+        let effects = focus.handle_on(Input::BarRun(token), &rows);
+        let request = asked(&effects)
+            .into_iter()
+            .find(is_ask)
+            .expect("the question is asked");
+        let Request::AskMail {
+            question, query, ..
+        } = &request
+        else {
+            unreachable!()
+        };
+        assert_eq!(
+            *query, counted,
+            "the answer reads what the dropdown's search counted"
+        );
+        assert_eq!(question, "when is the dentist appointment?");
+        assert_eq!(request.lane(), Some(Lane::Ask));
+        let waiting = dropdown(&effects);
+        assert!(
+            ask_section(&waiting).is_some_and(|section| !section.rows[0].selectable),
+            "the row waits, and cannot be run twice: {waiting:?}"
+        );
+
+        let effects = answer(
+            &mut focus,
+            &effects,
+            is_ask,
+            |request| {
+                let Request::AskMail { stamp, .. } = request else {
+                    unreachable!()
+                };
+                Reply::AskedMail {
+                    stamp: *stamp,
+                    answer: postio_client::protocol::AskedMail::Answered(vec![statement(1, 101)]),
+                }
+            },
+            &rows,
+        );
+        let view = dropdown(&effects);
+        let answered = section(&view, "Answer").expect("an Answer section");
+        assert_eq!(
+            text(&answered.rows[0].title),
+            "Dr Okafor \u{b7} Thursday 3 Dec at 15:00.",
+            "sender and statement, as a Top hit reads"
+        );
+        assert_eq!(answered.rows[0].right.as_deref(), Some("[1]"));
+        assert_eq!(
+            text(&answered.rows[0].detail),
+            "confirmed for Thursday 3 Dec at 15:00"
+        );
+        assert_eq!(
+            view.select,
+            Some(answered.rows[0].token),
+            "Return opens the cited message, not the results"
+        );
+
+        let opened_message = focus.handle_on(Input::BarRun(answered.rows[0].token), &rows);
+        assert!(
+            !shown(&opened_message).is_empty(),
+            "the reference opens its message: {opened_message:?}"
+        );
+    }
+
+    #[test]
+    fn an_answer_nothing_backs_says_so_and_falls_back_to_the_search_results() {
+        let rows = List::of(3);
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let effects = typed(&mut focus, "when is the dentist appointment?", &rows);
+        let token = ask_section(&dropdown(&effects)).expect("offered").rows[0].token;
+        let effects = focus.handle_on(Input::BarRun(token), &rows);
+        let effects = answer(
+            &mut focus,
+            &effects,
+            is_ask,
+            |request| {
+                let Request::AskMail { stamp, .. } = request else {
+                    unreachable!()
+                };
+                Reply::AskedMail {
+                    stamp: *stamp,
+                    answer: postio_client::protocol::AskedMail::Nothing,
+                }
+            },
+            &rows,
+        );
+        let toast = shown(&effects).into_iter().find_map(|intent| match intent {
+            Intent::Toast { text, .. } => Some(text),
+            _ => None,
+        });
+        assert_eq!(toast.as_deref(), Some("I couldn't find that in your mail"));
+        assert!(
+            asked(&effects)
+                .iter()
+                .any(|request| matches!(request, Request::ResultsPage { .. })),
+            "the search results stand: {effects:?}"
+        );
+    }
+
+    #[test]
+    fn typing_on_drops_an_answer_still_on_its_way() {
+        let rows = List::of(3);
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let effects = typed(&mut focus, "when is the dentist appointment?", &rows);
+        let token = ask_section(&dropdown(&effects)).expect("offered").rows[0].token;
+        let asking = focus.handle_on(Input::BarRun(token), &rows);
+        let _ = typed(
+            &mut focus,
+            "when is the dentist appointment on Friday?",
+            &rows,
+        );
+        let late = answer(
+            &mut focus,
+            &asking,
+            is_ask,
+            |request| {
+                let Request::AskMail { stamp, .. } = request else {
+                    unreachable!()
+                };
+                Reply::AskedMail {
+                    stamp: *stamp,
+                    answer: postio_client::protocol::AskedMail::Answered(vec![statement(1, 101)]),
+                }
+            },
+            &rows,
+        );
+        assert!(late.is_empty(), "{late:?}");
+    }
+
+    fn return_says(view: &DropdownView) -> String {
+        view.hints
+            .iter()
+            .find(|hint| hint.key == "Return")
+            .map(|hint| hint.label.clone())
+            .expect("a Return hint")
+    }
+
+    #[test]
+    fn the_footer_says_what_return_does_on_the_ask_and_suggested_rows() {
+        let rows = List::of(3);
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let effects = typed(&mut focus, "when is the dentist appointment?", &rows);
+        let ask = ask_section(&dropdown(&effects)).expect("offered").rows[0].token;
+        assert_eq!(return_says(&dropdown(&effects)), "open");
+
+        let on_ask = focus.handle_on(Input::SearchHighlighted(ask), &rows);
+        assert_eq!(return_says(&dropdown(&on_ask)), "ask your mail");
+
+        let suggested = suggested_for(&mut focus, &effects, Some("from:ada"), &rows);
+        let row = section(&dropdown(&suggested), "Suggested")
+            .expect("suggested")
+            .rows[0]
+            .token;
+        let on_row = focus.handle_on(Input::SearchHighlighted(row), &rows);
+        assert_eq!(return_says(&dropdown(&on_row)), "run query");
+    }
 }
 
 fn save(query: &str) -> postio_focus::SaveSearch {
@@ -3053,4 +3591,39 @@ fn a_save_writes_the_search_pinned_and_answers_with_every_pinned_one() {
     let written = std::fs::read_to_string(&path).expect("the file");
     assert!(written.contains("theme = \"dark\""), "{written}");
     assert!(written.contains("from:ada"), "{written}");
+}
+
+#[test]
+fn the_dropdown_asks_its_search_again_when_the_querys_meaning_is_ready() {
+    let rows = List::of(3);
+    let mut focus = mac();
+    let _ = bar_open(&mut focus, CommandId::Search, &rows);
+    let effects = typed(&mut focus, "lease renewal", &rows);
+    let query = asked(&effects)
+        .into_iter()
+        .find_map(|request| match request {
+            Request::Conversations { query, .. } => Some(query),
+            _ => None,
+        })
+        .expect("the dropdown searched");
+
+    let elsewhere = focus.handle(Input::Event(postio_core::Event::SearchRefined {
+        query: "another query".to_owned(),
+    }));
+    assert!(
+        !asked(&elsewhere)
+            .iter()
+            .any(|request| matches!(request, Request::Conversations { .. })),
+        "a refinement of some other query changes nothing"
+    );
+
+    let again = focus.handle(Input::Event(postio_core::Event::SearchRefined {
+        query: query.input().to_owned(),
+    }));
+    assert!(
+        asked(&again)
+            .iter()
+            .any(|request| matches!(request, Request::Conversations { .. })),
+        "the same search is asked again: {again:?}"
+    );
 }

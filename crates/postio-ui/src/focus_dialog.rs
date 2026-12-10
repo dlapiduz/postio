@@ -223,6 +223,16 @@ pub fn received_offers(command: CommandId, foreign_draft: bool) -> bool {
         ))
 }
 
+/// Event and Contact ask a model, so they are drawn only while a model is set and their switch is on.
+pub fn model_offers(command: CommandId, focus: &postio_config::FocusConfig) -> bool {
+    let feature = match command {
+        CommandId::EventFromMessage => postio_config::ModelFeature::EventFromProse,
+        CommandId::ContactFromSignature => postio_config::ModelFeature::ContactFromSignature,
+        _ => return true,
+    };
+    focus.model_for(feature).is_some()
+}
+
 /// The vertical rhythm in pixels (8px grid around a 24px body line). An absent block takes the gap
 /// above it with it.
 pub mod rhythm {
@@ -257,7 +267,21 @@ const fn verb(command: CommandId, label: &'static str, slug: &'static str) -> Ve
     }
 }
 
-pub const OPEN_TOOLBAR: &[Verb] = &[
+const OPEN_TOOLBAR_TRANSLATING: &[Verb] = &[
+    verb(CommandId::Reply, "Reply", "reply"),
+    verb(CommandId::ReplyAll, "Reply all", "reply-all"),
+    verb(CommandId::Forward, "Forward", "forward"),
+    verb(CommandId::Archive, "Archive", "archive"),
+    verb(CommandId::Snooze, "Snooze", "snooze"),
+    verb(CommandId::RemindIfNoReply, "Remind", "remind"),
+    verb(CommandId::TranslateMessage, "Translate", "translate"),
+    verb(CommandId::AddLabel, "Label", "label"),
+    verb(CommandId::Move, "Move", "move"),
+    verb(CommandId::Delete, "Delete", "delete"),
+    verb(CommandId::MoreActions, "More", "more"),
+];
+
+const OPEN_TOOLBAR: &[Verb] = &[
     verb(CommandId::Reply, "Reply", "reply"),
     verb(CommandId::ReplyAll, "Reply all", "reply-all"),
     verb(CommandId::Forward, "Forward", "forward"),
@@ -270,12 +294,26 @@ pub const OPEN_TOOLBAR: &[Verb] = &[
     verb(CommandId::MoreActions, "More", "more"),
 ];
 
+pub const MODEL_VERBS: &[Verb] = &[
+    verb(CommandId::EventFromMessage, "Event", "event"),
+    verb(CommandId::ContactFromSignature, "Contact", "contact"),
+];
+
 pub const SEND_TOOLBAR: &[Verb] = &[
     verb(CommandId::CancelSend, "Cancel send", "cancel-send"),
     verb(CommandId::RetrySend, "Retry send", "retry-send"),
     verb(CommandId::MarkSent, "Mark as sent", "mark-sent"),
     verb(CommandId::OpenMessage, "Edit", "edit"),
 ];
+
+/// The open message's action row; Translate only where a translator exists.
+pub fn open_toolbar(can_translate: bool) -> &'static [Verb] {
+    if can_translate {
+        OPEN_TOOLBAR_TRANSLATING
+    } else {
+        OPEN_TOOLBAR
+    }
+}
 
 pub const FOLDED: [CommandId; 3] = [CommandId::AddLabel, CommandId::Move, CommandId::Delete];
 
@@ -358,6 +396,20 @@ fn line(
     said
 }
 
+pub const FROM_TODAY: &str = "From Today";
+pub const FOUND_BY_SEARCH: &str = "Found by search";
+
+/// In place of a position, for a message that is no row of the list; `None` for one that is.
+pub fn origin_line(from_today: bool, total: usize) -> Option<&'static str> {
+    if from_today {
+        Some(FROM_TODAY)
+    } else if total == 0 {
+        Some(FOUND_BY_SEARCH)
+    } else {
+        None
+    }
+}
+
 pub const ADD_LABEL: &str = "+ Label";
 
 pub const DISMISS: &str = "Dismiss";
@@ -369,6 +421,18 @@ pub const FIELD_CC: &str = "Cc";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_that_is_no_row_of_the_list_says_where_it_came_from() {
+        assert_eq!(origin_line(true, 0), Some("From Today"));
+        assert_eq!(origin_line(true, 60), Some("From Today"));
+        assert_eq!(origin_line(false, 0), Some("Found by search"));
+        assert_eq!(
+            origin_line(false, 60),
+            None,
+            "a row of the list has a place"
+        );
+    }
 
     #[test]
     fn the_dialog_is_as_wide_as_the_window_allows_and_no_wider() {
@@ -602,7 +666,7 @@ mod tests {
 
     #[test]
     fn a_draft_from_another_client_is_offered_no_reply_or_forward() {
-        for verb in OPEN_TOOLBAR {
+        for verb in open_toolbar(true) {
             let answers = matches!(
                 verb.command,
                 CommandId::Reply | CommandId::ReplyAll | CommandId::Forward
@@ -624,10 +688,62 @@ mod tests {
     }
 
     #[test]
+    fn event_and_contact_are_drawn_only_while_a_model_answers_for_them() {
+        let none = postio_config::FocusConfig::default();
+        let on = postio_config::Config::from_toml_str(
+            "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a\"\n\
+             contact_from_signature = false\n",
+        )
+        .expect("a config")
+        .focus;
+        let drawn = |focus: &postio_config::FocusConfig| -> Vec<CommandId> {
+            MODEL_VERBS
+                .iter()
+                .map(|verb| verb.command)
+                .filter(|command| model_offers(*command, focus))
+                .collect()
+        };
+
+        assert!(drawn(&none).is_empty());
+        assert_eq!(drawn(&on), [CommandId::EventFromMessage]);
+    }
+
+    #[test]
     fn what_a_narrow_dialog_folds_is_in_the_toolbar() {
-        for command in FOLDED {
-            assert!(OPEN_TOOLBAR.iter().any(|verb| verb.command == command));
+        for can_translate in [false, true] {
+            for command in FOLDED {
+                assert!(
+                    open_toolbar(can_translate)
+                        .iter()
+                        .any(|verb| verb.command == command)
+                );
+            }
         }
+    }
+
+    #[test]
+    fn translate_sits_between_remind_and_label_only_with_a_translator() {
+        let commands = |can_translate| -> Vec<CommandId> {
+            open_toolbar(can_translate)
+                .iter()
+                .map(|verb| verb.command)
+                .collect()
+        };
+        let without = commands(false);
+        assert!(!without.contains(&CommandId::TranslateMessage));
+        let with = commands(true);
+        let at = with
+            .iter()
+            .position(|command| *command == CommandId::TranslateMessage)
+            .expect("Translate is offered with a translator");
+        assert_eq!(with[at - 1], CommandId::RemindIfNoReply);
+        assert_eq!(with[at + 1], CommandId::AddLabel);
+        let mut rest = with.clone();
+        rest.remove(at);
+        assert_eq!(rest, without, "nothing else about the row changes");
+        assert!(!FOLDED.contains(&CommandId::TranslateMessage));
+        let verb = open_toolbar(true)[at];
+        assert_eq!((verb.label, verb.slug), ("Translate", "translate"));
     }
 
     #[test]

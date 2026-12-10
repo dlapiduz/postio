@@ -185,7 +185,10 @@ impl FocusController {
     }
 
     pub(crate) fn cursor_to_walk(&mut self, rows: &dyn Rows) -> Vec<Step> {
-        if !self.surfaces.has(SurfaceKind::Message) || self.surfaces.origin() != Origin::List {
+        if !self.surfaces.has(SurfaceKind::Message)
+            || self.surfaces.origin() != Origin::List
+            || self.results.is_some()
+        {
             return Vec::new();
         }
         let Some(thread) = self.walk.as_ref().map(|walk| walk.view.thread) else {
@@ -268,6 +271,12 @@ impl FocusController {
             .and_then(|results| results.lone_subject(message))
         {
             return Some(scope::over_results(scope::lone(&subject, keymap), keymap));
+        }
+        if let Some(today) = self.today.as_ref() {
+            let subject = today
+                .subject_of(message)
+                .unwrap_or(crate::thread_expand::NO_SUBJECT);
+            return Some(scope::lone(subject, keymap));
         }
         let row = row.filter(|_| over_list)?;
         Some(scope::lone(&subject(row), keymap))
@@ -655,6 +664,16 @@ impl FocusController {
         Some(self.walk_show(target))
     }
 
+    pub(crate) fn walk_index_of(&self, message: MessageId) -> Option<usize> {
+        let walk = self.walk.as_ref()?;
+        let at = walk
+            .view
+            .members
+            .iter()
+            .position(|member| member.id == message)?;
+        (walk.at() != Some(at)).then_some(at)
+    }
+
     pub(crate) fn chip_clicked(&mut self, index: u32) -> Vec<Step> {
         let Some(walk) = self.walk.as_ref() else {
             return Vec::new();
@@ -691,6 +710,7 @@ impl FocusController {
         };
         let (row, (index, total)) = (walk.row, walk.place);
         self.surfaces.show(message);
+        let dropped_offer = self.offers.clear();
         // The row the window came from stays the cursor's: it is not a
         // different message to follow.
         self.opened_from = Some((row, message));
@@ -701,6 +721,9 @@ impl FocusController {
             host: Host::Own,
         })];
         steps.extend(self.walk_intents());
+        if dropped_offer {
+            steps.push(Step::Show(Intent::Offer(None)));
+        }
         if let Some(banner) = banner {
             steps.push(Step::Show(Intent::NewReply(banner)));
         }

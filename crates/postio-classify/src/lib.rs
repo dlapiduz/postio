@@ -7,7 +7,9 @@
 /// is then due.
 pub const VERSION: u32 = 1;
 
+mod bills;
 pub mod bounce;
+mod coming;
 mod digests;
 pub mod duplicates;
 mod facts;
@@ -16,6 +18,7 @@ mod guards;
 mod input;
 pub mod kind;
 mod needs_action;
+mod orders;
 mod outcome;
 mod pipeline;
 mod rules;
@@ -23,15 +26,20 @@ mod senders;
 pub mod signature;
 pub mod tally;
 
+pub use bills::{Bills, BillsError, Reading as BillReading};
+pub use coming::{Coming, ComingError};
 pub use digests::Digests;
 pub use facts::Facts;
 pub use input::{BodyMessage, EXCERPT_CHARS, FiledMessage, OwnText};
 pub use needs_action::{Asked, asked, considered, noticed};
+pub use orders::{Mention, Orders, OrdersError, first_lines};
 pub use outcome::{
     InviteIdentity, InviteUid, Layer, MarkedBy, MarkerCandidate, MarkerKind, Outcome, Reason,
     ReasonKind, RuleName, SourceName, Span,
 };
-pub use pipeline::{ModelLayer, NeedsAction, Unavailable, at_body, at_body_with, at_filing};
+pub use pipeline::{
+    ModelLayer, NeedsAction, Unavailable, at_body, at_body_with, at_filing, at_filing_with,
+};
 pub use rules::Rules;
-pub use senders::{Sender, Senders, SendersError};
+pub use senders::{Kept, Sender, Senders, SendersError};
 pub use tally::Tally;

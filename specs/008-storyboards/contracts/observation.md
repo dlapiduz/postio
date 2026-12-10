@@ -34,7 +34,7 @@ specs/007-postio-focus T265).
 
 | Field | Source |
 |---|---|
-| `view` | An unavailable page (`unavailable_reason()`: a locked keyring, a store in use) → `locked`; Settings open → `settings`; the composer showing, in its dialog or the reading pane → `composer`; the add-account dialog → `first_run`; `reading()` open, in its dialog or the reading pane → `reader`; `digest()` showing → `digest`; `filtered()` active → `filtered`; `bar()` open → `search`; otherwise `list` |
+| `view` | An unavailable page (`unavailable_reason()`: a locked keyring, a store in use) → `locked`; Settings open → `settings`; the composer showing, in its dialog or the reading pane → `composer`; the add-account dialog → `first_run`; `reading()` open, in its dialog or the reading pane → `reader`; `digest()` showing → `digest`; `filtered()` active → `filtered`; the Today section showing → `today`; `bar()` open → `search`; otherwise `list` |
 | `scope` | `place_name()`: the header strip's "Inbox", "Drafts", "Flagged", "Outbox" |
 | `keyboard.region` | The focus widget and the dialog over the window. `row_menu()` → `menu`; places or `open_picker()` → `picker`; Settings → `settings`; key map, rule dialog, raw source, open chooser, capture sheet, add account → `dialog`; the composer → `composer`; the open message, in its dialog or beside the list (T232) → `reader`; the digest window → `dialog`; the bar → `search`; a search's results in the list's place, nothing over them (spec 010) → `results`; the list pane → `list`. With focus on nothing, or on a control in the top bar or foot strip while the list's context holds, `list`: the window's capture-phase controller takes every key first, and in that context they are the list's |
 | `keyboard.field` | The composer's `focused_field()` (`to`, `cc`, `bcc`, `subject`, `body`) when the region is `composer`; `query` when it is `search` or `picker` |
@@ -55,6 +55,8 @@ specs/007-postio-focus T265).
 | `back_depth` | `None` (Back is a cascade) |
 | `app.focus.bulk` | Whether the bulk bar is shown, and its summary (`Bulk::summary`) |
 | `app.focus.cursor.unread` | How many messages of the cursor's conversation are unread, as the list row carries it: a message read by the dwell takes one off |
+| `app.focus.settings.words`, `.words_says` | On Filtering: what the write-rules-in-words entry holds, and the sentence the page says of it |
+| `app.focus.reader.offer` | While a message is open: what the notice on it says (the event or the contact details the model found), or an empty string when none is up |
 | `app.focus.digest_page` | `digest().showing()` |
 | `app.focus.settings.section`, `.listed` | While Settings is open: the pane on screen (`current_section()`, its label), and the sections its list shows for what the find-a-setting field holds (`listed_sections()`), as one string joined by ", " |
 | `app.focus.bar.typed`, `.messages` | The bar's field and how many messages it lists: the hits, which the list behind it never shows |

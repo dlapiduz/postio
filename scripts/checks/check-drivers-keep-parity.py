@@ -51,10 +51,12 @@ def used(crate, enum):
 def gaps():
     out = set()
     intents = variants("Intent")
-    for crate in DRIVERS:
-        out.update(f"{crate} Intent::{v}" for v in intents if v not in used(crate, "Intent"))
     inputs = set(variants("Input"))
-    sent = {crate: used(crate, "Input") & inputs for crate in DRIVERS}
+    sent = {}
+    for crate in DRIVERS:
+        handled = used(crate, "Intent")
+        out.update(f"{crate} Intent::{v}" for v in intents if v not in handled)
+        sent[crate] = used(crate, "Input") & inputs
     anyone = set().union(*sent.values())
     for crate in DRIVERS:
         out.update(f"{crate} Input::{v}" for v in anyone - sent[crate])

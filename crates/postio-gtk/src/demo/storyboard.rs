@@ -110,6 +110,11 @@ pub fn runner_info() -> RunnerInfo {
         ("scheme", &["light", "dark"][..]),
         ("width", &["normal", "wide", "narrow"][..]),
         ("text", &["100", "200"][..]),
+        ("meaning", &["off", "on"][..]),
+        ("summaries", &["off", "on"][..]),
+        ("bills", &["off", "on"][..]),
+        ("follow_ups", &["off", "on", "none"][..]),
+        ("coming", &["off", "on"][..]),
     ]
     .into_iter()
     .map(|(axis, values)| {
@@ -140,15 +145,19 @@ pub enum Preset {
     AddAccountBrowser,
     AddAccountSyncWindow,
     SyncBackfill,
+    ModelFilingStopped,
     FilteringOff,
     FilteringLists,
+    FilteringWords,
     Locked,
     AgentsShared,
     Vault,
+    Translate,
+    Model,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 22] = [
+    pub const ALL: [Preset; 27] = [
         Preset::Settings(Section::Accounts),
         Preset::Settings(Section::Calendars),
         Preset::Settings(Section::Filtering),
@@ -159,6 +168,7 @@ impl Preset {
         Preset::Settings(Section::Privacy),
         Preset::Settings(Section::ConfigFile),
         Preset::Settings(Section::Agents),
+        Preset::Settings(Section::Model),
         Preset::AccountForm,
         Preset::SignatureEditor,
         Preset::AccountWeights,
@@ -166,11 +176,15 @@ impl Preset {
         Preset::AddAccountBrowser,
         Preset::AddAccountSyncWindow,
         Preset::SyncBackfill,
+        Preset::ModelFilingStopped,
         Preset::FilteringOff,
         Preset::FilteringLists,
+        Preset::FilteringWords,
         Preset::Locked,
         Preset::AgentsShared,
         Preset::Vault,
+        Preset::Translate,
+        Preset::Model,
     ];
 
     /// Settings' Appearance section is not a preset: Focus does not show it.
@@ -185,6 +199,7 @@ impl Preset {
             Preset::Settings(Section::Privacy) => "settings/privacy",
             Preset::Settings(Section::ConfigFile) => "settings/configfile",
             Preset::Settings(Section::Agents) => "settings/agents",
+            Preset::Settings(Section::Model) => "settings/model",
             Preset::Settings(_) => "settings",
             Preset::AccountForm => "settings/account-form",
             Preset::SignatureEditor => "settings/signature-editor",
@@ -193,11 +208,15 @@ impl Preset {
             Preset::AddAccountBrowser => "add-account/browser",
             Preset::AddAccountSyncWindow => "add-account/syncwindow",
             Preset::SyncBackfill => "settings/storage-backfill",
+            Preset::ModelFilingStopped => "settings/model-filing-stopped",
             Preset::FilteringOff => "settings/filtering-off",
             Preset::FilteringLists => "settings/filtering-lists",
+            Preset::FilteringWords => "settings/filtering-words",
             Preset::Locked => "locked",
             Preset::AgentsShared => "settings/agents-shared",
             Preset::Vault => "vault",
+            Preset::Translate => "reader/translate",
+            Preset::Model => "reader/model",
         }
     }
 
@@ -208,7 +227,7 @@ impl Preset {
     fn apply(self, started: &Started) -> Result<(), String> {
         let window = &started.window;
         match self {
-            Preset::Vault => Ok(()),
+            Preset::Vault | Preset::Translate | Preset::Model => Ok(()),
             Preset::Settings(Section::Sync) | Preset::SyncBackfill => {
                 let panel = open_settings(window, Section::Sync)?;
                 show_mail_weight(&panel, started.account);
@@ -254,6 +273,13 @@ impl Preset {
                 Ok(())
             }
             Preset::Settings(section) => open_settings(window, section).map(drop),
+            Preset::ModelFilingStopped => open_settings(window, Section::Model).map(drop),
+            Preset::FilteringWords => {
+                let panel = open_settings(window, Section::Filtering)?;
+                panel.focus_words();
+                pump(Duration::from_millis(300));
+                Ok(())
+            }
             Preset::FilteringOff | Preset::FilteringLists => {
                 let panel = open_settings(window, Section::Filtering)?;
                 let text = panel.text();
@@ -490,14 +516,35 @@ fn config_path(name: &str) -> PathBuf {
 
 /// `hold_body` takes one seeded body away before the window opens, for a `body_arrived` step to
 /// bring back.
-async fn acting(
-    seed: Seed,
-    size: (i32, i32),
-    name: &str,
+#[derive(Debug, Clone, Copy, Default)]
+struct Flags {
     hold_body: bool,
-    vault: bool,
+    preset: Option<Preset>,
     reuse_seed: bool,
-) -> Result<Started, String> {
+    meaning: bool,
+    summaries: bool,
+    bills: bool,
+    follow_ups: bool,
+    nothing_waits: bool,
+    coming: bool,
+}
+
+async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Result<Started, String> {
+    let Flags {
+        hold_body,
+        preset,
+        reuse_seed,
+        meaning,
+        summaries,
+        bills,
+        follow_ups,
+        nothing_waits,
+        coming,
+    } = flags;
+    let model = preset == Some(Preset::Model);
+    let translate = preset == Some(Preset::Translate);
+    crate::startup::CANNED_MODEL.set(model || coming);
+    crate::startup::CANNED_TRANSLATOR.set(translate);
     let (database, account) = if reuse_seed {
         seeded_once_then_copied(seed).await
     } else {
@@ -506,7 +553,15 @@ async fn acting(
     if hold_body {
         super::hold_back_body(&database, account).await?;
     }
-    let vault = vault
+    if meaning {
+        postio_demo::embed_demo(&database).await;
+        super::hold_meaning();
+    }
+    let filing_stopped = preset == Some(Preset::ModelFilingStopped);
+    if filing_stopped {
+        file_and_restore_by_model(&database, account).await?;
+    }
+    let vault = (preset == Some(Preset::Vault))
         .then(super::demo_vault)
         .transpose()
         .map_err(|error| format!("no vault: {error}"))?;
@@ -516,13 +571,72 @@ async fn acting(
             super::config(),
             vault.path().display()
         ),
+        None if meaning => postio_demo::earlier_config(),
         None => super::config(),
+    };
+    let config = if model || summaries || coming {
+        format!("{config}{}", super::DEMO_MODEL)
+    } else {
+        config
+    };
+    if bills {
+        postio_demo::record_a_bill(&database, account).await?;
+    }
+    if follow_ups {
+        postio_demo::await_a_reply(&database, account).await?;
+    }
+    if nothing_waits {
+        postio_demo::nothing_awaited(&database).await?;
+    }
+    if coming {
+        postio_demo::give_first_booking(
+            &database,
+            account,
+            "Pim Aldana",
+            "Your flight to Lisbon",
+            "Your flight to Lisbon leaves Thursday at 9 am from Gate 4.",
+        )
+        .await?;
+    }
+    let config = if seed == Seed::Watched {
+        format!(
+            "{config}\n[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"demo\"\n\
+             needs_action = false\ndigest_summary = false\nlike_this = false\n\
+             attachment_summary = false\ngist = true\n"
+        )
+    } else {
+        config
+    };
+    let config = if filing_stopped {
+        format!(
+            "{config}\n[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"demo\"\nfiling = true\n"
+        )
+    } else {
+        config
     };
     let config = if seed == Seed::Proposal {
         format!("{config}\n{}", proposal_sharing(&database, account).await?)
     } else {
         config
     };
+    if translate {
+        postio_demo::give_newest_body(
+            &database,
+            account,
+            "Pim Aldana",
+            "Die Mannschaft kommt am Montag um 8 Uhr zum Abriss der alten Oberschr\u{e4}nke.",
+        )
+        .await?;
+    }
+    if model {
+        postio_demo::give_first_body(
+            &database,
+            account,
+            "Pim Aldana",
+            "Crew arrives Monday 8 am for the demo of the old uppers.",
+        )
+        .await?;
+    }
     let mut started = super::start(database, account, &config, &config_path(name), size, seed)?;
     if seed == Seed::Proposal {
         started
@@ -553,6 +667,56 @@ async fn acting(
         wait_for_attachment_text(&started.store).await?;
     }
     Ok(started)
+}
+
+async fn file_and_restore_by_model(
+    database: &postio_storage::Store,
+    account: postio_model::AccountId,
+) -> Result<(), String> {
+    use postio_storage::repository::{
+        FilterDecision, FilterDecisionRepository, FilterLayer, FilterReason, MailboxRepository,
+        MessageRepository,
+    };
+    let failed = |error: postio_storage::Error| format!("the demo's filing history: {error}");
+    let now = jiff::Timestamp::now();
+    postio_session::focus::note_filing_switch(
+        database,
+        true,
+        now - jiff::SignedDuration::from_hours(48),
+    )
+    .await?;
+    let connection = database.connect().await.map_err(failed)?;
+    let mut filtered = postio_model::Mailbox::new(account, "Filtered", Some('/'));
+    MailboxRepository::new(&connection)
+        .create(&mut filtered)
+        .await
+        .map_err(failed)?;
+    for filed in 0..6_i64 {
+        let at = now - jiff::SignedDuration::from_hours(24 - filed);
+        let mut message = postio_model::Message::new(account, filtered.id, at);
+        MessageRepository::new(&connection)
+            .create(&mut message)
+            .await
+            .map_err(failed)?;
+        let decisions = FilterDecisionRepository::new(&connection);
+        decisions
+            .record(&FilterDecision {
+                message: message.id,
+                reason: FilterReason::Promotion,
+                source: None,
+                layer: FilterLayer::Model,
+                decided_at: at,
+            })
+            .await
+            .map_err(failed)?;
+        if filed < 4 {
+            decisions
+                .restore(message.id, Some(now))
+                .await
+                .map_err(failed)?;
+        }
+    }
+    Ok(())
 }
 
 async fn seeded_once_then_copied(seed: Seed) -> (postio_storage::Store, postio_model::AccountId) {
@@ -866,6 +1030,10 @@ fn deliver_input(
         Input::Event(event) => {
             let account = acting.account;
             let emitted = match event {
+                EnvEvent::MeaningReady => {
+                    super::release_meaning();
+                    true
+                }
                 EnvEvent::MailboxesChanged => acting.sink.emit(Event::MailboxesChanged { account }),
                 EnvEvent::ConnectionLost => acting.sink.emit(Event::ConnectionChanged {
                     account,
@@ -1217,8 +1385,40 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .steps
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
-    let vault = board.preset.as_deref() == Some(Preset::Vault.id());
-    let started = match acting(base, size, &board.name, hold_body, vault, false).await {
+    let preset = board.preset.as_deref().and_then(Preset::from_id);
+    let meaning = options.variant.get("meaning").is_some_and(|on| on == "on");
+    let summaries = options
+        .variant
+        .get("summaries")
+        .is_some_and(|on| on == "on");
+    let bills = options.variant.get("bills").is_some_and(|on| on == "on");
+    let follow_ups = options
+        .variant
+        .get("follow_ups")
+        .is_some_and(|on| on == "on");
+    let nothing_waits = options
+        .variant
+        .get("follow_ups")
+        .is_some_and(|none| none == "none");
+    let coming = options.variant.get("coming").is_some_and(|on| on == "on");
+    let started = match acting(
+        base,
+        size,
+        &board.name,
+        Flags {
+            hold_body,
+            preset,
+            meaning,
+            summaries,
+            bills,
+            follow_ups,
+            nothing_waits,
+            coming,
+            ..Flags::default()
+        },
+    )
+    .await
+    {
         Ok(started) => started,
         Err(message) => {
             played.status = Status::Error { message };
@@ -1601,9 +1801,17 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
     );
     hold_still();
     let (size, _) = apply_variant(&BTreeMap::new());
-    let started = acting(seed, size, "every-command", false, false, true)
-        .await
-        .ok()?;
+    let started = acting(
+        seed,
+        size,
+        "every-command",
+        Flags {
+            reuse_seed: true,
+            ..Flags::default()
+        },
+    )
+    .await
+    .ok()?;
     deliver::drain();
     for command in setup {
         let _ = deliver_input(
@@ -1620,6 +1828,86 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
 #[cfg(test)]
 mod tests {
     use super::{chrome_faces, second_window};
+
+    #[test]
+    fn a_reply_the_seed_awaits_has_its_body_to_read() {
+        let missing = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (database, _) = crate::demo::seeded(crate::demo::Seed::Small).await;
+                let connection = database.connect().await.unwrap();
+                let waiting = postio_storage::repository::ReminderRepository::new(&connection)
+                    .waiting(10)
+                    .await
+                    .unwrap();
+                let messages = postio_storage::repository::MessageRepository::new(&connection);
+                let mut missing = Vec::new();
+                for row in waiting {
+                    if messages
+                        .body(row.message)
+                        .await
+                        .unwrap()
+                        .and_then(|body| body.text)
+                        .is_none()
+                    {
+                        missing.push(row.subject);
+                    }
+                }
+                missing
+            });
+        assert!(missing.is_empty(), "no body to open for {missing:?}");
+    }
+
+    #[test]
+    fn nothing_is_awaited_once_the_seed_forgets_its_reminders() {
+        let waiting = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (database, _) = crate::demo::seeded(crate::demo::Seed::Small).await;
+                let connection = database.connect().await.unwrap();
+                let reminders = postio_storage::repository::ReminderRepository::new(&connection);
+                assert!(
+                    !reminders.waiting(10).await.unwrap().is_empty(),
+                    "the seed awaits a reply or two"
+                );
+                postio_demo::nothing_awaited(&database).await.unwrap();
+                reminders.waiting(10).await.unwrap()
+            });
+        assert!(waiting.is_empty());
+    }
+
+    #[test]
+    fn the_seeded_follow_up_is_a_sent_message_whose_recipient_is_someone_else() {
+        let waiting = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (database, account) = crate::demo::seeded(crate::demo::Seed::Small).await;
+                postio_demo::await_a_reply(&database, account)
+                    .await
+                    .unwrap();
+                let connection = database.connect().await.unwrap();
+                postio_storage::repository::ReminderRepository::new(&connection)
+                    .waiting(10)
+                    .await
+                    .unwrap()
+            });
+        assert!(
+            waiting.iter().any(|row| row.to == "Tamsin Okafor"),
+            "the seeded reply names who it went to: {waiting:?}"
+        );
+        assert!(
+            waiting
+                .iter()
+                .all(|row| row.sent_at <= postio_demo::today()),
+            "a seeded reply is dated by the demo's frozen day, not the real clock: {waiting:?}"
+        );
+    }
 
     #[test]
     fn the_popped_out_calendar_is_filmed_while_it_has_the_keyboard() {

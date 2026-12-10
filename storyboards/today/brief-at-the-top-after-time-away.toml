@@ -1,0 +1,33 @@
+# Catch me up as a Today widget (specs/020-today T025, spec 018 US7): after a
+# day or more away a part at the top of Today holds the brief, one line for
+# each thread that changed since the last one, and Return on a line opens that
+# message at the passage the line quotes. The demo's mark is older than its
+# mail, so the person has been away.
+#
+# The defect: Today on `main` has no such part, so the first step fails there.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/020-today D (Catch me up)" }
+seed   = "threads"
+vary   = { summaries = ["on"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+id      = "today"
+key     = "mod+3"
+settle  = { until = { app.focus.today.top = "Catch me up" } }
+check   = { view = "today" }
+expect  = "Today opens with a part called Catch me up above Needs you: under its heading a line beginning Since with the counts of decided, asked of you and arrived, then one line for each thread, each naming its subject and sender, with the group it belongs to under it. Needs you and Calendar follow."
+
+[[step]]
+id      = "open"
+key     = "Return"
+check   = { view = "reader" }
+expect  = "The message the first line quotes opens with the quoted passage marked in it, as a row in Needs you does."
+
+[[step]]
+id      = "back"
+key     = "Escape"
+check   = { view = "today" }
+expect  = "Today is back with the brief still at its top."

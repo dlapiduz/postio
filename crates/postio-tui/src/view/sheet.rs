@@ -230,16 +230,16 @@ mod tests {
         let before = screen(60, 17, &app);
         assert!(before.contains("Move and select"), "{before}");
         assert!(!before.contains("Digests and filtering"), "{before}");
-        for _ in 0..120 {
+        for _ in 0..400 {
             update(&mut app, key(KeyCode::Down, KeyModifiers::NONE));
         }
         let after = screen(60, 17, &app);
         assert!(!after.contains("Move and select"), "{after}");
         assert!(
-            after.contains("Obsidian"),
+            after.contains("Calendar"),
             "the last group is reached:\n{after}"
         );
-        for _ in 0..120 {
+        for _ in 0..400 {
             update(&mut app, wheel(Target::Overlay, false));
         }
         assert!(screen(60, 17, &app).contains("Move and select"));

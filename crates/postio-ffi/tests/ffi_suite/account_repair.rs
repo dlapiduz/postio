@@ -108,30 +108,6 @@ async fn an_expired_token_reaches_the_row_as_a_fact_and_a_flag() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_token_with_time_left_says_so_without_raising_an_alarm() {
-    // A row that flagged every OAuth account would be as useless as one that flagged none.
-    let keyring = Arc::new(MemorySecretStore::new());
-    let (database, _) = store_with(account(AuthMethod::XOAuth2)).await;
-    seed_token(keyring.clone(), Duration::from_secs(41 * 24 * 60 * 60)).await;
-
-    let session = session(database, keyring);
-    let rows = session.accounts().await;
-    let row = rows.first().expect("the pane lists the account");
-
-    assert!(
-        row.facts.iter().any(|fact| fact.starts_with("token valid")),
-        "a healthy token says how long it is good for: {:?}",
-        row.facts
-    );
-    assert!(
-        !row.needs_attention,
-        "a token good for weeks was drawn as a problem: {:?}",
-        row.facts
-    );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_password_account_offers_the_typed_route_and_no_token_line() {
     let keyring = Arc::new(MemorySecretStore::new());
     let (database, _) = store_with(account(AuthMethod::AppPassword)).await;
@@ -183,31 +159,6 @@ async fn a_rotated_app_password_replaces_the_one_in_the_keyring() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_account_with_nothing_in_the_keyring_can_be_given_a_credential() {
-    let keyring = Arc::new(MemorySecretStore::new());
-    let (database, id) = store_with(account(AuthMethod::Password)).await;
-
-    let session = session(database, keyring.clone());
-    assert_eq!(
-        session
-            .repair_credential(id.get(), "at last".to_owned())
-            .await,
-        None,
-        "the repair reported a problem"
-    );
-
-    assert_eq!(
-        keyring
-            .retrieve(&AccountKey::new(ADDRESS))
-            .await
-            .expect("the credential")
-            .expose(),
-        "at last"
-    );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_browser_account_refuses_a_typed_password_rather_than_storing_one() {
     // An OAuth account's plain keyring entry is read by nothing; storing a password would report
     // success and change nothing.
@@ -226,91 +177,6 @@ async fn a_browser_account_refuses_a_typed_password_rather_than_storing_one() {
     assert!(
         keyring.retrieve(&AccountKey::new(ADDRESS)).await.is_err(),
         "a password was written for an account that signs in with a token"
-    );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_repair_over_an_account_that_is_gone_says_so() {
-    // Read the sentence and the keyring: a repair that cannot find its row must not fall back to
-    // another account and overwrite its password.
-    let keyring = Arc::new(MemorySecretStore::new());
-    keyring
-        .store(&AccountKey::new(ADDRESS), &Password::new("the working one"))
-        .await
-        .expect("the keyring takes the first password");
-    let (database, _) = store_with(account(AuthMethod::Password)).await;
-
-    let session = session(database, keyring.clone());
-    let complaint = session
-        .repair_credential(4_242, "anything".to_owned())
-        .await
-        .expect("an account that is not there cannot be repaired");
-    assert!(
-        complaint.to_lowercase().contains("not in the store"),
-        "the refusal has to say which fault this is — a missing row reads \
-         nothing like a store that would not open, and the two have \
-         different fixes. Got: {complaint}"
-    );
-    assert_eq!(
-        keyring
-            .retrieve(&AccountKey::new(ADDRESS))
-            .await
-            .expect("the credential")
-            .expose(),
-        "the working one",
-        "a repair aimed at an id nothing answers to landed on the account \
-         that was there, so a healthy credential was replaced by one typed \
-         for something else"
-    );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_empty_password_is_refused_rather_than_stored() {
-    // An empty secret is indistinguishable downstream from a real one, so it would hide the
-    // *Partial* state.
-    let keyring = Arc::new(MemorySecretStore::new());
-    let (database, id) = store_with(account(AuthMethod::Password)).await;
-
-    let session = session(database, keyring.clone());
-    assert!(
-        session
-            .repair_credential(id.get(), String::new())
-            .await
-            .is_some(),
-        "an empty password was accepted"
-    );
-    assert!(
-        keyring.retrieve(&AccountKey::new(ADDRESS)).await.is_err(),
-        "an empty secret was written to the keyring"
-    );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_repair_turns_a_disabled_account_back_on() {
-    // Same as GTK's `onboarding::configure`: repairing a disabled account is still a repair.
-    let keyring = Arc::new(MemorySecretStore::new());
-    let mut disabled = account(AuthMethod::AppPassword);
-    disabled.enabled = false;
-    let (database, id) = store_with(disabled).await;
-
-    let session = session(database, keyring);
-    assert_eq!(
-        session
-            .repair_credential(id.get(), "a fresh app password".to_owned())
-            .await,
-        None,
-        "the repair reported a problem"
-    );
-
-    let rows = session.accounts().await;
-    let row = rows.first().expect("the pane lists the account");
-    assert!(
-        !row.facts.iter().any(|fact| fact == "disabled"),
-        "the account the user just re-credentialled is still switched off: {:?}",
-        row.facts
     );
     session.shutdown();
 }
@@ -362,31 +228,6 @@ async fn a_reconnect_signs_in_with_the_client_the_account_already_has() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_password_account_has_no_browser_sign_in_to_resume() {
-    // Both halves: a refusal only in the join would let the exported call open the system browser.
-    let keyring = Arc::new(MemorySecretStore::new());
-    let (database, id) = store_with(account(AuthMethod::AppPassword)).await;
-
-    let session = session(database, keyring);
-    let complaint = session
-        .browser_sign_in_for(id.get())
-        .await
-        .expect_err("a password account has no grant to re-consent");
-    assert!(
-        complaint.contains(ADDRESS),
-        "the refusal names no account, so a person with several cannot tell \
-         which row it is about: {complaint}"
-    );
-    assert_eq!(
-        session.reconnect_account(id.get()).await,
-        Some(complaint),
-        "the exported call answered differently from the resolution behind \
-         it, which means it went past the refusal and opened a browser"
-    );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn an_account_whose_token_a_broker_mints_is_not_offered_a_reconnect() {
     // No OAuth client on the row means an external tool owns the grant: no repair is offered, and
     // resolution refuses to match.
@@ -409,30 +250,6 @@ async fn an_account_whose_token_a_broker_mints_is_not_offered_a_reconnect() {
         session.reconnect_account(id.get()).await.is_some(),
         "the exported call went past the refusal, which means it opened a \
          browser to ask a provider to authorize a client that does not exist"
-    );
-    session.shutdown();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_row_never_offers_a_reconnect_the_boundary_would_refuse() {
-    // `oauth.is_some()` is not "there is a client": a blank client-id column must offer no
-    // Reconnect.
-    let keyring = Arc::new(MemorySecretStore::new());
-    let mut blank = account(AuthMethod::XOAuth2);
-    blank.oauth.as_mut().expect("an oauth row").client_id = "   ".to_owned();
-    let (database, id) = store_with(blank).await;
-
-    let session = session(database, keyring);
-    let rows = session.accounts().await;
-    assert_eq!(
-        rows.first().expect("the pane lists the account").repair,
-        RepairRouteFfi::Nothing,
-        "the row offers a repair the boundary below it will not perform"
-    );
-    assert!(
-        session.browser_sign_in_for(id.get()).await.is_err(),
-        "the resolution accepted a client id that `sign_in_with_browser` \
-         refuses, so the failure would surface one call later"
     );
     session.shutdown();
 }

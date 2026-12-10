@@ -1,161 +1,63 @@
-/// How the user gets back from a command that changed something: the frontend must tell "ask first"
-/// from "offer an undo".
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum UiRecovery {
-    None,
-    Undo,
-    /// Reversible for a limited time through its own affordance, not the undo stack (#1481); a send
-    /// is the case.
-    Window,
-    Confirm,
-}
-
-impl From<postio_core::registry::Recovery> for UiRecovery {
-    fn from(recovery: postio_core::registry::Recovery) -> Self {
-        use postio_core::registry::Recovery;
-        match recovery {
-            Recovery::None => UiRecovery::None,
-            Recovery::Undo => UiRecovery::Undo,
-            Recovery::Window => UiRecovery::Window,
-            Recovery::Confirm => UiRecovery::Confirm,
-        }
+ffi_enum! {
+    /// How the user gets back from a command that changed something: the frontend must tell "ask first"
+    /// from "offer an undo".
+    pub enum UiRecovery from postio_core::registry::Recovery {
+        None,
+        Undo,
+        /// Reversible for a limited time through its own affordance, not the undo stack (#1481); a send
+        /// is the case.
+        Window,
+        Confirm,
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum UiContext {
-    List,
-    Conversation,
-    Reader,
-    Composer,
-    Search,
-    Palette,
-    Sidebar,
-    Parts,
-    Accounts,
-    Keys,
-    /// A picker anchored to a row; macOS has no surface for it yet, and resolves nothing there.
-    Picker,
-    Digest,
-    Filtered,
-    Capture,
-    Results,
-    Contacts,
-    ContactPopover,
-    Outline,
-    ForwardChooser,
-    Source,
-    Calendar,
-    CalendarWindow,
-    CalendarsPopover,
-    CalendarConflict,
-    ComposerWindow,
-    Proposal,
-    TablePicker,
-}
-
-impl From<postio_core::Context> for UiContext {
-    fn from(context: postio_core::Context) -> Self {
-        use postio_core::Context;
-        match context {
-            Context::List => UiContext::List,
-            Context::Conversation => UiContext::Conversation,
-            Context::Reader => UiContext::Reader,
-            Context::Composer => UiContext::Composer,
-            Context::Search => UiContext::Search,
-            Context::Palette => UiContext::Palette,
-            Context::Sidebar => UiContext::Sidebar,
-            Context::Parts => UiContext::Parts,
-            Context::Accounts => UiContext::Accounts,
-            Context::Keys => UiContext::Keys,
-            Context::Picker => UiContext::Picker,
-            Context::Digest => UiContext::Digest,
-            Context::Filtered => UiContext::Filtered,
-            Context::Capture => UiContext::Capture,
-            Context::Results => UiContext::Results,
-            Context::Contacts => UiContext::Contacts,
-            Context::ContactPopover => UiContext::ContactPopover,
-            Context::Outline => UiContext::Outline,
-            Context::ForwardChooser => UiContext::ForwardChooser,
-            Context::Source => UiContext::Source,
-            Context::Calendar => UiContext::Calendar,
-            Context::CalendarWindow => UiContext::CalendarWindow,
-            Context::CalendarsPopover => UiContext::CalendarsPopover,
-            Context::CalendarConflict => UiContext::CalendarConflict,
-            Context::ComposerWindow => UiContext::ComposerWindow,
-            Context::Proposal => UiContext::Proposal,
-            Context::TablePicker => UiContext::TablePicker,
-        }
+ffi_enum! {
+    pub enum UiContext <-> postio_core::Context {
+        List,
+        Conversation,
+        Reader,
+        Composer,
+        Search,
+        Palette,
+        Sidebar,
+        Parts,
+        Accounts,
+        Keys,
+        /// A picker anchored to a row; macOS has no surface for it yet, and resolves nothing there.
+        Picker,
+        Digest,
+        Filtered,
+        Capture,
+        Results,
+        Contacts,
+        ContactPopover,
+        Outline,
+        ForwardChooser,
+        Source,
+        Calendar,
+        CalendarWindow,
+        CalendarsPopover,
+        CalendarConflict,
+        ComposerWindow,
+        Proposal,
+        TablePicker,
     }
 }
 
-impl From<UiContext> for postio_core::Context {
-    /// The way back, written out rather than derived and checked by
-    /// `every_context_survives_the_round_trip`: a mapping that sent two surfaces to one would
-    /// resolve keys against the wrong context.
-    fn from(context: UiContext) -> Self {
-        use postio_core::Context;
-        match context {
-            UiContext::List => Context::List,
-            UiContext::Conversation => Context::Conversation,
-            UiContext::Reader => Context::Reader,
-            UiContext::Composer => Context::Composer,
-            UiContext::Search => Context::Search,
-            UiContext::Palette => Context::Palette,
-            UiContext::Sidebar => Context::Sidebar,
-            UiContext::Parts => Context::Parts,
-            UiContext::Accounts => Context::Accounts,
-            UiContext::Keys => Context::Keys,
-            UiContext::Picker => Context::Picker,
-            UiContext::Digest => Context::Digest,
-            UiContext::Filtered => Context::Filtered,
-            UiContext::Capture => Context::Capture,
-            UiContext::Results => Context::Results,
-            UiContext::Contacts => Context::Contacts,
-            UiContext::ContactPopover => Context::ContactPopover,
-            UiContext::Outline => Context::Outline,
-            UiContext::ForwardChooser => Context::ForwardChooser,
-            UiContext::Source => Context::Source,
-            UiContext::Calendar => Context::Calendar,
-            UiContext::CalendarWindow => Context::CalendarWindow,
-            UiContext::CalendarsPopover => Context::CalendarsPopover,
-            UiContext::CalendarConflict => Context::CalendarConflict,
-            UiContext::ComposerWindow => Context::ComposerWindow,
-            UiContext::Proposal => Context::Proposal,
-            UiContext::TablePicker => Context::TablePicker,
-        }
-    }
-}
-
-/// A top-level menu, in menu-bar order. The grouping is `postio_core::menu`'s (#657), so a command
-/// added in Rust reaches the macOS menu with no Swift change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum MenuSectionFfi {
-    /// Present only where the platform has one; `menus()` leaves it out elsewhere and its commands
-    /// arrive under `Edit`.
-    App,
-    File,
-    Edit,
-    View,
-    Go,
-    Message,
-    Format,
-    Help,
-}
-
-impl From<postio_core::menu::MenuSection> for MenuSectionFfi {
-    fn from(section: postio_core::menu::MenuSection) -> Self {
-        use postio_core::menu::MenuSection;
-        match section {
-            MenuSection::App => MenuSectionFfi::App,
-            MenuSection::File => MenuSectionFfi::File,
-            MenuSection::Edit => MenuSectionFfi::Edit,
-            MenuSection::View => MenuSectionFfi::View,
-            MenuSection::Go => MenuSectionFfi::Go,
-            MenuSection::Message => MenuSectionFfi::Message,
-            MenuSection::Format => MenuSectionFfi::Format,
-            MenuSection::Help => MenuSectionFfi::Help,
-        }
+ffi_enum! {
+    /// A top-level menu, in menu-bar order. The grouping is `postio_core::menu`'s (#657), so a command
+    /// added in Rust reaches the macOS menu with no Swift change.
+    pub enum MenuSectionFfi from postio_core::menu::MenuSection {
+        /// Present only where the platform has one; `menus()` leaves it out elsewhere and its commands
+        /// arrive under `Edit`.
+        App,
+        File,
+        Edit,
+        View,
+        Go,
+        Message,
+        Format,
+        Help,
     }
 }
 

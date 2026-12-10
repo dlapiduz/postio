@@ -339,3 +339,45 @@ fn a_postio_link_opens_its_message_and_a_stranger_says_why_not() {
         Intent::Toast { text, .. } if text == postio_ui::links::GONE
     )));
 }
+
+#[test]
+fn a_verb_in_a_message_a_link_opened_is_about_it_though_no_row_holds_it() {
+    let mut focus = mac();
+    let effects = focus.handle_on(Input::OpenLink("postio://message/43".to_owned()), &List);
+    let [(ticket, Request::FindMessage(found))] = asks(&effects)[..] else {
+        panic!("looked up");
+    };
+    let mut row = List
+        .row(0)
+        .and_then(|row| {
+            row.as_conversation()
+                .map(|row| row.summary.representative.clone())
+        })
+        .expect("a message");
+    row.id = found;
+    let _ = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::FoundMessage {
+                message: found,
+                row: Some(row),
+            },
+        ),
+        &List,
+    );
+
+    let effects = focus.handle_on(Input::Command(CommandId::Flag), &List);
+
+    let sent: Vec<_> = asks(&effects)
+        .into_iter()
+        .filter_map(|(_, request)| match request {
+            Request::Send { aims, .. } => Some(aims),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        [vec![postio_core::MessageTarget::Messages(vec![found])]],
+        "the open message, not the list's row"
+    );
+}

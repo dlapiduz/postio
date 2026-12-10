@@ -4,19 +4,6 @@ use postio_storage::test_support;
 
 use crate::focus::heard;
 
-async fn kept(database: &postio_storage::Store, want: &Resumed) -> bool {
-    for _ in 0..200 {
-        let place = postio_session::last_place::last_place(database)
-            .await
-            .expect("the last place");
-        if place.as_ref() == Some(want) {
-            return true;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    false
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn flagged_at_quit_opens_flagged_at_the_next_start() {
     let database = test_support::memory().await;
@@ -28,14 +15,23 @@ async fn flagged_at_quit_opens_flagged_at_the_next_start() {
         .await
         .expect("go_to_flagged");
     assert!(
-        kept(
-            &database,
-            &Resumed::Scope {
-                scope: ListScope::Focus(FocusScope::Flagged),
-                name: "Flagged".to_owned()
-            }
-        )
+        heard(&before, 20, |event| matches!(
+            event,
+            UiEvent::FocusPlace { name } if name == "Flagged"
+        ))
         .await,
+        "going to Flagged reaches Focus"
+    );
+    before.settle_focus_for_test().await;
+    let place = postio_session::last_place::last_place(&database)
+        .await
+        .expect("the last place");
+    assert_eq!(
+        place,
+        Some(Resumed::Scope {
+            scope: ListScope::Focus(FocusScope::Flagged),
+            name: "Flagged".to_owned(),
+        }),
         "going to Flagged is remembered"
     );
     before.shutdown();

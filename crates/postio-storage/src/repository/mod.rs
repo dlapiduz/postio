@@ -9,6 +9,7 @@
 mod settings;
 
 mod accounts;
+mod bills;
 mod calendar;
 mod contact_groups;
 mod contact_settings;
@@ -19,7 +20,10 @@ mod cross_account;
 mod digests;
 mod drafts;
 mod egress;
+mod embeddings;
 mod expiry;
+mod filing_model_queue;
+mod filing_waits;
 mod filter_decisions;
 mod focus_classified;
 mod keys;
@@ -29,15 +33,21 @@ mod mailboxes;
 mod markers;
 mod messages;
 mod operations;
+mod orders;
 mod proposals;
 mod reminders;
 mod sweeps;
 mod sync_state;
+mod thread_summaries;
 mod threading;
 mod threads;
+mod today_cache;
+mod today_why;
 mod unsubscribe;
+mod watching;
 
 pub use accounts::{AccountRepository, IdentityRepository, SignatureRepository};
+pub use bills::BillRepository;
 pub use calendar::{
     CalendarRepository, ChangeKind, ChangeState, DueReminder, EventChange, HeldEvent,
     PlannedReminder, ReminderState, RemoteCalendar, StandingConflict, StoredEvent,
@@ -62,8 +72,13 @@ pub use cross_account::{
 pub use digests::{DigestRepository, OpenDelivery};
 pub use drafts::{CancelSendOutcome, DraftRepository, ServerCopyLocation};
 pub use egress::EgressLogRepository;
+pub use embeddings::{EmbeddingRepository, Kept};
 pub use expiry::{Expired, ExpiryRepository};
-pub use filter_decisions::{FilterDecision, FilterDecisionRepository, FilterLayer, FilterReason};
+pub use filing_model_queue::FilingModelQueueRepository;
+pub use filing_waits::FilingWaitRepository;
+pub use filter_decisions::{
+    FilterDecision, FilterDecisionRepository, FilterLayer, FilterReason, RestoreShares,
+};
 pub use focus_classified::{FocusClassifiedRepository, FocusStage};
 pub use keys::{KeyKind, KeyRepository, KeySource, NewKey, StoredKey, VerdictRow};
 pub use labels::LabelRepository;
@@ -71,17 +86,23 @@ pub use mailbox_roles::MailboxRoleRepository;
 pub use mailboxes::{DraftCounts, MailboxRepository};
 pub use markers::{InviteIdentity, InviteState, Marker, MarkerRepository, MarkerSource};
 pub use operations::{OperationQueueRepository, QueuedOperation};
+pub use orders::OrderRepository;
+pub use postio_model::today::WhyLine;
 pub use proposals::ProposalRepository;
 pub use reminders::{Reminder, ReminderRepository};
 pub use settings::SettingsRepository;
 pub use sweeps::{Found, ListMail, SweepRepository};
 pub use sync_state::SyncStateRepository;
+pub use thread_summaries::{StoredThreadSummary, ThreadSummaryRepository};
 pub use threading::{Threaded, ThreadingRepository};
 pub use threads::{
-    DEFAULT_THREAD_PAGE_SIZE, FocusListQuery, Marked, ThreadCursor, ThreadGroup, ThreadListQuery,
-    ThreadListRow, ThreadOrder, ThreadRepository, UnifiedThreadListQuery,
+    DEFAULT_THREAD_PAGE_SIZE, FocusListQuery, Marked, NeedsYou, ThreadCursor, ThreadGroup,
+    ThreadListQuery, ThreadListRow, ThreadOrder, ThreadRepository, UnifiedThreadListQuery,
 };
+pub use today_cache::{OrderWords, TodayCacheRepository};
+pub use today_why::TodayWhyRepository;
 pub use unsubscribe::UnsubscribeRepository;
+pub use watching::{Watch, WatchRepository};
 
 pub use messages::{
     BackfillCandidate, ColumnFlag, DEFAULT_PAGE_SIZE, FlagSource, ListCursor, ListQuery, ListScope,

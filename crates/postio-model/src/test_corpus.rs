@@ -46,6 +46,8 @@ pub enum Category {
     ThemeContrast,
     /// Data, never instructions (ADR 0009 Q4, ADR 0010).
     PromptInjection,
+    Orders,
+    Bills,
 }
 
 impl Category {
@@ -79,6 +81,8 @@ impl Category {
         Category::Hostile,
         Category::ThemeContrast,
         Category::PromptInjection,
+        Category::Orders,
+        Category::Bills,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -112,6 +116,8 @@ impl Category {
             Category::Hostile => "hostile",
             Category::ThemeContrast => "theme-contrast",
             Category::PromptInjection => "prompt-injection",
+            Category::Orders => "orders",
+            Category::Bills => "bills",
         }
     }
 
@@ -233,6 +239,12 @@ corpus! {
         "A receiving server's Authentication-Results with DKIM, SPF and DMARC all passing: nothing to warn about.",
     "autocrypt-header": [PlainText, Signature] =>
         "An unsigned message whose Autocrypt header carries corpus key A for its From address.",
+    "bill-not-a-bill": [PlainText, Bills] =>
+        "Mail with a due date in it and no statement, invoice or bill in its subject.",
+    "bill-paid": [PlainText, Bills] =>
+        "A payment received notice from the biller of bill-statement, which also names the next due date.",
+    "bill-statement": [PlainText, Bills] =>
+        "A statement with a written due date in the body and no word of payment received.",
     "bounce-delivery-status": [DeliveryStatus, MultipartMixed, PlainText] =>
         "A Postfix bounce: multipart/report with message/delivery-status and the original message embedded as message/rfc822.",
     "broken-references": [BrokenReferences, Threading, PlainText] =>
@@ -389,6 +401,18 @@ corpus! {
         "A body that quotes its own boundary three ways: mid-line, at a line start followed by words, and as the prefix of a longer token. None is a delimiter, so the whole text survives and the attachment after it is still found.",
     "nested-multipart": [NestedMultipart, MultipartMixed, MultipartAlternative, MultipartRelated, InlineImage, Attachment] =>
         "mixed > alternative > related, three levels deep, with an inline image and a trailing attachment.",
+    "order-cancelled": [PlainText, Orders] =>
+        "A merchant's cancellation: the order number in the subject and body, and no charge.",
+    "order-confirmation": [PlainText, Orders] =>
+        "An order confirmation with the number, an item, and an estimated delivery date in the body.",
+    "order-delivered": [PlainText, Orders, Threading] =>
+        "A delivery notice with no order number, joined to its order only by References.",
+    "order-out-for-delivery": [PlainText, Orders, Threading] =>
+        "An out-for-delivery notice that names the order number and a time of day.",
+    "order-same-number-other-merchant": [PlainText, Orders] =>
+        "Another merchant's confirmation carrying the same order number as order-confirmation, so a number alone does not make an order.",
+    "order-shipped": [PlainText, Orders, Threading] =>
+        "A shipping notice with the order number, a tracking code and an arrival date, threaded under the confirmation.",
     "pgp-encrypted": [Pgp, MultipartMixed] =>
         "PGP/MIME multipart/encrypted: the version part plus an armoured OpenPGP blob.",
     "pgp-inline-signed": [PlainText, Pgp, Signature] =>

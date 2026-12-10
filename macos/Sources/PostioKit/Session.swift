@@ -22,7 +22,11 @@ public final class PostioSession {
     /// Blocks: the keyring round trip can wait on a user prompt, so never call on the main actor. A
     /// locked keyring arrives as `.keyringLocked`, distinct from a broken store.
     public static func open() throws -> PostioSession {
-        PostioSession(inner: try Session.openAt(storePath: nil))
+        PostioSession(
+            inner: try Session.openAt(
+                storePath: nil, systemModel: SystemModels.provided(),
+                systemReader: AppleSystemReader(), systemEmbedder: AppleSystemEmbedder(),
+                translator: AppleTranslator()))
     }
 
     /// `false` for an unknown word, and always outside a demo build.
@@ -133,6 +137,15 @@ public final class PostioSession {
     public func focusComposerDraft(edit: DraftEditFfi, draft: DraftFfi) {
         inner.focusComposerDraft(edit: edit, draft: draft)
     }
+
+    public func focusSuggestReply(draft: DraftFfi) { inner.focusSuggestReply(draft: draft) }
+    public func focusTranslateReply(draft: DraftFfi) { inner.focusTranslateReply(draft: draft) }
+
+    public func focusRewrite(style: RewriteStyleFfi, selected: String?, draft: DraftFfi?) {
+        inner.focusRewrite(style: style, selected: selected, draft: draft)
+    }
+
+    public func focusUseChoice(_ at: Int) { inner.focusUseChoice(at: UInt32(at)) }
 
     public func focusForwardFormClicked(_ form: ForwardFormFfi) {
         inner.focusForwardFormClicked(form: form)
@@ -293,6 +306,7 @@ public final class PostioSession {
     public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
 
     public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
+    public func focusTodayPoint(_ index: UInt32) { inner.focusTodayPoint(index: index) }
 
     public func focusQuickAddTyped(_ text: String) { inner.focusQuickAddTyped(text: text) }
 
@@ -520,6 +534,55 @@ public final class PostioSession {
 
     public nonisolated func openChoices(_ message: Int64, _ document: String) -> OpenChoicesFfi {
         inner.openChoices(message: message, document: document)
+    }
+
+    public nonisolated func readingAttachment(_ name: String) -> String {
+        inner.readingAttachment(name: name)
+    }
+
+    /// Never on the main actor: it waits on the model.
+    public nonisolated func attachmentSummary(_ attachment: Int64, name: String) async
+        -> AttachmentSaidFfi
+    {
+        await inner.attachmentSummary(attachment: attachment, name: name)
+    }
+
+    public nonisolated func describingAttachment(_ name: String) -> String {
+        inner.describingAttachment(name: name)
+    }
+
+    /// Never on the main actor: it waits on the model.
+    public nonisolated func imageDescription(_ attachment: Int64, name: String) async
+        -> AttachmentSaidFfi
+    {
+        await inner.imageDescription(attachment: attachment, name: name)
+    }
+
+    /// Never on the main actor: it reads the store.
+    public nonisolated func describableImages(_ message: Int64) -> [Int64] {
+        inner.describableImages(message: message)
+    }
+
+    public nonisolated func focusTranslatedDocument(message: Int64, text: String, mainWidth: Int32)
+        -> FocusReaderDocumentFfi
+    {
+        inner.focusTranslatedDocument(message: message, text: text, mainWidth: mainWidth)
+    }
+
+    public nonisolated func translationRefusal(_ shown: TranslationFfi) -> String? {
+        PostioFFI.translationRefusal(shown: shown)
+    }
+
+    public func setTranslationLanguage(_ tag: String) {
+        inner.setTranslationLanguage(tag: tag)
+    }
+
+    public nonisolated func earlierAbout(_ message: Int64) async -> EarlierFfi? {
+        await inner.earlierAbout(message: message)
+    }
+
+    public nonisolated func openConversation(_ link: String) {
+        inner.focusOpenLink(uri: link)
     }
 
     /// Never on the main actor, as `openAttachment`.

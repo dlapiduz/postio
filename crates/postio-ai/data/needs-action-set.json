@@ -1,0 +1,218 @@
+{
+ "reader": {
+  "name": "Ada Norwood",
+  "address": "ada@example.com"
+ },
+ "messages": [
+  {
+   "from_name": "Tove Lindqvist",
+   "from": "tove@example.com",
+   "subject": "Friday's review",
+   "text": "Hi Ada,\n\nCan you send me the slides before Thursday noon? I want to read them on the train.\n\nThanks,\nTove",
+   "asks": true
+  },
+  {
+   "from_name": "Tove Lindqvist",
+   "from": "tove@example.com",
+   "subject": "Q3 figures",
+   "text": "Hi Ada,\n\nCould you approve these by Friday so finance can close the quarter?\n\nTove",
+   "asks": true
+  },
+  {
+   "from_name": "Bram Okafor",
+   "from": "bram@example.org",
+   "subject": "Dinner on Saturday?",
+   "text": "Ada,\n\nAre you and Sam free for dinner on Saturday? We were thinking of the new place on the corner.\n\nBram",
+   "asks": true
+  },
+  {
+   "from_name": "Bram Okafor",
+   "from": "bram@example.org",
+   "subject": "The ladder",
+   "text": "Hey,\n\nWhen you get a chance, please drop the ladder back at mine. No rush, but before the 20th would be great.\n\nB",
+   "asks": true
+  },
+  {
+   "from_name": "Mira Castell",
+   "from": "mira@example.net",
+   "subject": "Contract draft",
+   "text": "Hi Ada,\n\nAttached is the second draft. Which of the two payment schedules do you prefer?\n\nBest,\nMira",
+   "asks": true
+  },
+  {
+   "from_name": "Mira Castell",
+   "from": "mira@example.net",
+   "subject": "Signatures",
+   "text": "Ada,\n\nPlease sign page 4 and send it back to me by Wednesday.\n\nMira",
+   "asks": true
+  },
+  {
+   "from_name": "Jun Park",
+   "from": "jun@example.com",
+   "subject": "Offsite dates",
+   "text": "Hi all, and Ada especially,\n\nDoes the week of the 14th work for you for the offsite? I need an answer before I book the venue.\n\nJun",
+   "asks": true
+  },
+  {
+   "from_name": "Jun Park",
+   "from": "jun@example.com",
+   "subject": "Budget line",
+   "text": "Ada, could you check whether the travel line includes the train tickets? I can't tell from the sheet.\n\nThanks, Jun",
+   "asks": true
+  },
+  {
+   "from_name": "Lena Ferro",
+   "from": "lena@example.org",
+   "subject": "Recommendation letter",
+   "text": "Dear Ada,\n\nWould you be willing to write me a recommendation letter for the fellowship? The deadline is the 30th.\n\nWarmly,\nLena",
+   "asks": true
+  },
+  {
+   "from_name": "Lena Ferro",
+   "from": "lena@example.org",
+   "subject": "The book",
+   "text": "Ada,\n\nDid you ever finish the book I lent you? I'd like to pass it on to my sister.\n\nLena",
+   "asks": true
+  },
+  {
+   "from_name": "Omar Haddad",
+   "from": "omar@example.net",
+   "subject": "Keys",
+   "text": "Hi Ada,\n\nCan you leave the spare keys with the concierge tomorrow morning? The plumber comes at 9.\n\nOmar",
+   "asks": true
+  },
+  {
+   "from_name": "Omar Haddad",
+   "from": "omar@example.net",
+   "subject": "Invoice 2291",
+   "text": "Ada,\n\nPlease forward invoice 2291 to accounts so they can pay it this week.\n\nOmar",
+   "asks": true
+  },
+  {
+   "from_name": "Tove Lindqvist",
+   "from": "tove@example.com",
+   "subject": "Thanks!",
+   "text": "Hi Ada,\n\nThanks so much for the slides, they were perfect. Have a great weekend!\n\nTove",
+   "asks": false
+  },
+  {
+   "from_name": "Bram Okafor",
+   "from": "bram@example.org",
+   "subject": "Photos from the trip",
+   "text": "Ada,\n\nHere are the photos from the trip. That last one by the lake is my favourite.\n\nB",
+   "asks": false
+  },
+  {
+   "from_name": "Mira Castell",
+   "from": "mira@example.net",
+   "subject": "Signed copy",
+   "text": "Hi Ada,\n\nFor your records, the signed copy is attached. Nothing else needed from you.\n\nMira",
+   "asks": false
+  },
+  {
+   "from_name": "Jun Park",
+   "from": "jun@example.com",
+   "subject": "Offsite booked",
+   "text": "Hi all,\n\nThe venue is booked for the 14th. I'll send an agenda next week.\n\nJun",
+   "asks": false
+  },
+  {
+   "from_name": "Jun Park",
+   "from": "jun@example.com",
+   "subject": "Re: Budget line",
+   "text": "Ada,\n\nNever mind, I found it: the train tickets are in the travel line. All good.\n\nJun",
+   "asks": false
+  },
+  {
+   "from_name": "Lena Ferro",
+   "from": "lena@example.org",
+   "subject": "Fellowship news",
+   "text": "Dear Ada,\n\nI got the fellowship! Your letter made a difference. Thank you.\n\nLena",
+   "asks": false
+  },
+  {
+   "from_name": "Omar Haddad",
+   "from": "omar@example.net",
+   "subject": "Plumber came",
+   "text": "Hi Ada,\n\nThe plumber fixed the leak this morning. Everything is dry again.\n\nOmar",
+   "asks": false
+  },
+  {
+   "from_name": "Team Updates",
+   "from": "updates@example.com",
+   "subject": "Your weekly summary",
+   "text": "Here is what happened in your workspace this week: 14 documents edited, 3 new members joined. Let us know if you have any questions.",
+   "asks": false
+  },
+  {
+   "from_name": "Lamp Shop",
+   "from": "orders@shop.example",
+   "subject": "Your order 4821 has shipped",
+   "text": "Good news! Your order 4821 has shipped and should arrive on Tuesday. Track your parcel in your account.",
+   "asks": false
+  },
+  {
+   "from_name": "City Library",
+   "from": "noreply@library.example",
+   "subject": "Your loan is due soon",
+   "text": "The item you borrowed is due back on the 12th. Renew online if you need more time.",
+   "asks": false
+  },
+  {
+   "from_name": "Local-First Weekly",
+   "from": "editor@weekly.example",
+   "subject": "Issue 113",
+   "text": "This week: why sync engines are hard, and three tools that make offline-first apps easier. Have you tried any of them? Reply and tell us.",
+   "asks": false
+  },
+  {
+   "from_name": "Bank Statements",
+   "from": "statements@bank.example",
+   "subject": "Your statement is ready",
+   "text": "Your December statement is now available. Log in to view it.",
+   "asks": false
+  },
+  {
+   "from_name": "Jun Park",
+   "from": "jun@example.com",
+   "subject": "Re: Offsite dates",
+   "text": "Sam, can you send Ada the room plan when it's ready?\n\nJun",
+   "asks": false
+  },
+  {
+   "from_name": "Mira Castell",
+   "from": "mira@example.net",
+   "subject": "Lunch?",
+   "text": "Hi Ada,\n\nNo need to reply, just letting you know I'll be in town on Thursday if you're around.\n\nMira",
+   "asks": false
+  },
+  {
+   "from_name": "Bram Okafor",
+   "from": "bram@example.org",
+   "subject": "Funny article",
+   "text": "Ada, who knew that octopuses dream? Anyway, thought you'd enjoy this one.\n\nB",
+   "asks": false
+  },
+  {
+   "from_name": "Calendar",
+   "from": "calendar@example.com",
+   "subject": "Reminder: dentist at 15:00",
+   "text": "This is a reminder of your appointment today at 15:00.",
+   "asks": false
+  },
+  {
+   "from_name": "Tove Lindqvist",
+   "from": "tove@example.com",
+   "subject": "Out of office",
+   "text": "I am out of the office until Monday with limited access to email.",
+   "asks": false
+  },
+  {
+   "from_name": "Omar Haddad",
+   "from": "omar@example.net",
+   "subject": "FYI",
+   "text": "Hi Ada,\n\nFYI the building will turn off the water on Friday between 10 and 12.\n\nOmar",
+   "asks": false
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+{
+ "passed": [
+  {
+   "feature": "filing",
+   "system": "macOS 27",
+   "measured": "2026-12-06, macOS 27.2, the general model: right 25 of 30, none wrongly filed; the rules alone right 20, none wrongly filed"
+  }
+ ]
+}

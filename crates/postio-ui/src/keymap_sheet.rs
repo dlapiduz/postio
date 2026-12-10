@@ -92,6 +92,9 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::ThreadMenu
         | C::ViewSource
         | C::Print
+        | C::SummariseThread
+        | C::CatchMeUp
+        | C::ShowModelInput
         | C::OpenAttachmentOrLink
         | C::ViewOriginal
         | C::ToggleReaderView
@@ -132,6 +135,9 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::RetrySend
         | C::CancelSend
         | C::DismissMarker
+        | C::DismissOrder
+        | C::DismissBill
+        | C::DismissWarning
         | C::MoreActions
         | C::PickerChoose0
         | C::PickerChoose1
@@ -148,7 +154,10 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::PickerConfirm
         | C::RenameFolder
         | C::CreateFolder
-        | C::DeleteFolder => Some(G::Act),
+        | C::DeleteFolder
+        | C::EventFromMessage
+        | C::ContactFromSignature
+        | C::AcceptOffer => Some(G::Act),
 
         C::AcceptInvite | C::DeclineInvite | C::TentativeInvite => Some(G::Invites),
 
@@ -180,6 +189,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CloseWindow
         | C::GoToCalendar
         | C::GoToMail
+        | C::GoToToday
         | C::GoToProposals => Some(G::GoAndFind),
 
         C::SaveSearch
@@ -316,6 +326,14 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::ScheduleSend
         | C::SaveDraft
         | C::DiscardDraft
+        | C::SuggestReply
+        | C::RewriteShorter
+        | C::RewriteFriendlier
+        | C::RewriteFormal
+        | C::FixGrammar
+        | C::TranslateReply
+        | C::UseSuggestion
+        | C::DismissSuggestion
         | C::AttachFile
         | C::CopyFields
         | C::InsertImage
@@ -347,6 +365,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::BulletList
         | C::NumberedList
         | C::InsertLink
+        | C::SuggestSubject
         | C::QuoteBlock
         | C::ShowNewer
         | C::ExpandQuoted
@@ -381,6 +400,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::RebuildAccountIndex
         | C::SetDefaultAccount
         | C::MapMailboxRole => None,
+        C::TranslateMessage => None,
     }
 }
 

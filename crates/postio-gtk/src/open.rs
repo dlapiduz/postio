@@ -17,6 +17,7 @@ use postio_core::{CommandId, Keymap};
 use postio_model::{Attachment, MessageBody, MessageId};
 use postio_ui::focus_dialog::{self, rhythm};
 use postio_ui::hints;
+use postio_ui::translation;
 use postio_widgets::reader::{Reader, RemoteImageAllowList};
 use postio_widgets::widgets::keyhint;
 use postio_widgets::widgets::space::S3;
@@ -28,7 +29,20 @@ use crate::open_header::HeaderCard;
 const WINDOW: (i32, i32) = (1440, 900);
 
 fn toolbar() -> &'static [Action] {
-    crate::verbs::actions("focus-open-", focus_dialog::OPEN_TOOLBAR)
+    static VERBS: std::sync::OnceLock<&'static [focus_dialog::Verb]> = std::sync::OnceLock::new();
+    let verbs = VERBS.get_or_init(|| {
+        let (more, rest): (Vec<_>, Vec<_>) = focus_dialog::open_toolbar(true)
+            .iter()
+            .partition(|verb| verb.command == CommandId::MoreActions);
+        let all: Vec<focus_dialog::Verb> = rest
+            .into_iter()
+            .chain(focus_dialog::MODEL_VERBS)
+            .chain(more)
+            .copied()
+            .collect();
+        Box::leak(all.into_boxed_slice())
+    });
+    crate::verbs::actions("focus-open-", verbs)
 }
 
 fn send_toolbar() -> &'static [Action] {
@@ -61,12 +75,20 @@ pub struct OpenMessage {
     /// A draft another client wrote: the received row stands without the verbs that answer a
     /// correspondent (#1212).
     foreign_draft: Cell<bool>,
+    offered_verb: Cell<Option<CommandId>>,
+    model_verbs: RefCell<postio_config::FocusConfig>,
     thread_chip: gtk::Box,
     kicker: gtk::Label,
     kicker_said: RefCell<String>,
     thread_bar: Rc<crate::thread_bar::ThreadBar>,
     banner: Rc<crate::thread_bar::OlderBanner>,
+    summary: crate::thread_summary::SummaryCard,
+    reference: RefCell<Option<(MessageId, String)>>,
+    reference_marked: Cell<bool>,
     new_reply: Rc<crate::thread_bar::OlderBanner>,
+    warned: Rc<crate::thread_bar::OlderBanner>,
+    warning: Rc<RefCell<Option<String>>>,
+    offer: Rc<crate::thread_bar::OlderBanner>,
     match_banner: Rc<crate::thread_bar::MatchBanner>,
     subject: gtk::Label,
     labels: gtk::Box,
@@ -82,9 +104,11 @@ pub struct OpenMessage {
     changed: RefCell<Option<Rc<dyn Fn()>>>,
     chip: RefCell<Option<ChipHandler>>,
     row: Cell<Option<MessageId>>,
+    from_today: Cell<bool>,
     window: Cell<(i32, i32)>,
     following: Cell<bool>,
     row_width: Cell<Option<i32>>,
+    can_translate: Cell<bool>,
     this: RefCell<std::rc::Weak<OpenMessage>>,
     header_card: Rc<HeaderCard>,
     reader: Reader,
@@ -118,8 +142,10 @@ pub struct OpenMessage {
     messages: Cell<u32>,
     parts: Rc<RefCell<Vec<Attachment>>>,
     marker: RefCell<Option<(MessageId, postio_model::listing::MarkerSummary)>>,
+    passage: RefCell<Option<(MessageId, String)>>,
     dots: RefCell<Vec<(String, String)>>,
     card: RefCell<Option<gtk::Box>>,
+    translated: RefCell<Option<gtk::Label>>,
     body: Rc<RefCell<Option<MessageBody>>>,
     capture: Cell<bool>,
     dwell: RefCell<Option<glib::SourceId>>,
@@ -143,6 +169,7 @@ impl OpenMessage {
                 CommandId::PrevMessage,
                 CommandId::NextMessage,
                 CommandId::DismissMarker,
+                CommandId::DismissWarning,
                 CommandId::ThreadMenu,
                 CommandId::SwitchTreatment,
                 CommandId::ShowImages,
@@ -239,8 +266,7 @@ impl OpenMessage {
         if let Some(button) = toolbar.button(CommandId::MoreActions) {
             let button = button.widget();
             more.set_parent(&button);
-            // A popover is its parent's to let go of, or GTK warns as the
-            // button is finalized.
+            // A popover is its parent's to let go of, or GTK warns on finalize.
             let held = more.downgrade();
             button.connect_destroy(move |_| {
                 if let Some(more) = held.upgrade() {
@@ -260,6 +286,10 @@ impl OpenMessage {
         thread_chip.set_visible(false);
         let thread_bar = crate::thread_bar::ThreadBar::new();
         let banner = crate::thread_bar::OlderBanner::new();
+        let summary = crate::thread_summary::SummaryCard::new();
+        summary
+            .widget()
+            .set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
         let match_banner = crate::thread_bar::MatchBanner::new();
         match_banner
             .widget()
@@ -269,6 +299,11 @@ impl OpenMessage {
             .widget()
             .set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
         banner.widget().set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
+        let warned = crate::thread_bar::OlderBanner::with_class("focus-warned-banner");
+        warned.widget().set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
+        let offer = crate::thread_bar::OlderBanner::with_class("focus-offer-banner");
+        offer.widget().set_margin_top(rhythm::MARKER_TO_SUBJECT);
+        offer.widget().set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
         let subject = gtk::Label::new(None);
         subject.add_css_class("focus-open-subject");
         subject.set_xalign(0.0);
@@ -299,10 +334,13 @@ impl OpenMessage {
         column.set_valign(gtk::Align::Start);
         column.append(match_banner.widget());
         column.append(banner.widget());
+        column.append(summary.widget());
         column.append(&thread_chip);
         column.append(&subject);
         column.append(&labels);
+        column.append(warned.widget());
         column.append(&header_widget);
+        column.append(offer.widget());
         column.append(&reader_widget);
         column.append(&fold_line);
         // One column for everything inside the message: width from the dialog's and the body's
@@ -393,12 +431,20 @@ impl OpenMessage {
             send_bar,
             send_state: Cell::new(None),
             foreign_draft: Cell::new(false),
+            offered_verb: Cell::new(None),
+            model_verbs: RefCell::default(),
             thread_chip,
             kicker,
             kicker_said: RefCell::default(),
             thread_bar,
             banner,
+            summary,
+            reference: RefCell::default(),
+            reference_marked: Cell::new(false),
             new_reply,
+            warned,
+            warning: Rc::default(),
+            offer,
             match_banner,
             subject,
             labels,
@@ -411,9 +457,11 @@ impl OpenMessage {
             parent: RefCell::default(),
             changed: RefCell::default(),
             row: Cell::new(None),
+            from_today: Cell::new(false),
             window: Cell::new(WINDOW),
             following: Cell::new(false),
             row_width: Cell::new(None),
+            can_translate: Cell::new(false),
             this: RefCell::default(),
             header_card,
             reader,
@@ -440,8 +488,10 @@ impl OpenMessage {
             messages: Cell::new(1),
             parts: Rc::default(),
             marker: RefCell::default(),
+            passage: RefCell::default(),
             dots: RefCell::default(),
             card: RefCell::default(),
+            translated: RefCell::default(),
             body: Rc::default(),
             capture: Cell::new(false),
             dwell: RefCell::default(),
@@ -476,6 +526,22 @@ impl OpenMessage {
             move || {
                 if let Some(page) = weak.upgrade() {
                     page.run(CommandId::LatestInConversation);
+                }
+            }
+        });
+        page.warned.connect_press({
+            let weak = weak.clone();
+            move || {
+                if let Some(page) = weak.upgrade() {
+                    page.dismiss_warning();
+                }
+            }
+        });
+        page.offer.connect_press({
+            let weak = weak.clone();
+            move || {
+                if let Some(page) = weak.upgrade() {
+                    page.run(CommandId::AcceptOffer);
                 }
             }
         });
@@ -567,6 +633,7 @@ impl OpenMessage {
                 if let Some(page) = weak.upgrade() {
                     page.show_fold_line();
                     page.highlight_marker();
+                    page.highlight_reference();
                 }
             }
         });
@@ -621,8 +688,10 @@ impl OpenMessage {
                 }
             }
         }
-        let (width, height) = self.window.get();
-        self.fit(width, height);
+        if self.toolbar.widget().is_mapped() {
+            let (width, height) = self.window.get();
+            self.fit(width, height);
+        }
     }
 
     pub fn in_pane(&self) -> bool {
@@ -971,10 +1040,35 @@ impl OpenMessage {
         self.run(CommandId::ViewSource);
     }
 
+    fn shown_command(&self, command: CommandId) -> CommandId {
+        if command == CommandId::TranslateMessage {
+            translation::translate_button(self.translated.borrow().is_some()).command
+        } else {
+            command
+        }
+    }
+
     fn run(&self, command: CommandId) {
+        let command = self.shown_command(command);
         let handler = self.handler.borrow().clone();
         if let Some(handler) = handler {
             handler(command);
+        }
+    }
+
+    fn dress_translate_button(&self) {
+        let Some(button) = self.toolbar.button(CommandId::TranslateMessage) else {
+            return;
+        };
+        let shown = translation::translate_button(self.translated.borrow().is_some());
+        button.set_label(shown.label);
+        let keymap = self.keymap.borrow().clone();
+        let key = hints::key(&keymap, shown.command).map(|key| hints::short(&key));
+        button.set_key(key.as_deref());
+        self.row_width.set(None);
+        if self.toolbar.widget().is_mapped() {
+            let (width, height) = self.window.get();
+            self.fit(width, height);
         }
     }
 
@@ -983,7 +1077,8 @@ impl OpenMessage {
         self.toolbar.set_keymap(keymap);
         for action in toolbar() {
             if let Some(button) = self.toolbar.button(action.command) {
-                let key = hints::key(keymap, action.command).map(|key| hints::short(&key));
+                let command = self.shown_command(action.command);
+                let key = hints::key(keymap, command).map(|key| hints::short(&key));
                 button.set_key(key.as_deref());
             }
         }
@@ -1014,6 +1109,7 @@ impl OpenMessage {
     }
 
     pub fn show(&self, parent: &impl IsA<gtk::Widget>, row: &FocusRow, position: Position) {
+        self.from_today.set(false);
         let Some(conversation) = row.as_conversation() else {
             return;
         };
@@ -1050,11 +1146,30 @@ impl OpenMessage {
         subject: &str,
         hit: Option<Position>,
     ) {
+        self.from_today.set(false);
         self.hit.set(hit);
         self.begin_hit(message, subject);
         self.present(parent.upcast_ref());
         self.show_message(message);
         self.read_opened_row(message, true);
+    }
+
+    /// Titled by the message itself, as no row of the list stands for it.
+    pub fn show_from_today(&self, parent: &impl IsA<gtk::Widget>, message: MessageId) {
+        self.from_today.set(true);
+        self.hit.set(None);
+        self.begin_hit(message, "");
+        self.present(parent.upcast_ref());
+        self.show_message(message);
+        self.read_hit_thread(message);
+    }
+
+    pub fn open_other(&self, message: MessageId, subject: &str) {
+        self.from_today.set(false);
+        self.hit.set(None);
+        self.begin_hit(message, subject);
+        self.show_message(message);
+        self.read_hit_thread(message);
     }
 
     pub fn show_in_place(&self, message: MessageId) {
@@ -1082,8 +1197,7 @@ impl OpenMessage {
         let asked = generation.get();
         let weak = self.this.borrow().clone();
         glib::spawn_future_local(async move {
-            // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the host
-            // answers on its own runtime (ADR 0041).
+            // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
             let Ok(rows) = client.message_rows(vec![message]).await else {
                 return;
             };
@@ -1121,6 +1235,8 @@ impl OpenMessage {
         self.set_foreign_draft(false);
         self.revealed.set(None);
         self.body.replace(None);
+        self.translated.replace(None);
+        self.dress_translate_button();
         self.show_marker_card(message);
         self.header_card.clear();
         self.header_card.set_validation_code(None);
@@ -1199,11 +1315,37 @@ impl OpenMessage {
     /// Reply, Reply all and Forward answer a correspondent a draft does not have.
     fn set_foreign_draft(&self, foreign: bool) {
         self.foreign_draft.set(foreign);
+        self.show_offered_verbs();
+    }
+
+    pub fn set_model_verbs(&self, focus: &postio_config::FocusConfig) {
+        self.model_verbs.replace(focus.clone());
+        self.show_offered_verbs();
+    }
+
+    /// The row is built with Translate, and shows it only once the host has a translator.
+    pub fn set_can_translate(&self, can_translate: bool) {
+        self.can_translate.set(can_translate);
+        self.show_offered_verbs();
+        self.row_width.set(None);
+        if self.toolbar.widget().is_mapped() {
+            let (width, height) = self.window.get();
+            self.fit(width, height);
+        }
+    }
+
+    fn show_offered_verbs(&self) {
+        let foreign = self.foreign_draft.get();
+        let focus = self.model_verbs.borrow();
         for action in toolbar() {
             if let Some(button) = self.toolbar.button(action.command) {
-                button
-                    .widget()
-                    .set_visible(focus_dialog::received_offers(action.command, foreign));
+                button.widget().set_visible(
+                    focus_dialog::received_offers(action.command, foreign)
+                        && focus_dialog::model_offers(action.command, &focus)
+                        && self.offered_verb.get() != Some(action.command)
+                        && (action.command != CommandId::TranslateMessage
+                            || self.can_translate.get()),
+                );
             }
         }
     }
@@ -1306,6 +1448,49 @@ impl OpenMessage {
         }
     }
 
+    pub fn dismiss_warning(&self) -> bool {
+        let Some(message) = self.shown.get().filter(|_| self.warning.borrow().is_some()) else {
+            return false;
+        };
+        self.warned.set(None);
+        self.warning.replace(None);
+        self.ask_watched(message, None);
+        true
+    }
+
+    fn show_warning(&self, message: MessageId, generation: u64) {
+        self.ask_watched(message, Some(generation));
+    }
+
+    fn ask_watched(&self, message: MessageId, reading: Option<u64>) {
+        let client = self.client.clone();
+        let key = hints::key(&self.keymap.borrow(), CommandId::DismissWarning)
+            .map(|key| hints::short(&key));
+        let (current, warned, warning) = (
+            Rc::clone(&self.generation),
+            Rc::clone(&self.warned),
+            Rc::clone(&self.warning),
+        );
+        glib::spawn_future_local(async move {
+            // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
+            let watched = ask(&client, message, reading.is_some()).await;
+            let Some(generation) = reading else {
+                return;
+            };
+            if current.get() != generation {
+                return;
+            }
+            let sentence = watched.ok().and_then(|watched| watched.warning);
+            warned.set(
+                sentence
+                    .as_deref()
+                    .map(|sentence| postio_ui::reader::watched::banner(sentence, key))
+                    .as_ref(),
+            );
+            warning.replace(sentence);
+        });
+    }
+
     fn clear_thread(&self) {
         self.thread_total.set(0);
         self.at.set(0);
@@ -1314,7 +1499,12 @@ impl OpenMessage {
         self.kicker.set_text("");
         self.kicker_said.replace(String::new());
         self.banner.set(None);
+        self.summary.set(None);
         self.new_reply.set(None);
+        self.warned.set(None);
+        self.warning.replace(None);
+        self.offer.set(None);
+        self.offered_verb.set(None);
         self.match_banner.set(None);
         self.header_card.set_reply_to(None);
     }
@@ -1345,6 +1535,65 @@ impl OpenMessage {
         self.banner.set(banner);
     }
 
+    pub fn offer_said(&self) -> Option<String> {
+        self.offer.said()
+    }
+
+    pub fn set_offer(&self, banner: Option<&postio_ui::thread_bar::BannerView>) {
+        self.offer.set(banner);
+        if let Some(banner) = banner {
+            self.offered_verb
+                .set(Some(if banner.action == postio_ui::offer::ADD_EVENT {
+                    CommandId::EventFromMessage
+                } else {
+                    CommandId::ContactFromSignature
+                }));
+        }
+        self.show_offered_verbs();
+    }
+
+    pub fn set_thread_summary(&self, view: Option<&postio_focus::ThreadSummaryView>) {
+        self.summary.set(view);
+        self.reference
+            .replace(view.and_then(|view| view.reference.clone()));
+        self.highlight_reference();
+    }
+
+    fn highlight_reference(&self) {
+        let cited = self.reference.borrow().clone();
+        let (Some((message, excerpt)), Some(shown)) = (cited, self.shown.get()) else {
+            if self.reference_marked.replace(false) {
+                self.reader.view().mark(None);
+            }
+            return;
+        };
+        let (Some(body), Some(document)) =
+            (self.body.borrow().clone(), self.reader.view().document())
+        else {
+            return;
+        };
+        if shown != message {
+            return;
+        }
+        let own = postio_body::own_text(&body);
+        let offset = own.find(&excerpt).map_or(0, |at| own[..at].chars().count());
+        let range = document.text.locate(postio_render::Excerpt {
+            text: &excerpt,
+            offset,
+            source_len: own.chars().count(),
+        });
+        self.reference_marked.set(range.is_some());
+        self.reader.view().mark(range);
+    }
+
+    pub fn thread_summary_keys(&self) -> String {
+        self.summary.keys_said()
+    }
+
+    pub fn thread_summary_said(&self) -> Vec<String> {
+        self.summary.said()
+    }
+
     pub fn set_new_reply(&self, banner: Option<&postio_ui::thread_bar::BannerView>) {
         self.new_reply.set(banner);
     }
@@ -1360,6 +1609,10 @@ impl OpenMessage {
 
     pub fn matched_chips(&self) -> Vec<u32> {
         self.thread_bar.matched()
+    }
+
+    pub fn warned_said(&self) -> Option<String> {
+        self.warning.borrow().clone()
     }
 
     pub fn new_reply_up(&self) -> bool {
@@ -1429,8 +1682,10 @@ impl OpenMessage {
                 self.at.get(),
                 latest,
             )
+        } else if self.from_today.get() {
+            focus_dialog::FROM_TODAY.to_owned()
         } else if position.total == 0 {
-            "Found by search".to_owned()
+            focus_dialog::FOUND_BY_SEARCH.to_owned()
         } else {
             focus_dialog::position_line(
                 position.index as usize,
@@ -1466,6 +1721,7 @@ impl OpenMessage {
             self.waiting.set(Some((message, generation)));
             return;
         }
+        self.show_warning(message, generation);
         let client = self.client.clone();
         let reader = self.reader.clone();
         let current = Rc::clone(&self.generation);
@@ -1501,6 +1757,29 @@ impl OpenMessage {
                 reader.show_absent(postio_ui::reader::document::Absent::Missing);
                 return;
             };
+            reader.set_below(None);
+            {
+                let (client, reader, current) =
+                    (client.clone(), reader.clone(), Rc::clone(&current));
+                let weak = page.clone();
+                glib::spawn_future_local(async move {
+                    // POSTIO-GLIB-SAFE: as the reading's.
+                    let Ok(found) = client.earlier_about(message).await else {
+                        return;
+                    };
+                    if current.get() != generation {
+                        return;
+                    }
+                    let open: crate::earlier::Open = Rc::new(move |message, subject| {
+                        if let Some(page) = weak.upgrade() {
+                            page.open_other(message, subject);
+                        }
+                    });
+                    let section = postio_ui::earlier::view(&found, postio_ui::clock::now())
+                        .map(|view| crate::earlier::section(&view, open));
+                    reader.set_below(section.as_ref().map(|section| section.upcast_ref()));
+                });
+            }
             if let Some(row) = reading.row.as_deref() {
                 let account = accounts
                     .iter()
@@ -1748,6 +2027,7 @@ impl OpenMessage {
                 name,
                 size: postio_ui::format::human_size(part.size),
                 id: part.id,
+                picture: part.mime_type.to_ascii_lowercase().starts_with("image/"),
             });
         }
         choices
@@ -1887,6 +2167,14 @@ impl OpenMessage {
         card
     }
 
+    pub fn show_passage(&self, message: MessageId, quote: String) {
+        self.passage.replace(Some((message, quote)));
+        if self.shown.get() == Some(message) {
+            self.revealed.set(None);
+            self.highlight_marker();
+        }
+    }
+
     pub fn clear_marker(&self) {
         self.marker.replace(None);
         if let Some(shown) = self.shown.get() {
@@ -1901,12 +2189,19 @@ impl OpenMessage {
         let Some(shown) = self.shown.get() else {
             return;
         };
-        let excerpt = self
-            .marker
+        let quoted = self
+            .passage
             .borrow()
             .as_ref()
-            .filter(|(marked, _)| *marked == shown)
-            .and_then(|(_, marker)| marker.excerpt.clone());
+            .filter(|(of, _)| *of == shown)
+            .map(|(_, quote)| quote.clone());
+        let excerpt = quoted.or_else(|| {
+            self.marker
+                .borrow()
+                .as_ref()
+                .filter(|(marked, _)| *marked == shown)
+                .and_then(|(_, marker)| marker.excerpt.clone())
+        });
         let (Some(excerpt), Some(body), Some(document)) = (
             excerpt,
             self.body.borrow().clone(),
@@ -1937,6 +2232,47 @@ impl OpenMessage {
 
     pub fn shown(&self) -> Option<MessageId> {
         self.shown.get()
+    }
+
+    pub fn translated_said(&self) -> Option<String> {
+        self.translated
+            .borrow()
+            .as_ref()
+            .map(|note| note.text().to_string())
+    }
+
+    pub fn show_translation(&self, message: MessageId, text: &str) {
+        if self.shown.get() != Some(message) {
+            return;
+        }
+        let note = gtk::Label::new(Some(postio_ui::translation::TRANSLATED_NOTE));
+        note.add_css_class("dim-label");
+        note.add_css_class("caption");
+        note.set_xalign(0.0);
+        note.set_margin_top(rhythm::SENDER_TO_CARD);
+        self.reader
+            .set_under_header(Some(note.upcast_ref::<gtk::Widget>()));
+        self.translated.replace(Some(note));
+        self.dress_translate_button();
+        let words = MessageBody {
+            text: Some(text.to_owned()),
+            html: None,
+        };
+        let prepared = postio_ui::reader::document::prepare_treated(
+            &words,
+            self.reader.remote_images_for(None),
+        );
+        self.reader.render_prepared(&words, None, Some(prepared));
+    }
+
+    pub fn show_original(&self, message: MessageId) {
+        if self.translated.take().is_none() || self.shown.get() != Some(message) {
+            return;
+        }
+        self.dress_translate_button();
+        self.show_marker_card(message);
+        self.body.replace(None);
+        self.load(message, self.generation.get());
     }
 
     pub fn body_text(&self) -> String {
@@ -2058,4 +2394,16 @@ fn step(icon: &str, name: &str) -> (gtk::Button, gtk::Box) {
     postio_widgets::widgets::button::dress_icon(&button, name);
     button.add_css_class("focus-open-step");
     (button, key)
+}
+
+async fn ask(
+    client: &postio_client::Client,
+    message: MessageId,
+    reading: bool,
+) -> Result<postio_client::protocol::Watched, postio_runtime::StoreError> {
+    if !reading {
+        client.dismiss_warning(message).await?;
+        return Ok(postio_client::protocol::Watched::default());
+    }
+    client.watched(message).await
 }

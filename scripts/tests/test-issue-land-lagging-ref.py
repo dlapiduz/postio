@@ -34,7 +34,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
@@ -74,10 +73,34 @@ if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
 fi
 if [ "$1" = "pr" ] && [ "$2" = "checks" ]; then echo "[]"; exit 0; fi
 if [ "$1" = "pr" ] && [ "$2" = "merge" ]; then
-    ( sleep 4; git push -q "$ORIGIN" "HEAD:refs/heads/main" ) >/dev/null 2>&1 &
-    disown
+    now=$(cat "$STUB_DIR/clock")
+    printf '%s\\n' "$((now + 4))" > "$STUB_DIR/push_at"
     echo "Merged"
     exit 0
+fi
+exit 0
+"""
+
+DATE_STUB = """#!/usr/bin/env bash
+if [ "$1" = "+%s" ]; then
+    cat "$STUB_DIR/clock"
+    exit 0
+fi
+exec REAL_DATE "$@"
+"""
+
+SLEEP_STUB = """#!/usr/bin/env bash
+now=$(cat "$STUB_DIR/clock")
+inc="${1%%.*}"
+[ -n "$inc" ] || inc=1
+now=$((now + inc))
+printf '%s\\n' "$now" > "$STUB_DIR/clock"
+if [ -f "$STUB_DIR/push_at" ] && [ ! -f "$STUB_DIR/pushed" ]; then
+    target=$(cat "$STUB_DIR/push_at")
+    if [ "$now" -ge "$target" ]; then
+        touch "$STUB_DIR/pushed"
+        REAL_GIT -C "$REPO_DIR" push -q "$ORIGIN" "HEAD:refs/heads/main" >/dev/null 2>&1 || true
+    fi
 fi
 exit 0
 """
@@ -133,8 +156,20 @@ def main() -> int:
         origin = base / "origin.git"
         stub_dir = base / "stub"
         (stub_dir / "bin").mkdir(parents=True)
+        real_date = shutil.which("date")
+        real_git = shutil.which("git")
+        assert real_date and real_git, "date and git must be on PATH"
         (stub_dir / "bin" / "gh").write_text(GH_STUB_LAGGING, encoding="utf-8")
         (stub_dir / "bin" / "gh").chmod(0o755)
+        (stub_dir / "bin" / "date").write_text(
+            DATE_STUB.replace("REAL_DATE", real_date), encoding="utf-8"
+        )
+        (stub_dir / "bin" / "date").chmod(0o755)
+        (stub_dir / "bin" / "sleep").write_text(
+            SLEEP_STUB.replace("REAL_GIT", real_git), encoding="utf-8"
+        )
+        (stub_dir / "bin" / "sleep").chmod(0o755)
+        (stub_dir / "clock").write_text("1700000000\n", encoding="utf-8")
         (stub_dir / "calls").write_text("", encoding="utf-8")
 
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
@@ -147,7 +182,7 @@ def main() -> int:
         git("commit", "-q", "-m", "init", cwd=root)
         git("remote", "add", "origin", str(origin), cwd=root)
         git("push", "-q", "origin", "main", cwd=root)
-        git("checkout", "-q", "-b", "issue-406-x", cwd=root)
+        git("checkout", "-q", "-b", "batch/406-x", cwd=root)
         (root / "dummy" / "src" / "extra.rs").write_text("// nothing\n", encoding="utf-8")
 
         environment = dict(os.environ)
@@ -158,20 +193,17 @@ def main() -> int:
         environment["PATH"] = f"{stub_dir / 'bin'}:{environment['PATH']}"
         environment["STUB_DIR"] = str(stub_dir)
         environment["ORIGIN"] = str(origin)
-        environment["POSTIO_CHECKS_GRACE"] = "1"
+        environment["REPO_DIR"] = str(root)
+        environment["POSTIO_LAND_WATCHDOG_SECONDS"] = "0"
+        environment["POSTIO_CHECKS_GRACE"] = "0"
         environment["POSTIO_CHECKS_POLL"] = "1"
         result = patience.run(
             ["bash", "scripts/issue-land.sh", "-m", "feat(dummy): add a file"],
             cwd=root, env=environment, capture_output=True, text=True, timeout=120,
         )
 
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline:
-            git("fetch", "-q", "origin", "main", cwd=root)
-            landed = git("log", "origin/main", "--format=%s", cwd=root).stdout.decode()
-            if "feat(dummy): add a file" in landed:
-                break
-            time.sleep(1)
+        git("fetch", "-q", "origin", "main", cwd=root)
+        landed = git("log", "origin/main", "--format=%s", cwd=root).stdout.decode()
         remotes = git("ls-remote", "--heads", "origin", cwd=root).stdout.decode()
 
         if "feat(dummy): add a file" not in landed:
@@ -191,7 +223,7 @@ def main() -> int:
             )
         if "merged." not in result.stdout:
             FAILURES.append(f"the landing never reported success:\n{result.stdout}")
-        if "issue-406-x" in remotes:
+        if "batch/406-x" in remotes:
             FAILURES.append(
                 "a landing that succeeded should still delete the remote branch"
             )

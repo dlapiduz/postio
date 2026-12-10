@@ -291,21 +291,57 @@ mod tests {
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n0000rest-of-a-png";
 
+    enum Hold {
+        None,
+        Barrier(Arc<std::sync::Barrier>),
+        UntilDrop(Arc<(Mutex<bool>, std::sync::Condvar)>),
+    }
+
     struct Server {
         port: u16,
         heads: Arc<Mutex<Vec<String>>>,
         connections: Arc<AtomicUsize>,
         peak: Arc<AtomicUsize>,
+        release: Option<Arc<(Mutex<bool>, std::sync::Condvar)>>,
+    }
+
+    impl Drop for Server {
+        fn drop(&mut self) {
+            if let Some(gate) = self.release.take() {
+                let (lock, cv) = &*gate;
+                *lock.lock().expect("never poisoned") = true;
+                cv.notify_all();
+            }
+        }
     }
 
     impl Server {
-        fn start(answer: fn(&str, u16) -> Vec<u8>, hold: Duration) -> Server {
+        fn start(answer: fn(&str, u16) -> Vec<u8>) -> Server {
+            Server::with_hold(answer, Hold::None)
+        }
+
+        fn stalling(answer: fn(&str, u16) -> Vec<u8>) -> Server {
+            let gate = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+            let mut server = Server::with_hold(answer, Hold::UntilDrop(Arc::clone(&gate)));
+            server.release = Some(gate);
+            server
+        }
+
+        fn with_barrier(answer: fn(&str, u16) -> Vec<u8>, width: usize) -> Server {
+            Server::with_hold(
+                answer,
+                Hold::Barrier(Arc::new(std::sync::Barrier::new(width))),
+            )
+        }
+
+        fn with_hold(answer: fn(&str, u16) -> Vec<u8>, hold: Hold) -> Server {
             let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
             let port = listener.local_addr().expect("an address").port();
             let heads = Arc::new(Mutex::new(Vec::new()));
             let connections = Arc::new(AtomicUsize::new(0));
             let live = Arc::new(AtomicUsize::new(0));
             let peak = Arc::new(AtomicUsize::new(0));
+            let hold = Arc::new(hold);
             let (h, c, l, p) = (
                 heads.clone(),
                 connections.clone(),
@@ -314,7 +350,7 @@ mod tests {
             );
             std::thread::spawn(move || {
                 for stream in listener.incoming().flatten() {
-                    let (h, l, p) = (h.clone(), l.clone(), p.clone());
+                    let (h, l, p, hold) = (h.clone(), l.clone(), p.clone(), Arc::clone(&hold));
                     c.fetch_add(1, Ordering::SeqCst);
                     std::thread::spawn(move || {
                         let now = l.fetch_add(1, Ordering::SeqCst) + 1;
@@ -330,15 +366,24 @@ mod tests {
                         }
                         let path = head.split_whitespace().nth(1).unwrap_or("/").to_owned();
                         h.lock().expect("never poisoned").push(head);
-                        std::thread::sleep(hold);
+                        match &*hold {
+                            Hold::None => {}
+                            Hold::Barrier(barrier) => {
+                                barrier.wait();
+                            }
+                            Hold::UntilDrop(gate) => {
+                                let (lock, cv) = &**gate;
+                                let mut done = lock.lock().expect("never poisoned");
+                                while !*done {
+                                    done = cv.wait(done).expect("never poisoned");
+                                }
+                            }
+                        }
                         // Out of flight before the answer goes: the client finishes on these bytes,
                         // so a decrement after `write_all` raced the next batch.
                         l.fetch_sub(1, Ordering::SeqCst);
                         let mut stream = stream;
                         let _ = stream.write_all(&answer(&path, port));
-                        // Linger before closing, as a real server may; a late-dropping count then
-                        // fails every run rather than rarely.
-                        std::thread::sleep(Duration::from_millis(30));
                     });
                 }
             });
@@ -347,6 +392,7 @@ mod tests {
                 heads,
                 connections,
                 peak,
+                release: None,
             }
         }
 
@@ -395,7 +441,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_image_is_fetched_once_and_kept_in_memory() {
-        let server = Server::start(routes, Duration::ZERO);
+        let server = Server::start(routes);
         let fetcher = RemoteImageFetcher::new();
         let url = server.url("/image.png");
         let first = fetcher.fetch_all(std::slice::from_ref(&url)).await;
@@ -410,7 +456,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_request_says_nothing_about_who_asked() {
-        let server = Server::start(routes, Duration::ZERO);
+        let server = Server::start(routes);
         let fetcher = RemoteImageFetcher::new();
         let _ = fetcher.fetch_all(&[server.url("/image.png")]).await;
         let head = server.heads.lock().expect("never poisoned")[0].to_ascii_lowercase();
@@ -429,7 +475,7 @@ mod tests {
 
     #[tokio::test]
     async fn each_limit_fails_with_its_reason() {
-        let server = Server::start(routes, Duration::ZERO);
+        let server = Server::start(routes);
         let fetcher = RemoteImageFetcher::new();
         let cases = [
             ("/hop/3", Fetched::Image(Arc::new(PNG.to_vec()))),
@@ -448,21 +494,21 @@ mod tests {
             };
             assert_eq!(kind(&got[0].1), kind(&expected), "{path}");
         }
-        let slow = Server::start(routes, Duration::from_millis(600));
-        let impatient = RemoteImageFetcher::with_timeout(Duration::from_millis(150));
+        let slow = Server::stalling(routes);
+        let impatient = RemoteImageFetcher::with_timeout(Duration::from_millis(50));
         let got = impatient.fetch_all(&[slow.url("/image.png")]).await;
         assert_eq!(got[0].1, Fetched::Failed(Failure::TimedOut));
     }
 
     #[tokio::test]
     async fn at_most_four_fetches_are_in_flight_for_a_message() {
-        let server = Server::start(routes, Duration::from_millis(100));
+        let server = Server::with_barrier(routes, CONCURRENCY);
         let fetcher = RemoteImageFetcher::new();
-        let urls: Vec<Url> = (0..10)
+        let urls: Vec<Url> = (0..(CONCURRENCY * 2))
             .map(|n| server.url(&format!("/image.png?n={n}")))
             .collect();
         let got = fetcher.fetch_all(&urls).await;
-        assert_eq!(got.len(), 10);
+        assert_eq!(got.len(), CONCURRENCY * 2);
         assert!(
             server.peak.load(Ordering::SeqCst) <= CONCURRENCY,
             "{} at once",

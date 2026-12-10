@@ -479,7 +479,9 @@ const ID_CHUNK: usize = 500;
 /// any, else the header's: two more primary-key seeks per row.
 pub(crate) const LIST_COLUMNS: &str = concat!(
     "\
-messages.id, messages.thread_id, messages.subject, messages.preview, messages.received_at,
+messages.id, messages.thread_id, messages.subject,
+coalesce((SELECT gist FROM message_gists WHERE message_id = messages.id), messages.preview),
+messages.received_at,
 messages.seen, messages.flagged, messages.answered, messages.draft, messages.has_attachments,
 messages.size, messages.send_state, messages.send_at,
 (SELECT coalesce(",
@@ -1131,6 +1133,7 @@ impl<'a> MessageRepository<'a> {
         Ok(deleted)
     }
 
+    #[doc(hidden)]
     pub async fn set_thread(&self, id: MessageId, thread_id: Option<ThreadId>) -> Result<()> {
         let changed = sql::execute(
             self.connection,

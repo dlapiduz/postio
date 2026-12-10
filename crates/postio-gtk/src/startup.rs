@@ -134,12 +134,48 @@ impl Session {
     }
 }
 
+#[cfg(feature = "demo")]
+thread_local! {
+    static DEMO_MODEL: std::cell::RefCell<Option<std::sync::Arc<dyn postio_ai::Transport>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The demo's model answers from here, so a storyboard reaches no runtime.
+#[cfg(feature = "demo")]
+pub fn use_model_transport(transport: std::sync::Arc<dyn postio_ai::Transport>) {
+    DEMO_MODEL.with(|kept| *kept.borrow_mut() = Some(transport));
+}
+
 fn app_setup(
     focus: postio_config::FocusConfig,
     config_path: Option<&std::path::Path>,
 ) -> FocusSetup {
-    FocusSetup::from_config(focus, config_path)
-        .with_remote_images_path(postio_ui::allowlist::RemoteImageAllowList::path())
+    let setup = FocusSetup::from_config(focus, config_path)
+        .with_remote_images_path(postio_ui::allowlist::RemoteImageAllowList::path());
+    #[cfg(feature = "demo")]
+    let setup = match DEMO_MODEL.with(|kept| kept.borrow().clone()) {
+        Some(transport) => setup.with_model_transport(transport),
+        None => setup,
+    };
+    #[cfg(feature = "demo")]
+    let setup = if CANNED_MODEL.get() {
+        setup.with_canned_model()
+    } else {
+        setup
+    };
+    #[cfg(feature = "demo")]
+    let setup = if CANNED_TRANSLATOR.get() {
+        setup.with_canned_translator()
+    } else {
+        setup
+    };
+    setup
+}
+
+#[cfg(feature = "demo")]
+thread_local! {
+    pub static CANNED_MODEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub static CANNED_TRANSLATOR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn keep_treatments_in_the_store(host: &Host, client: &postio_client::Client) {

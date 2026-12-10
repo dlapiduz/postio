@@ -29,6 +29,66 @@ pub struct SummaryReference {
     pub excerpt: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThreadKind {
+    Decided,
+    Open,
+    AskedOfYou,
+    Context,
+}
+
+impl ThreadKind {
+    pub fn heading(self) -> &'static str {
+        match self {
+            ThreadKind::Decided => "Decided",
+            ThreadKind::Open => "Open",
+            ThreadKind::AskedOfYou => "Asked of you",
+            ThreadKind::Context => "Context",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreadStatement {
+    pub kind: ThreadKind,
+    pub text: String,
+    pub reference: SummaryReference,
+}
+
+/// What the model made of one thread, written for the thread's newest message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreadSynopsis {
+    pub statements: Vec<ThreadStatement>,
+    pub newest: MessageId,
+    /// The messages the model was shown, newest first until its budget ran out.
+    pub used: u32,
+    pub messages: u32,
+}
+
+impl ThreadSynopsis {
+    pub fn is_empty(&self) -> bool {
+        self.statements.is_empty()
+    }
+
+    pub fn of_kind(&self, kind: ThreadKind) -> impl Iterator<Item = &ThreadStatement> {
+        self.statements
+            .iter()
+            .filter(move |statement| statement.kind == kind)
+    }
+
+    /// "From the last 3 of 23 messages", or "All 4 messages".
+    pub fn coverage(&self) -> String {
+        if self.messages == 1 {
+            "The 1 message".to_owned()
+        } else if self.used >= self.messages {
+            format!("All {} messages", self.messages)
+        } else {
+            format!("From the last {} of {} messages", self.used, self.messages)
+        }
+    }
+}
+
 impl DigestSummary {
     /// A summary with no statement left is no summary, and the digest opens on its plain list.
     pub fn is_empty(&self) -> bool {
@@ -116,6 +176,22 @@ mod tests {
     }
 
     #[test]
+    fn a_thread_summary_says_how_much_of_the_thread_it_read() {
+        let read = |used, messages| {
+            ThreadSynopsis {
+                statements: Vec::new(),
+                newest: MessageId::new(1),
+                used,
+                messages,
+            }
+            .coverage()
+        };
+        assert_eq!(read(3, 23), "From the last 3 of 23 messages");
+        assert_eq!(read(4, 4), "All 4 messages");
+        assert_eq!(read(1, 1), "The 1 message");
+    }
+
+    #[test]
     fn a_summary_with_nothing_left_is_no_summary() {
         let empty = DigestSummary {
             statements: Vec::new(),
@@ -138,5 +214,27 @@ mod tests {
             serde_json::from_str::<DigestSummary>(&json).expect("back"),
             summary
         );
+    }
+}
+
+/// What is in one attachment. Each statement points to a passage of its text by number and carries
+/// a verbatim excerpt of it, kept only if both resolve (D4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentSummary {
+    pub statements: Vec<AttachmentStatement>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentStatement {
+    pub text: String,
+    /// "Page 3", as the passage is named in search results.
+    pub place: String,
+    pub passage: u32,
+    pub excerpt: String,
+}
+
+impl AttachmentSummary {
+    pub fn is_empty(&self) -> bool {
+        self.statements.is_empty()
     }
 }

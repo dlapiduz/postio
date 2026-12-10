@@ -41,6 +41,8 @@ import Testing
 
     @MainActor final class GroupedDelegate: NSObject, NSToolbarDelegate {
         let box = ToolbarSearchBox()
+        let syncText = ToolbarSyncText()
+        var sectionsView: NSView?
         static let compose = NSToolbarItem.Identifier("test.compose")
         static let sections = NSToolbarItem.Identifier("test.sections")
         static let sync = NSToolbarItem.Identifier("test.sync")
@@ -70,13 +72,15 @@ import Testing
                     SectionTabFfi(label: "Mail", command: "mail", key: "⌘1", selected: true),
                     SectionTabFfi(label: "Calendar", command: "calendar", key: "⌘2", selected: false),
                 ]
-                item.view = NSHostingView(rootView: SectionControl(tabs: tabs) { _ in })
+                let view = NSHostingView(rootView: SectionControl(tabs: tabs) { _ in })
+                sectionsView = view
+                item.view = view
                 item.label = "Sections"
                 return item
             case Self.sync:
                 let item = NSToolbarItem(itemIdentifier: identifier)
-                item.view = NSHostingView(
-                    rootView: ToolbarSyncLabel(label: SyncLabel(text: "Synced 6:34 PM", mark: .synced)))
+                syncText.show(SyncLabel(text: "Synced 6:34 PM", mark: .synced))
+                item.view = syncText.field
                 item.label = "Sync"
                 return item
             case Self.search:
@@ -169,7 +173,7 @@ import Testing
 
         #expect(field.width == CommandBarGeometry.fieldWidth(window: width))
         #expect(width != 1440 || field.width == 860)
-        #expect(window.frame.maxX - field.maxX == CommandBarGeometry.edge, "its right edge 12 from the window's")
+        Self.expectRightEdge(of: box, at: field, in: window)
         #expect(field.maxX == resting.maxX, "it grows leftward")
         #expect(field.height == ToolbarSearchBox.openHeight)
         #expect(field.midY == resting.midY, "on the toolbar's middle")
@@ -226,9 +230,17 @@ import Testing
         let after = Self.frame(of: box.frameView, in: window)
         #expect(after.width == resting.width && after.height == resting.height, "its size is unchanged")
         #expect(after.minY == resting.minY, "it is back on the toolbar's row")
-        #expect(
-            window.frame.maxX - after.maxX == CommandBarGeometry.edge,
-            "its right edge is still 12 from the window's, not clipped past it")
+        #expect(after.maxX == resting.maxX, "back on its resting edge, not clipped past the window's")
+        Self.expectRightEdge(of: box, at: after, in: window)
+    }
+
+    static func expectRightEdge(of box: ToolbarSearchBox, at field: CGRect, in window: NSWindow) {
+        if ToolbarGlass.isDrawn {
+            #expect(box.frameView.frame == box.bounds, "the field is its capsule, with no gap inside it")
+            #expect(field.maxX <= window.frame.maxX - 8, "inside the window")
+        } else {
+            #expect(window.frame.maxX - field.maxX == CommandBarGeometry.edge, "its right edge 12 from the window's")
+        }
     }
 
     @Test(.enabled("the screen is narrower than the design's window") {
@@ -342,5 +354,27 @@ import Testing
         }
         #expect(searchAt == syncAt + 2, "exactly one item, the space, sits between them")
         #expect(items[syncAt + 1] == .space, "macOS 26+ only groups items with nothing between them")
+    }
+
+    @Test func theResultsBarsBackQueryAndSaveEachHaveTheirOwnCapsule() {
+        let items = MainToolbarLayout.resultsItems
+        let controls = [MainToolbarLayout.back, MainToolbarLayout.query, MainToolbarLayout.save]
+        let at = controls.compactMap { items.firstIndex(of: $0) }
+        #expect(at.count == controls.count, "back, query and save are all in the results bar")
+        for (left, right) in zip(at, at.dropFirst()) {
+            #expect(right == left + 2 && items[left + 1] == .space, "a space between neighbours keeps them apart")
+        }
+    }
+
+    @Test(.enabled(if: ToolbarGlass.isDrawn))
+    func atRestOnGlassTheResultsQueryHasNoBoxInsideItsCapsule() {
+        let box = ResultsQueryBox()
+        box.updateLayer()
+        #expect(box.layer?.backgroundColor?.alpha ?? 0 == 0, "no fill of its own inside the capsule")
+        #expect(box.layer?.borderWidth == 0, "no outline of its own inside the capsule")
+
+        box.editing = true
+        box.updateLayer()
+        #expect(box.layer?.borderWidth == SearchFieldChrome.ringWidth, "editing, it still rings")
     }
 }

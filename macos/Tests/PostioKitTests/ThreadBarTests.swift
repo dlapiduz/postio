@@ -194,7 +194,7 @@ struct ThreadBarTests {
         let action = FocusRowActionFfi(command: "dismiss_marker", label: "Dismiss")
         let view = FocusMessageViewFfi(
             message: 7, subject: "Harbor API draft v3", position: "Message 1 of 3",
-            labels: [], addLabel: action, fields: [], date: "", marker: nil, dismiss: action,
+            labels: [], addLabel: action, fields: [], date: "", marker: nil, dismiss: action, warning: nil,
             actions: [], more: nil, attachments: [], signed: nil,
             validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
         let walking = MessageHeaderWords(view: view, thread: thread, binding: { _ in nil })

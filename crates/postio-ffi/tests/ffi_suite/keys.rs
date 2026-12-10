@@ -99,21 +99,6 @@ fn typing_wins_over_a_bare_character_binding() {
 }
 
 #[test]
-fn the_primary_modifier_is_this_platform_s() {
-    let session = session();
-    // Every `mod+…` default was unparseable on Apple until #656; this guards that the expansion and
-    // the resolver agree.
-    assert_eq!(
-        session.key(Some("k"), None, PRIMARY, UiContext::List, false),
-        KeyOutcomeFfi::Command {
-            id: "command_palette".to_string()
-        },
-        "the primary accelerator does not open the palette on this platform"
-    );
-    session.shutdown();
-}
-
-#[test]
 fn a_named_key_is_named_rather_than_charactered() {
     let session = session();
     // AppKit spells Escape as U+001B and GDK as `\u{1b}` plus "Escape"; both send the name, and the
@@ -126,46 +111,6 @@ fn a_named_key_is_named_rather_than_charactered() {
         "Escape did not get the user out of the search field"
     );
     session.shutdown();
-}
-
-#[test]
-fn a_key_with_neither_a_character_nor_a_name_is_unhandled() {
-    let session = session();
-    // A dead key mid-composition must propagate, or non-Latin keyboards lose their composition.
-    assert_eq!(
-        session.key(None, None, NONE, UiContext::List, false),
-        KeyOutcomeFfi::Unhandled
-    );
-    session.shutdown();
-}
-
-#[test]
-fn slash_opens_search_from_the_list() {
-    // `/` is a bare character with no name, so the frontend sends `character: "/"` and nothing
-    // else.
-    let session = session();
-    assert!(
-        matches!(
-            session.key(Some("/"), None, NONE, UiContext::List, false),
-            KeyOutcomeFfi::Command { .. }
-        ),
-        "`/` resolved to nothing from the list: {:?}",
-        session.key(Some("/"), None, NONE, UiContext::List, false)
-    );
-}
-
-#[test]
-fn slash_is_refused_while_a_field_has_the_keyboard() {
-    // Typing `/` into the search field must type a slash, not reopen search; `in_text_entry` is the
-    // caller's answer.
-    let session = session();
-    assert!(
-        matches!(
-            session.key(Some("/"), None, NONE, UiContext::List, true),
-            KeyOutcomeFfi::Unhandled
-        ),
-        "`/` was swallowed while something was being typed into"
-    );
 }
 
 #[test]

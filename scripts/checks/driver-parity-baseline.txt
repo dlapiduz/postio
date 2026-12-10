@@ -20,7 +20,6 @@ postio-gtk Input::CaptureFilter
 postio-gtk Input::CaptureProject
 postio-gtk Input::CaptureTyped
 postio-gtk Input::Clock
-postio-gtk Input::ComposerEdited
 postio-gtk Input::ContactPopoverAt
 postio-gtk Input::DigestPoint
 postio-gtk Input::DigestReference
@@ -50,7 +49,6 @@ postio-gtk Intent::Rule
 postio-gtk Intent::RulesList # the rules list is the Mac's through the controller; GTK keeps its own window code until it adopts it
 postio-gtk Intent::SaveDraft
 postio-gtk Intent::SyncLabel
-postio-tui Input::Accounts
 postio-tui Input::ArchiveDigest
 postio-tui Input::AtTop
 postio-tui Input::BarRoom
@@ -65,7 +63,8 @@ postio-tui Input::CalendarPickDay # the terminal keeps Agenda, its only view; gr
 postio-tui Input::CalendarReminderSet # the terminal's Calendars pane reads; showing and defaults are set in the window (specs/017 T036)
 postio-tui Input::CalendarShownSet # the terminal's Calendars pane reads; showing and defaults are set in the window (specs/017 T036)
 postio-tui Input::CalendarWidth # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
-postio-tui Input::Config
+postio-tui Input::CalendarsTurnOff # the terminal has no Calendars pane (specs/017 T036)
+postio-tui Input::ConflictPick # the terminal has no pointer
 postio-tui Input::ContactArrival
 postio-tui Input::ContactCardSwitch
 postio-tui Input::ContactEditChange
@@ -80,30 +79,27 @@ postio-tui Input::ContactsSuggestion
 postio-tui Input::ContactsTab
 postio-tui Input::DatePreset
 postio-tui Input::DateWords
-postio-tui Input::Event
+postio-tui Input::EventEditorNextOffer # the terminal has Agenda's editor, not the grids' move prompt (spec 017 Q9)
 postio-tui Input::FileCopyDone
 postio-tui Input::FilteredPick
 postio-tui Input::OpenLink
 postio-tui Input::Outline
-postio-tui Input::Pick
-postio-tui Input::Point
 postio-tui Input::PopoverDone
 postio-tui Input::PopoverFilter
 postio-tui Input::PopoverToggle
 postio-tui Input::Post
 postio-tui Input::QuickAddNextCalendar # the terminal keeps the editor for c (specs/017 D5)
 postio-tui Input::QuickAddTyped # the terminal keeps the editor for c (specs/017 D5)
+postio-tui Input::ReminderOpened # a terminal's desktop notification carries no buttons, so it says the reminder only
+postio-tui Input::ReminderSnoozed # a terminal's desktop notification carries no buttons, so it says the reminder only
 postio-tui Input::ResultsOrder
 postio-tui Input::RulesPoint # the terminal has its own rules screen (app/rules.rs)
-postio-tui Input::SavedSearches
 postio-tui Input::SearchExclude
 postio-tui Input::SearchForget
 postio-tui Input::SearchPopover
-postio-tui Input::SearchSaved
-postio-tui Input::SendQueued
 postio-tui Input::ThreadBarMoreClicked
 postio-tui Input::ThreadMenuPick
-postio-tui Input::Timer
+postio-tui Input::TranslateReply # no translator in the terminal (spec 018 T040)
 postio-tui Input::Verb
 postio-tui Input::WindowFocused # the terminal has one screen, so Calendar never pops out of it (spec 017 D12)
 postio-tui Intent::AddMailAccount # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
@@ -111,6 +107,7 @@ postio-tui Intent::Banner
 postio-tui Intent::CalendarAccounts # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
 postio-tui Intent::CalendarScreen # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Intent::CalendarWindow # the terminal has one screen, so Calendar never pops out of it (spec 017 D12)
+postio-tui Intent::CatchUp # the terminal app does not draw the brief yet
 postio-tui Intent::ComposerWindow # a terminal has no second window; its full-screen composer is its own toggle (#2241)
 postio-tui Intent::ContactEdit
 postio-tui Intent::ContactMerge
@@ -126,9 +123,11 @@ postio-tui Intent::Footer
 postio-tui Intent::KeyboardHome
 postio-tui Intent::ListToTop
 postio-tui Intent::Mailto # the terminal's Agenda has no E; email_attendees is graphical (specs/017 D4)
+postio-tui Intent::Offer # the terminal has no notice on the open message (specs/018 T045, T046)
 postio-tui Intent::OpenSettings # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
 postio-tui Intent::Outline
 postio-tui Intent::OutlineFocusFilter
+postio-tui Intent::Passage # the terminal reader has no passage to scroll to (spec 020 T018)
 postio-tui Intent::Place
 postio-tui Intent::PresentWindow # the terminal has one screen, so Calendar never pops out of it (spec 017 D12)
 postio-tui Intent::Print # the terminal has no print path in v1; it prints with the terminal's own tools
@@ -141,10 +140,9 @@ postio-tui Intent::Skeleton # the terminal draws neither the empty page nor the 
 postio-tui Intent::Splice
 postio-tui Intent::SyncLabel
 postio-tui Intent::ThreadMenu
+postio-tui Intent::Translate # no translator in the terminal (spec 018 T040)
+postio-tui Intent::TranslateReplyWanted # no translator in the terminal (spec 018 T040)
+postio-tui Intent::TranslationCleared # no translator in the terminal (spec 018 T040)
 postio-tui Intent::Unsplice
+postio-tui Intent::WarningDismissed # the terminal draws the flagged sentence and has no dismissal of its own yet (spec 018 T048)
 postio-tui Intent::WriteTo
-postio-tui Input::CalendarsTurnOff # the terminal has no Calendars pane (specs/017 T036)
-postio-tui Input::ConflictPick # the terminal has no pointer
-postio-tui Input::ReminderOpened # a terminal's desktop notification carries no buttons, so it says the reminder only
-postio-tui Input::ReminderSnoozed # a terminal's desktop notification carries no buttons, so it says the reminder only
-postio-tui Input::EventEditorNextOffer # the terminal has Agenda's editor, not the grids' move prompt (spec 017 Q9)

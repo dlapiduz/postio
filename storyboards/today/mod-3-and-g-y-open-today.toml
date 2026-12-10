@@ -1,0 +1,43 @@
+# Today is the third section beside Mail and Calendar: `mod+3` and `g y` open
+# it from the list, Escape and `mod+1` go back to Mail with the list as it
+# was, and `mod+2` crosses to Calendar without stopping in Mail.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/020-today D1" }
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+id      = "opened"
+key     = "mod+3"
+check   = { view = "today" }
+expect  = "Today replaces the list: Needs you and Calendar, under a switcher where only the third segment, Today, is selected: Mail and Calendar have no ground and no ring."
+
+[[step]]
+key     = "Escape"
+check   = { view = "list", cursor.index = 0 }
+expect  = "Mail is back with the cursor on the row it had."
+
+[[step]]
+key     = "g"
+
+[[step]]
+key     = "y"
+check   = { view = "today" }
+expect  = "The same Today as with mod+3."
+
+[[step]]
+key     = "mod+2"
+check   = { view = "calendar" }
+expect  = "Calendar replaces Today directly; the switcher's second segment is selected."
+
+[[step]]
+key     = "mod+3"
+check   = { view = "today" }
+expect  = "Today again, in place of Calendar."
+
+[[step]]
+key     = "mod+1"
+check   = { view = "list" }
+expect  = "Mail is back."

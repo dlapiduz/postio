@@ -8,6 +8,7 @@ mod a11y_sweep;
 mod across_apps;
 mod add_account_running;
 mod archive_frames;
+mod attachment_summary;
 mod bar;
 mod body_lands;
 mod buttons;
@@ -22,6 +23,8 @@ mod compose;
 mod compose_counts;
 mod compose_detach;
 mod compose_layout;
+mod compose_subject;
+mod compose_suggestion;
 mod contacts;
 mod corrections;
 mod cursor;
@@ -48,6 +51,7 @@ mod hit_composer;
 mod hostile_mail;
 mod icon_buttons;
 mod idle_passes;
+mod image_description;
 mod input_method;
 mod invitations;
 mod keyboard_home;
@@ -113,13 +117,17 @@ mod storyboard_determinism;
 mod storyboards;
 mod support;
 mod surfaced;
+mod thread_summary;
 mod threads;
 mod times;
+mod today;
+mod translate;
 mod treatments;
 mod unsubscribe;
 mod validation_code;
 mod view_source;
 mod visible_window;
+mod watching;
 mod window_controls;
 mod window_state;
 mod window_teardown;
@@ -333,6 +341,30 @@ const CASES: &[(&str, fn())] = &[
         calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back as fn(),
     ),
     (
+        "today::mod_3_shows_today_with_its_parts_and_escape_goes_back_to_mail",
+        today::mod_3_shows_today_with_its_parts_and_escape_goes_back_to_mail as fn(),
+    ),
+    (
+        "today::a_message_opened_from_today_has_the_readers_footer_not_todays",
+        today::a_message_opened_from_today_has_the_readers_footer_not_todays as fn(),
+    ),
+    (
+        "today::a_message_opened_from_today_is_titled_for_itself_not_for_the_mail_cursor",
+        today::a_message_opened_from_today_is_titled_for_itself_not_for_the_mail_cursor as fn(),
+    ),
+    (
+        "today::todays_footer_draws_keys_as_mail_does_not_as_names",
+        today::todays_footer_draws_keys_as_mail_does_not_as_names as fn(),
+    ),
+    (
+        "today::the_row_under_the_cursor_keeps_the_next_row_in_view",
+        today::the_row_under_the_cursor_keeps_the_next_row_in_view as fn(),
+    ),
+    (
+        "today::escape_from_a_message_opened_on_today_returns_the_keyboard_to_todays_rows",
+        today::escape_from_a_message_opened_on_today_returns_the_keyboard_to_todays_rows as fn(),
+    ),
+    (
         "calendar::g_e_opens_plan_on_the_next_event_and_return_and_escape_walk_back_home",
         calendar::g_e_opens_plan_on_the_next_event_and_return_and_escape_walk_back_home as fn(),
     ),
@@ -350,6 +382,11 @@ const CASES: &[(&str, fn())] = &[
         contacts::ctrl_e_edits_escape_arms_before_it_discards_and_ctrl_s_saves as fn(),
     ),
     (
+        "thread_summary::the_card_draws_each_state_as_plain_text_and_hides_when_there_is_none",
+        thread_summary::the_card_draws_each_state_as_plain_text_and_hides_when_there_is_none
+            as fn(),
+    ),
+    (
         "printing::ctrl_p_prints_the_row_s_conversation",
         printing::ctrl_p_prints_the_row_s_conversation as fn(),
     ),
@@ -362,6 +399,36 @@ const CASES: &[(&str, fn())] = &[
         "contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows",
         contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows
             as fn(),
+    ),
+    (
+        "compose_subject::a_suggested_subject_stays_outside_the_draft_until_tab_and_tab_is_one_undo_step",
+        compose_subject::a_suggested_subject_stays_outside_the_draft_until_tab_and_tab_is_one_undo_step
+            as fn(),
+    ),
+    (
+        "compose_subject::a_note_about_the_draft_is_a_quiet_line_that_goes_when_cleared_and_blocks_nothing",
+        compose_subject::a_note_about_the_draft_is_a_quiet_line_that_goes_when_cleared_and_blocks_nothing
+            as fn(),
+    ),
+    (
+        "compose_suggestion::a_suggested_reply_waits_above_the_draft_and_tab_puts_it_in_as_one_undo_step",
+        compose_suggestion::a_suggested_reply_waits_above_the_draft_and_tab_puts_it_in_as_one_undo_step as fn(),
+    ),
+    (
+        "compose_suggestion::short_answers_are_a_button_each_and_pressing_one_puts_that_one_in",
+        compose_suggestion::short_answers_are_a_button_each_and_pressing_one_puts_that_one_in as fn(),
+    ),
+    (
+        "compose_suggestion::a_rewrite_names_its_style_and_tab_replaces_what_was_written",
+        compose_suggestion::a_rewrite_names_its_style_and_tab_replaces_what_was_written as fn(),
+    ),
+    (
+        "compose_subject::escape_dismisses_a_suggested_subject_and_leaves_the_composer_open",
+        compose_subject::escape_dismisses_a_suggested_subject_and_leaves_the_composer_open as fn(),
+    ),
+    (
+        "compose_subject::a_suggestion_that_the_person_types_over_is_no_longer_offered",
+        compose_subject::a_suggestion_that_the_person_types_over_is_no_longer_offered as fn(),
     ),
     (
         "compose_counts::autosave_writes_off_the_main_thread_and_keeps_one_row",
@@ -503,6 +570,14 @@ const CASES: &[(&str, fn())] = &[
         hit_composer::replying_from_a_hit_leaves_the_composer_clear_of_the_search_bar as fn(),
     ),
     (
+        "translate::translate_shows_the_words_marked_and_escape_gives_the_original_back",
+        translate::translate_shows_the_words_marked_and_escape_gives_the_original_back as fn(),
+    ),
+    (
+        "translate::without_a_translator_t_does_nothing",
+        translate::without_a_translator_t_does_nothing as fn(),
+    ),
+    (
         "body_lands::a_body_that_lands_while_its_message_is_open_is_drawn_in_place",
         body_lands::a_body_that_lands_while_its_message_is_open_is_drawn_in_place as fn(),
     ),
@@ -612,6 +687,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "compose_layout::the_dialog_follows_the_message_dialogs_size_rule",
         compose_layout::the_dialog_follows_the_message_dialogs_size_rule as fn(),
+    ),
+    (
+        "compose_layout::a_long_body_scrolls_under_the_bars_with_the_caret_in_view",
+        compose_layout::a_long_body_scrolls_under_the_bars_with_the_caret_in_view as fn(),
     ),
     (
         "dropdown::escape_gives_the_keyboard_back_to_the_cursor_row",
@@ -803,6 +882,10 @@ const CASES: &[(&str, fn())] = &[
         filtered::g_f_lists_filtered_mail_and_its_number_keys_narrow_it as fn(),
     ),
     (
+        "filtered::restoring_a_row_leaves_the_ring_on_the_row_that_moved_up",
+        filtered::restoring_a_row_leaves_the_ring_on_the_row_that_moved_up as fn(),
+    ),
+    (
         "digest::enter_opens_a_digest_and_e_archives_all_of_it",
         digest::enter_opens_a_digest_and_e_archives_all_of_it as fn(),
     ),
@@ -911,6 +994,10 @@ const CASES: &[(&str, fn())] = &[
         marker_card::a_notice_s_card_draws_its_chip_in_the_secondary_ink as fn(),
     ),
     (
+        "marker_card::a_passage_the_model_quotes_is_highlighted_in_a_message_with_no_marker",
+        marker_card::a_passage_the_model_quotes_is_highlighted_in_a_message_with_no_marker as fn(),
+    ),
+    (
         "marker_card::the_card_dismisses_its_marker",
         marker_card::the_card_dismisses_its_marker as fn(),
     ),
@@ -978,6 +1065,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "open_choice::o_offers_the_links_and_parts_and_opens_only_what_is_chosen",
         open_choice::o_offers_the_links_and_parts_and_opens_only_what_is_chosen as fn(),
+    ),
+    (
+        "watching::a_warning_stands_over_the_message_and_dismissing_it_takes_it_away",
+        watching::a_warning_stands_over_the_message_and_dismissing_it_takes_it_away as fn(),
     ),
     (
         "view_source::v_opens_the_source_on_verification_and_the_digits_pick_its_tabs",
@@ -1361,6 +1452,36 @@ const CASES: &[(&str, fn())] = &[
         registry_parity::every_offered_command_that_is_whole_reaches_a_handler as fn(),
     ),
     (
+        "image_description::the_chooser_offers_describe_on_a_picture_only_where_the_model_sees",
+        image_description::the_chooser_offers_describe_on_a_picture_only_where_the_model_sees
+            as fn(),
+    ),
+    (
+        "image_description::a_picture_is_described_not_summarised_and_a_document_the_other_way_round",
+        image_description::a_picture_is_described_not_summarised_and_a_document_the_other_way_round as fn(),
+    ),
+    (
+        "image_description::pressing_describe_with_nothing_to_say_tells_the_person_so",
+        image_description::pressing_describe_with_nothing_to_say_tells_the_person_so as fn(),
+    ),
+    (
+        "image_description::a_description_is_drawn_as_plain_characters",
+        image_description::a_description_is_drawn_as_plain_characters as fn(),
+    ),
+    (
+        "attachment_summary::the_chooser_offers_whats_in_it_only_while_its_switch_has_a_model_behind_it",
+        attachment_summary::the_chooser_offers_whats_in_it_only_while_its_switch_has_a_model_behind_it
+            as fn(),
+    ),
+    (
+        "attachment_summary::pressing_it_with_nothing_to_say_tells_the_person_so",
+        attachment_summary::pressing_it_with_nothing_to_say_tells_the_person_so as fn(),
+    ),
+    (
+        "attachment_summary::a_summary_lists_each_statement_with_the_page_it_came_from",
+        attachment_summary::a_summary_lists_each_statement_with_the_page_it_came_from as fn(),
+    ),
+    (
         "save_attachments::save_in_the_chooser_writes_the_part_where_the_person_chose",
         save_attachments::save_in_the_chooser_writes_the_part_where_the_person_chose as fn(),
     ),
@@ -1432,6 +1553,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "rows::the_inbox_opens_with_its_first_heading_on_screen",
         rows::the_inbox_opens_with_its_first_heading_on_screen as fn(),
+    ),
+    (
+        "shot::the_top_bar_leaves_room_at_960_for_a_wider_font",
+        shot::the_top_bar_leaves_room_at_960_for_a_wider_font as fn(),
     ),
     (
         "shot::screen_01_is_written_as_a_png",
@@ -1614,6 +1739,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "settings::every_section_focus_shows_is_reachable_and_appearance_is_not",
         settings::every_section_focus_shows_is_reachable_and_appearance_is_not as fn(),
+    ),
+    (
+        "settings::the_model_pane_reads_at_a_glance",
+        settings::the_model_pane_reads_at_a_glance as fn(),
     ),
     (
         "settings::the_signature_editor_has_the_keyboard_and_says_what_it_is",

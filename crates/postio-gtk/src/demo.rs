@@ -99,6 +99,10 @@ pub fn start(
         let store = store.clone();
         async move {
             let result = async {
+                let connection = store.connect().await?;
+                postio_storage::repository::SettingsRepository::new(&connection)
+                    .set("catch_up_mark", postio_demo::AWAY_SINCE)
+                    .await?;
                 postio_session::index_local_bodies(&store).await?;
                 postio_session::index_local_attachments(&store, &files).await
             }
@@ -114,6 +118,7 @@ pub fn start(
     window.set_default_size(size.0, size.1);
     window.present();
     host.read_config_at(config_path.to_path_buf());
+    crate::startup::use_model_transport(std::sync::Arc::new(scripted_model()));
     let session = crate::startup::adopt_at(&window, host, &config, Some(config_path));
     Ok(Started {
         window,
@@ -123,6 +128,59 @@ pub fn start(
         store,
         _blobs: blobs_dir,
         kept: Vec::new(),
+    })
+}
+
+pub const DEMO_MODEL: &str = "\n[focus.model]\nendpoint = \"http://127.0.0.1:1/v1\"\nmodel = \"demo\"\n\
+needs_action = false\ndigest_summary = false\nlike_this = false\nvision = true\n";
+
+static MEANING_HELD: (std::sync::Mutex<bool>, std::sync::Condvar) =
+    (std::sync::Mutex::new(false), std::sync::Condvar::new());
+
+/// The demo's query embedder answers only once released, so a storyboard films the words first.
+pub fn hold_meaning() {
+    *MEANING_HELD.0.lock().expect("never poisoned") = true;
+}
+
+pub fn release_meaning() {
+    *MEANING_HELD.0.lock().expect("never poisoned") = false;
+    MEANING_HELD.1.notify_all();
+}
+
+fn scripted_model() -> postio_ai::fake::FakeRuntime {
+    use postio_ai::fake::{FakeRuntime, Reply};
+    FakeRuntime::new(|request| {
+        if request.path.ends_with("/embeddings") {
+            let held = MEANING_HELD.0.lock().expect("never poisoned");
+            drop(
+                MEANING_HELD
+                    .1
+                    .wait_while(held, |held| *held)
+                    .expect("never poisoned"),
+            );
+            let words = request.body["input"].as_str().unwrap_or_default();
+            return Reply::Embedding(postio_demo::meaning_of_words(words));
+        }
+        let data = request.data();
+        let data = data.strip_prefix("<<<").map_or(data, |fenced| {
+            let inside = fenced.split_once('\n').map_or("", |(_, rest)| rest);
+            inside.rsplit_once('\n').map_or(inside, |(body, _)| body)
+        });
+        if let Some(words) = data
+            .strip_prefix("Words: ")
+            .and_then(|rest| rest.lines().next())
+        {
+            let query = if words.contains("missed") {
+                "is:unread"
+            } else {
+                ""
+            };
+            return Reply::content(serde_json::json!({ "query": query }).to_string());
+        }
+        match postio_demo::scripted_statements(data) {
+            Some(answer) => Reply::content(answer),
+            None => Reply::Status(400),
+        }
     })
 }
 

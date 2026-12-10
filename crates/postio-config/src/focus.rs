@@ -330,16 +330,60 @@ impl DigestRule {
 }
 
 impl FocusConfig {
+    pub fn text_recognition(&self) -> bool {
+        self.model
+            .as_ref()
+            .is_some_and(|model| model.text_recognition)
+    }
+
+    /// A runtime says whether its model takes images; the system model is asked, so it is offered.
+    pub fn describes_images(&self) -> bool {
+        match self.model_for(crate::model::ModelFeature::ImageDescription) {
+            Some(crate::model::ModelSource::Runtime { .. }) => self.vision(),
+            Some(crate::model::ModelSource::System) => true,
+            None => false,
+        }
+    }
+
+    pub fn vision(&self) -> bool {
+        self.model.as_ref().is_some_and(|model| model.vision)
+    }
+
+    pub fn transcription(&self) -> bool {
+        self.model.as_ref().is_some_and(|model| model.transcription)
+    }
+
     /// Reading it connects to nothing and looks nothing up.
     pub fn model_for(
         &self,
         feature: crate::model::ModelFeature,
-    ) -> Option<(crate::model::ModelEndpoint, &str)> {
+    ) -> Option<crate::model::ModelSource<'_>> {
         let model = self.model.as_ref()?;
         if !model.switched_on(feature) {
             return None;
         }
         model.usable().ok()
+    }
+
+    /// `model_for`, unless the account's own switch is off.
+    pub fn model_for_account(
+        &self,
+        feature: crate::model::ModelFeature,
+        account: &str,
+    ) -> Option<crate::model::ModelSource<'_>> {
+        let model = self.model.as_ref()?;
+        if !model.switched_on_for(feature, account) {
+            return None;
+        }
+        model.usable().ok()
+    }
+
+    pub fn embedding(&self) -> Option<(crate::model::ModelEndpoint, &str)> {
+        self.model.as_ref()?.embedding()
+    }
+
+    pub fn embedding_source(&self) -> Option<crate::model::ModelSource<'_>> {
+        self.model.as_ref()?.embedding_source()
     }
 
     /// A rule validation reports is left out and the others still apply (ADR 0008 Q6). Whether each

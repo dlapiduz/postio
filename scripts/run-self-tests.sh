@@ -36,8 +36,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DIR="$HERE/tests"
-# `-P4`: several self-tests build a cargo sandbox, and .cargo/config.toml pins two jobs per cargo.
-JOBS=4
+# Default to available cores capped at 8; several self-tests build a cargo sandbox.
+CPUS=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+JOBS=$(( CPUS > 8 ? 8 : CPUS ))
 LOGS=""
 SKIP=()
 

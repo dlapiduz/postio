@@ -203,6 +203,10 @@ commands! {
         message: Option<MessageId> = None,
     } => "view_source",
     Print => "print",
+    TranslateMessage => "translate_message",
+    SummariseThread => "summarise_thread",
+    CatchMeUp => "catch_me_up",
+    ShowModelInput => "show_model_input",
     OpenAttachmentOrLink {
         message: Option<MessageId> = None,
     } => "open_attachment_or_link",
@@ -212,6 +216,15 @@ commands! {
         target: MessageTarget = MessageTarget::Selection,
         dismissed: bool = true,
     } => "dismiss_marker",
+    DismissOrder {
+        order: postio_model::OrderId = postio_model::OrderId::new(0),
+        dismissed: bool = true,
+    } => "dismiss_order",
+    DismissBill {
+        message: MessageId = MessageId::new(0),
+        dismissed: bool = true,
+    } => "dismiss_bill",
+    DismissWarning => "dismiss_warning",
     MoreActions => "more_actions",
     ToggleReadingPane => "toggle_reading_pane",
 
@@ -296,6 +309,7 @@ commands! {
     BulletList => "bullet_list",
     NumberedList => "numbered_list",
     InsertLink => "insert_link",
+    SuggestSubject => "suggest_subject",
     QuoteBlock => "quote_block",
     Strikethrough => "strikethrough",
     InlineCode => "inline_code",
@@ -466,6 +480,18 @@ commands! {
         message: Option<MessageId> = None,
     } => "digest_like_this",
 
+    EventFromMessage => "event_from_message",
+    ContactFromSignature => "contact_from_signature",
+    AcceptOffer => "accept_offer",
+    SuggestReply => "suggest_reply",
+    RewriteShorter => "rewrite_shorter",
+    RewriteFriendlier => "rewrite_friendlier",
+    RewriteFormal => "rewrite_formal",
+    FixGrammar => "fix_grammar",
+    TranslateReply => "translate_reply",
+    UseSuggestion => "use_suggestion",
+    DismissSuggestion => "dismiss_suggestion",
+
     OpenContacts => "open_contacts",
     ContactPopover {
         address: Option<String> = None,
@@ -575,6 +601,7 @@ commands! {
     CalendarNext => "calendar_next",
     CalendarToday => "calendar_today",
     GoToMail => "go_to_mail",
+    GoToToday => "go_to_today",
     CalendarDay => "calendar_day",
     CalendarPlan => "calendar_plan",
     CalendarWeek => "calendar_week",

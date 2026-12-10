@@ -587,6 +587,42 @@ fn a_late_read_does_not_undo_the_arrow_pressed_after_it_was_asked() {
 }
 
 #[test]
+fn a_read_of_the_first_arrow_s_write_does_not_undo_the_second() {
+    let mut focus = ready();
+    let _ = open(&mut focus, None);
+    let _ = run(&mut focus, CommandId::ContactArrivalNext);
+    let _ = run(&mut focus, CommandId::ContactArrivalNext);
+    let effects = focus.handle(Input::Event(postio_core::Event::ContactsChanged {
+        names_changed: false,
+    }));
+    let [(ticket, Request::ContactGlance { stamp, .. })] = asks(&effects)[..] else {
+        panic!("the change is read again: {effects:?}");
+    };
+    let effects = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ContactGlance {
+                stamp,
+                glance: Ok(Some(Box::new(ada(Some(ContactArrival::Digest))))),
+            },
+        ),
+        &List,
+    );
+    assert_eq!(
+        on(&drawn(&effects).expect("the read is drawn")),
+        ["Filtered out"],
+        "the second arrow's choice stays"
+    );
+    let effects = run(&mut focus, CommandId::ContactArrivalNext);
+    assert!(
+        asks(&effects)
+            .iter()
+            .any(|(_, request)| matches!(request, Request::Post(Command::BlockSweep { .. }))),
+        "the third arrow reaches Blocked: {effects:?}"
+    );
+}
+
+#[test]
 fn undo_over_the_popover_is_the_apps_undo_and_not_swallowed() {
     // The arrival just chosen has a toast whose Undo is this key; the popover
     // is not what undoes it, the app's stack is.

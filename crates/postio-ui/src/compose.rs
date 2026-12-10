@@ -23,9 +23,94 @@ mod tests {
     fn plain_says_it_is_flowed_rather_than_just_plain() {
         assert_eq!(outgoing_shape(false), "text/plain, format=flowed");
     }
+
+    #[test]
+    fn a_screen_reader_hears_the_offered_subject_and_then_its_keys() {
+        assert_eq!(
+            subject_offer_spoken("Slides for Thursday", "a-small-model"),
+            "Slides for Thursday. Suggestion from a-small-model \u{b7} Tab use \u{b7} Esc dismiss"
+        );
+    }
 }
 
+pub const REWRITE_NEEDS_A_MODEL: &str =
+    "A rewrite needs a model: turn rewrite on under [focus.model] in config.toml";
+
+pub const NOTHING_TO_REWRITE: &str = "Nothing written to rewrite";
+
+pub const NOTHING_TO_CHANGE: &str = "Nothing to change";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum RewriteStyle {
+    Shorter,
+    Friendlier,
+    MoreFormal,
+    Grammar,
+}
+
+impl RewriteStyle {
+    pub fn title(self) -> &'static str {
+        match self {
+            RewriteStyle::Shorter => "Shorter",
+            RewriteStyle::Friendlier => "Friendlier",
+            RewriteStyle::MoreFormal => "More formal",
+            RewriteStyle::Grammar => "Spelling and grammar",
+        }
+    }
+}
+
+/// What `Tab` takes out of the document when it puts a suggestion in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Replacing {
+    Nothing,
+    Selection,
+    Draft,
+}
+
+/// Each choice is the paragraphs of one offer: a reply, a short answer or a rewrite.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suggested {
+    pub title: String,
+    pub choices: Vec<Vec<String>>,
+    pub replacing: Replacing,
+}
+
+pub const SUGGEST_NEEDS_A_MODEL: &str =
+    "A suggested reply needs a model: turn reply_suggestion on under [focus.model] in config.toml";
+
+pub const SUGGESTION_TITLE: &str = "Suggested reply";
+
+pub const USE_SUGGESTION: &str = "Use it";
+
+pub const DISMISS_SUGGESTION: &str = "Dismiss";
+
+pub const NO_SUGGESTION: &str = "No suggestion for this one";
+
 pub const NO_REMOTE_IMAGE: &str = "There's no image to download in this message";
+
+pub const WRITE_FIRST: &str = "Write the message first; a subject is suggested from its body";
+
+pub const NO_SUBJECT: &str = "The model had no subject to suggest";
+
+pub fn attachment_missing(sentence: &str) -> String {
+    format!("You mention an attachment (\u{201c}{sentence}\u{201d}) but none is attached")
+}
+
+pub fn question_unanswered(question: &str) -> String {
+    format!("Not yet answered: \u{201c}{question}\u{201d}")
+}
+
+pub const YOUR_MODEL: &str = "your model";
+
+/// What sits beside a suggestion that is not yet text: where it came from and the two keys.
+pub fn suggestion_keys(source: &str) -> String {
+    format!("Suggestion from {source} \u{b7} Tab use \u{b7} Esc dismiss")
+}
+
+/// The subject offer as one sentence for a screen reader.
+pub fn subject_offer_spoken(subject: &str, source: &str) -> String {
+    format!("{subject}. {}", suggestion_keys(source))
+}
 
 pub const NOT_ATTACHED_YET: &str = "Not attached yet";
 
@@ -436,6 +521,10 @@ fn counted(draft: &postio_model::Draft, kind: &str) -> String {
 
 fn written_words(text: &str) -> usize {
     use postio_model::signature::split;
+    let forwarded = std::iter::once(0)
+        .chain(text.match_indices('\n').map(|(at, _)| at + 1))
+        .find(|&at| text[at..].starts_with(postio_body::forward::MARKER));
+    let text = &text[..forwarded.unwrap_or(text.len())];
     let above_a_signature_below = split(text).0;
     let unquoted = fold_quote(above_a_signature_below).map(|fold| fold.written);
     let written = split(unquoted.as_deref().unwrap_or(above_a_signature_below)).0;
@@ -537,6 +626,21 @@ pub struct QuoteFold {
     pub written: String,
     pub quote: String,
     pub summary: String,
+}
+
+/// What a folded reply quote says of the lines it holds back (`lines` > 0).
+pub fn quote_fold_notice(lines: usize) -> String {
+    match lines {
+        1 => "1 more quoted line".to_owned(),
+        lines => format!("{lines} more quoted lines"),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_folded_quote_counts_its_lines_in_words() {
+    assert_eq!(quote_fold_notice(1), "1 more quoted line");
+    assert_eq!(quote_fold_notice(6), "6 more quoted lines");
 }
 
 /// `None` for a body that ends in no quote.
@@ -1010,6 +1114,37 @@ mod frame_tests {
     }
 
     #[test]
+    fn a_reply_to_a_long_message_counts_none_of_the_quote_as_written() {
+        let source = postio_body::quote_of(
+            None,
+            "Hi Grace,\n\nTwo open points.\n\n1. The timeout is 40 s.\n2. Spares are on order.\n\nFinal answer needs (2).",
+            "q1",
+        );
+        let reply = postio_body::quoted_reply(&source, "On Monday, Ada wrote:");
+        let mut draft = Draft::new(AccountId::UNASSIGNED);
+        draft.body = postio_body::message_body(&reply);
+        assert_eq!(summary(&draft), "Rich text \u{b7} 0 words");
+    }
+
+    #[test]
+    fn a_forward_counts_only_what_was_written_above_it() {
+        let mut draft = Draft::new(AccountId::UNASSIGNED);
+        draft.body = postio_model::MessageBody {
+            text: Some(
+                "Worth a look.\n\n---------- Forwarded message ---------\nFrom: Ada <ada@example.com>\n\nThe draft is attached."
+                    .to_owned(),
+            ),
+            html: None,
+        };
+        assert_eq!(summary(&draft), "Plain text \u{b7} 3 words");
+        draft.body.text = Some(
+            "---------- Forwarded messages ----------\nAda Ruiz \u{b7} 2026-05-28 16:09\n\nHere is the first cut."
+                .to_owned(),
+        );
+        assert_eq!(summary(&draft), "Plain text \u{b7} 0 words");
+    }
+
+    #[test]
     fn a_message_without_its_body_says_it_is_not_quoted() {
         use postio_model::{BodyState, Message};
         let mut source = Message::new(
@@ -1147,4 +1282,25 @@ mod frame_tests {
         assert_eq!(kept_note(Some("g d")), "Draft saved to Drafts (g d)");
         assert_eq!(kept_note(None), "Draft saved to Drafts");
     }
+}
+
+pub const NOTHING_TO_TRANSLATE: &str = "Write your reply first, then translate it";
+pub const ALREADY_IN_THREADS_LANGUAGE: &str = "Your reply is already in the thread's language";
+pub const THREADS_LANGUAGE_UNKNOWN: &str = "Postio cannot tell which language this thread is in";
+pub const REPLY_NOT_TRANSLATED: &str = "Your reply could not be translated";
+
+pub fn translated_reply_title(into: &str) -> String {
+    format!(
+        "Your reply in {} \u{b7} translated on this computer",
+        crate::translation::language_name(into)
+    )
+}
+
+pub fn pair_not_installed(from: &str, to: &str) -> String {
+    use crate::translation::language_name;
+    format!(
+        "{} to {} is not installed on this computer",
+        language_name(from),
+        language_name(to)
+    )
 }

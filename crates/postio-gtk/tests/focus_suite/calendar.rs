@@ -543,6 +543,12 @@ pub fn shift_c_opens_the_calendars_popover_and_a_digit_hides_that_calendar() {
             "the bar says how many calendars are shown: {:?}",
             view.grid().calendars_said()
         );
+        assert!(
+            crate::settle_until(async || view.grid().titles_said().contains(&"Next up".to_owned()))
+                .await,
+            "the grid has its events before a calendar is hidden: {:?}",
+            view.grid().titles_said()
+        );
 
         support::press(&window, "C", gtk::gdk::ModifierType::SHIFT_MASK);
         assert!(

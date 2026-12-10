@@ -176,19 +176,14 @@ mod tests {
         recorder
             .for_account(account)
             .record(event("imap.example.com"));
+        // `shutdown` drains the channel and joins the writer thread, so the commit has landed.
+        recorder.shutdown();
 
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        let rows = loop {
-            let connection = database.connect().await.expect("checkout");
-            let rows = EgressLogRepository::new(&connection)
-                .recent(10)
-                .await
-                .expect("recent");
-            if !rows.is_empty() || std::time::Instant::now() > deadline {
-                break rows;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        };
+        let connection = database.connect().await.expect("checkout");
+        let rows = EgressLogRepository::new(&connection)
+            .recent(10)
+            .await
+            .expect("recent");
 
         assert_eq!(rows.len(), 1, "the event crossed the channel and the store");
         assert_eq!(rows[0].host, "imap.example.com");
@@ -204,7 +199,6 @@ mod tests {
         let database = test_support::memory().await;
         let recorder = EgressRecorder::start(database);
         recorder.record(event("imap.example.com"));
-        std::thread::sleep(std::time::Duration::from_millis(20));
 
         recorder.shutdown();
 

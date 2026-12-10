@@ -24,70 +24,34 @@ pub struct ExternalContactFfi {
     pub address: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ContactKindFfi {
-    Person,
-    Company,
-    List,
-    Newsletter,
-    Automated,
-}
-
-impl From<postio_model::ContactKind> for ContactKindFfi {
-    fn from(kind: postio_model::ContactKind) -> Self {
-        match kind {
-            postio_model::ContactKind::Person => Self::Person,
-            postio_model::ContactKind::Company => Self::Company,
-            postio_model::ContactKind::List => Self::List,
-            postio_model::ContactKind::Newsletter => Self::Newsletter,
-            postio_model::ContactKind::Automated => Self::Automated,
-        }
+ffi_enum! {
+    pub enum ContactKindFfi <-> postio_model::ContactKind {
+        Person,
+        Company,
+        List,
+        Newsletter,
+        Automated,
     }
 }
 
-impl From<ContactKindFfi> for postio_model::ContactKind {
-    fn from(kind: ContactKindFfi) -> Self {
-        match kind {
-            ContactKindFfi::Person => Self::Person,
-            ContactKindFfi::Company => Self::Company,
-            ContactKindFfi::List => Self::List,
-            ContactKindFfi::Newsletter => Self::Newsletter,
-            ContactKindFfi::Automated => Self::Automated,
-        }
-    }
-}
-
-/// A person, as the card and the popover draw them; every word is made in Rust
-/// (`Contact::shown_as`).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ContactFfi {
-    pub id: i64,
-    /// The name in the style the person asked for, else what the mail called
-    /// them, else the preferred address.
-    pub name: String,
-    pub kind: ContactKindFfi,
-    pub saved: bool,
-    /// Every address they own, the preferred one first.
-    pub addresses: Vec<String>,
-    pub times_seen: u32,
-    pub written: u32,
-}
-
-impl From<&Contact> for ContactFfi {
-    fn from(person: &Contact) -> Self {
-        Self {
-            id: person.id.get(),
-            name: person.shown_as().into_owned(),
-            kind: person.kind.into(),
-            saved: person.is_saved(),
-            addresses: person
-                .addresses
-                .iter()
-                .map(|a| a.address.address.clone())
-                .collect(),
-            times_seen: person.times_seen,
-            written: person.written,
-        }
+ffi_record! {
+    /// A person, as the card and the popover draw them; every word is made in Rust
+    /// (`Contact::shown_as`).
+    pub struct ContactFfi from (person: &Contact) {
+        pub id: i64 => id,
+        /// The name in the style the person asked for, else what the mail called
+        /// them, else the preferred address.
+        pub name: String = person.shown_as().into_owned(),
+        pub kind: ContactKindFfi => into,
+        pub saved: bool = person.is_saved(),
+        /// Every address they own, the preferred one first.
+        pub addresses: Vec<String> = person
+            .addresses
+            .iter()
+            .map(|a| a.address.address.clone())
+            .collect(),
+        pub times_seen: u32,
+        pub written: u32,
     }
 }
 

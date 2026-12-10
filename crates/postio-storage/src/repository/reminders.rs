@@ -27,6 +27,7 @@ pub struct Reminder {
 }
 
 impl Reminder {
+    #[doc(hidden)]
     pub fn is_surfaced(&self) -> bool {
         self.fired_at.is_some() && self.cancelled_at.is_none() && self.settled_at.is_none()
     }
@@ -132,6 +133,41 @@ impl<'a> ReminderRepository<'a> {
             "SELECT {COLUMNS} FROM reminders WHERE thread_id IN ({}) AND {STANDING}",
             super::messages::placeholders(threads, 1)
         )
+    }
+
+    /// One statement, a seek per standing reminder on the message's primary key; only mail the
+    /// account itself sent.
+    pub async fn waiting(&self, limit: u32) -> Result<Vec<postio_model::today::FollowUp>> {
+        sql::all(
+            self.connection,
+            &format!(
+                "SELECT r.anchor_message_id, r.thread_id, m.subject,
+                        coalesce(t.name, a.address, ''), m.received_at
+                   FROM reminders r
+                   JOIN messages m ON m.id = r.anchor_message_id AND m.deleted_locally = 0
+                   JOIN accounts own ON own.id = m.account_id
+                   JOIN recipients sender
+                     ON sender.message_id = m.id AND sender.kind = 'from' AND sender.position = 0
+                   JOIN addresses sent_by
+                     ON sent_by.id = sender.address_id AND sent_by.address = own.address COLLATE NOCASE
+                   LEFT JOIN recipients t
+                     ON t.message_id = m.id AND t.kind = 'to' AND t.position = 0
+                   LEFT JOIN addresses a ON a.id = t.address_id
+                  WHERE r.cancelled_at IS NULL AND r.settled_at IS NULL
+                  ORDER BY m.received_at, r.id LIMIT {limit}"
+            ),
+            (),
+            |row| {
+                Ok(postio_model::today::FollowUp {
+                    message: MessageId::new(row.col(0)?),
+                    thread: ThreadId::new(row.col(1)?),
+                    subject: row.col(2)?,
+                    to: row.col(3)?,
+                    sent_at: from_millis(row.col(4)?),
+                })
+            },
+        )
+        .await
     }
 
     /// One statement, over `idx_reminders_standing`.

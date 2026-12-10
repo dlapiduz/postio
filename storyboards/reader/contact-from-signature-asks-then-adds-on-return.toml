@@ -1,0 +1,44 @@
+# `P` on an open message asks the model for the details in the sender's
+# signature; a notice lists them and nothing is saved until Return, which adds
+# the sender as a contact with those details (spec 018 US13, FR-069).
+source = { kind = "design", ref = "specs/018-ai-assistance US13" }
+apps   = ["focus"]
+preset = "reader/model"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+check   = { cursor.index = 8 }
+
+[[step]]
+command = "open_message"
+settle  = { until = { view = "reader" } }
+check   = { view = "reader", app.focus.reader.offer = "" }
+expect  = "The message is open and nothing is offered on it."
+
+[[step]]
+command = "contact_from_signature"
+settle  = { watch_ms = 800 }
+check   = { view = "reader" }
+expect  = "A notice lists what the signature gives, in the order a signature does, ends with from the signature, and offers Add contact with its key, Return. Nothing is saved yet."
+
+[[step]]
+key     = "Return"
+settle  = { watch_ms = 600 }
+check   = { view = "reader", app.focus.reader.offer = "", notice.undo = true }
+expect  = "The notice is gone and a toast says the contact was added, with Undo."

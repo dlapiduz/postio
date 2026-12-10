@@ -117,7 +117,7 @@ pub fn backfill_policy(sync: &postio_config::SyncConfig) -> postio_runtime::Back
 
 pub use attachment_text::{
     index_local_attachments, index_local_attachments_with, index_named_attachments,
-    spawn_attachment_indexer,
+    spawn_attachment_indexer, spawn_attachment_indexer_hearing,
 };
 pub use extraction::{Extraction, Extractor, HELPER_ENV, HELPER_GRACE, HELPER_NAME, Via};
 pub use postio_storage::key::STORE_KEY_ENTRY;

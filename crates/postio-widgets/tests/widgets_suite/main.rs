@@ -89,9 +89,11 @@ mod settings_agents;
 mod settings_filters;
 mod settings_frame;
 mod settings_keys;
+mod settings_model;
 mod settings_privacy;
 mod settings_sync;
 mod settings_unsubscribe;
+mod settings_words;
 mod small_widgets;
 mod source_headers;
 mod spike_preedit;
@@ -165,6 +167,18 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_native_quote::the_quote_opens_folded_to_its_first_lines",
         composer_native_quote::the_quote_opens_folded_to_its_first_lines as fn(),
+    ),
+    (
+        "composer_native_quote::a_folded_quote_says_how_many_lines_it_holds_back_and_its_notice_opens_it",
+        composer_native_quote::a_folded_quote_says_how_many_lines_it_holds_back_and_its_notice_opens_it as fn(),
+    ),
+    (
+        "composer_native_quote::the_notice_never_covers_the_text_below_the_quote",
+        composer_native_quote::the_notice_never_covers_the_text_below_the_quote as fn(),
+    ),
+    (
+        "composer_native_quote::the_count_leaves_out_the_blank_lines_between_paragraphs",
+        composer_native_quote::the_count_leaves_out_the_blank_lines_between_paragraphs as fn(),
     ),
     (
         "composer_native_image::an_inline_image_is_a_picture_of_its_blob_at_its_place",
@@ -495,6 +509,14 @@ const CASES: &[(&str, fn())] = &[
     (
         "storyboard_chain_delivery::return_in_a_text_field_activates_it",
         storyboard_chain_delivery::return_in_a_text_field_activates_it as fn(),
+    ),
+    (
+        "storyboard_chain_delivery::tab_moves_the_keyboard_to_the_next_control_and_shift_tab_back",
+        storyboard_chain_delivery::tab_moves_the_keyboard_to_the_next_control_and_shift_tab_back as fn(),
+    ),
+    (
+        "storyboard_chain_delivery::space_on_a_switch_flips_it",
+        storyboard_chain_delivery::space_on_a_switch_flips_it as fn(),
     ),
     (
         "storyboard_chain_delivery::return_or_space_on_a_button_presses_it",
@@ -1036,6 +1058,42 @@ const CASES: &[(&str, fn())] = &[
         settings_privacy::the_read_receipt_count_states_the_number_and_says_none_are_sent as fn(),
     ),
     (
+        "settings_model::the_gtk_app_offers_none_and_your_own_runtime_and_shows_the_file",
+        settings_model::the_gtk_app_offers_none_and_your_own_runtime_and_shows_the_file as fn(),
+    ),
+    (
+        "settings_model::choosing_none_removes_the_model_table_and_leaves_the_rest",
+        settings_model::choosing_none_removes_the_model_table_and_leaves_the_rest as fn(),
+    ),
+    (
+        "settings_model::a_runtime_is_written_on_return_and_another_computer_is_refused_in_words",
+        settings_model::a_runtime_is_written_on_return_and_another_computer_is_refused_in_words as fn(),
+    ),
+    (
+        "settings_model::a_file_that_says_system_selects_nothing_and_says_why",
+        settings_model::a_file_that_says_system_selects_nothing_and_says_why as fn(),
+    ),
+    (
+        "settings_model::the_model_pane_says_why_filing_stopped_while_the_switch_is_on",
+        settings_model::the_model_pane_says_why_filing_stopped_while_the_switch_is_on as fn(),
+    ),
+    (
+        "settings_model::the_filing_switch_writes_its_line_and_turns_the_notice_off_and_keeps_it_off",
+        settings_model::the_filing_switch_writes_its_line_and_turns_the_notice_off_and_keeps_it_off as fn(),
+    ),
+    (
+        "settings_model::turning_filing_off_leaves_the_keyboard_on_the_switch",
+        settings_model::turning_filing_off_leaves_the_keyboard_on_the_switch as fn(),
+    ),
+    (
+        "settings_model::without_a_model_there_is_no_filing_switch",
+        settings_model::without_a_model_there_is_no_filing_switch as fn(),
+    ),
+    (
+        "settings_model::the_model_pane_says_how_far_the_meaning_index_has_read_while_semantic_search_is_on",
+        settings_model::the_model_pane_says_how_far_the_meaning_index_has_read_while_semantic_search_is_on as fn(),
+    ),
+    (
         "settings_sync::the_local_store_box_follows_the_accounts_and_their_weights",
         settings_sync::the_local_store_box_follows_the_accounts_and_their_weights as fn(),
     ),
@@ -1043,6 +1101,10 @@ const CASES: &[(&str, fn())] = &[
         "settings_unsubscribe::the_control_defaults_to_archive_and_choosing_delete_writes_one_key",
         settings_unsubscribe::the_control_defaults_to_archive_and_choosing_delete_writes_one_key
             as fn(),
+    ),
+    (
+        "settings_words::a_sentence_shows_its_rules_in_words_and_only_return_saves_them",
+        settings_words::a_sentence_shows_its_rules_in_words_and_only_return_saves_them as fn(),
     ),
     (
         "settings_unsubscribe::a_file_that_says_delete_shows_delete",

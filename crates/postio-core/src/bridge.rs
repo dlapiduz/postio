@@ -115,6 +115,7 @@ impl CommandReceiver {
 }
 
 /// Untracked only: a tracked id taken here would not match what the eventual runtime reports.
+#[doc(hidden)]
 pub fn command_channel() -> (CommandSender, CommandReceiver) {
     let (sender, receiver) = async_channel::unbounded();
     (CommandSender(sender), CommandReceiver(receiver))

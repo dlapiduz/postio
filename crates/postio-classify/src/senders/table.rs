@@ -24,6 +24,21 @@ pub struct Row {
     pub source: Option<String>,
 }
 
+/// Each phrase is its words; `#` stands for a word of digits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Keep {
+    pub name: String,
+    pub subject: Vec<Vec<String>>,
+    pub bulk: bool,
+    pub hours: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Table {
+    pub senders: Vec<Row>,
+    pub keep: Vec<Keep>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableError {
     /// `None` when the file itself is not a table.
@@ -47,6 +62,8 @@ impl std::error::Error for TableError {}
 struct File {
     #[serde(default)]
     sender: Vec<toml::Table>,
+    #[serde(default)]
+    keep: Vec<toml::Table>,
 }
 
 #[derive(Deserialize)]
@@ -61,33 +78,55 @@ struct Entry {
     source: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KeepEntry {
+    name: String,
+    #[serde(default)]
+    subject: Vec<String>,
+    #[serde(default)]
+    bulk: bool,
+    hours: Option<u32>,
+}
+
 /// An entry is named by its `name`, or by its position when it has none, so the error says where to
 /// look without quoting anything else.
-pub fn parse(text: &str) -> Result<Vec<Row>, TableError> {
+pub fn parse(text: &str) -> Result<Table, TableError> {
     let file: File = toml::from_str(text).map_err(|error| TableError {
         entry: None,
         problem: error.to_string(),
     })?;
-    let mut rows: Vec<Row> = Vec::new();
-    for (index, table) in file.sender.into_iter().enumerate() {
+    let senders = entries(file.sender, "", row, |row: &Row| &row.name)?;
+    let keep = entries(file.keep, "keep ", keep, |keep: &Keep| &keep.name)?;
+    Ok(Table { senders, keep })
+}
+
+fn entries<E: serde::de::DeserializeOwned, T>(
+    tables: Vec<toml::Table>,
+    kind: &str,
+    parse: fn(E) -> Result<T, String>,
+    name: fn(&T) -> &String,
+) -> Result<Vec<T>, TableError> {
+    let mut parsed: Vec<T> = Vec::new();
+    for (index, table) in tables.into_iter().enumerate() {
         let entry = match table.get("name").and_then(toml::Value::as_str) {
-            Some(name) => format!("`{name}`"),
-            None => format!("#{}", index + 1),
+            Some(name) => format!("{kind}`{name}`"),
+            None => format!("{kind}#{}", index + 1),
         };
         let fail = |problem: String| TableError {
             entry: Some(entry.clone()),
             problem,
         };
-        let raw: Entry = table
+        let raw: E = table
             .try_into()
             .map_err(|error: toml::de::Error| fail(error.message().to_owned()))?;
-        let row = row(raw).map_err(fail)?;
-        if rows.iter().any(|earlier| earlier.name == row.name) {
+        let one = parse(raw).map_err(fail)?;
+        if parsed.iter().any(|earlier| name(earlier) == name(&one)) {
             return Err(fail("another entry has this name".to_owned()));
         }
-        rows.push(row);
+        parsed.push(one);
     }
-    Ok(rows)
+    Ok(parsed)
 }
 
 fn row(entry: Entry) -> Result<Row, String> {
@@ -165,4 +204,59 @@ fn domain_label(label: &str) -> Result<String, String> {
             "domain pattern {label:?} is not one label of letters, digits and hyphens"
         ))
     }
+}
+
+fn keep(entry: KeepEntry) -> Result<Keep, String> {
+    if entry.name.trim().is_empty() {
+        return Err("its name is empty".to_owned());
+    }
+    if entry.subject.is_empty() {
+        return Err("it has no subject phrase".to_owned());
+    }
+    if entry.hours == Some(0) {
+        return Err("hours is 0; leave it out to keep the mail".to_owned());
+    }
+    let subject = entry
+        .subject
+        .iter()
+        .map(|phrase| {
+            let well_formed = phrase.split_whitespace().all(|token| {
+                token == "#"
+                    || (token.chars().any(|c| c.is_ascii_alphanumeric())
+                        && token.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+            });
+            let words = phrase_words(phrase);
+            if well_formed && !words.is_empty() {
+                Ok(words)
+            } else {
+                Err(format!(
+                    "subject phrase {phrase:?} is not words of letters, digits and hyphens, or #"
+                ))
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Keep {
+        name: entry.name,
+        subject,
+        bulk: entry.bulk,
+        hours: entry.hours,
+    })
+}
+
+/// Lowercased words, parted by anything but a letter or a digit.
+pub fn subject_words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+fn phrase_words(phrase: &str) -> Vec<String> {
+    phrase
+        .split_whitespace()
+        .flat_map(|token| match token {
+            "#" => vec!["#".to_owned()],
+            token => subject_words(token),
+        })
+        .collect()
 }

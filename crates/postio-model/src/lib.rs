@@ -6,6 +6,7 @@
 pub mod account;
 pub mod address;
 pub mod attachment;
+pub mod bill;
 pub mod calendar;
 pub mod card;
 pub mod clock;
@@ -15,6 +16,7 @@ pub mod contact_group;
 pub mod contact_settings;
 pub mod draft;
 pub mod egress;
+pub mod embedding;
 pub mod fetch;
 pub mod filing;
 pub mod flag;
@@ -30,6 +32,7 @@ pub mod message;
 pub mod mime;
 pub mod net;
 pub mod operation;
+pub mod order;
 pub mod outgoing;
 pub mod promoted;
 pub mod proposal;
@@ -47,6 +50,7 @@ pub mod test_corpus;
 pub mod thread;
 pub mod thread_view;
 pub mod threading;
+pub mod today;
 pub mod unsubscribe;
 
 pub use account::{
@@ -55,6 +59,7 @@ pub use account::{
 };
 pub use address::EmailAddress;
 pub use attachment::{Attachment, Disposition};
+pub use bill::{Bill, BillEvent, BillKind};
 pub use contact::{
     AddressMove, CARD_RECENT, CardKey, Contact, ContactAddress, ContactCardRead, ContactDetail,
     ContactGlance, ContactKind, ContactListRow, ContactSource, ContactState, ContactStats,
@@ -77,8 +82,8 @@ pub use flag::{Flag, FlagSet};
 pub use headers::{Header, Headers};
 pub use ids::{
     AccountId, AddressId, AttachmentId, BlobId, ContactGroupId, ContactId, DeliveryId, DraftId,
-    Generation, IdentityId, LabelId, MailboxId, MessageId, ModSeq, OperationId, ProposalId,
-    ReminderId, RemoteId, RfcMessageId, SignatureId, ThreadId, Uid, UidValidity,
+    Generation, IdentityId, LabelId, MailboxId, MessageId, ModSeq, OperationId, OrderId,
+    ProposalId, ReminderId, RemoteId, RfcMessageId, SignatureId, ThreadId, Uid, UidValidity,
 };
 pub use label::Label;
 pub use mailbox::{Mailbox, MailboxCounts, MailboxRole, RoleKind, RoleOverrides};
@@ -87,6 +92,7 @@ pub use message::{
 };
 pub use mime::{ParsedMessage, ParsedPart};
 pub use operation::{Operation, OperationRange, OperationState, OperationTarget};
+pub use order::{Found, Order, OrderEvent, OrderNumber, OrderStatus, OrderWords, Part};
 pub use outgoing::{BuiltMessage, CalendarMethod, CalendarPart, OutgoingAttachment};
 pub use scope::{Arrival, FocusScope, LastPlace, ListScope, Reaction, Resumed};
 pub use subject::{is_reply, normalize_subject};

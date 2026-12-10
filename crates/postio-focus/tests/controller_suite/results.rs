@@ -3165,3 +3165,130 @@ fn a_result_walks_each_conversation_once() {
     });
     assert_eq!(total, Some(once.len() as u32), "{:?}", shown(&effects));
 }
+
+#[test]
+fn the_results_are_asked_again_when_their_querys_meaning_is_ready_and_only_then() {
+    let rows = List::of(3);
+    let mut focus = mac();
+    let opened = search(&mut focus, "atlas budget", &rows);
+    let query = opened
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Ask(_, Request::ResultsPage { query, .. }) => Some(query.input().to_owned()),
+            _ => None,
+        })
+        .expect("the results were asked");
+
+    let elsewhere = focus.handle_on(
+        Input::Event(postio_core::Event::SearchRefined {
+            query: "something else".to_owned(),
+        }),
+        &rows,
+    );
+    assert!(results_reads(&elsewhere).is_empty());
+
+    let effects = focus.handle_on(
+        Input::Event(postio_core::Event::SearchRefined { query }),
+        &rows,
+    );
+    assert_eq!(
+        results_reads(&effects),
+        [
+            (ConversationOrder::BestMatch, 0, 3),
+            (ConversationOrder::Newest, 0, 50)
+        ],
+        "the top hits and the pages drawn are asked again together, so the count and the dates agree"
+    );
+}
+
+#[test]
+fn when_meaning_joins_late_the_ring_stays_on_the_row_it_was_on() {
+    use postio_focus::Reply;
+    let rows = List::of(3);
+    let mut focus = mac();
+    let opened_results = search(&mut focus, "atlas budget", &rows);
+    let query = opened_results
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Ask(_, Request::ResultsPage { query, .. }) => Some(query.input().to_owned()),
+            _ => None,
+        })
+        .expect("the results were asked");
+    let _ = run(&mut focus, CommandId::NextMessage, &rows);
+    let before = focus.result_row(1).expect("a second row").message;
+
+    let effects = focus.handle_on(
+        Input::Event(postio_core::Event::SearchRefined { query }),
+        &rows,
+    );
+    let mut said = Vec::new();
+    for (ticket, request) in asks(&effects) {
+        let Some(mut reply) = reply_to(&request) else {
+            continue;
+        };
+        if let Reply::ResultsPage {
+            order: ConversationOrder::BestMatch,
+            answer: Ok(results),
+            ..
+        } = &mut reply
+        {
+            results.hits.rotate_right(1);
+        }
+        said.extend(focus.handle_on(Input::Reply(ticket, reply), &rows));
+    }
+
+    let drawn: Vec<Option<u64>> = shown(&said)
+        .into_iter()
+        .filter_map(|intent| match intent {
+            Intent::ShowResults(view) => Some(view.cursor),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        drawn,
+        [Some(2)],
+        "the page drawn after the last answer says where the ring went"
+    );
+
+    let effects = run(&mut focus, CommandId::OpenMessage, &rows);
+    assert_eq!(
+        opened(&effects),
+        [before],
+        "meaning moved the row, and the ring went with it"
+    );
+}
+
+#[test]
+fn when_meaning_joins_late_the_page_is_drawn_again_once_every_answer_is_in() {
+    let rows = List::of(3);
+    let mut focus = mac();
+    let opened_results = search(&mut focus, "atlas budget", &rows);
+    let query = opened_results
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Ask(_, Request::ResultsPage { query, .. }) => Some(query.input().to_owned()),
+            _ => None,
+        })
+        .expect("the results were asked");
+    let effects = focus.handle_on(
+        Input::Event(postio_core::Event::SearchRefined { query }),
+        &rows,
+    );
+    let drawn = |effects: &[Effect]| {
+        shown(effects)
+            .iter()
+            .any(|intent| matches!(intent, Intent::ShowResults(_)))
+    };
+    let mut draws = Vec::new();
+    for (ticket, request) in asks(&effects) {
+        let Some(reply) = reply_to(&request) else {
+            continue;
+        };
+        draws.push(drawn(&focus.handle_on(Input::Reply(ticket, reply), &rows)));
+    }
+    assert_eq!(
+        draws,
+        [false, true],
+        "the count and the dates change together, so the page is drawn once, after the last answer"
+    );
+}

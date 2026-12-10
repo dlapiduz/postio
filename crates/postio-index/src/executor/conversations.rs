@@ -23,7 +23,8 @@ use std::time::Instant;
 
 use super::{
     AGED_FROM, BODY_SCORE_WEIGHT, COPY_KEY, Candidate, Form, HITS_JOIN_WITH_FILES, MILLIS_PER_YEAR,
-    POOL_AGE_WEIGHT_PER_YEAR, Plan, SearchRequest, names_a_folder, relevance_keys, scope_role,
+    POOL_AGE_WEIGHT_PER_YEAR, Plan, SearchRequest, Semantic, names_a_folder, relevance_keys,
+    scope_role,
 };
 use crate::error::Result;
 
@@ -88,6 +89,40 @@ async fn walked(
     ))
 }
 
+async fn take_in_meaning(
+    connection: &Connection,
+    request: &ConversationRequest<'_>,
+    semantic: &Semantic<'_>,
+    fold: &mut Fold,
+) -> Result<()> {
+    let search = SearchRequest {
+        order: postio_search::ResultOrder::Relevance,
+        ..request.as_search()
+    };
+    let Some(nearest) = super::hybrid::neighbours(connection, &search, semantic).await? else {
+        return Ok(());
+    };
+    let predicates = request.query.predicates();
+    let mut plan = Plan::build_sets(&SearchRequest {
+        query: &predicates,
+        ..search
+    });
+    super::hybrid::restrict_to(&mut plan, &nearest);
+    let other = walk(connection, &plan).await?;
+    let rank = |id: i64| nearest.iter().position(|near| near.get() == id);
+    let mut added: Vec<Found> = other
+        .found
+        .into_iter()
+        .filter(|found| !fold.at.contains_key(&found.id))
+        .collect();
+    added.sort_by_key(|found| rank(found.id));
+    for found in added.into_iter().take(super::hybrid::SEMANTIC_ONLY_AT_MOST) {
+        fold.at.insert(found.id, fold.found.len());
+        fold.found.push(found);
+    }
+    Ok(())
+}
+
 async fn walk(connection: &Connection, plan: &Plan) -> Result<Fold> {
     if plan.sets.is_empty() {
         Fold::walk(connection, plan).await
@@ -101,8 +136,31 @@ pub async fn search_conversations(
     request: &ConversationRequest<'_>,
     now: jiff::Timestamp,
 ) -> Result<ConversationResults> {
+    search_conversations_by(connection, request, now, None).await
+}
+
+/// The words' conversations, with the nearest in meaning that satisfy the query's filters taken
+/// in after them ([`search_semantic`](super::search_semantic)'s rule, at conversation level).
+pub async fn search_conversations_semantic(
+    connection: &Connection,
+    request: &ConversationRequest<'_>,
+    now: jiff::Timestamp,
+    semantic: &Semantic<'_>,
+) -> Result<ConversationResults> {
+    search_conversations_by(connection, request, now, Some(semantic)).await
+}
+
+async fn search_conversations_by(
+    connection: &Connection,
+    request: &ConversationRequest<'_>,
+    now: jiff::Timestamp,
+    semantic: Option<&Semantic<'_>>,
+) -> Result<ConversationResults> {
     let start = Instant::now();
-    let (fold, exact) = walked(connection, request).await?;
+    let (mut fold, exact) = walked(connection, request).await?;
+    if let Some(semantic) = semantic {
+        take_in_meaning(connection, request, semantic, &mut fold).await?;
+    }
     let conversations = fold.conversations();
     // Exact matches come before what only the near words found (ADR 0037).
     let exact: Vec<bool> = conversations

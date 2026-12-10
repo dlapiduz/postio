@@ -492,6 +492,47 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 summary,
             }
         }
+        Request::ThreadSummary { message, stamp } => Reply::ThreadSummary {
+            stamp,
+            answer: client
+                .thread_summary(message)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::CatchUp { stamp, away } => Reply::CaughtUp {
+            stamp,
+            answer: client
+                .catch_up(away)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::SuggestQuery {
+            words,
+            saved,
+            stamp,
+        } => Reply::SuggestedQuery {
+            stamp,
+            query: client
+                .suggest_query(words, saved, stamp)
+                .await
+                .ok()
+                .flatten(),
+        },
+        Request::AskMail {
+            question,
+            query,
+            stamp,
+        } => Reply::AskedMail {
+            stamp,
+            answer: client
+                .ask_mail(question, query)
+                .await
+                .unwrap_or(postio_client::protocol::AskedMail::Nothing),
+        },
+        Request::ModelInput { stamp } => Reply::ModelInput {
+            stamp,
+            text: client.model_input().await.ok().flatten(),
+        },
         Request::Unsubscribe(message) => Reply::Unsubscribed(
             client
                 .unsubscribe(message)
@@ -538,6 +579,54 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
             name,
+        },
+        Request::EventFromProse { message, stamp } => Reply::EventOffer {
+            stamp,
+            answer: client
+                .event_from_prose(message)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::ContactFromSignature { message, stamp } => Reply::ContactOffer {
+            stamp,
+            answer: client
+                .contact_from_signature(message)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::TranslateReply {
+            answering,
+            draft,
+            stamp,
+        } => Reply::ReplyTranslated {
+            stamp,
+            answer: client
+                .translate_reply(answering, draft)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::Rewrite {
+            style,
+            text,
+            selection: _,
+            stamp,
+        } => Reply::Rewritten {
+            stamp,
+            answer: client
+                .rewrite(style, text)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::SuggestReply {
+            message,
+            draft,
+            stamp,
+        } => Reply::ReplySuggested {
+            stamp,
+            answer: client
+                .suggest_reply(message, draft)
+                .await
+                .map_err(|error| error.to_string()),
         },
         Request::DigestLikeThis { message, stamp } => Reply::LikeThis {
             stamp,
@@ -675,6 +764,32 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         ),
+        Request::ComposeCheck {
+            composition,
+            token,
+            account,
+            text,
+            answering,
+            attached,
+        } => Reply::ComposeCheck {
+            composition,
+            token,
+            note: client
+                .compose_check(account, text, answering, attached)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::ComposeSubject {
+            composition,
+            account,
+            text,
+        } => Reply::ComposeSubject {
+            composition,
+            subject: client
+                .compose_subject(account, text)
+                .await
+                .map_err(|error| error.to_string()),
+        },
         Request::CalendarRange { from, to, stamp } => Reply::CalendarRange {
             stamp,
             answer: client
@@ -682,6 +797,63 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::TodayWhy { stamp, messages } => Reply::TodayWhy {
+            stamp,
+            lines: client
+                .today_why(messages)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::ComingUp { now, stamp } => Reply::Coming {
+            stamp,
+            answer: client
+                .coming_up(now)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::TodayOrder { stamp, messages } => Reply::TodayOrder {
+            stamp,
+            order: client
+                .today_order(messages)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::OrderReading { stamp, orders } => Reply::OrderReading {
+            stamp,
+            lines: client
+                .order_reading(orders)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::Today { now, stamp } => {
+            let day_start = now
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .start_of_day()
+                .map_or(now, |start| start.timestamp());
+            Reply::Today {
+                stamp,
+                needs: client
+                    .needs_you(now)
+                    .await
+                    .map_err(|error| error.to_string()),
+                events: client
+                    .agenda_page(
+                        postio_model::calendar::AgendaAnchor::From(day_start),
+                        crate::today::EVENTS_READ,
+                    )
+                    .await
+                    .map_err(|error| error.to_string()),
+                orders: client
+                    .on_the_way(now)
+                    .await
+                    .map_err(|error| error.to_string()),
+                bills: client.bills_due().await.map_err(|error| error.to_string()),
+                follow_ups: client
+                    .follow_ups_waiting()
+                    .await
+                    .map_err(|error| error.to_string()),
+            }
+        }
         Request::AgendaPage {
             anchor,
             limit,
@@ -1197,6 +1369,7 @@ mod tests {
             unread: 41,
             has_action: 7,
             filtered_today: 186,
+            ..Default::default()
         };
         let (client, transport) = client(vec![Resp::FocusCounts(counts)]);
         assert_eq!(

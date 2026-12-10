@@ -4,25 +4,13 @@
 
 use crate::session::Session;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum PickerKindFfi {
-    Snooze,
-    Remind,
-    Label,
-    Move,
-    NewFolder,
-}
-
-impl From<postio_focus::PickerKind> for PickerKindFfi {
-    fn from(kind: postio_focus::PickerKind) -> Self {
-        use postio_focus::PickerKind as Kind;
-        match kind {
-            Kind::Snooze => PickerKindFfi::Snooze,
-            Kind::Remind => PickerKindFfi::Remind,
-            Kind::Label => PickerKindFfi::Label,
-            Kind::Move => PickerKindFfi::Move,
-            Kind::NewFolder => PickerKindFfi::NewFolder,
-        }
+ffi_enum! {
+    pub enum PickerKindFfi from postio_focus::PickerKind {
+        Snooze,
+        Remind,
+        Label,
+        Move,
+        NewFolder,
     }
 }
 
@@ -51,102 +39,62 @@ impl From<postio_focus::Anchor> for PickerAnchorFfi {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum PickerFieldFfi {
-    /// A date typed in words, under the rows. It takes the keyboard on
-    /// `FocusPickerField` (`Tab`); until then the number keys are the
-    /// picker's.
-    Date,
-    Filter,
-}
-
-impl From<postio_focus::PickerField> for PickerFieldFfi {
-    fn from(field: postio_focus::PickerField) -> Self {
-        match field {
-            postio_focus::PickerField::Date => PickerFieldFfi::Date,
-            postio_focus::PickerField::Filter => PickerFieldFfi::Filter,
-        }
+ffi_enum! {
+    pub enum PickerFieldFfi from postio_focus::PickerField {
+        /// A date typed in words, under the rows. It takes the keyboard on
+        /// `FocusPickerField` (`Tab`); until then the number keys are the
+        /// picker's.
+        Date,
+        Filter,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct PickerRowFfi {
-    /// What [`Session::focus_picker_choose`] and
-    /// [`Session::focus_picker_toggle`] take. Never reused: a token from
-    /// rows since redrawn does nothing.
-    pub token: u64,
-    /// The heading of the section this row starts, when it starts one:
-    /// "Recent", "All folders".
-    pub section: Option<String>,
-    pub name: String,
-    /// On the right: a time, a count, "✓ applied".
-    pub detail: String,
-    /// The number key that chooses it, as the keymap spells it ("1"); the
-    /// keycap drawn on the row.
-    pub key: Option<String>,
-    pub dot: bool,
-    /// The label's stored colour, `#rrggbb`; `None` for one the frontend
-    /// picks from the name, as the places popover's dots.
-    pub color: Option<String>,
-    pub applied: bool,
-    pub create: bool,
-}
-
-impl From<postio_focus::PickerRow> for PickerRowFfi {
-    fn from(row: postio_focus::PickerRow) -> Self {
-        PickerRowFfi {
-            token: row.token,
-            section: row.section,
-            name: row.name,
-            detail: row.detail,
-            key: row.key,
-            dot: row.dot,
-            color: row.color,
-            applied: row.applied,
-            create: row.create,
-        }
+ffi_record! {
+    pub struct PickerRowFfi from postio_focus::PickerRow {
+        /// What [`Session::focus_picker_choose`] and
+        /// [`Session::focus_picker_toggle`] take. Never reused: a token from
+        /// rows since redrawn does nothing.
+        pub token: u64,
+        /// The heading of the section this row starts, when it starts one:
+        /// "Recent", "All folders".
+        pub section: Option<String>,
+        pub name: String,
+        /// On the right: a time, a count, "✓ applied".
+        pub detail: String,
+        /// The number key that chooses it, as the keymap spells it ("1"); the
+        /// keycap drawn on the row.
+        pub key: Option<String>,
+        pub dot: bool,
+        /// The label's stored colour, `#rrggbb`; `None` for one the frontend
+        /// picks from the name, as the places popover's dots.
+        pub color: Option<String>,
+        pub applied: bool,
+        pub create: bool,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct PickerViewFfi {
-    pub kind: PickerKindFfi,
-    pub anchor: PickerAnchorFfi,
-    pub title: String,
-    /// What it acts on: "Ada Moreno · Atlas Q3 budget", "3 threads".
-    pub target: String,
-    pub field: PickerFieldFfi,
-    pub placeholder: String,
-    /// What the field holds: set it from this only when it differs, since
-    /// [`Session::focus_picker_typed`] hears every change.
-    pub typed: String,
-    /// The date field's line under it: "Tab to type", when the words land
-    /// ("Tue 29 Sep, 09:00"), or what it wants. `None` for a filter.
-    pub hint: Option<String>,
-    /// The rows, top to bottom. A label or move picker opens with none, and
-    /// `FocusPickerRows` brings them once read.
-    pub rows: Vec<PickerRowFfi>,
-    /// The row to highlight after a redraw, by token; `None` leaves the first. A renamed folder
-    /// comes back here, so the highlight stays on it however the rows moved.
-    pub current: Option<u64>,
-    pub footnote: String,
-}
-
-impl From<postio_focus::PickerView> for PickerViewFfi {
-    fn from(view: postio_focus::PickerView) -> Self {
-        PickerViewFfi {
-            kind: view.kind.into(),
-            anchor: view.anchor.into(),
-            title: view.title,
-            target: view.target,
-            field: view.field.into(),
-            placeholder: view.placeholder,
-            typed: view.typed,
-            hint: view.hint,
-            rows: view.rows.into_iter().map(PickerRowFfi::from).collect(),
-            current: view.current,
-            footnote: view.footnote,
-        }
+ffi_record! {
+    pub struct PickerViewFfi from postio_focus::PickerView {
+        pub kind: PickerKindFfi => into,
+        pub anchor: PickerAnchorFfi => into,
+        pub title: String,
+        /// What it acts on: "Ada Moreno · Atlas Q3 budget", "3 threads".
+        pub target: String,
+        pub field: PickerFieldFfi => into,
+        pub placeholder: String,
+        /// What the field holds: set it from this only when it differs, since
+        /// [`Session::focus_picker_typed`] hears every change.
+        pub typed: String,
+        /// The date field's line under it: "Tab to type", when the words land
+        /// ("Tue 29 Sep, 09:00"), or what it wants. `None` for a filter.
+        pub hint: Option<String>,
+        /// The rows, top to bottom. A label or move picker opens with none, and
+        /// `FocusPickerRows` brings them once read.
+        pub rows: Vec<PickerRowFfi> => vec,
+        /// The row to highlight after a redraw, by token; `None` leaves the first. A renamed folder
+        /// comes back here, so the highlight stays on it however the rows moved.
+        pub current: Option<u64>,
+        pub footnote: String,
     }
 }
 

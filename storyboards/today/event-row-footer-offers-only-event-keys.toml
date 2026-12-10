@@ -1,0 +1,42 @@
+# On a calendar event the footer names only what acts on an event: reply,
+# archive and snooze are message verbs and are not offered there. Today scrolls
+# so the cursor row and the one after it show, starting on a heading or a row
+# and never cutting one.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/020-today T009" }
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "mod+3"
+check   = { view = "today" }
+expect  = "Today is up with the first row under the cursor and the footer offering move, open, reply, archive, snooze and back."
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+key     = "j"
+
+[[step]]
+id      = "on_an_event"
+key     = "j"
+check   = { view = "today", app.focus.footer.labels = "move | open | back" }
+expect  = "The cursor is on the first calendar row, and the footer offers move, open and back: nothing there can be replied to, archived or snoozed. The view starts on a heading or a row, with none cut by the top edge."

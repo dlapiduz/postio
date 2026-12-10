@@ -69,6 +69,9 @@ pub async fn seed_small_downloaded(database: &Store, seed: u64) -> SeedReport {
 /// Corpus fixtures the seed does not file. The seed deals a folder and time per fixture in file
 /// order, so one more re-deals every later mailbox and breaks the storyboards' counts.
 const UNSEEDED: &[&str] = &[
+    "bill-not-a-bill",
+    "bill-paid",
+    "bill-statement",
     "smime-signed-address-mismatch",
     "smime-signed-expired",
     "smime-signed-good",
@@ -90,6 +93,12 @@ const UNSEEDED: &[&str] = &[
     "hostile-remote-stylesheet-link",
     "hostile-remote-svg-images",
     "multipart-boundary-quoted-in-body",
+    "order-cancelled",
+    "order-confirmation",
+    "order-delivered",
+    "order-out-for-delivery",
+    "order-same-number-other-merchant",
+    "order-shipped",
     "pgp-inline-signed",
     "pgp-key-attached",
     "pgp-signed-good",

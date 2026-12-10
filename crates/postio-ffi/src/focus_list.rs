@@ -56,6 +56,7 @@ pub enum SurfaceKindFfi {
     Outline,
     Calendar,
     Source,
+    Today,
 }
 
 impl From<SurfaceKindFfi> for postio_focus::SurfaceKind {
@@ -79,6 +80,7 @@ impl From<SurfaceKindFfi> for postio_focus::SurfaceKind {
             SurfaceKindFfi::Outline => Kind::Outline,
             SurfaceKindFfi::Calendar => Kind::Calendar,
             SurfaceKindFfi::Source => Kind::Source,
+            SurfaceKindFfi::Today => Kind::Today,
         }
     }
 }
@@ -105,6 +107,7 @@ impl SurfaceKindFfi {
             Kind::Outline => SurfaceKindFfi::Outline,
             Kind::Calendar => SurfaceKindFfi::Calendar,
             Kind::Source => SurfaceKindFfi::Source,
+            Kind::Today => SurfaceKindFfi::Today,
             _ => return None,
         })
     }
@@ -153,11 +156,12 @@ pub enum FocusRowKindFfi {
     Child,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct LabelPillFfi {
-    pub name: String,
-    /// The colour the label was given, as `#rrggbb`, if any.
-    pub color: Option<String>,
+ffi_record! {
+    pub struct LabelPillFfi from postio_focus::LabelPill {
+        pub name: String,
+        /// The colour the label was given, as `#rrggbb`, if any.
+        pub color: Option<String>,
+    }
 }
 
 /// The colour a label's dot is drawn in, `#rrggbb`: `stored` when the label has one, else derived
@@ -444,6 +448,48 @@ impl postio_focus::Rows for RowsView<'_> {
     }
 }
 
+#[cfg(feature = "testing")]
+#[derive(Default)]
+struct PendingWork {
+    count: std::sync::atomic::AtomicUsize,
+    done: tokio::sync::Notify,
+}
+
+#[cfg(feature = "testing")]
+struct PendingGuard(Arc<PendingWork>);
+
+#[cfg(feature = "testing")]
+impl PendingWork {
+    fn enter(self: &Arc<Self>) -> PendingGuard {
+        self.count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        PendingGuard(Arc::clone(self))
+    }
+
+    async fn settle(&self) {
+        loop {
+            let notified = self.done.notified();
+            if self.count.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+                return;
+            }
+            notified.await;
+        }
+    }
+}
+
+#[cfg(feature = "testing")]
+impl Drop for PendingGuard {
+    fn drop(&mut self) {
+        if self
+            .0
+            .count
+            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst)
+            == 1
+        {
+            self.0.done.notify_waiters();
+        }
+    }
+}
+
 pub(crate) struct FocusDriver {
     focus: Mutex<FocusController>,
     list: Mutex<ListWindow<HeldRow>>,
@@ -457,7 +503,13 @@ pub(crate) struct FocusDriver {
     /// Each search lane's task in flight: a newer request aborts it, which drops the client's call,
     /// and the host stops the read when its reply channel closes.
     lanes: Mutex<std::collections::HashMap<postio_focus::Lane, tokio::task::AbortHandle>>,
+    #[cfg(feature = "testing")]
+    calendar_popped: tokio::sync::mpsc::UnboundedSender<(bool, PendingGuard)>,
+    #[cfg(not(feature = "testing"))]
     calendar_popped: tokio::sync::mpsc::UnboundedSender<bool>,
+    #[cfg(feature = "testing")]
+    pending: Arc<PendingWork>,
+    suggestion_shown: std::sync::atomic::AtomicBool,
     config_path: Mutex<Option<std::path::PathBuf>>,
     /// The thread open in place, read by the table through display positions. A leaf lock: nothing
     /// is taken while held.
@@ -465,6 +517,8 @@ pub(crate) struct FocusDriver {
     /// The account's own addresses: what "you" in a thread row is decided
     /// by (`focus_row::participants`). Read once the driver starts.
     me: Mutex<Vec<postio_model::EmailAddress>>,
+    session: std::sync::OnceLock<std::sync::Weak<crate::Session>>,
+    translate_into: Mutex<String>,
 }
 
 struct Expanded {
@@ -477,11 +531,14 @@ impl FocusDriver {
         client: Client,
         runtime: tokio::runtime::Handle,
         local: async_channel::Sender<UiEvent>,
+        can_translate: bool,
     ) -> Arc<Self> {
+        let mut policy = Policy::for_platform(crate::PLATFORM);
+        policy.caps.translate = can_translate;
         let calendar_popped =
             Self::one_writer_saves_calendar_popped_in_order(client.clone(), &runtime);
         Arc::new(FocusDriver {
-            focus: Mutex::new(FocusController::new(Policy::for_platform(crate::PLATFORM))),
+            focus: Mutex::new(FocusController::new(policy)),
             list: Mutex::new(ListWindow::new()),
             client,
             runtime,
@@ -490,9 +547,16 @@ impl FocusDriver {
             search_reads: std::sync::atomic::AtomicUsize::new(0),
             lanes: Mutex::new(std::collections::HashMap::new()),
             calendar_popped,
+            #[cfg(feature = "testing")]
+            pending: Arc::default(),
+            suggestion_shown: std::sync::atomic::AtomicBool::new(false),
             config_path: Mutex::new(None),
             expanded: Mutex::new(None),
             me: Mutex::new(Vec::new()),
+            session: std::sync::OnceLock::new(),
+            translate_into: Mutex::new(postio_ui::translation::language_from_environment(|name| {
+                std::env::var(name).ok()
+            })),
         })
         .started()
     }
@@ -689,6 +753,11 @@ impl FocusDriver {
             .press(chord, context, in_text_entry, now)
     }
 
+    pub(crate) fn suggestion_shown(&self) -> bool {
+        self.suggestion_shown
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     pub(crate) fn section(&self) -> postio_focus::Section {
         self.focus.lock().expect("focus lock").section()
     }
@@ -699,6 +768,56 @@ impl FocusDriver {
 
     pub(crate) fn places(&self, filter: &str) -> Vec<(u64, postio_ui::places::Entry)> {
         self.focus.lock().expect("focus lock").places(filter)
+    }
+
+    pub(crate) fn route_translation(&self, session: std::sync::Weak<crate::Session>) {
+        let _ = self.session.set(session);
+    }
+
+    pub(crate) fn set_translation_language(&self, tag: String) {
+        *self.translate_into.lock().expect("translate lock") = tag;
+    }
+
+    fn translate(self: &Arc<Self>, message: postio_model::MessageId) {
+        let Some(session) = self.session.get().and_then(std::sync::Weak::upgrade) else {
+            self.focus
+                .lock()
+                .expect("focus lock")
+                .stop_translating(message);
+            return;
+        };
+        let target = self.translate_into.lock().expect("translate lock").clone();
+        let driver = Arc::clone(self);
+        self.runtime.spawn(async move {
+            let shown = session.translate_message(message.get(), target).await;
+            let mut focus = driver.focus.lock().expect("focus lock");
+            if !focus.is_translating(message) {
+                return;
+            }
+            if !matches!(shown, crate::TranslationFfi::Translated { .. }) {
+                focus.stop_translating(message);
+            }
+            driver.say(UiEvent::FocusTranslation {
+                message: message.get(),
+                shown: Some(shown),
+            });
+        });
+    }
+
+    fn dismiss_warning(&self, message: postio_model::MessageId) {
+        self.say(UiEvent::FocusWarningDismissed {
+            message: message.get(),
+        });
+        let client = self.client.clone();
+        #[cfg(feature = "testing")]
+        let _guard = self.pending.enter();
+        self.runtime.spawn(async move {
+            #[cfg(feature = "testing")]
+            let _guard = _guard;
+            if let Err(error) = client.dismiss_warning(message).await {
+                tracing::warn!(%error, "a dismissed warning was not kept: {error}");
+            }
+        });
     }
 
     pub(crate) fn set_config_path(&self, path: Option<std::path::PathBuf>) {
@@ -1037,6 +1156,7 @@ impl FocusDriver {
                     self.say(UiEvent::FocusReader { verb });
                 }
             }
+            Intent::WarningDismissed { message } => self.dismiss_warning(message),
             Intent::OpenSource { message, over, .. } => self.say(UiEvent::FocusOpenSource {
                 message: message.get(),
                 over: over.into(),
@@ -1046,9 +1166,17 @@ impl FocusDriver {
                     self.say(UiEvent::FocusSource { verb });
                 }
             }
+            Intent::Translate { message } => self.translate(message),
+            Intent::TranslationCleared { message } => self.say(UiEvent::FocusTranslation {
+                message: message.get(),
+                shown: None,
+            }),
             Intent::ThreadBar(view) => self.say(UiEvent::FocusThreadBar { view: view.into() }),
             Intent::Kicker(text) => self.say(UiEvent::FocusKicker { text }),
             Intent::OlderBanner(banner) => self.say(UiEvent::FocusOlderBanner {
+                banner: banner.map(Into::into),
+            }),
+            Intent::Offer(banner) => self.say(UiEvent::FocusMessageOffer {
                 banner: banner.map(Into::into),
             }),
             Intent::NewReply(banner) => self.say(UiEvent::FocusNewReply {
@@ -1252,7 +1380,23 @@ impl FocusDriver {
             Intent::CalendarScreen(screen) => self.say(UiEvent::FocusCalendar {
                 screen: (*screen).into(),
             }),
+            Intent::ThreadSummary(view) => self.say(UiEvent::FocusThreadSummary {
+                view: view.map(|view| (*view).into()),
+            }),
+            Intent::CatchUp(view) => self.say(UiEvent::FocusCatchUp {
+                view: view.map(|view| (*view).into()),
+            }),
+            Intent::Today(screen) => self.say(UiEvent::FocusToday {
+                screen: (*screen).into(),
+            }),
+            Intent::Passage { message, quote } => self.say(UiEvent::FocusPassage {
+                message: message.get(),
+                quote,
+            }),
             Intent::CalendarWindow(open) => {
+                #[cfg(feature = "testing")]
+                let _ = self.calendar_popped.send((open, self.pending.enter()));
+                #[cfg(not(feature = "testing"))]
                 let _ = self.calendar_popped.send(open);
                 self.say(UiEvent::FocusCalendarWindow { open });
             }
@@ -1263,6 +1407,8 @@ impl FocusDriver {
                 section: section.into(),
             }),
             Intent::Composer { kind, message } => {
+                self.suggestion_shown
+                    .store(false, std::sync::atomic::Ordering::Relaxed);
                 // A thread's unsent reply has no message: its own id rides in `message`.
                 let message = match kind {
                     postio_focus::ComposerKind::ThreadDraft { draft } => Some(draft.get()),
@@ -1295,6 +1441,30 @@ impl FocusDriver {
             Intent::SaveDraft { composition } => {
                 self.say(UiEvent::FocusSaveDraft { composition });
             }
+            Intent::SuggestReplyWanted => self.say(UiEvent::FocusSuggestReplyWanted),
+            Intent::TranslateReplyWanted => self.say(UiEvent::FocusTranslateReplyWanted),
+            Intent::RewriteWanted(style) => self.say(UiEvent::FocusRewriteWanted {
+                style: style.into(),
+            }),
+            Intent::Suggestion(suggested) => {
+                self.suggestion_shown
+                    .store(suggested.is_some(), std::sync::atomic::Ordering::Relaxed);
+                self.say(UiEvent::FocusSuggestion {
+                    view: suggested.map(Into::into),
+                });
+            }
+            Intent::InsertSuggestion(paragraphs, replacing) => {
+                self.say(UiEvent::FocusInsertSuggestion {
+                    paragraphs,
+                    replacing: replacing.into(),
+                });
+            }
+            Intent::DraftNote(line) => self.say(UiEvent::FocusDraftNote { line }),
+            Intent::SubjectSuggested { text, source } => self.say(UiEvent::FocusSubjectSuggested {
+                spoken: postio_ui::compose::subject_offer_spoken(&text, &source),
+                keys: postio_ui::compose::suggestion_keys(&source),
+                text,
+            }),
             Intent::SaveSearch(save) => {
                 let saved = self.save_search(&save);
                 self.input(Input::SearchSaved(saved));
@@ -1328,7 +1498,11 @@ impl FocusDriver {
         let searches = matches!(request, Request::Conversations { .. });
         let lane = request.lane();
         let driver = Arc::clone(self);
+        #[cfg(feature = "testing")]
+        let _guard = self.pending.enter();
         let task = self.runtime.spawn(async move {
+            #[cfg(feature = "testing")]
+            let _guard = _guard;
             let reply = postio_focus::perform(&driver.client, request).await;
             if searches {
                 driver
@@ -1361,6 +1535,30 @@ impl FocusDriver {
         });
     }
 
+    #[cfg(feature = "testing")]
+    pub(crate) async fn settle_for_test(&self) {
+        self.pending.settle().await;
+    }
+
+    #[cfg(feature = "testing")]
+    fn one_writer_saves_calendar_popped_in_order(
+        client: Client,
+        runtime: &tokio::runtime::Handle,
+    ) -> tokio::sync::mpsc::UnboundedSender<(bool, PendingGuard)> {
+        let (sender, mut asked) = tokio::sync::mpsc::unbounded_channel::<(bool, PendingGuard)>();
+        runtime.spawn(async move {
+            while let Some((popped, _guard)) = asked.recv().await {
+                let stored = client.calendar_window().await.unwrap_or_default();
+                let state = postio_model::calendar::CalendarWindowState { popped, ..stored };
+                if client.set_calendar_window(state).await.is_err() {
+                    tracing::warn!("the calendar window's state was not saved");
+                }
+            }
+        });
+        sender
+    }
+
+    #[cfg(not(feature = "testing"))]
     fn one_writer_saves_calendar_popped_in_order(
         client: Client,
         runtime: &tokio::runtime::Handle,

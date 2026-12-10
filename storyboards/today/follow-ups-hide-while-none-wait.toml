@@ -1,0 +1,16 @@
+# The Follow-ups part is there only while a question the person sent waits for
+# an answer (specs/020-today T024). With none waiting, Today has no such part
+# and no empty heading.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/020-today T024" }
+seed   = "small"
+vary   = { follow_ups = ["none"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+id      = "opened"
+key     = "mod+3"
+check   = { view = "today" }
+expect  = "Today shows Needs you and Calendar and nothing named Follow-ups: no heading, no empty line."

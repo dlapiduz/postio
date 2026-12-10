@@ -708,8 +708,15 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
         checked.validation.errors()
     );
     let config = checked.config.expect("a config");
-    for feature in postio_config::ModelFeature::ALL {
-        let (endpoint, model) = config.focus.model_for(feature).expect("switched on");
+    for feature in postio_config::ModelFeature::ALL
+        .into_iter()
+        .filter(|feature| *feature != postio_config::ModelFeature::Filing)
+    {
+        let Some(postio_config::ModelSource::Runtime { endpoint, model }) =
+            config.focus.model_for(feature)
+        else {
+            panic!("{feature:?} is switched on, on the person's runtime");
+        };
         assert_eq!(model, "a-small-model");
         assert_eq!(endpoint.authority(), "127.0.0.1:11434");
     }
@@ -721,6 +728,183 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
     assert!(off.focus.model_for(NeedsAction).is_none());
     assert!(off.focus.model_for(LikeThis).is_none());
     assert!(off.focus.model_for(DigestSummary).is_some());
+}
+
+#[test]
+fn contact_from_signature_is_on_with_a_model_and_can_be_switched_off() {
+    let on = check(MODEL).config.expect("a config");
+    assert!(
+        on.focus
+            .model_for(postio_config::ModelFeature::ContactFromSignature)
+            .is_some()
+    );
+
+    let off = check(&format!("{MODEL}contact_from_signature = false\n"))
+        .config
+        .expect("a config");
+    assert!(
+        off.focus
+            .model_for(postio_config::ModelFeature::ContactFromSignature)
+            .is_none()
+    );
+}
+
+#[test]
+fn event_from_prose_is_on_with_a_model_and_can_be_switched_off() {
+    let on = check(MODEL).config.expect("a config");
+    assert!(
+        on.focus
+            .model_for(postio_config::ModelFeature::EventFromProse)
+            .is_some()
+    );
+
+    let off = check(&format!("{MODEL}event_from_prose = false\n"))
+        .config
+        .expect("a config");
+    assert!(
+        off.focus
+            .model_for(postio_config::ModelFeature::EventFromProse)
+            .is_none()
+    );
+}
+
+#[test]
+fn rules_from_words_is_on_with_a_model_and_can_be_switched_off() {
+    let on = check(MODEL).config.expect("a config");
+    assert!(
+        on.focus
+            .model_for(postio_config::ModelFeature::RulesFromWords)
+            .is_some()
+    );
+
+    let off = check(&format!("{MODEL}rules_from_words = false\n"))
+        .config
+        .expect("a config");
+    assert!(
+        off.focus
+            .model_for(postio_config::ModelFeature::RulesFromWords)
+            .is_none()
+    );
+}
+
+#[test]
+fn the_subject_and_the_checks_are_on_with_a_model_and_each_has_its_own_switch() {
+    use postio_config::ModelFeature::{ComposeChecks, ComposeSubject};
+    let on = check(MODEL).config.expect("a config");
+    assert!(on.focus.model_for(ComposeSubject).is_some());
+    assert!(on.focus.model_for(ComposeChecks).is_some());
+    let off = check(&format!("{MODEL}compose_subject = false\n"))
+        .config
+        .expect("a config");
+    assert!(off.focus.model_for(ComposeSubject).is_none());
+    assert!(off.focus.model_for(ComposeChecks).is_some());
+    let none = check("").config.expect("a config");
+    assert!(
+        none.focus.model_for(ComposeSubject).is_none(),
+        "no section, no model"
+    );
+}
+
+#[test]
+fn filing_by_the_model_is_off_until_switched_on() {
+    use postio_config::ModelFeature::Filing;
+    let off = check(MODEL).config.expect("a config");
+    assert!(off.focus.model_for(Filing).is_none());
+    let on = check(&format!("{MODEL}filing = true\n"))
+        .config
+        .expect("a config");
+    assert!(on.focus.model_for(Filing).is_some());
+}
+
+#[test]
+fn semantic_search_is_off_until_switched_on_and_names_an_embedding_model() {
+    let embeds = |text: &str| {
+        let checked = check(text);
+        assert!(
+            checked.validation.is_valid(),
+            "{:?}",
+            checked.validation.errors()
+        );
+        checked
+            .config
+            .expect("a config")
+            .focus
+            .embedding()
+            .map(|(endpoint, model)| (endpoint, model.to_owned()))
+    };
+    assert!(embeds(MODEL).is_none(), "off by default (D1)");
+    assert!(
+        embeds(&format!("{MODEL}embedding_model = \"an-embedder\"\n")).is_none(),
+        "named, but not switched on"
+    );
+    assert!(
+        embeds(&format!("{MODEL}semantic_search = true\n")).is_none(),
+        "switched on, but no embedding model named"
+    );
+    let (endpoint, model) = embeds(&format!(
+        "{MODEL}semantic_search = true\nembedding_model = \"an-embedder\"\n"
+    ))
+    .expect("an embedder");
+    assert_eq!(model, "an-embedder");
+    assert_eq!(endpoint.authority(), "127.0.0.1:11434");
+    assert!(
+        embeds(
+            "[focus.model]\nendpoint = \"system\"\nsemantic_search = true\n\
+                embedding_model = \"x\"\n"
+        )
+        .is_none(),
+        "the Mac's embedder is the app's, not a runtime's"
+    );
+}
+
+#[test]
+fn system_embeds_when_semantic_search_is_on_and_needs_no_embedding_model_name() {
+    use postio_config::ModelSource;
+    let source = |text: &str| {
+        check(text)
+            .config
+            .expect("a config")
+            .focus
+            .embedding_source()
+            .map(|source| matches!(source, ModelSource::System))
+    };
+    assert_eq!(
+        source("[focus.model]\nendpoint = \"system\"\nsemantic_search = true\n"),
+        Some(true)
+    );
+    assert_eq!(
+        source("[focus.model]\nendpoint = \"system\"\n"),
+        None,
+        "off until switched on"
+    );
+    assert_eq!(
+        source(&format!(
+            "{MODEL}semantic_search = true\nembedding_model = \"an-embedder\"\n"
+        )),
+        Some(false),
+        "a runtime is still a runtime"
+    );
+}
+
+#[test]
+fn system_names_the_operating_systems_model_and_needs_no_model_name() {
+    let checked = check("[focus.model]\nendpoint = \" system \"\n");
+    assert!(
+        checked.validation.is_valid(),
+        "{:?}",
+        checked.validation.errors()
+    );
+    let config = checked.config.expect("a config");
+    for feature in postio_config::ModelFeature::ALL
+        .into_iter()
+        .filter(|feature| *feature != postio_config::ModelFeature::Filing)
+    {
+        assert_eq!(
+            config.focus.model_for(feature),
+            Some(postio_config::ModelSource::System),
+            "{feature:?}"
+        );
+    }
 }
 
 #[test]
@@ -830,4 +1014,113 @@ fn a_vault_path_that_is_not_a_folder_on_this_computer_or_a_note_outside_it_is_re
         assert_eq!(found.len(), 1, "{text}: {found:?}");
         assert_eq!(found[0].0, path, "{text}");
     }
+}
+
+#[test]
+fn reading_orders_and_ordering_today_are_off_until_switched_on() {
+    use postio_config::ModelFeature::{Orders, TodayOrder, TodayWhy};
+    let default = check(MODEL).config.expect("a config");
+    assert!(
+        default.focus.model_for(TodayWhy).is_some(),
+        "on demand, on by default"
+    );
+    assert!(default.focus.model_for(Orders).is_none());
+    assert!(default.focus.model_for(TodayOrder).is_none());
+
+    let on = check(&format!("{MODEL}orders = true\ntoday_order = true\n"))
+        .config
+        .expect("a config");
+    assert!(on.focus.model_for(Orders).is_some());
+    assert!(on.focus.model_for(TodayOrder).is_some());
+}
+
+#[test]
+fn thread_summary_is_on_with_the_section_and_an_account_can_turn_it_off() {
+    use postio_config::ModelFeature::{DigestSummary, ThreadSummary};
+    let config = check(MODEL).config.expect("a config");
+    assert!(config.focus.model_for(ThreadSummary).is_some());
+    assert!(
+        config
+            .focus
+            .model_for_account(ThreadSummary, "ada@example.com")
+            .is_some()
+    );
+
+    let text =
+        format!("{MODEL}\n[focus.model.accounts.\"Ada@Example.com\"]\nthread_summary = false\n");
+    let checked = check(&text);
+    assert!(
+        checked.validation.is_valid(),
+        "{:?}",
+        checked.validation.errors()
+    );
+    let config = checked.config.expect("a config");
+    assert!(config.focus.model_for(ThreadSummary).is_some());
+    assert!(
+        config
+            .focus
+            .model_for_account(ThreadSummary, "ada@example.com")
+            .is_none()
+    );
+    assert!(
+        config
+            .focus
+            .model_for_account(ThreadSummary, "grace@example.com")
+            .is_some()
+    );
+    assert!(
+        config
+            .focus
+            .model_for_account(DigestSummary, "ada@example.com")
+            .is_some(),
+        "an account's override names only the feature it writes"
+    );
+}
+
+#[test]
+fn an_account_cannot_turn_on_what_the_section_turns_off() {
+    use postio_config::ModelFeature::ThreadSummary;
+    let text = format!(
+        "{MODEL}thread_summary = false\n\n[focus.model.accounts.\"Ada@Example.com\"]\nthread_summary = true\n"
+    );
+    let config = check(&text).config.expect("a config");
+    assert!(
+        config
+            .focus
+            .model_for_account(ThreadSummary, "ada@example.com")
+            .is_none()
+    );
+}
+
+#[test]
+fn rewrite_is_on_by_default_and_has_its_own_switch() {
+    use postio_config::ModelFeature::Rewrite;
+    let on = check(MODEL).config.expect("a config");
+    assert!(on.focus.model_for(Rewrite).is_some());
+    let off = check(&format!("{MODEL}rewrite = false\n"))
+        .config
+        .expect("a config");
+    assert!(off.focus.model_for(Rewrite).is_none());
+}
+
+#[test]
+fn short_replies_are_on_by_default_and_have_their_own_switch() {
+    use postio_config::ModelFeature::ShortReplies;
+    let on = check(MODEL).config.expect("a config");
+    assert!(on.focus.model_for(ShortReplies).is_some());
+    let off = check(&format!("{MODEL}short_replies = false\n"))
+        .config
+        .expect("a config");
+    assert!(off.focus.model_for(ShortReplies).is_none());
+}
+
+#[test]
+fn commands_from_words_is_on_by_default_and_has_its_own_switch() {
+    use postio_config::ModelFeature::CommandsFromWords;
+    let on = check(MODEL).config.expect("a config");
+    assert!(on.focus.model_for(CommandsFromWords).is_some());
+    let off = check(&format!("{MODEL}commands_from_words = false\n"))
+        .config
+        .expect("a config");
+    assert!(off.focus.model_for(CommandsFromWords).is_none());
 }

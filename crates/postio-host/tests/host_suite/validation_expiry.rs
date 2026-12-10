@@ -56,7 +56,7 @@ fn an_overdue_code_moves_to_trash_when_idle_passes_start_after_downtime() {
             Instant::now() < deadline,
             "the overdue code never reached Trash"
         );
-        std::thread::sleep(Duration::from_millis(20));
+        std::thread::yield_now();
     }
     let queued = rt.block_on(async {
         let connection = database.connect().await.expect("checkout");

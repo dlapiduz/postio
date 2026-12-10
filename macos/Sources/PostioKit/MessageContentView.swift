@@ -59,6 +59,7 @@ public struct MessageHeaderWords: Equatable {
         public var replyTo: String?
         public var newReply: ThreadBannerFfi?
         public var matchBanner: MatchBannerFfi?
+        public var offer: ThreadBannerFfi?
 
         public static let none = Thread(kicker: "", banner: nil, replyTo: nil)
     }
@@ -91,10 +92,13 @@ public struct MessageHeaderWords: Equatable {
     public let code: String?
     public let copyCodeLabel: String
     public let codeLabel: String
+    public let warning: ThreadBannerFfi?
 
     public init(
-        view: FocusMessageViewFfi, thread: Thread = .none, binding: (String) -> String?
+        view: FocusMessageViewFfi, thread: Thread = .none, warned: Bool = true,
+        binding: (String) -> String?
     ) {
+        warning = warned ? view.warning : nil
         func key(_ action: FocusRowActionFfi) -> Key {
             Key(command: action.command, label: action.label, cap: KeyCapSpelling.cap(binding(action.command)))
         }
@@ -152,6 +156,8 @@ public struct MessageContentView<BodyView: View>: View {
     let clear: (Bool?) -> Void
     let openAttachment: (Int64) -> Void
     let copyCode: (String) -> Void
+    let earlier: EarlierFfi?
+    let openEarlier: (EarlierRowFfi) -> Void
     let bodyView: (FocusReaderDocumentFfi, MessageHeaderWords.Card?) -> BodyView
 
     public init(
@@ -165,6 +171,8 @@ public struct MessageContentView<BodyView: View>: View {
         clear: @escaping (Bool?) -> Void = { _ in },
         openAttachment: @escaping (Int64) -> Void = { _ in },
         copyCode: @escaping (String) -> Void = { _ in },
+        earlier: EarlierFfi? = nil,
+        openEarlier: @escaping (EarlierRowFfi) -> Void = { _ in },
         @ViewBuilder body: @escaping (FocusReaderDocumentFfi, MessageHeaderWords.Card?) -> BodyView
     ) {
         self.words = words
@@ -177,6 +185,8 @@ public struct MessageContentView<BodyView: View>: View {
         self.clear = clear
         self.openAttachment = openAttachment
         self.copyCode = copyCode
+        self.earlier = earlier
+        self.openEarlier = openEarlier
         bodyView = body
     }
 
@@ -200,7 +210,8 @@ public struct MessageContentView<BodyView: View>: View {
     }
 
     private func scroll(column: CGFloat) -> some View {
-        let blocks = MessageBlock.blocks(words: words, document: document, unsubscribe: unsubscribe)
+        let blocks = MessageBlock.blocks(
+            words: words, document: document, unsubscribe: unsubscribe, earlier: earlier)
         return ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
@@ -218,6 +229,7 @@ public struct MessageContentView<BodyView: View>: View {
     }
 
     private static var latest: String { "latest_in_thread" }
+    private static var dismissWarning: String { "dismiss_warning" }
 
     @ViewBuilder
     private func draw(_ block: MessageBlock) -> some View {
@@ -256,8 +268,12 @@ public struct MessageContentView<BodyView: View>: View {
                 labelWidth: words.thread.replyTo == nil
                     ? MessageRhythm.senderLabelColumn : MessageRhythm.senderLabelColumnReplying,
                 copy: { copyCode(code) })
+        case let .warning(banner):
+            ThreadBannerView(banner: banner, warns: true) { run(Self.dismissWarning) }
         case let .card(card):
             MessageActionCard(card: card, run: run)
+        case let .offer(banner):
+            ThreadBannerView(banner: banner, tinted: true) { run(MessageBlock.offerCommand) }
         case let .unsubscribe(offer, state):
             UnsubscribeBanner(
                 offer: offer, state: state, leave: leave, clear: clear,
@@ -265,6 +281,10 @@ public struct MessageContentView<BodyView: View>: View {
         case let .renderMode(mode):
             MessageRenderModeLine(
                 line: RenderModeLine(mode, binding: binding), run: run, always: alwaysForSender)
+        case let .translated(note):
+            Text(note)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.secondary)
         case .body:
             if let document { bodyView(document, words.card) }
         case let .caveat(caveat):
@@ -273,6 +293,8 @@ public struct MessageContentView<BodyView: View>: View {
                 .foregroundStyle(.tertiary)
         case .attachments:
             MessageAttachments(attachments: words.attachments, open: openAttachment)
+        case let .earlier(earlier):
+            EarlierConversations(earlier: earlier, open: openEarlier)
         }
     }
 }
@@ -288,13 +310,17 @@ public enum MessageBlock: Equatable, Identifiable {
     case sender
     case code(String)
     case senderWarning(String)
+    case warning(ThreadBannerFfi)
     case card(MessageHeaderWords.Card)
+    case offer(ThreadBannerFfi)
     /// Gone once the list is left: its absence is the confirmation.
     case unsubscribe(UnsubscribeOfferFfi, Unsubscribing.State)
     case renderMode(RenderModeWordsFfi)
+    case translated(String)
     case body
     case caveat(String)
     case attachments
+    case earlier(EarlierFfi)
 
     public var id: String {
         switch self {
@@ -306,14 +332,20 @@ public enum MessageBlock: Equatable, Identifiable {
         case .sender: "sender"
         case .code: "code"
         case .senderWarning: "senderWarning"
+        case .warning: "warning"
         case .card: "card"
+        case .offer: "offer"
         case .unsubscribe: "unsubscribe"
         case .renderMode: "renderMode"
+        case .translated: "translated"
         case .body: "body"
         case .caveat: "caveat"
         case .attachments: "attachments"
+        case .earlier: "earlier"
         }
     }
+
+    public static let offerCommand = "accept_offer"
 
     public static func foot(words: MessageHeaderWords) -> ThreadBannerFfi? {
         words.thread.newReply
@@ -322,25 +354,31 @@ public enum MessageBlock: Equatable, Identifiable {
     public static func blocks(
         words: MessageHeaderWords,
         document: FocusReaderDocumentFfi?,
-        unsubscribe: Unsubscribing.State
+        unsubscribe: Unsubscribing.State,
+        earlier: EarlierFfi? = nil
     ) -> [MessageBlock] {
         var blocks: [MessageBlock] = []
         if let banner = words.thread.banner { blocks.append(.olderBanner(banner)) }
         if let banner = words.thread.matchBanner { blocks.append(.matchBanner(banner)) }
         if !words.thread.kicker.isEmpty { blocks.append(.kicker(words.thread.kicker)) }
-        blocks += [.subject(words.subject), .labels, .sender]
+        blocks += [.subject(words.subject), .labels]
+        if let warning = words.warning { blocks.append(.warning(warning)) }
+        blocks.append(.sender)
         if let code = words.code { blocks.append(.code(code)) }
         if let warning = document?.senderWarning { blocks.append(.senderWarning(warning)) }
         if let card = words.card { blocks.append(.card(card)) }
+        if let offer = words.thread.offer { blocks.append(.offer(offer)) }
         if let document {
             if let offer = document.unsubscribe, unsubscribe != .left {
                 blocks.append(.unsubscribe(offer, unsubscribe))
             }
             if let mode = document.renderMode { blocks.append(.renderMode(mode)) }
+            if let words = document.translation { blocks.append(.translated(words.note)) }
             blocks.append(.body)
             if let caveat = document.caveat { blocks.append(.caveat(caveat)) }
         }
         if !words.attachments.isEmpty { blocks.append(.attachments) }
+        if let earlier, document != nil { blocks.append(.earlier(earlier)) }
         return blocks
     }
 
@@ -360,13 +398,20 @@ public enum MessageBlock: Equatable, Identifiable {
         case .code:
             MessageRhythm.senderToCard
         case .senderWarning: MessageRhythm.senderToCard
+        case .warning: MessageRhythm.labelsToSender
         case .card: MessageRhythm.senderToCard
+        case .offer: MessageRhythm.cardToNotice
         case .unsubscribe: MessageRhythm.cardToNotice
         case .renderMode: MessageRhythm.cardToBody
+        case .translated: MessageRhythm.cardToBody
         case .body:
-            if case .renderMode = previous { MessageRhythm.modeLineToBody } else { MessageRhythm.cardToBody }
+            switch previous {
+            case .renderMode, .translated: MessageRhythm.modeLineToBody
+            default: MessageRhythm.cardToBody
+            }
         case .caveat: MessageRhythm.modeLineToBody
         case .attachments: MessageRhythm.bodyToAttachments
+        case .earlier: MessageRhythm.bodyToAttachments
         }
     }
 }
@@ -642,6 +687,7 @@ struct MessageRenderModeLine: View {
 struct MessageAttachments: View {
     let attachments: [FocusAttachmentFfi]
     var open: (Int64) -> Void = { _ in }
+    @Environment(\.imageDescriptions) private var descriptions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -669,6 +715,7 @@ struct MessageAttachments: View {
                                 .strokeBorder(.separator, lineWidth: 1))
                         .accessibilityElement(children: .combine)
                     }
+                    .accessibilityValue(descriptions[part.id] ?? "")
                     .buttonStyle(.plain)
                     .contentShape(Rectangle())
                 }
@@ -717,6 +764,36 @@ struct MessageFlow: Layout {
             subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
             x += size.width + spacing
             line = max(line, size.height)
+        }
+    }
+}
+
+struct EarlierConversations: View {
+    let earlier: EarlierFfi
+    let open: (EarlierRowFfi) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Divider()
+            Text(earlier.heading)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.top, 8)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(earlier.rows, id: \.message) { row in
+                Button {
+                    open(row)
+                } label: {
+                    Text(row.line)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 }

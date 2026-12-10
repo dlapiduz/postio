@@ -103,6 +103,22 @@ fi
 exit 0
 """
 
+DATE_STUB = """#!/usr/bin/env bash
+if [ "$1" = "+%s" ]; then
+    cat "$STUB_DIR/clock"
+    exit 0
+fi
+exec REAL_DATE "$@"
+"""
+
+SLEEP_STUB = """#!/usr/bin/env bash
+now=$(cat "$STUB_DIR/clock")
+inc="${1%%.*}"
+[ -n "$inc" ] || inc=1
+printf '%s\\n' "$((now + inc))" > "$STUB_DIR/clock"
+exit 0
+"""
+
 
 def build_sandbox(root: Path) -> None:
     fixture_toolchain.write(root)
@@ -152,7 +168,8 @@ def land(root: Path, target: Path, stub_dir: Path, origin: Path):
     environment["PATH"] = f"{stub_dir / 'bin'}:{environment['PATH']}"
     environment["STUB_DIR"] = str(stub_dir)
     environment["ORIGIN"] = str(origin)
-    environment["POSTIO_CHECKS_GRACE"] = "1"
+    environment["POSTIO_LAND_WATCHDOG_SECONDS"] = "0"
+    environment["POSTIO_CHECKS_GRACE"] = "0"
     environment["POSTIO_CHECKS_POLL"] = "1"
     environment["POSTIO_LANDED_TIMEOUT"] = "3"
     environment["POSTIO_LANDED_POLL"] = "1"
@@ -169,8 +186,17 @@ def scenario(base: Path, stub: str, name: str):
     origin = base / f"origin-{name}.git"
     stub_dir = base / f"stub-{name}"
     (stub_dir / "bin").mkdir(parents=True)
+    real_date = shutil.which("date")
+    assert real_date, "date must be on PATH"
     (stub_dir / "bin" / "gh").write_text(stub, encoding="utf-8")
     (stub_dir / "bin" / "gh").chmod(0o755)
+    (stub_dir / "bin" / "date").write_text(
+        DATE_STUB.replace("REAL_DATE", real_date), encoding="utf-8"
+    )
+    (stub_dir / "bin" / "date").chmod(0o755)
+    (stub_dir / "bin" / "sleep").write_text(SLEEP_STUB, encoding="utf-8")
+    (stub_dir / "bin" / "sleep").chmod(0o755)
+    (stub_dir / "clock").write_text("1700000000\n", encoding="utf-8")
     (stub_dir / "calls").write_text("", encoding="utf-8")
 
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
@@ -183,7 +209,7 @@ def scenario(base: Path, stub: str, name: str):
     git("commit", "-q", "-m", "init", cwd=root)
     git("remote", "add", "origin", str(origin), cwd=root)
     git("push", "-q", "origin", "main", cwd=root)
-    git("checkout", "-q", "-b", "issue-312-x", cwd=root)
+    git("checkout", "-q", "-b", "batch/312-x", cwd=root)
     (root / "dummy" / "src" / "extra.rs").write_text("// nothing\n", encoding="utf-8")
 
     result = land(root, base / "target", stub_dir, origin)
@@ -210,7 +236,7 @@ def main() -> int:
             FAILURES.append(f"a genuine merge did not report success:\n{result.stdout}")
         if "feat(dummy): add a file" not in landed:
             FAILURES.append(f"the control did not actually land:\n{landed}")
-        if "issue-312-x" in remotes:
+        if "batch/312-x" in remotes:
             FAILURES.append("a successful merge should still delete the remote branch")
 
         result, remotes, landed, calls = scenario(
@@ -227,7 +253,7 @@ def main() -> int:
             )
         if "feat(dummy): add a file" in landed:
             FAILURES.append("the stale-PR stub was supposed to merge nothing")
-        if "issue-312-x" not in remotes:
+        if "batch/312-x" not in remotes:
             FAILURES.append(
                 "#312: the remote branch was deleted after a merge that did not "
                 "happen -- that branch may be the only copy of the work"

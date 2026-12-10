@@ -1768,10 +1768,16 @@ popover.focus-row-menu-popover separator.focus-row-menu-rule {
   color: var(--postio-ink);
 }
 
+/* The fill alone is 1.6:1; the outline carries the choice at 3:1 (WCAG
+   1.4.11). Borders collapse, so the next segment closes it. */
 .postio-segmented button.postio-segment:checked {
   background-color: var(--postio-selected-strong-bg);
-  border-color: var(--postio-selected-border);
+  border-color: var(--postio-dim);
   color: var(--postio-selected-fg);
+}
+
+.postio-segmented button.postio-segment:checked + button.postio-segment {
+  border-left-color: var(--postio-dim);
 }
 
 .postio-segmented button.postio-segment:checked:hover {
@@ -1958,11 +1964,21 @@ button.focus-compose-detach {
 
 .focus-compose .postio-compose-warning,
 .focus-compose .postio-compose-tracking-notice,
+.focus-compose .postio-compose-note,
+.focus-compose .postio-compose-suggestion-keys,
 .focus-compose-surface .postio-compose-warning,
-.focus-compose-surface .postio-compose-tracking-notice {
+.focus-compose-surface .postio-compose-tracking-notice,
+.focus-compose-surface .postio-compose-note,
+.focus-compose-surface .postio-compose-suggestion-keys {
   padding: 4px 0;
   font-size: var(--postio-text-small);
   color: var(--postio-ink-secondary);
+}
+
+.focus-compose .postio-compose-suggestion,
+.focus-compose-surface .postio-compose-suggestion {
+  padding: 2px 0 6px 0;
+  margin-left: 64px;
 }
 
 .focus-compose-label-chip {
@@ -2660,6 +2676,27 @@ button.focus-filtered-tab.focus-filtered-tab-on {
   background-color: var(--postio-raised-bg);
 }
 
+/* The summary is a card in the message's column, on the raised surface a banner uses. */
+.focus-thread-summary {
+  padding: var(--postio-space-3);
+  border-radius: var(--postio-radius-lg);
+  background-color: var(--postio-raised-bg);
+}
+
+.focus-thread-summary-heading {
+  font-weight: 600;
+}
+
+.focus-thread-summary-focused {
+  background-color: var(--postio-selected-bg);
+  border-radius: var(--postio-radius-sm);
+  font-weight: 600;
+}
+
+.focus-thread-summary-quote {
+  font-style: italic;
+}
+
 /* ── A reply that arrived while reading (spec 013 US4; screen 08) ──────── */
 .focus-banner-bar {
   padding: var(--postio-space-2) var(--postio-space-3);
@@ -2672,6 +2709,18 @@ button.focus-filtered-tab.focus-filtered-tab-on {
   background-color: var(--postio-surface);
   background-image: linear-gradient(var(--postio-accent-soft), var(--postio-accent-soft));
   border: 1px solid var(--postio-accent);
+}
+
+/* What the model found in the open message: the marker card's own fill, so
+   it reads as one more thing about the message, not a notice over it. */
+.focus-offer-banner {
+  background-color: var(--postio-accent-soft);
+  border-radius: 8px;
+}
+
+.focus-offer-banner label.dim-label {
+  opacity: 1;
+  color: var(--postio-ink);
 }
 
 /* ── The thread menu and the outline (spec 013 US5; screens 04, 05) ───── */
@@ -2754,6 +2803,16 @@ button.postio-button-ghost.focus-thread-menu-entry {
 }
 
 .focus-older-reply-title {
+  font-weight: bold;
+}
+
+.focus-suggestion {
+  padding: var(--postio-space-3) var(--postio-space-4);
+  border-bottom: 1px solid var(--postio-hairline);
+  background-color: var(--postio-surface);
+}
+
+.focus-suggestion-title {
   font-weight: bold;
 }
 
@@ -2948,6 +3007,21 @@ button.focus-open-mark {
   border-color: var(--postio-hairline);
   color: var(--postio-dim);
   font-family: inherit;
+}
+
+.focus-sections button.focus-section.image-text-button {
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+.focus-sections button.focus-section:not(.focus-section-active) {
+  background-image: none;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.focus-sections button.focus-section:not(.focus-section-active):hover {
+  background-color: var(--postio-hover-bg);
 }
 
 .focus-sections button.focus-section-active {
@@ -3232,4 +3306,60 @@ button.focus-open-mark {
   border-radius: var(--postio-radius-sm);
   background-color: var(--postio-hover-bg);
   color: var(--postio-ink-secondary);
+}
+
+.focus-today {
+  padding: var(--postio-space-4);
+}
+
+.focus-today-heading {
+  font-weight: 700;
+  padding: var(--postio-space-4) 0 var(--postio-space-2) 0;
+}
+
+.focus-today-empty,
+.focus-today-why,
+.focus-today-detail {
+  color: var(--postio-ink-secondary);
+}
+
+.focus-today-row {
+  padding: var(--postio-space-2) var(--postio-space-3);
+  border-radius: var(--postio-radius-md);
+}
+
+.focus-today-row.focus-today-cursor {
+  background-color: var(--postio-selected-bg);
+  outline: 2px solid var(--postio-accent);
+  outline-offset: -2px;
+}
+
+.focus-keyboard-away .focus-today-row.focus-today-cursor {
+  outline-color: var(--postio-hairline-strong);
+}
+
+.focus-earlier {
+  margin-top: var(--postio-space-6);
+  padding-top: var(--postio-space-3);
+  border-top: 1px solid var(--postio-hairline);
+}
+
+.focus-earlier-heading {
+  font-family: var(--postio-font-ui);
+  font-size: var(--postio-text-label);
+  font-weight: 600;
+  color: var(--postio-ink-secondary);
+}
+
+.focus-earlier-row {
+  font-family: var(--postio-font-ui);
+  font-size: var(--postio-text-label);
+  font-weight: 400;
+  color: var(--postio-ink-secondary);
+  padding: 0;
+  min-height: 0;
+}
+
+.focus-earlier-row label {
+  font-weight: 400;
 }

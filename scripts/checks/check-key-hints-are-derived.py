@@ -55,6 +55,11 @@ ALLOWED_FIXED: dict[str, tuple[int, str]] = {
         "its fields, and Return activates the sync step's one button, which "
         "holds the keyboard: all three are the toolkit's, not registry commands",
     ),
+    "compose/thread.rs": (
+        3,
+        "Tab and Esc are the suggestion block's only while it is up: Tab would shadow the "
+        "editor's indent as a command, and Esc is Back",
+    ),
     "unavailable.rs": (1, "Return is the default action of the screen's only button"),
     "search.rs": (1, "Tab into the refine column is the toolkit's focus order"),
     "bar.rs": (1, "Tab steps between the command bar's chips: the entry's own key, not a command"),

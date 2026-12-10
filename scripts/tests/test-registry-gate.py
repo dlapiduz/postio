@@ -40,7 +40,7 @@ def main() -> int:
     case("registry_parity's NOT_YET list",
          ["crates/postio-gtk/tests/focus_suite/registry_parity.rs"], "yes")
     case("the Mac's KNOWN_ORPHANS list",
-         ["crates/postio-ffi/tests/ffi_suite/command_coverage.rs"], "yes")
+         ["crates/postio-ffi/src/command_coverage.rs"], "yes")
     case("another core file", ["crates/postio-core/src/state.rs"], "no")
     case("a storyboard that is not a gap list", ["storyboards/list/flag.toml"], "no")
     case("a file that only ends like the registry", ["crates/postio-x/src/registry.rs"], "no")

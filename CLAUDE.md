@@ -11,7 +11,7 @@ Largest crates carry their own `crates/<name>/CLAUDE.md` map.
 scripts/issue-claim.sh                  # next ready issue -> its own worktree
 cd ~/src/postio-worktrees/issue-<n>     # work there, never in ~/src/postio
 scripts/verify.sh                       # checks + affected tests
-scripts/issue-land.sh --detach          # gates, commit, push, PR, auto-merge
+scripts/issue-land.sh --detach          # gates, commit, push, PR, queue
 scripts/issue-land.sh --status          # what the landing did
 ```
 
@@ -37,37 +37,41 @@ re-broken fix. An issue is done when its acceptance is covered by tests.
 | suite | `cargo nextest run -p <crate> --test <suite> [case]` | targeted suite |
 | main | full suite and frontends | after merge, unattended |
 
-- **Each layer asserts its own question (ADR 0049).** Test branches once in a
-  rule crate or `postio-focus`; each frontend has one case per reachable
-  surface plus a key-binding table check. Put logic in `postio-core`,
-  `postio-ui` or `postio-body`.
-- **Assert what a person sees**, not what a layer was handed.
+- **Each layer asserts its own question (ADR 0049).** Test each behaviour once
+  at the lowest layer that can see it (a rule crate or `postio-focus`); each
+  frontend has one case per reachable surface plus a key-binding table check.
+  Prefer compact table-driven unit tests over multi-layer integration copies.
+  Put logic in `postio-core`, `postio-ui` or `postio-body`.
 - **No network, no clock.** Fake clocks (`start_paused = true`); slow cases
   go to nightly with `POSTIO-MEASUREMENT:`. `#[ignore]` means host-capability
   missing only.
-- **Keyboard behaviour changes** ship with a storyboard (`storyboards/`), red
-  on base, and `/ux-review` before landing.
+- **Storyboards** (`storyboards/`) are opt-in for major new user flows, not
+  required for ordinary keyboard or behaviour changes.
 - Display tests live in `tests/`; protocol code tests against `MailBackend`
   mock and `.eml` fixtures (`/add-fixture`).
 - Logs: `POSTIO_LOG` (`EnvFilter`), never `RUST_LOG`.
 
 **Landing costs at most five minutes.** `issue-land.sh` runs cheap gates,
-pushes, opens the PR and arms auto-merge. Report the PR number and continue;
-never wait on CI. Fix red PR checks with `issue-claim.sh --resume <n>`; on
-red `main`, land only the fix with `--fixes-nightly`.
+pushes and queues the PR; `batch-land.sh` lands the queue together. Report
+the PR number; never wait on CI. Fix red PR checks with
+`issue-claim.sh --resume <n>`; on red `main`, land only the fix
+(`--fixes-nightly`).
 
 ## What the code must do
 
 Full principles live in `.specify/memory/constitution.md`; every diff obeys:
 
 - **Instant:** startup < 500 ms, interaction < 16 ms, local search < 100 ms,
-  transitions ≤ 100 ms. Never load a whole mailbox; add a count assertion on
-  read paths.
+  transitions ≤ 100 ms. Never load a whole mailbox.
 - **Local-first:** store write, enqueue, emit, repaint. UI never awaits the
   network.
 - **Architecture:** providers are data (preset table); no backwards
-  compatibility (write the clean version and migration); Pimalaya first for
-  protocol code; crate boundaries in `docs/ARCHITECTURE.md`.
+  compatibility (write the clean version and append a migration without
+  snapshotting intermediate dev schemas); Pimalaya first for protocol code;
+  crate boundaries in `docs/ARCHITECTURE.md`.
+- **Keep it small:** prefer deleting, parameterizing, or macro-generating
+  boilerplate over adding new files, crates, 1:1 mirror types, or
+  `scripts/checks/` scripts. Redundant tests may be deleted directly.
 - **Privacy:** nothing leaves the machine unasked; credentials only in the
   keyring; logs carry ids, counts and outcomes, never content; public repo
   uses reserved domains (`ada@example.com`) and no real names.

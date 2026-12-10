@@ -25,6 +25,7 @@ pub enum SurfaceKind {
     ContactPopover,
     Contacts,
     Calendar,
+    Today,
     Picker,
     RowMenu,
     ThreadMenu,
@@ -56,6 +57,7 @@ impl SurfaceKind {
             SurfaceKind::ContactPopover => KeyContext::ContactPopover,
             SurfaceKind::Contacts => KeyContext::Contacts,
             SurfaceKind::Calendar => KeyContext::Calendar,
+            SurfaceKind::Today => KeyContext::List,
             SurfaceKind::ThreadMenu => KeyContext::Reader,
             SurfaceKind::Outline => KeyContext::Outline,
             SurfaceKind::Source => KeyContext::Source,
@@ -84,6 +86,7 @@ impl SurfaceKind {
                 | SurfaceKind::ContactPopover
                 | SurfaceKind::Contacts
                 | SurfaceKind::Calendar
+                | SurfaceKind::Today
                 | SurfaceKind::ThreadMenu
                 | SurfaceKind::Outline
                 | SurfaceKind::Source
@@ -163,6 +166,7 @@ pub(crate) struct Surfaces {
     more_open: bool,
     finding: bool,
     reading: Option<MessageId>,
+    translating: Option<MessageId>,
     stepping: Option<Stepping>,
     timers: u64,
     origin: Origin,
@@ -188,6 +192,7 @@ impl Surfaces {
 
     pub(crate) fn show(&mut self, message: MessageId) {
         self.reading = Some(message);
+        self.translating = None;
         self.stepping = None;
     }
 
@@ -195,6 +200,26 @@ impl Surfaces {
         (self.top() == Some(SurfaceKind::Message))
             .then_some(self.reading)
             .flatten()
+    }
+
+    pub(crate) fn translate(&mut self) -> Vec<Step> {
+        match self.reading() {
+            Some(message) if self.translating != Some(message) => {
+                self.translating = Some(message);
+                vec![Step::Show(Intent::Translate { message })]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    pub(crate) fn stop_translating(&mut self, message: MessageId) {
+        if self.translating == Some(message) {
+            self.translating = None;
+        }
+    }
+
+    pub(crate) fn is_translating(&self, message: MessageId) -> bool {
+        self.translating == Some(message)
     }
 
     pub(crate) fn shown(&self) -> Option<MessageId> {
@@ -209,6 +234,7 @@ impl Surfaces {
             SurfaceKind::Message => (id == CommandId::Back
                 || id == CommandId::PrevView
                 || id == CommandId::ViewSource
+                || id == CommandId::DismissWarning
                 || reader_verb(id).is_some())
             .then_some(true),
             // They take the keyboard: every key but Quit is theirs, and
@@ -231,7 +257,11 @@ impl Surfaces {
             SurfaceKind::Message => {
                 if matches!(
                     id,
-                    CommandId::Back | CommandId::PrevView | CommandId::ViewSource
+                    CommandId::Back
+                        | CommandId::PrevView
+                        | CommandId::ViewSource
+                        | CommandId::TranslateMessage
+                        | CommandId::DismissWarning
                 ) || reader_verb(id).is_some()
                 {
                     Route::Controller
@@ -256,6 +286,7 @@ impl Surfaces {
             SurfaceKind::ContactPopover
             | SurfaceKind::Contacts
             | SurfaceKind::Calendar
+            | SurfaceKind::Today
             | SurfaceKind::ThreadMenu
             | SurfaceKind::Outline
             | SurfaceKind::Proposal => Route::Controller,
@@ -315,6 +346,7 @@ impl Surfaces {
             self.more_open = false;
             self.finding = false;
             self.reading = None;
+            self.translating = None;
             self.stepping = None;
             self.origin = Origin::List;
         }
@@ -372,6 +404,7 @@ impl Surfaces {
     ) -> Vec<Step> {
         let mut steps = self.opened(SurfaceKind::Message, stacking);
         self.reading = Some(row.id);
+        self.translating = None;
         self.origin = Origin::List;
         // Another message shown by anyone -- a key pressed while an archive
         // settled -- is where the reader is now: a step past the old one
@@ -402,6 +435,8 @@ impl Surfaces {
                 Step::Show(Intent::Reader(ReaderVerb::CloseMore))
             } else if self.finding {
                 Step::Show(Intent::Reader(ReaderVerb::CloseFind))
+            } else if let Some(message) = self.translating.take() {
+                Step::Show(Intent::TranslationCleared { message })
             } else {
                 self.remove(SurfaceKind::Message);
                 let mut steps = vec![Step::Show(Intent::CloseSurface(SurfaceKind::Message))];

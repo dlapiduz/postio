@@ -3,6 +3,7 @@
 //! channel, never encoded.
 //! Nothing here waits on the network: every `Req` is answered from local state; anything remote is
 //! a `Command` whose outcome arrives as events.
+pub use postio_ai::{Translation, Untranslated};
 use postio_core::{Command, InvocationId, StateSnapshot};
 use postio_model::ListScope;
 use postio_model::contact_group::RecipientCandidate;
@@ -28,6 +29,7 @@ pub struct FocusCounts {
     pub unread: u32,
     pub has_action: u32,
     pub filtered_today: u32,
+    pub model_filing_stopped: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,9 +43,42 @@ pub struct FilteredRow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ClientId(pub u64);
 
-/// Each is answered by exactly one `Resp` with the same id.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Req {
+macro_rules! define_req {
+    (
+        $(#[$enum_meta:meta])*
+        pub enum $enum_name:ident {
+            $(
+                $(#[$meta:meta])*
+                $variant:ident
+                $( ( $($tuple:tt)* ) )?
+                $( { $($fields:tt)* } )?,
+            )*
+        }
+    ) => {
+        $(#[$enum_meta])*
+        pub enum $enum_name {
+            $(
+                $(#[$meta])*
+                $variant
+                $( ( $($tuple)* ) )?
+                $( { $($fields)* } )?,
+            )*
+        }
+
+        impl $enum_name {
+            pub fn family(&self) -> &'static str {
+                match self {
+                    $( Self::$variant { .. } => stringify!($variant), )*
+                }
+            }
+        }
+    };
+}
+
+define_req! {
+    /// Each is answered by exactly one `Resp` with the same id.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Req {
     /// Aimed with the frontend's own selection; its effects arrive as events.
     Send(Command, StateSnapshot),
     SendTracked(Command, StateSnapshot),
@@ -244,6 +279,17 @@ pub enum Req {
     },
     ThreadLabels(Vec<postio_model::ThreadId>),
     FocusCounts,
+    NeedsYou {
+        now: jiff::Timestamp,
+    },
+    TodayWhy(Vec<MessageId>),
+    TodayOrder(Vec<MessageId>),
+    OrderReading(Vec<(postio_model::OrderId, MessageId)>),
+    OnTheWay {
+        now: jiff::Timestamp,
+    },
+    BillsDue,
+    FollowUpsWaiting,
     UndoTop,
     ReplySource(MessageId),
     DraftBehind(MessageId),
@@ -468,8 +514,62 @@ pub enum Req {
         entry: postio_vault::NoteEntry,
     },
     DigestSummary(postio_model::DeliveryId),
+    DescribeImage(postio_model::ids::AttachmentId),
+    ThreadSummary(MessageId),
+    ModelInput,
+    /// `away`: answer only when the mark is a day old or more, and read nothing otherwise.
+    CatchUp {
+        away: bool,
+    },
+    AskMail {
+        question: String,
+        query: postio_search::ParsedQuery,
+    },
+    SuggestQuery {
+        words: String,
+        saved: Vec<String>,
+        stamp: u64,
+    },
+    AttachmentSummary(postio_model::ids::AttachmentId),
+    EmbeddingProgress,
+    EarlierAbout(MessageId),
+    Watched(MessageId),
+    DismissWarning(MessageId),
+    CanTranslate,
+    TranslateMessage {
+        message: MessageId,
+        target: String,
+    },
+    TranslateReply {
+        answering: MessageId,
+        draft: String,
+    },
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
+    ComposeSubject {
+        account: postio_model::AccountId,
+        text: String,
+    },
+    ComposeCheck {
+        account: postio_model::AccountId,
+        text: String,
+        answering: Option<MessageId>,
+        attached: bool,
+    },
+    RulesFromWords(String),
+    EventFromProse(MessageId),
+    ComingUp(jiff::Timestamp),
+    ContactFromSignature(MessageId),
+    SaveFilterRules(Vec<ProposedRule>),
+    UnsaveFilterRules(Vec<ProposedRule>),
+    SuggestReply {
+        message: MessageId,
+        draft: String,
+    },
+    Rewrite {
+        style: postio_ui::compose::RewriteStyle,
+        text: String,
+    },
     DigestPreview {
         queries: Vec<String>,
         since: jiff::Timestamp,
@@ -489,6 +589,7 @@ pub enum Req {
         address: String,
         treatment: Option<String>,
     },
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -511,6 +612,33 @@ pub enum RuleDay {
 }
 
 impl DigestRuleDraft {
+    /// A schedule that names no time is an `Err` sentence.
+    pub fn due(&self) -> Result<postio_config::Due, String> {
+        let at = self
+            .at
+            .with()
+            .second(0)
+            .subsec_nanosecond(0)
+            .build()
+            .unwrap_or(self.at);
+        use postio_config::Due;
+        use postio_model::listing::Cadence;
+        Ok(match (self.cadence, self.day) {
+            (Cadence::Daily, None) => Due::Daily { at },
+            (Cadence::Weekly, Some(RuleDay::Weekday(day))) => Due::Weekly { day, at },
+            (Cadence::Monthly, Some(RuleDay::OfMonth(day))) if (1..=28).contains(&day) => {
+                Due::Monthly { day, at }
+            }
+            (Cadence::Daily, Some(_)) => {
+                return Err("A daily digest comes every day, so it takes no day".to_owned());
+            }
+            (Cadence::Weekly, _) => return Err("A weekly digest needs a weekday".to_owned()),
+            (Cadence::Monthly, _) => {
+                return Err("A monthly digest needs a day from 1 to 28".to_owned());
+            }
+        })
+    }
+
     /// The one place a schedule becomes a cadence, a day and a time. `Err` is a sentence for the
     /// person.
     pub fn from_form(
@@ -533,6 +661,114 @@ impl DigestRuleDraft {
             at,
         })
     }
+}
+
+/// Details of the sender's signature, each quoted from the message and saved only on Return.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContactProposal {
+    pub sender: String,
+    pub details: postio_model::contact_form::SignatureDetails,
+    pub quotes: Vec<String>,
+}
+
+/// What a message's prose proposes, to be saved only on Return; `quote` is the message's own words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventProposal {
+    pub title: String,
+    pub day: jiff::civil::Date,
+    pub start: jiff::civil::Time,
+    pub end: Option<jiff::civil::Time>,
+    pub location: String,
+    pub quote: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProposedRule {
+    Keep(String),
+    Digest(DigestRuleDraft),
+}
+
+/// Rules the config's own reading accepted, never text a model wrote; `matches` is, per rule, how
+/// much recent mail a digest would hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RulesProposal {
+    pub rules: Vec<ProposedRule>,
+    pub matches: Vec<Option<u32>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThreadSummarySource {
+    pub message: MessageId,
+    pub sender: String,
+    pub sent: Option<jiff::Timestamp>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThreadSummaryReply {
+    Off,
+    Written {
+        synopsis: postio_model::summary::ThreadSynopsis,
+        model: String,
+        sources: Vec<ThreadSummarySource>,
+    },
+    NotAnswering {
+        at: String,
+    },
+    Nothing {
+        model: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CatchUpReply {
+    Off,
+    Written {
+        synopsis: postio_model::summary::ThreadSynopsis,
+        model: String,
+        sources: Vec<ThreadSummarySource>,
+        threads: Vec<(MessageId, postio_model::ThreadId)>,
+        since: jiff::Timestamp,
+        covered: u32,
+        total: u32,
+    },
+    NotAnswering {
+        at: String,
+    },
+    Nothing {
+        since: jiff::Timestamp,
+        total: u32,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AskedStatement {
+    pub number: u32,
+    pub message: MessageId,
+    pub sender: String,
+    pub text: String,
+    pub excerpt: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AskedMail {
+    Off,
+    Answered(Vec<AskedStatement>),
+    Nothing,
+}
+
+/// What the person's model noticed about one message, each only when its switch is on and it
+/// found something; the warning is a sentence of the message itself, never a verdict of safety.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Watched {
+    pub warning: Option<String>,
+    pub gist: Option<String>,
+}
+
+/// Each with the sentence of the draft or the message that it rests on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComposeNote {
+    Attachment(String),
+    Unanswered(String),
 }
 
 /// Queries in the one language, never text a model wrote.
@@ -631,6 +867,13 @@ pub enum Resp {
     Label(Option<postio_model::Label>),
     ThreadLabels(Vec<(postio_model::ThreadId, postio_model::Label)>),
     FocusCounts(FocusCounts),
+    NeedsYou(Vec<postio_model::today::NeedsYou>),
+    TodayWhy(Vec<(MessageId, postio_model::today::WhyLine)>),
+    TodayOrder(Vec<MessageId>),
+    OrderReading(Vec<(postio_model::OrderId, postio_model::OrderWords)>),
+    OnTheWay(Vec<postio_model::Order>),
+    BillsDue(Vec<postio_model::Bill>),
+    FollowUpsWaiting(Vec<postio_model::today::FollowUp>),
     UndoTop(Option<String>),
     ReplySource(Option<Box<(postio_model::Message, Account)>>),
     Draft(Option<Box<Draft>>),
@@ -676,7 +919,26 @@ pub enum Resp {
     Surfaced(Vec<postio_model::listing::Surfaced>),
     DigestPreview(DigestPreview),
     DigestLikeThis(Option<LikeThisRule>),
+    ComposeSubject(Option<String>),
+    ComposeCheck(Option<ComposeNote>),
+    RulesFromWords(Option<RulesProposal>),
+    EventFromProse(Option<EventProposal>),
+    ComingUp(Vec<postio_model::today::ComingUp>),
+    ContactFromSignature(Option<ContactProposal>),
+    SuggestReply(Option<Vec<Vec<String>>>),
+    Rewrite(Option<String>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
+    Watched(Watched),
+    ImageDescription(Option<String>),
+    ThreadSummary(ThreadSummaryReply),
+    ModelInput(Option<String>),
+    SuggestedQuery(Option<postio_ui::search_view::SuggestedQuery>),
+    AskedMail(AskedMail),
+    CaughtUp(CatchUpReply),
+    AttachmentSummary(Option<postio_model::summary::AttachmentSummary>),
+    EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
+    Translates(bool),
+    Translation(Option<Result<postio_ai::Translation, postio_ai::Untranslated>>),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),
     GnupgKeyring(postio_ui::settings::GnupgKeyring),

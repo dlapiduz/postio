@@ -20,12 +20,14 @@ use postio_classify::{
 use postio_config::{FocusConfig, FocusFilter};
 use postio_model::listing::{InviteAnswer, MarkerKind};
 use postio_model::{
-    AccountId, EmailAddress, Identity, MailboxRole, Message, MessageBody, MessageId, ThreadId,
+    AccountId, EmailAddress, Identity, MailboxRole, Message, MessageBody, MessageId, OrderEvent,
+    ThreadId,
 };
 use postio_session::actions::invitation_of;
 use postio_storage::repository::{
     AccountRepository, DigestRepository, FocusClassifiedRepository, FocusStage, InviteIdentity,
-    InviteState, Marker, MarkerRepository, MarkerSource, MessageRepository, ThreadRepository,
+    InviteState, Marker, MarkerRepository, MarkerSource, MessageRepository, OrderRepository,
+    ThreadRepository,
 };
 use postio_storage::{BlobStore, Checkout, Connection, Store, WritePriority};
 
@@ -256,6 +258,8 @@ async fn classify(
     let mut bounced = Vec::new();
     let mut noticed = Vec::new();
     let mut lines = Vec::new();
+    let mut billed = Vec::new();
+    let mut orders = Vec::new();
     // Whether to read signatures and forwarding headers; read once per batch.
     let suggestions = postio_storage::repository::ContactSuggestionRepository::new(connection)
         .get()
@@ -280,6 +284,11 @@ async fn classify(
             }
         }
     }
+    for &message in batch {
+        if let Some(event) = bill_of(connection, message).await {
+            billed.push(event);
+        }
+    }
     let mut codes = Vec::new();
     for &message in batch {
         let (available, line, code) = read_body_derived(connection, message).await;
@@ -291,6 +300,9 @@ async fn classify(
         }
     }
     let checked = !codes.is_empty();
+    for &message in batch {
+        orders.extend(order_of(connection, message).await);
+    }
     for &message in batch {
         match found_in(connection, blobs, message, &mut people, corrections).await {
             Ok(Some(Found::Invitation(invitation, object))) => {
@@ -331,6 +343,9 @@ async fn classify(
                 .set_validation_code(*message, code.as_deref(), now)
                 .await?;
         }
+        for event in &orders {
+            OrderRepository::new(&transaction).record(event).await?;
+        }
         let written = MarkerRepository::new(&transaction);
         for marker in &asks {
             written.insert(marker).await?;
@@ -340,6 +355,11 @@ async fn classify(
         for (message, found) in &noticed {
             postio_storage::repository::ContactRepository::new(&transaction)
                 .record_evidence(*message, found)
+                .await?;
+        }
+        for event in &billed {
+            postio_storage::repository::BillRepository::new(&transaction)
+                .record(event)
                 .await?;
         }
         for (bounce, at) in &bounced {
@@ -408,6 +428,31 @@ async fn follow_answered(
     }
 }
 
+async fn bill_of(connection: &Checkout, message: MessageId) -> Option<postio_model::BillEvent> {
+    let row = MessageRepository::new(connection)
+        .get(message)
+        .await
+        .ok()??;
+    let domain = row.from.first().and_then(EmailAddress::domain)?;
+    let stored = MessageRepository::new(connection)
+        .body(message)
+        .await
+        .ok()??;
+    let reading = postio_classify::Bills::shipped().read(
+        row.subject.as_deref().unwrap_or_default(),
+        stored.text.as_deref().unwrap_or_default(),
+    )?;
+    Some(postio_model::BillEvent {
+        account: row.account_id,
+        message,
+        domain: domain.to_ascii_lowercase(),
+        sent_at: row.date.unwrap_or(row.received_at),
+        kind: reading.kind,
+        due: reading.due,
+        at: reading.at,
+    })
+}
+
 /// `false` when no body is here, which leaves the columns NULL.
 async fn read_body_derived(
     connection: &Checkout,
@@ -435,6 +480,33 @@ async fn read_body_derived(
     .await
     .unwrap_or((None, None));
     (true, line, code)
+}
+
+async fn order_of(connection: &Checkout, message: MessageId) -> Option<OrderEvent> {
+    let row = MessageRepository::new(connection)
+        .get(message)
+        .await
+        .ok()??;
+    let domain = row.from.first()?.domain()?.to_ascii_lowercase();
+    let stored = MessageRepository::new(connection)
+        .body(message)
+        .await
+        .ok()??;
+    let text = stored.text.unwrap_or_default();
+    let mention = postio_classify::Orders::shipped().read(
+        row.subject.as_deref().unwrap_or_default(),
+        postio_classify::first_lines(&text),
+    )?;
+    Some(OrderEvent {
+        account: row.account_id,
+        message,
+        thread: row.thread_id,
+        domain,
+        sent_at: row.date.unwrap_or(row.received_at),
+        status: mention.status,
+        status_at: mention.status_at,
+        number: mention.number,
+    })
 }
 
 async fn bounce_of(blobs: &BlobStore, row: &Message) -> Option<postio_classify::bounce::Bounce> {

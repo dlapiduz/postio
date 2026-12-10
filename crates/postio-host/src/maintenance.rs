@@ -9,6 +9,22 @@ static DEFERRED_RESUME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new((
 /// (`postio_session::spawn_body_indexer`), so a store with no account or network still becomes
 /// searchable.
 pub fn spawn_idle_passes(wiring: &Wiring) {
+    spawn_idle_passes_core(wiring);
+    empty_junk_and_trash(wiring);
+    remind(wiring);
+}
+
+#[cfg(feature = "test-support")]
+pub(crate) fn spawn_idle_passes_notifying(
+    wiring: &Wiring,
+    auto_empty_passes: tokio::sync::watch::Sender<u64>,
+) {
+    spawn_idle_passes_core(wiring);
+    empty_junk_and_trash_with(wiring, Some(auto_empty_passes));
+    remind(wiring);
+}
+
+fn spawn_idle_passes_core(wiring: &Wiring) {
     postio_session::spawn_body_indexer(
         wiring.database.clone(),
         wiring.events.subscribe("indexer"),
@@ -20,6 +36,7 @@ pub fn spawn_idle_passes(wiring: &Wiring) {
         wiring.blobs.clone(),
         wiring.events.subscribe("attachment-indexer"),
         &wiring.runtime,
+        None,
     );
     postio_session::signature::spawn_signature_checker(
         wiring.database.clone(),
@@ -41,9 +58,7 @@ pub fn spawn_idle_passes(wiring: &Wiring) {
     catch_up_the_header_index(wiring);
     build_contacts(wiring);
     reclaim_disk(wiring);
-    empty_junk_and_trash(wiring);
     expire_validation_codes(wiring);
-    remind(wiring);
     resume_deferred_filing(wiring);
 }
 
@@ -101,8 +116,15 @@ const AUTO_EMPTY_EVERY: std::time::Duration = std::time::Duration::from_secs(6 *
 /// Off by default, and then no task starts. Queues like any delete, so the drainer tells the server
 /// (#1932).
 pub fn empty_junk_and_trash(wiring: &Wiring) {
+    empty_junk_and_trash_with(wiring, None);
+}
+
+fn empty_junk_and_trash_with(wiring: &Wiring, done: Option<tokio::sync::watch::Sender<u64>>) {
     let policy = wiring.auto_empty;
     if !policy.is_on() {
+        if let Some(done) = done {
+            done.send_modify(|n| *n += 1);
+        }
         return;
     }
     let database = wiring.database.clone();
@@ -118,6 +140,9 @@ pub fn empty_junk_and_trash(wiring: &Wiring) {
                 }
                 Ok(_) => {}
                 Err(error) => tracing::warn!(%error, "could not empty Junk and Trash"),
+            }
+            if let Some(done) = &done {
+                done.send_modify(|n| *n += 1);
             }
             tokio::time::sleep(AUTO_EMPTY_EVERY).await;
         }
@@ -224,6 +249,23 @@ pub fn announce_resumed(
 
 /// Lowering it evicts without a restart (#929).
 pub fn enforce_ceiling(wiring: &Wiring, max_bytes: Option<u64>) {
+    enforce_ceiling_with(wiring, max_bytes, None);
+}
+
+#[cfg(feature = "test-support")]
+pub(crate) fn enforce_ceiling_notifying(
+    wiring: &Wiring,
+    max_bytes: Option<u64>,
+    done: tokio::sync::watch::Sender<u64>,
+) {
+    enforce_ceiling_with(wiring, max_bytes, Some(done));
+}
+
+fn enforce_ceiling_with(
+    wiring: &Wiring,
+    max_bytes: Option<u64>,
+    done: Option<tokio::sync::watch::Sender<u64>>,
+) {
     let database = wiring.database.clone();
     let blobs = wiring.blobs.clone();
     wiring.runtime.spawn(async move {
@@ -231,6 +273,9 @@ pub fn enforce_ceiling(wiring: &Wiring, max_bytes: Option<u64>) {
             postio_session::enforce_storage_ceiling(&database, &blobs, max_bytes).await
         {
             tracing::warn!(%error, "could not bring the store under its new ceiling");
+        }
+        if let Some(done) = done {
+            done.send_modify(|n| *n += 1);
         }
     });
 }

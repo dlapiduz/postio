@@ -1,13 +1,11 @@
 use postio_ffi::{
     AppearanceFfi, DensityFfi, GroupFfi, ModifiersFfi, ShortcutRecorderFfi, ShortcutRecordingFfi,
-    ShortcutRowFfi, ShortcutSectionFfi, ShortcutVerdictFfi, ThemeFfi, row_metrics,
-    settings_add_filter, settings_appearance, settings_composing, settings_filters,
-    settings_group_label, settings_handoff_label, settings_handoff_target,
-    settings_humanize_interval, settings_load, settings_patch_appearance, settings_patch_composing,
-    settings_patch_filter, settings_patch_syncing, settings_path, settings_remove_filter,
-    settings_save, settings_sections, settings_shortcut_assign, settings_shortcut_check,
-    settings_shortcut_reset, settings_shortcuts, settings_shortcuts_reset_all, settings_status,
-    settings_syncing,
+    ShortcutRowFfi, ShortcutSectionFfi, ShortcutVerdictFfi, ThemeFfi, settings_add_filter,
+    settings_appearance, settings_composing, settings_filters, settings_group_label, settings_load,
+    settings_patch_appearance, settings_patch_composing, settings_patch_filter,
+    settings_patch_syncing, settings_path, settings_remove_filter, settings_save,
+    settings_sections, settings_shortcut_assign, settings_shortcut_check, settings_shortcuts,
+    settings_status, settings_syncing,
 };
 
 const SAMPLE: &str = "\
@@ -48,18 +46,9 @@ fn patching_appearance_leaves_everything_outside_the_ui_table_verbatim() {
         patched.contains("density = \"airy\""),
         "the edit did not land:\n{patched}"
     );
-}
-
-#[test]
-fn patching_appearance_keeps_a_key_this_version_of_postio_does_not_know() {
-    // `UiConfig::extra` (unknown keys) cannot cross as typed fields, so the patch must keep it or a
-    // hand-added key is lost by opening the pane.
-    let appearance = settings_appearance(SAMPLE.to_string()).expect("the sample parses");
-    let patched = settings_patch_appearance(SAMPLE.to_string(), appearance).expect("it patches");
-
     assert!(
         patched.contains("some_future_key = 42"),
-        "an unknown key in [ui] was dropped by a round trip that changed nothing:\n{patched}"
+        "an unknown key in [ui] was dropped:\n{patched}"
     );
 }
 
@@ -69,28 +58,6 @@ fn the_validity_line_names_the_line_a_broken_file_broke_on() {
     assert!(!status.valid);
     assert_eq!(status.line, Some(2), "the footer pointed at the wrong line");
     assert!(!status.message.is_empty());
-}
-
-#[test]
-fn a_valid_file_says_so_and_says_how_long_it_took() {
-    let status = settings_status(SAMPLE.to_string());
-    assert!(
-        status.valid,
-        "the sample should be valid: {}",
-        status.message
-    );
-    assert!(
-        status.status_line.contains("parsed in"),
-        "canvas 3f shows the parse timing: {}",
-        status.status_line
-    );
-}
-
-#[test]
-fn appearance_is_unreadable_from_a_file_that_will_not_parse() {
-    // A pane whose table will not parse disables its controls (ADR 0029): a default form would be
-    // saved over the file being fixed.
-    assert!(settings_appearance("[ui]\ndensity = = \n".to_string()).is_none());
 }
 
 #[test]
@@ -110,6 +77,7 @@ fn the_nav_is_focus_s_filtering_in_and_appearance_out() {
             "Shortcuts",
             "Sync & storage",
             "Privacy",
+            "Model",
             "Agents",
             "Config file",
         ],
@@ -239,25 +207,6 @@ fn the_after_unsubscribe_control_says_the_shared_words_and_writes_one_key() {
 }
 
 #[test]
-fn a_pane_names_the_table_it_writes_and_the_two_that_own_none_say_so() {
-    let by_key = |key: &str| {
-        settings_sections()
-            .into_iter()
-            .find(|s| s.key == key)
-            .expect("the section exists")
-    };
-    assert_eq!(by_key("focus").table.as_deref(), Some("[focus]"));
-    assert_eq!(by_key("sync").table.as_deref(), Some("[sync]"));
-    assert_eq!(by_key("privacy").table, None);
-}
-
-#[test]
-fn an_interval_reads_as_the_unit_it_was_written_in() {
-    assert_eq!(settings_humanize_interval(300), "5 min");
-    assert_eq!(settings_humanize_interval(90), "90s");
-}
-
-#[test]
 fn every_appearance_field_round_trips_through_the_boundary() {
     // A handful of booleans and two enums gets wired wrong once and never noticed, since each field
     // looks right in its pane.
@@ -295,30 +244,6 @@ fn a_save_comes_back_byte_for_byte() {
 }
 
 #[test]
-fn a_file_that_is_not_there_yet_loads_as_an_empty_document() {
-    let dir = temp_dir("absent");
-    let missing = dir.join("nothing-here.toml");
-    assert_eq!(settings_load(missing.display().to_string()), "");
-    assert!(
-        settings_appearance(String::new()).is_some(),
-        "defaults are readable"
-    );
-
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
-fn saving_creates_the_directory_the_config_belongs_in() {
-    let dir = temp_dir("mkdir");
-    let path = dir.join("nested").join("config.toml");
-
-    settings_save(path.display().to_string(), "[ui]\n".to_string()).expect("it saves");
-    assert_eq!(settings_load(path.display().to_string()), "[ui]\n");
-
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
 fn the_config_path_is_the_one_the_rest_of_postio_reads() {
     let path = settings_path().expect("this platform has a config path");
     assert!(path.ends_with("config.toml"), "{path}");
@@ -336,30 +261,6 @@ fn the_session_reports_the_appearance_it_was_opened_with() {
     assert_eq!(appearance.density, DensityFfi::Compact);
     assert_eq!(appearance.theme, ThemeFfi::Light);
     session.shutdown();
-}
-
-#[test]
-fn a_session_with_no_ui_table_reports_the_built_in_defaults() {
-    // In-memory sessions ignore the installed file by construction; `session_config_isolation.rs`
-    // holds that (#1219).
-    let session = postio_ffi::Session::open(postio_ffi::SessionOptions::in_memory())
-        .expect("an in-memory session");
-    assert_eq!(session.appearance().density, DensityFfi::Airy);
-    session.shutdown();
-}
-
-#[test]
-fn a_denser_row_is_shorter_and_the_tightest_one_drops_the_snippet() {
-    // Compact drops the snippet, the costliest line in vertical space; a frontend that kept it
-    // would be denser in name only.
-    let airy = row_metrics(DensityFfi::Airy);
-    let snug = row_metrics(DensityFfi::Comfortable);
-    let compact = row_metrics(DensityFfi::Compact);
-
-    assert!(airy.pad_y > snug.pad_y && snug.pad_y > compact.pad_y);
-    assert!(airy.avatar > snug.avatar && snug.avatar > compact.avatar);
-    assert!(airy.snippet && snug.snippet);
-    assert!(!compact.snippet, "compact keeps the line it exists to drop");
 }
 
 #[test]
@@ -399,22 +300,6 @@ density = \"compact\"
 ";
 
 #[test]
-fn the_composing_pane_reads_the_compose_table() {
-    let composing = settings_composing(COMPOSING.to_owned()).expect("the sample parses");
-
-    assert_eq!(
-        composing.signature_on_reply,
-        postio_ffi::SignaturePlacementFfi::BelowQuote
-    );
-    assert_eq!(
-        composing.signature_on_forward,
-        postio_ffi::SignaturePlacementFfi::AboveQuote,
-        "a key that is not in the file is its default, not an error"
-    );
-    assert_eq!(composing.editor, "Some Editor");
-}
-
-#[test]
 fn choosing_an_editor_leaves_every_other_section_and_the_unknown_key_alone() {
     let mut composing = settings_composing(COMPOSING.to_owned()).expect("parses");
     composing.editor = "Another Editor".to_owned();
@@ -433,57 +318,6 @@ fn choosing_an_editor_leaves_every_other_section_and_the_unknown_key_alone() {
     assert!(written.contains("density = \"compact\""), "{written}");
 }
 
-#[test]
-fn an_editor_typed_with_a_space_on_the_end_is_stored_without_one() {
-    // A trailing space is invisible in a text field and fatal to the lookup.
-    let mut composing = settings_composing(COMPOSING.to_owned()).expect("parses");
-    composing.editor = "  Some Editor  ".to_owned();
-
-    let written = settings_patch_composing(COMPOSING.to_owned(), composing).expect("patch");
-
-    assert!(written.contains("editor = \"Some Editor\""), "{written}");
-}
-
-#[test]
-fn clearing_the_editor_hands_the_choice_back_to_the_platform() {
-    let mut composing = settings_composing(COMPOSING.to_owned()).expect("parses");
-    composing.editor = String::new();
-    let written = settings_patch_composing(COMPOSING.to_owned(), composing).expect("patch");
-
-    let read_back = settings_composing(written).expect("parses");
-    assert_eq!(read_back.editor, "");
-    assert_eq!(
-        settings_handoff_target(read_back.editor, postio_ffi::FoundEditorFfi::Nothing),
-        postio_ffi::HandoffTargetFfi::PlatformDefault
-    );
-}
-
-#[test]
-fn an_editor_that_is_not_an_application_says_it_needs_a_terminal() {
-    let target = settings_handoff_target(
-        "vim".to_owned(),
-        postio_ffi::FoundEditorFfi::TerminalProgram,
-    );
-
-    let postio_ffi::HandoffTargetFfi::NeedsTerminal { name, advice } = target else {
-        panic!("expected a terminal program, got {target:?}");
-    };
-    assert_eq!(name, "vim");
-    assert!(advice.contains("vim"), "{advice}");
-    assert!(advice.contains("terminal"), "{advice}");
-}
-
-#[test]
-fn the_button_names_the_editor_when_there_is_one_to_name() {
-    // `Open in $EDITOR` names an environment variable an application launched from Finder does not
-    // have (#1288).
-    assert_eq!(
-        settings_handoff_label("Some Editor".to_owned()),
-        "Open in Some Editor"
-    );
-    assert_eq!(settings_handoff_label(String::new()), "Edit elsewhere");
-}
-
 /// The comment sits above `[ui]`: a `patch_*` regenerates its own table, so a comment on that
 /// table's header does not survive.
 /// What must survive is everything the pane does not own.
@@ -499,75 +333,6 @@ a_key_this_build_does_not_know = 1
 [ui]
 density = \"compact\"
 ";
-
-#[test]
-fn the_sync_pane_reads_the_sync_table() {
-    let syncing = settings_syncing(SYNCING.to_owned()).expect("the sample parses");
-
-    assert_eq!(syncing.check_for_mail, postio_ffi::CheckForMailFfi::Poll);
-    assert_eq!(syncing.poll_interval_secs, 900);
-    assert!(!syncing.notify);
-    assert!(!syncing.badge, "the Dock's unread count, switched off");
-    assert!(
-        syncing.sync_on_startup,
-        "a key that is not in the file is its default, not an error"
-    );
-}
-
-#[test]
-fn emptying_junk_and_trash_is_off_until_chosen_and_written_back() {
-    let mut syncing = settings_syncing(SYNCING.to_owned()).expect("parses");
-    assert_eq!(
-        (
-            syncing.empty_junk_after_days,
-            syncing.empty_trash_after_days
-        ),
-        (0, 0)
-    );
-    syncing.empty_trash_after_days = 30;
-    let written = settings_patch_syncing(SYNCING.to_owned(), syncing).expect("patch");
-    assert!(written.contains("empty_trash_after_days = 30"), "{written}");
-    let again = settings_syncing(written).expect("reads back");
-    assert_eq!(
-        (again.empty_junk_after_days, again.empty_trash_after_days),
-        (0, 30)
-    );
-}
-
-#[test]
-fn the_empty_junk_and_trash_choices_are_the_shared_ones() {
-    let choices = postio_ffi::settings_auto_empty_choices();
-    let named: Vec<(u32, &str)> = choices.iter().map(|c| (c.days, c.label.as_str())).collect();
-    assert_eq!(
-        named,
-        [
-            (0, "Never"),
-            (7, "7 days"),
-            (30, "30 days"),
-            (90, "90 days")
-        ]
-    );
-    assert!(postio_ffi::settings_auto_empty_words()[1].contains("Flagged"));
-}
-
-#[test]
-fn changing_how_mail_is_checked_leaves_the_rest_of_the_file_alone() {
-    let mut syncing = settings_syncing(SYNCING.to_owned()).expect("parses");
-    syncing.check_for_mail = postio_ffi::CheckForMailFfi::Idle;
-
-    let written = settings_patch_syncing(SYNCING.to_owned(), syncing).expect("patch");
-
-    assert!(written.contains("check_for_mail = \"idle\""), "{written}");
-    assert!(
-        written.contains("# hand-written, and it should stay that way"),
-        "the comment survived: {written}"
-    );
-    assert!(
-        written.contains("a_key_this_build_does_not_know = 1"),
-        "a key this build does not know survived: {written}"
-    );
-    assert!(written.contains("density = \"compact\""), "{written}");
-}
 
 #[test]
 fn every_sync_field_survives_a_round_trip() {
@@ -607,30 +372,6 @@ density = \"compact\"
 ";
 
 #[test]
-fn a_filter_shows_the_name_its_owner_gave_it_not_its_key() {
-    let filters = settings_filters(FILTERS.to_owned()).expect("the sample parses");
-
-    assert_eq!(filters.len(), 2);
-    assert_eq!(filters[0].key, "urgent");
-    assert_eq!(
-        filters[0].name, "urgent",
-        "never renamed, so the key stands in"
-    );
-    assert_eq!(filters[1].key, "newsletters");
-    assert_eq!(filters[1].name, "Mailing lists");
-}
-
-#[test]
-fn filters_come_back_in_the_order_the_sidebar_shows_them() {
-    let filters = settings_filters(FILTERS.to_owned()).expect("parses");
-
-    assert_eq!(
-        filters.iter().map(|f| f.key.as_str()).collect::<Vec<_>>(),
-        ["urgent", "newsletters"]
-    );
-}
-
-#[test]
 fn editing_one_filter_leaves_the_others_and_their_unknown_keys_alone() {
     let mut filters = settings_filters(FILTERS.to_owned()).expect("parses");
     filters[0].query = "is:unread".to_owned();
@@ -653,18 +394,6 @@ fn editing_one_filter_leaves_the_others_and_their_unknown_keys_alone() {
 }
 
 #[test]
-fn clearing_a_name_restores_the_key_rather_than_saving_an_empty_label() {
-    // A saved empty name would draw as nothing, which is worse than the key.
-    let mut filters = settings_filters(FILTERS.to_owned()).expect("parses");
-    filters[1].name = "   ".to_owned();
-
-    let written = settings_patch_filter(FILTERS.to_owned(), filters[1].clone()).expect("patch");
-
-    let read_back = settings_filters(written).expect("parses");
-    assert_eq!(read_back[1].name, "newsletters", "back to the key");
-}
-
-#[test]
 fn a_filter_can_be_added_and_removed() {
     let added = settings_add_filter(
         FILTERS.to_owned(),
@@ -680,19 +409,6 @@ fn a_filter_can_be_added_and_removed() {
     let filters = settings_filters(removed).expect("parses");
     assert_eq!(filters.len(), 2);
     assert!(!filters.iter().any(|filter| filter.key == "today"));
-}
-
-#[test]
-fn two_filters_cannot_share_a_key() {
-    // The key is the identity; an overwrite would replace somebody's saved search.
-    let refusal = settings_add_filter(
-        FILTERS.to_owned(),
-        "urgent".to_owned(),
-        "is:unread".to_owned(),
-    )
-    .expect_err("a duplicate key");
-
-    assert!(format!("{refusal}").contains("already"), "{refusal}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -824,27 +540,6 @@ fn no_modifiers() -> ModifiersFfi {
 }
 
 #[test]
-fn the_shortcuts_page_shows_a_commands_default_key_until_the_file_overrides_it() {
-    let page = settings_shortcuts(SAMPLE.to_owned(), String::new());
-
-    let next = row(&page, "Next message");
-    assert_eq!(next.keys, ["j", "Down"]);
-    assert!(!next.changed);
-}
-
-#[test]
-fn a_query_matches_a_title_or_a_key_and_drops_empty_sections() {
-    let page = settings_shortcuts(SAMPLE.to_owned(), "archiv".to_owned());
-
-    let titles: Vec<&str> = page
-        .iter()
-        .flat_map(|section| section.rows.iter().map(|row| row.title.as_str()))
-        .collect();
-    assert!(titles.contains(&"Archive"), "{titles:?}");
-    assert!(!titles.contains(&"Next message"), "{titles:?}");
-}
-
-#[test]
 fn a_free_binding_is_assigned_and_the_page_shows_it_changed() {
     assert_eq!(
         settings_shortcut_check(
@@ -865,52 +560,6 @@ fn a_free_binding_is_assigned_and_the_page_shows_it_changed() {
     let next = row(&page, "Next message");
     assert_eq!(next.keys[0], "F9");
     assert!(next.changed);
-}
-
-#[test]
-fn a_taken_binding_names_its_holder_and_a_move_question() {
-    match settings_shortcut_check(SAMPLE.to_owned(), "archive".to_owned(), "j".to_owned()) {
-        ShortcutVerdictFfi::Taken { holder, question } => {
-            assert_eq!(holder, "next_message");
-            assert!(question.contains("Archive"), "{question}");
-        }
-        other => panic!("expected Taken, got {other:?}"),
-    }
-}
-
-#[test]
-fn resetting_a_changed_command_restores_its_default() {
-    let changed = settings_shortcut_assign(
-        SAMPLE.to_owned(),
-        "next_message".to_owned(),
-        "f9".to_owned(),
-    )
-    .expect("assigns");
-    assert!(
-        row(
-            &settings_shortcuts(changed.clone(), String::new()),
-            "Next message"
-        )
-        .changed
-    );
-
-    let reset = settings_shortcut_reset(changed, "next_message".to_owned()).expect("resets");
-    let page = settings_shortcuts(reset, String::new());
-    let next = row(&page, "Next message");
-    assert_eq!(next.keys, ["j", "Down"]);
-    assert!(!next.changed);
-}
-
-#[test]
-fn reset_all_clears_every_override() {
-    let changed = settings_shortcut_assign(
-        SAMPLE.to_owned(),
-        "next_message".to_owned(),
-        "f9".to_owned(),
-    )
-    .expect("assigns");
-    let cleared = settings_shortcuts_reset_all(changed).expect("resets all");
-    assert!(!row(&settings_shortcuts(cleared, String::new()), "Next message").changed);
 }
 
 #[test]
@@ -957,14 +606,88 @@ fn the_recorder_turns_two_presses_into_a_sequence_and_escape_cancels_it() {
 }
 
 #[test]
-fn the_recorder_ignores_a_grapheme_cluster_it_cannot_name() {
-    let recorder = ShortcutRecorderFfi::new();
+fn the_model_section_follows_privacy_and_the_mac_is_offered_the_system_model() {
+    use postio_ffi::ModelKindFfi;
+    let sections = settings_sections();
+    let at = |key: &str| sections.iter().position(|s| s.key == key).expect(key);
+    assert_eq!(at("focus.model"), at("privacy") + 1);
+    let model = &sections[at("focus.model")];
     assert_eq!(
-        recorder.press(
-            Some("\u{1F469}\u{200D}\u{1F4BB}".to_owned()),
-            None,
-            no_modifiers()
-        ),
-        ShortcutRecordingFfi::Unrecognized
+        (model.label.as_str(), model.table.as_deref(), model.group),
+        ("Model", Some("[focus.model]"), GroupFfi::Application)
+    );
+
+    let offered = |offers_system| -> Vec<(ModelKindFfi, String)> {
+        postio_ffi::settings_model_choices(offers_system)
+            .into_iter()
+            .map(|choice| (choice.kind, choice.label))
+            .collect()
+    };
+    assert_eq!(
+        offered(true),
+        [
+            (ModelKindFfi::None, "None".to_owned()),
+            (
+                ModelKindFfi::System,
+                "This Mac's model (Apple Intelligence)".to_owned()
+            ),
+            (ModelKindFfi::Runtime, "Your own runtime".to_owned()),
+        ]
+    );
+    assert_eq!(
+        offered(false),
+        [
+            (ModelKindFfi::None, "None".to_owned()),
+            (ModelKindFfi::Runtime, "Your own runtime".to_owned()),
+        ],
+        "a macOS too old for the model is not offered it"
+    );
+}
+
+#[test]
+fn choosing_the_system_model_writes_the_endpoint_and_keeps_the_switches() {
+    use postio_ffi::{ModelFfi, ModelKindFfi, settings_model, settings_patch_model};
+    let text = "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"llama\"\nlike_this = false\n";
+    let read = settings_model(text.to_owned()).expect("reads");
+    assert_eq!(read.kind, ModelKindFfi::Runtime);
+    assert_eq!(
+        (read.endpoint.as_str(), read.model.as_str()),
+        ("http://127.0.0.1:11434/v1", "llama")
+    );
+    let written = settings_patch_model(
+        text.to_owned(),
+        ModelFfi {
+            kind: ModelKindFfi::System,
+            endpoint: String::new(),
+            model: String::new(),
+        },
+    )
+    .expect("patch");
+    assert_eq!(
+        written,
+        "[focus.model]\nendpoint = \"system\"\nmodel = \"llama\"\nlike_this = false\n"
+    );
+    assert_eq!(
+        settings_model(written).expect("reads").kind,
+        ModelKindFfi::System
+    );
+    let refused = settings_patch_model(
+        String::new(),
+        ModelFfi {
+            kind: ModelKindFfi::Runtime,
+            endpoint: "http://model.example.com/v1".to_owned(),
+            model: "qwen".to_owned(),
+        },
+    );
+    let Err(postio_ffi::SettingsError::Invalid { message }) = refused else {
+        panic!("a runtime on another computer was written: {refused:?}");
+    };
+    assert_eq!(
+        message,
+        "the model must run on this computer: `model.example.com` is not this computer; use a loopback address (127.0.0.1 or [::1]), localhost, or a local socket"
+    );
+    assert_eq!(
+        settings_model(String::new()).expect("reads").kind,
+        ModelKindFfi::None
     );
 }

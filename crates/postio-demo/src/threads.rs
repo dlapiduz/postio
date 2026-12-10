@@ -596,6 +596,12 @@ pub async fn deliver_harbor_reply(store: &Store, account: AccountId) -> Result<A
         )
         .await
         .map_err(text)?;
+    // Demo replies arrive with their body already stored, so mark the validation-code check done
+    // rather than deferring muted-thread auto-filing.
+    messages
+        .set_validation_code(message.id, None, at)
+        .await
+        .map_err(text)?;
     postio_storage::repository::MailboxRepository::new(&connection)
         .recount(inbox)
         .await

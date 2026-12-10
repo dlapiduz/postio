@@ -11,9 +11,10 @@ use serde_json::{Value, json};
 
 use crate::transport::{Stream, Transport};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Reply {
     Content(String),
+    Embedding(Vec<f32>),
     Status(u16),
     Refused,
 }
@@ -219,6 +220,10 @@ fn response(reply: &Reply) -> Vec<u8> {
             })
             .to_string(),
         ),
+        Reply::Embedding(vector) => (
+            "200 OK".to_owned(),
+            json!({ "object": "list", "data": [{ "index": 0, "embedding": vector }] }).to_string(),
+        ),
         Reply::Status(code) => (
             format!("{code} Refused"),
             json!({ "error": { "message": "no" } }).to_string(),
@@ -230,4 +235,179 @@ fn response(reply: &Reply) -> Vec<u8> {
         body.len()
     )
     .into_bytes()
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SystemAsk {
+    pub instructions: String,
+    pub data: String,
+    pub schema: Value,
+    pub image: Option<(String, usize)>,
+}
+
+#[derive(Debug, Clone)]
+pub struct FakeSystemModel {
+    images: Arc<std::sync::atomic::AtomicBool>,
+    available: Arc<std::sync::atomic::AtomicBool>,
+    state: Arc<Mutex<SystemState>>,
+}
+
+#[derive(Debug, Default)]
+struct SystemState {
+    asks: Vec<SystemAsk>,
+    queued: VecDeque<Result<String, crate::SystemRefusal>>,
+    rest: Option<Result<String, crate::SystemRefusal>>,
+}
+
+impl FakeSystemModel {
+    pub fn always(reply: Result<String, crate::SystemRefusal>) -> Self {
+        let model = Self {
+            images: Arc::default(),
+            available: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            state: Arc::default(),
+        };
+        model.state.lock().expect("never poisoned").rest = Some(reply);
+        model
+    }
+
+    pub fn replying(
+        replies: impl IntoIterator<Item = Result<String, crate::SystemRefusal>>,
+    ) -> Self {
+        let model = Self::always(Err(crate::SystemRefusal::Unavailable));
+        model
+            .state
+            .lock()
+            .expect("never poisoned")
+            .queued
+            .extend(replies);
+        model
+    }
+
+    #[doc(hidden)]
+    pub fn taking_images(self, images: bool) -> Self {
+        self.images
+            .store(images, std::sync::atomic::Ordering::SeqCst);
+        self
+    }
+
+    #[doc(hidden)]
+    pub fn set_available(&self, available: bool) {
+        self.available
+            .store(available, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn asks(&self) -> Vec<SystemAsk> {
+        self.state.lock().expect("never poisoned").asks.clone()
+    }
+}
+
+impl FakeSystemModel {
+    fn answer(
+        &self,
+        instructions: &str,
+        data: &str,
+        schema: &Value,
+        image: Option<(String, usize)>,
+    ) -> Result<String, crate::SystemRefusal> {
+        let mut state = self.state.lock().expect("never poisoned");
+        state.asks.push(SystemAsk {
+            instructions: instructions.to_owned(),
+            data: data.to_owned(),
+            schema: schema.clone(),
+            image,
+        });
+        match state.queued.pop_front() {
+            Some(reply) => reply,
+            None => state
+                .rest
+                .clone()
+                .unwrap_or(Err(crate::SystemRefusal::Unavailable)),
+        }
+    }
+}
+
+impl crate::SystemModel for FakeSystemModel {
+    fn ask(
+        &self,
+        instructions: &str,
+        data: &str,
+        schema: &Value,
+        _: std::time::Duration,
+    ) -> Result<String, crate::SystemRefusal> {
+        self.answer(instructions, data, schema, None)
+    }
+
+    fn takes_images(&self) -> bool {
+        self.images.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn ask_with_image(
+        &self,
+        instructions: &str,
+        data: &str,
+        schema: &Value,
+        image: crate::Image<'_>,
+        _: std::time::Duration,
+    ) -> Result<String, crate::SystemRefusal> {
+        self.answer(
+            instructions,
+            data,
+            schema,
+            Some((image.mime.to_owned(), image.bytes.len())),
+        )
+    }
+
+    fn is_available(&self) -> bool {
+        self.available.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn identity(&self) -> String {
+        "a fake system model".to_owned()
+    }
+}
+
+type Embeds = dyn Fn(&str) -> Option<crate::Embedding> + Send + Sync;
+
+#[derive(Clone)]
+pub struct FakeSystemEmbedding {
+    family: String,
+    answer: Arc<Embeds>,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl std::fmt::Debug for FakeSystemEmbedding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FakeSystemEmbedding")
+    }
+}
+
+impl FakeSystemEmbedding {
+    pub fn new(
+        family: &str,
+        answer: impl Fn(&str) -> Option<crate::Embedding> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            family: family.to_owned(),
+            answer: Arc::new(answer),
+            asked: Arc::default(),
+        }
+    }
+
+    pub fn asked(&self) -> Vec<String> {
+        self.asked.lock().expect("never poisoned").clone()
+    }
+}
+
+impl crate::SystemEmbedding for FakeSystemEmbedding {
+    fn embed(&self, text: &str) -> Option<crate::Embedding> {
+        self.asked
+            .lock()
+            .expect("never poisoned")
+            .push(text.to_owned());
+        (self.answer)(text)
+    }
+
+    fn family(&self) -> String {
+        self.family.clone()
+    }
 }

@@ -79,6 +79,23 @@ pub fn follow_focus_config(
     host: &Arc<Host>,
     path: &std::path::Path,
 ) -> Option<postio_config::watch::ConfigWatcher> {
+    follow_focus_config_with(host, path, || {})
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn follow_focus_config_notifying(
+    host: &Arc<Host>,
+    path: &std::path::Path,
+    on_applied: impl Fn() + Send + 'static,
+) -> Option<postio_config::watch::ConfigWatcher> {
+    follow_focus_config_with(host, path, on_applied)
+}
+
+fn follow_focus_config_with(
+    host: &Arc<Host>,
+    path: &std::path::Path,
+    on_applied: impl Fn() + Send + 'static,
+) -> Option<postio_config::watch::ConfigWatcher> {
     let mut service = postio_core::ConfigService::load(path);
     let host = Arc::downgrade(host);
     postio_config::watch::ConfigWatcher::new(path, move |checked| {
@@ -93,6 +110,7 @@ pub fn follow_focus_config(
                 )
                 .with_remote_images_path(postio_ui::allowlist::RemoteImageAllowList::path()),
             );
+            on_applied();
         }
     })
     .inspect_err(|error| tracing::warn!(%error, "config will not be watched; edits need a restart"))
@@ -830,6 +848,28 @@ fn perform(
                         .await;
                 });
             }
+            Effect::Describe { attachment, name } => {
+                let client = client.clone();
+                let inputs = inputs.clone();
+                tokio::spawn(async move {
+                    let found = client
+                        .describe_image(attachment)
+                        .await
+                        .map_err(|error| error.message().to_owned());
+                    let _ = inputs.send(Input::Described { name, found }).await;
+                });
+            }
+            Effect::Summarise { attachment, name } => {
+                let client = client.clone();
+                let inputs = inputs.clone();
+                tokio::spawn(async move {
+                    let found = client
+                        .attachment_summary(attachment)
+                        .await
+                        .map_err(|error| error.message().to_owned());
+                    let _ = inputs.send(Input::Summarised { name, found }).await;
+                });
+            }
             Effect::SavePart {
                 message,
                 attachment,
@@ -959,6 +999,14 @@ fn perform(
                     .and_then(|path| crate::config_file::set_reading(&path, reading))
                 {
                     tracing::warn!(%error, "could not write where messages open");
+                }
+            }
+            Effect::SetModelSwitch { feature, on } => {
+                if let Err(error) = crate::config_file::path()
+                    .ok_or_else(|| "There is no config.toml here".to_owned())
+                    .and_then(|path| crate::config_file::set_model_switch(&path, feature, on))
+                {
+                    tracing::warn!(%error, "could not write the model switch");
                 }
             }
             Effect::ImportKeys(message) => {
@@ -1121,6 +1169,14 @@ fn perform(
                 let client = client.clone();
                 let inputs = inputs.clone();
                 tokio::spawn(async move {
+                    if let Ok(watched) = client.watched(message).await {
+                        let _ = inputs
+                            .send(Input::Watched {
+                                message,
+                                warning: watched.warning,
+                            })
+                            .await;
+                    }
                     // The reading, not just the body: the same one read, and
                     // the row it was decided from says whom it was sent to.
                     let reading = client
@@ -1146,6 +1202,9 @@ fn perform(
                         Err(error) => Err(error),
                     };
                     let _ = inputs.send(Input::Body { message, answer }).await;
+                    if let Ok(found) = client.earlier_about(message).await {
+                        let _ = inputs.send(Input::Earlier { message, found }).await;
+                    }
                 });
             }
             Effect::Ask(ask) => {
@@ -1154,6 +1213,17 @@ fn perform(
                 tokio::spawn(async move {
                     let answer = ask.perform(&client).await;
                     let _ = inputs.send(Input::Answer(answer)).await;
+                });
+            }
+            Effect::ReadEmbedding => {
+                let client = client.clone();
+                let inputs = inputs.clone();
+                tokio::spawn(async move {
+                    if let Ok(progress) = client.embedding_progress().await {
+                        let _ = inputs
+                            .send(Input::Embedding(Some((progress.embedded, progress.total))))
+                            .await;
+                    }
                 });
             }
             Effect::ReadPrivacy => {

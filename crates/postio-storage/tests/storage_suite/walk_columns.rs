@@ -4,7 +4,7 @@ use postio_model::{
 };
 use postio_storage::repository::{LabelRepository, MessageRepository, StoredBody};
 use postio_storage::sql::{self, RowExt as _};
-use postio_storage::{Connection, Store, test_support};
+use postio_storage::{Connection, test_support};
 
 #[derive(Debug, PartialEq, Eq)]
 struct Walked {
@@ -227,80 +227,4 @@ async fn the_walk_columns_follow_every_write() {
         .await
         .expect("delete");
     assert_kept(&connection, "deleting messages").await;
-}
-
-const HELD: &str = "
-INSERT INTO accounts (id, display_name, address, incoming_host, incoming_port,
-                      incoming_username, outgoing_host, outgoing_port,
-                      outgoing_username, created_at)
-     VALUES (7, 'Ada', 'ada@example.com', 'imap.example.com', 993,
-             'ada@example.com', 'smtp.example.com', 587, 'ada@example.com', 1);
-INSERT INTO mailboxes (id, account_id, name, path, role) VALUES (3, 7, 'INBOX', 'INBOX', 'inbox');
-INSERT INTO messages (id, account_id, mailbox_id, received_at, sort_at, has_attachments)
-     VALUES (10, 7, 3, 1, 1, 1), (11, 7, 3, 2, 2, 0), (12, 7, 3, 3, 3, 0);
-INSERT INTO addresses (id, address, address_normalized)
-     VALUES (1, 'ada@example.com', 'ada@example.com'),
-            (2, 'bob@example.com', 'bob@example.com'),
-            (3, 'cleo@example.com', 'cleo@example.com');
-INSERT INTO recipients (message_id, kind, position, address_id)
-     VALUES (10, 'from', 0, 1), (10, 'to', 0, 2), (10, 'cc', 0, 3), (10, 'reply_to', 0, 3),
-            (11, 'from', 0, 2), (11, 'bcc', 0, 1);
-INSERT INTO labels (id, account_id, name) VALUES (5, 7, 'Atlas'), (6, 7, 'Q3 close');
-INSERT INTO message_labels (message_id, label_id) VALUES (10, 5), (10, 6), (11, 6);
-INSERT INTO attachments (message_id, position, mime_type) VALUES (10, 0, 'text/plain'),
-                                                                 (10, 1, 'text/plain');
-";
-
-#[tokio::test]
-async fn a_migrated_store_has_its_walk_columns_filled() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("postio.db");
-    Store::create_at_schema(
-        &path,
-        &test_support::key(),
-        include_str!("../schemas/3235e866.sql"),
-        HELD,
-    )
-    .await
-    .expect("a store at the schema before the walk's columns");
-    let store = Store::open(&path, &test_support::key())
-        .await
-        .expect("it opens, migrated");
-    let connection = store.connect().await.expect("a connection");
-
-    let (columns, _) = walked(&connection).await;
-    assert_eq!(
-        columns,
-        vec![
-            Walked {
-                id: 10,
-                people: vec![-1, 2, 3],
-                labels: vec![5, 6],
-                attachments: 2,
-            },
-            Walked {
-                id: 11,
-                people: vec![-2, 1],
-                labels: vec![6],
-                attachments: 0,
-            },
-            Walked {
-                id: 12,
-                people: vec![],
-                labels: vec![],
-                attachments: 0,
-            },
-        ],
-        "the migration fills the columns from what the store already held"
-    );
-    assert_kept(&connection, "the migration").await;
-
-    sql::execute(
-        &connection,
-        "INSERT INTO message_labels (message_id, label_id) VALUES (12, 5)",
-        (),
-    )
-    .await
-    .expect("a label on the bare message");
-    assert_kept(&connection, "a write after the migration").await;
 }

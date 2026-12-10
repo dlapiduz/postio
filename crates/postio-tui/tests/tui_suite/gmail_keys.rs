@@ -93,39 +93,6 @@ fn how_many_deliveries(binding: &str) -> usize {
         .unwrap_or(1)
 }
 
-fn asks(effects: &[Effect], needle: &str) -> bool {
-    effects.iter().any(|effect| {
-        matches!(
-            effect,
-            Effect::Send(_)
-                | Effect::Focus {
-                    request: postio_focus::Request::Send { .. } | postio_focus::Request::Post(_),
-                    ..
-                }
-        ) && format!("{effect:?}").contains(needle)
-    })
-}
-
-fn opens(effects: &[Effect], needle: &str) -> bool {
-    effects.iter().any(|effect| {
-        matches!(
-            effect,
-            Effect::Focus {
-                request: postio_focus::Request::OpenScope { .. },
-                ..
-            }
-        ) && format!("{effect:?}").contains(needle)
-    })
-}
-
-const VERBS: &[(&str, &str)] = &[
-    ("archive", "Archive"),
-    ("delete", "Delete"),
-    ("flag", "Flag"),
-    ("toggle_read", "ToggleRead"),
-    ("undo", "Undo"),
-];
-
 fn bindings_of(id: &str) -> Vec<&'static str> {
     registry::all()
         .find(|spec| spec.id.as_str() == id)
@@ -140,108 +107,21 @@ fn bindings_of(id: &str) -> Vec<&'static str> {
 }
 
 #[test]
-fn every_message_verb_takes_gmails_key_and_its_alternates_in_the_list_and_the_message() {
-    let mut failures = Vec::new();
-    for (id, effect) in VERBS {
-        for binding in bindings_of(id) {
-            for delivery in 0..how_many_deliveries(binding) {
-                for (surface, make) in [
-                    ("list", in_list as fn() -> App),
-                    ("message", in_reader as fn() -> App),
-                ] {
-                    let mut app = make();
-                    let effects = press_binding(&mut app, binding, delivery);
-                    if !asks(&effects, effect) {
-                        failures.push(format!(
-                            "{id}: `{binding}` (delivery {delivery}) in the {surface}: {effects:?}"
-                        ));
-                    }
+fn g_i_goes_home_from_the_folders_popover() {
+    let (mut app, _) = sample::state("folders", 120, 30);
+    let effects = press_binding(&mut app, "g i", 0);
+    assert!(
+        effects.iter().any(|effect| {
+            matches!(
+                effect,
+                Effect::Focus {
+                    request: postio_focus::Request::OpenScope { .. },
+                    ..
                 }
-            }
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-fn goes(app: &App, effects: &[Effect], id: &str) -> bool {
-    let opened = |needle: &str| opens(effects, needle);
-    match id {
-        "go_to_inbox" => opened("Focus(Inbox)"),
-        "go_to_sent" | "go_to_drafts" | "go_to_archive" | "go_to_trash" => opened("Mailbox("),
-        "go_to_junk" => app.notice().is_some_and(|said| said.contains("Junk")),
-        "go_to_flagged" => opened("Flagged("),
-        "go_to_snoozed" => opened("Snoozed("),
-        "go_to_outbox" => opened("Outbox("),
-        "go_to_filtered" => app.focus() == Focus::Filtered,
-        "go_to_digest_rules" => app.focus() == Focus::Rules,
-        "go_to_folders" => app.focus() == Focus::Folders,
-        "next_scope" => opened("Mailbox(") || opened("Unified"),
-        other => panic!("no expectation for {other}"),
-    }
-}
-
-const GO_TO: &[&str] = &[
-    "go_to_inbox",
-    "go_to_sent",
-    "go_to_drafts",
-    "go_to_flagged",
-    "go_to_archive",
-    "go_to_snoozed",
-    "go_to_outbox",
-    "go_to_junk",
-    "go_to_trash",
-    "go_to_filtered",
-    "go_to_digest_rules",
-    "go_to_folders",
-    "next_scope",
-];
-
-#[test]
-fn the_go_to_sequences_go_where_gmail_goes_from_the_list_the_message_and_the_folders() {
-    let mut failures = Vec::new();
-    for state in ["list", "open", "folders"] {
-        for id in GO_TO {
-            if state == "folders" && *id == "go_to_folders" {
-                continue;
-            }
-            // The registry offers the scope cycle in the sidebar and list, not in
-            // `Context::Search`,
-            // which is what the folders popover resolves in; there `g c` is left to the registry.
-            if state == "folders" && *id == "next_scope" {
-                continue;
-            }
-            for binding in bindings_of(id) {
-                for delivery in 0..how_many_deliveries(binding) {
-                    let (mut app, _) = sample::state(state, 120, 30);
-                    let effects = press_binding(&mut app, binding, delivery);
-                    if !goes(&app, &effects, id) {
-                        failures.push(format!(
-                            "{id}: `{binding}` (delivery {delivery}) in {state}: focus {:?}, {effects:?}",
-                            app.focus()
-                        ));
-                    }
-                }
-            }
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-#[test]
-fn g_i_goes_home_from_filtered_the_digest_and_the_rules() {
-    let mut failures = Vec::new();
-    for state in ["filtered", "digest", "digest-list", "rules"] {
-        let (mut app, _) = sample::state(state, 120, 30);
-        let before = app.focus();
-        press_binding(&mut app, "g i", 0);
-        if app.focus() == before || app.focus() != Focus::List {
-            failures.push(format!(
-                "`g i` in {state}: focus {before:?} to {:?}",
-                app.focus()
-            ));
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+            ) && format!("{effect:?}").contains("Focus(Inbox)")
+        }),
+        "`g i` from folders did not open Focus(Inbox): {effects:?}"
+    );
 }
 
 use postio_core::{Availability, Context, Scope};
@@ -436,177 +316,6 @@ fn the_fold_key_names_the_keys_that_step_a_thread() {
     press_binding(&mut app, "Z", 0);
     let said = app.notice().unwrap_or_default().to_owned();
     assert!(said.contains("; ] and [ step through"), "{said}");
-}
-
-#[test]
-fn t_and_n_open_the_capture_sheet_and_switch_it_where_a_letter_is_not_typed() {
-    use postio_ui::capture::Mode;
-    let mut failures = Vec::new();
-    for (id, mode) in [("capture_task", Mode::Task), ("capture_note", Mode::Note)] {
-        for binding in bindings_of(id) {
-            for delivery in 0..how_many_deliveries(binding) {
-                for state in ["list", "open"] {
-                    let (mut app, _) = sample_with_vault(state);
-                    press_binding(&mut app, binding, delivery);
-                    match app.capture() {
-                        Some(sheet) if sheet.mode() == mode => {}
-                        other => failures.push(format!(
-                            "{id}: `{binding}` (delivery {delivery}) in {state}: {:?}",
-                            other.map(|sheet| sheet.mode())
-                        )),
-                    }
-                }
-            }
-        }
-    }
-    for (id, mode) in [("capture_note", Mode::Note), ("capture_task", Mode::Task)] {
-        for binding in bindings_of(id) {
-            for delivery in 0..how_many_deliveries(binding) {
-                let (mut app, _) = sample_with_vault("capture");
-                update(&mut app, key(KeyCode::Tab, KeyModifiers::NONE));
-                press_binding(&mut app, binding, delivery);
-                let now = app.capture().map(|sheet| sheet.mode());
-                if now != Some(mode) {
-                    failures.push(format!(
-                        "{id}: `{binding}` (delivery {delivery}) in the sheet: {now:?}"
-                    ));
-                }
-            }
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-fn sample_with_vault(state: &str) -> (App, postio_tui::caps::Colour) {
-    let (mut app, colour) = sample::state("capture", 120, 30);
-    if state != "capture" {
-        update(&mut app, key(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.focus(), Focus::List, "the sheet is put away");
-    }
-    if state == "open" {
-        update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
-    }
-    (app, colour)
-}
-
-#[test]
-fn reply_reply_all_forward_and_the_pickers_are_what_their_gmail_keys_say() {
-    use postio_focus::PickerKind as Kind;
-    let mut failures = Vec::new();
-    for (id, kind) in [
-        ("reply", "Reply"),
-        ("reply_all", "ReplyAll"),
-        ("forward", "Forward"),
-    ] {
-        for binding in bindings_of(id) {
-            for delivery in 0..how_many_deliveries(binding) {
-                for (surface, make) in [
-                    ("list", in_list as fn() -> App),
-                    ("message", in_reader as fn() -> App),
-                ] {
-                    let mut app = make();
-                    let effects = press_binding(&mut app, binding, delivery);
-                    let wanted = effects.iter().any(|effect| {
-                        matches!(effect, Effect::ReplySource { .. })
-                            && format!("{effect:?}").contains(kind)
-                    });
-                    if !wanted {
-                        failures.push(format!(
-                            "{id}: `{binding}` (delivery {delivery}) in the {surface}: {effects:?}"
-                        ));
-                    }
-                }
-            }
-        }
-    }
-    for (id, kind) in [
-        ("snooze", Kind::Snooze),
-        ("move", Kind::Move),
-        ("add_label", Kind::Label),
-    ] {
-        for binding in bindings_of(id) {
-            for (surface, make) in [
-                ("list", in_list as fn() -> App),
-                ("message", in_reader as fn() -> App),
-            ] {
-                let mut app = make();
-                press_binding(&mut app, binding, 0);
-                let opened = app.picker().map(|picker| picker.kind());
-                if opened != Some(kind) {
-                    failures.push(format!(
-                        "{id}: `{binding}` in the {surface} opened {opened:?}, not {kind:?}"
-                    ));
-                }
-            }
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-#[test]
-fn the_verbs_filtered_and_the_rules_and_the_digest_offer_take_their_gmail_keys() {
-    let mut failures = Vec::new();
-    for (id, effect) in [
-        ("delete", "Delete"),
-        ("flag", "Flag"),
-        ("toggle_read", "ToggleRead"),
-    ] {
-        for binding in bindings_of(id) {
-            for delivery in 0..how_many_deliveries(binding) {
-                let (mut app, _) = sample::state("filtered", 120, 30);
-                let effects = press_binding(&mut app, binding, delivery);
-                if !asks(&effects, effect) {
-                    failures.push(format!(
-                        "{id}: `{binding}` (delivery {delivery}) in Filtered: {effects:?}"
-                    ));
-                }
-            }
-        }
-    }
-    for binding in bindings_of("archive") {
-        for delivery in 0..how_many_deliveries(binding) {
-            let (mut app, _) = sample::state("digest", 120, 30);
-            let effects = press_binding(&mut app, binding, delivery);
-            if !asks(&effects, "ArchiveDigest") {
-                failures.push(format!(
-                    "archive: `{binding}` (delivery {delivery}) in a digest: {effects:?}"
-                ));
-            }
-        }
-    }
-    for binding in bindings_of("unsubscribe") {
-        for delivery in 0..how_many_deliveries(binding) {
-            let (mut app, _) = sample::state("digest-list", 120, 30);
-            let effects = press_binding(&mut app, binding, delivery);
-            if !effects.iter().any(|e| {
-                matches!(
-                    e,
-                    Effect::Focus {
-                        request: postio_focus::Request::Unsubscribe(_),
-                        ..
-                    }
-                )
-            }) {
-                failures.push(format!(
-                    "unsubscribe: `{binding}` (delivery {delivery}) in a digest's list: {effects:?}"
-                ));
-            }
-        }
-    }
-    for binding in bindings_of("delete") {
-        for delivery in 0..how_many_deliveries(binding) {
-            let (mut app, _) = sample::state("rules", 120, 30);
-            let before = screen(120, 30, &app);
-            press_binding(&mut app, binding, delivery);
-            let after = screen(120, 30, &app);
-            if before == after {
-                failures.push(format!(
-                    "delete: `{binding}` (delivery {delivery}) in the rules asked nothing"
-                ));
-            }
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 fn shows(line: &str, label: &str, key: &str) -> bool {

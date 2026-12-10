@@ -60,6 +60,9 @@ pub struct FocusMessageViewFfi {
     pub date: String,
     pub marker: Option<MarkerLineFfi>,
     pub dismiss: FocusRowActionFfi,
+    /// The sentence a model flagged, with the verb that dismisses it. Absent is not an
+    /// all-clear: most mail was never asked about.
+    pub warning: Option<crate::ThreadBannerFfi>,
     pub actions: Vec<FocusVerbFfi>,
     pub more: Option<FocusRowActionFfi>,
     pub attachments: Vec<FocusAttachmentFfi>,
@@ -135,6 +138,20 @@ impl Session {
             None => None,
         };
         let thread = summary.as_ref().and_then(|summary| summary.thread);
+        let warned = match &client {
+            Some(client) => client.watched(id).await.ok().and_then(|seen| seen.warning),
+            None => None,
+        };
+        let warning = warned.map(|sentence| {
+            let key = postio_ui::hints::key(&self.keymap(), CommandId::DismissWarning)
+                .map(|key| postio_ui::hints::short(&key));
+            let banner = postio_ui::reader::watched::banner(&sentence, key);
+            crate::ThreadBannerFfi {
+                text: banner.text,
+                action: banner.action,
+                key: banner.key,
+            }
+        });
         let labels = match (&client, thread) {
             (Some(client), Some(thread)) => client
                 .thread_labels(vec![thread])
@@ -165,10 +182,12 @@ impl Session {
         };
 
         let send_state = reading.and_then(|reading| reading.send_state);
-        let position = focus_dialog::with_account(
-            &focus_dialog::position_line(index as usize, total as usize, 1, 0, true, send_state),
-            account.as_deref(),
+        let from_today = self.focus_driver().section() == postio_focus::Section::Today;
+        let place = focus_dialog::origin_line(from_today, total as usize).map_or_else(
+            || focus_dialog::position_line(index as usize, total as usize, 1, 0, true, send_state),
+            str::to_owned,
         );
+        let position = focus_dialog::with_account(&place, account.as_deref());
 
         let envelope = reading.and_then(|reading| reading.row.as_deref());
         let subject = postio_ui::reader::header::subject_text(
@@ -213,7 +232,7 @@ impl Session {
                 None,
             ),
             None => (
-                focus_dialog::OPEN_TOOLBAR
+                focus_dialog::open_toolbar(self.can_translate())
                     .iter()
                     .filter(|verb| verb.command != CommandId::MoreActions)
                     .map(|verb| FocusVerbFfi {
@@ -222,7 +241,7 @@ impl Session {
                         folds: focus_dialog::FOLDED.contains(&verb.command),
                     })
                     .collect(),
-                focus_dialog::OPEN_TOOLBAR
+                focus_dialog::open_toolbar(self.can_translate())
                     .iter()
                     .find(|verb| verb.command == CommandId::MoreActions)
                     .map(|verb| action(verb.command, verb.label)),
@@ -239,6 +258,7 @@ impl Session {
             date,
             marker: row.and_then(|row| row.marker),
             dismiss: action(CommandId::DismissMarker, focus_dialog::DISMISS),
+            warning,
             actions,
             more,
             attachments,
@@ -301,6 +321,36 @@ pub struct OpenChoicesFfi {
     pub nothing: Option<String>,
     pub save: String,
     pub save_all: String,
+    /// The heading over asking a model what each part says; `None` where no model can answer.
+    pub whats_in_it: Option<String>,
+    /// `None` where no model takes images, and for a message with no picture attached.
+    pub describe: Option<DescribeOfferFfi>,
+}
+
+/// The heading over asking a model to describe a picture, and the parts that are pictures.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DescribeOfferFfi {
+    pub heading: String,
+    pub attachments: Vec<i64>,
+}
+
+/// A model's statements about an attachment, or the sentence that says why there are none.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum AttachmentSaidFfi {
+    Said {
+        title: String,
+        statements: Vec<AttachmentStatementFfi>,
+    },
+    Notice {
+        words: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AttachmentStatementFfi {
+    pub text: String,
+    /// "Page 3", as search names the passage.
+    pub place: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -343,4 +393,21 @@ fn field(name: &str, addresses: &[EmailAddress]) -> Option<FocusFieldFfi> {
             .then(|| others(addresses.len() - RECIPIENTS_SHOWN)),
         all: address_list(addresses),
     })
+}
+
+impl crate::Session {
+    pub(crate) fn pictures(&self, message: &postio_model::Message) -> Vec<i64> {
+        if !self.focus_config().describes_images() {
+            return Vec::new();
+        }
+        chip_nodes(
+            message.content_type.as_deref(),
+            &message.body,
+            &message.attachments,
+        )
+        .into_iter()
+        .filter(|node| node.mime.to_ascii_lowercase().starts_with("image/"))
+        .filter_map(|node| Some(node.attachment?.get()))
+        .collect()
+    }
 }

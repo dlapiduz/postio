@@ -1,6 +1,10 @@
 use crate::search_support::*;
+use postio_config::paths::Platform;
 use postio_core::CommandId;
-use postio_focus::{Effect, FocusController, Input, Intent, ReaderVerb, Reply, Request, ToastKind};
+use postio_focus::{
+    Effect, FocusController, Input, Intent, Policy, ReaderVerb, Reply, Request, SurfaceKind,
+    ToastKind,
+};
 use postio_model::thread_view::{Line, ThreadMember, ThreadView};
 use postio_model::{EmailAddress, MessageId, ThreadId};
 use postio_search::results::{
@@ -463,7 +467,7 @@ fn a_window_opened_from_the_results_says_escape_goes_back_to_them() {
     );
     assert_eq!(
         footer.keys.last().map(|(cap, _)| cap.as_str()),
-        Some("Escape"),
+        Some("Esc"),
         "{:?}",
         footer.keys
     );
@@ -635,4 +639,28 @@ fn a_multi_match_thread_says_how_many_of_its_messages_match_and_a_single_match_s
         slos.summary,
         Some(format!("Message 5 of 8 \u{b7} Tom\u{e1}s: {words}"))
     );
+}
+
+#[test]
+fn leaving_results_after_replying_to_a_hit_puts_the_inbox_back_where_it_was() {
+    let mut rows = List::of(40);
+    rows.rows[25].id = MessageId::new(106);
+    rows.rows[25].threads = vec![ThreadId::new(HARBOR)];
+    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+    let _ = focus.landed(&rows, true);
+    assert_eq!(focus.cursor(), Some(0));
+    let started = show_all(&mut focus, "rate limit headers", &rows);
+    let _ = settle_all(&mut focus, started, &rows);
+
+    let opened = run(&mut focus, CommandId::OpenMessage, &rows);
+    let _ = settle_all(&mut focus, opened, &rows);
+    let _ = focus.handle_on(Input::SurfaceOpened(SurfaceKind::Message), &rows);
+    let _ = run(&mut focus, CommandId::Reply, &rows);
+    let _ = run(&mut focus, CommandId::Back, &rows);
+    let _ = run(&mut focus, CommandId::Back, &rows);
+    assert!(focus.in_results());
+
+    let _ = run(&mut focus, CommandId::Back, &rows);
+    assert!(!focus.in_results());
+    assert_eq!(focus.cursor(), Some(0), "the ring is where it was");
 }

@@ -22,7 +22,9 @@ pub enum Part {
     CaptureCancel,
     ThreadChip,
     ForwardCard,
+    SuggestionChoice,
     CalendarRow,
+    TodayRow,
     ProposalButton,
 }
 
@@ -37,5 +39,6 @@ pub struct Surfaces {
     pub rule: Option<crate::rule_dialog::Form>,
     pub capture: Option<crate::capture::Sheet>,
     pub calendar: Option<Box<postio_focus::CalendarView>>,
+    pub today: Option<Box<postio_ui::today::TodayScreen>>,
     pub editor_field: usize,
 }

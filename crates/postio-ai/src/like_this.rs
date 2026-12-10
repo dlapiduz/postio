@@ -6,7 +6,7 @@ use std::sync::Arc;
 use postio_model::AccountId;
 use serde_json::{Map, Value};
 
-use crate::client::{AiError, Client, Question};
+use crate::client::{AiError, Model, Question};
 use crate::schema::{Field, Kind, Schema};
 
 pub const MAX_CANDIDATES: usize = 8;
@@ -27,11 +27,11 @@ pub struct Candidate<'a> {
 
 #[derive(Debug, Clone)]
 pub struct LikeThis {
-    client: Arc<Client>,
+    client: Arc<dyn Model>,
 }
 
 impl LikeThis {
-    pub fn new(client: Arc<Client>) -> Self {
+    pub fn new(client: Arc<dyn Model>) -> Self {
         Self { client }
     }
 
@@ -60,6 +60,7 @@ impl LikeThis {
             instructions: ASKED,
             data: &data,
             account: Some(example.account),
+            image: None,
         })?;
         pick(&answer, candidates.len())
     }
@@ -102,6 +103,7 @@ mod tests {
     use postio_config::ModelEndpoint;
 
     use super::*;
+    use crate::Client;
     use crate::fake::{FakeRuntime, Reply};
 
     fn like_this(runtime: &FakeRuntime) -> LikeThis {

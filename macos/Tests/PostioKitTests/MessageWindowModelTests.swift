@@ -18,7 +18,11 @@ struct MessageWindowModelTests {
 
         func focusMessageView(message: Int64, index: UInt32, total: UInt32) -> FocusMessageViewFfi {
             lock.withLock { _views.append((message, index, total)) }
-            return MessageWindowModelTests.view(message)
+            var view = MessageWindowModelTests.view(message)
+            view.attachments = (parts[message] ?? []).map {
+                FocusAttachmentFfi(id: $0, name: "\($0).png", size: "2 MB", saveName: "\($0).png")
+            }
+            return view
         }
 
         func focusReaderDocument(
@@ -36,7 +40,9 @@ struct MessageWindowModelTests {
         private var _opened: [(Int64, Int64)] = []
         var opened: [(Int64, Int64)] { lock.withLock { _opened } }
         var written: Result<String, Error> = .success("/tmp/postio-test/report.pdf")
-        var choices = OpenChoicesFfi(links: [], parts: [], nothing: "Nothing to open", save: "Save", saveAll: "Save all")
+        var choices = OpenChoicesFfi(
+            links: [], parts: [], nothing: "Nothing to open", save: "Save", saveAll: "Save all",
+            whatsInIt: nil, describe: nil)
         private var _asked: [(Int64, String)] = []
         var asked: [(Int64, String)] { lock.withLock { _asked } }
 
@@ -79,6 +85,87 @@ struct MessageWindowModelTests {
             lock.withLock { _cleared.append((message, delete)) }
             return nil
         }
+
+        var said: AttachmentSaidFfi = .notice(words: "Nothing to say about report.pdf")
+        private var _summarised: [Int64] = []
+        var summarised: [Int64] { lock.withLock { _summarised } }
+
+        func readingAttachment(_ name: String) -> String { "Reading \(name)\u{2026}" }
+
+        func attachmentSummary(_ attachment: Int64, name: String) async -> AttachmentSaidFfi {
+            lock.withLock { _summarised.append(attachment) }
+            return said
+        }
+
+        var parts: [Int64: [Int64]] = [:]
+        var seen: [Int64: AttachmentSaidFfi] = [:]
+        var pictures: [Int64: [Int64]] = [:]
+        private var _described: [Int64] = []
+        var described: [Int64] { lock.withLock { _described } }
+
+        func describingAttachment(_ name: String) -> String { "Looking at \(name)\u{2026}" }
+
+        func imageDescription(_ attachment: Int64, name: String) async -> AttachmentSaidFfi {
+            lock.withLock { _described.append(attachment) }
+            return seen[attachment] ?? .notice(words: "Nothing to say about \(name)")
+        }
+
+        func describableImages(_ message: Int64) -> [Int64] { pictures[message] ?? [] }
+
+        private var _translated: [(Int64, String)] = []
+        var translated: [(Int64, String)] { lock.withLock { _translated } }
+
+        func focusTranslatedDocument(message: Int64, text: String, mainWidth: Int32)
+            -> FocusReaderDocumentFfi
+        {
+            lock.withLock { _translated.append((message, text)) }
+            var document = MessageWindowModelTests.document(shown: .appColours, of: message)
+            document.html = "<pre>\(text)</pre>"
+            document.translation = MessageWindowModelTests.translatedWords
+            return document
+        }
+
+        func translationRefusal(_ shown: TranslationFfi) -> String? {
+            switch shown {
+            case .translated, .notInstalled: nil
+            case .sameLanguage: "Already in your language"
+            default: "Could not be translated"
+            }
+        }
+
+        var earlier: EarlierFfi?
+        var earlierHold: DispatchSemaphore?
+        private var _earlierAsked: [Int64] = []
+        var earlierAsked: [Int64] { lock.withLock { _earlierAsked } }
+        private var _followed: [String] = []
+        var followed: [String] { lock.withLock { _followed } }
+
+        func earlierAbout(_ message: Int64) async -> EarlierFfi? {
+            lock.withLock { _earlierAsked.append(message) }
+            holdEarlier()
+            return earlier
+        }
+
+        private func holdEarlier() {
+            earlierHold?.wait()
+        }
+
+        func openConversation(_ link: String) {
+            lock.withLock { _followed.append(link) }
+        }
+    }
+
+    static func harbor(_ words: String = "A harbor at dawn.") -> AttachmentSaidFfi {
+        .said(title: "About photo.png", statements: [AttachmentStatementFfi(text: words, place: "")])
+    }
+
+    nonisolated static let translatedWords = TranslatedWordsFfi(
+        note: "Translated on this Mac",
+        verb: FocusVerbFfi(command: "back", label: "Original", folds: false),
+        replaces: "translate_message")
+
+    static func english(_ text: String = "Hello, the invoice is attached.") -> TranslationFfi {
+        .translated(text: text, from: "de", to: "en")
     }
 
     nonisolated static func view(_ message: Int64) -> FocusMessageViewFfi {
@@ -86,7 +173,7 @@ struct MessageWindowModelTests {
         return FocusMessageViewFfi(
             message: message, subject: "Harbor API draft v3", position: "Message 1 of 3",
             labels: [], addLabel: action,
-            fields: [], date: "Today, 15:22", marker: nil, dismiss: action, actions: [],
+            fields: [], date: "Today, 15:22", marker: nil, dismiss: action, warning: nil, actions: [],
             more: nil, attachments: [], signed: nil,
             validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
     }
@@ -97,7 +184,7 @@ struct MessageWindowModelTests {
             treatmentShown: shown,
             treatmentClassified: .paper, renderMode: nil, sender: "news@example.com",
             senderChoice: nil, windowWidth: 720, columnWidth: shown == .paper ? 640 : 560,
-            foldsIntoMore: false, paperFloor: 0.85)
+            foldsIntoMore: false, paperFloor: 0.85, translation: nil)
     }
 
     final class Reports { var said: [(Bool, Bool)] = [] }
@@ -108,6 +195,123 @@ struct MessageWindowModelTests {
             reports.said.append((more, finding))
         }
         return (model, reports)
+    }
+
+    @Test func aDismissedWarningStaysDownForTheMessageBeingReadOnly() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+        #expect(model.warns(7))
+        model.warningDismissed(8)
+        #expect(model.warns(7), "another message's dismissal")
+        model.warningDismissed(7)
+        #expect(!model.warns(7))
+        model.timesChanged()
+        await model.settled()
+        #expect(!model.warns(7), "a reread before the store has it does not put the line back")
+        model.open(message: 8, index: 3, total: 9, mainWidth: 1440)
+        await model.settled()
+        #expect(model.warns(8) && model.warns(7))
+    }
+
+    @Test func aTranslationTakesTheBodysPlaceMarkedAndEscPutsTheOriginalBack() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+
+        model.translation(message: 7, shown: Self.english())
+        await model.settled()
+        #expect(source.translated.map(\.0) == [7] && source.translated.first?.1 == "Hello, the invoice is attached.")
+        #expect(model.document?.html == "<pre>Hello, the invoice is attached.</pre>")
+        #expect(model.document?.translation == Self.translatedWords)
+        #expect(!model.keepsScroll, "a translation is read from its top")
+        #expect(model.view?.message == 7, "the header is the message's own")
+
+        model.timesChanged()
+        await model.settled()
+        #expect(model.document?.translation != nil, "a redraw keeps the translation")
+
+        model.translation(message: 7, shown: nil)
+        await model.settled()
+        #expect(model.document?.html == "<p>7</p>" && model.document?.translation == nil)
+        model.timesChanged()
+        await model.settled()
+        #expect(model.document?.translation == nil, "and it stays the original")
+    }
+
+    @Test func aTranslationBelongsToItsMessageOnly() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+        model.translation(message: 8, shown: Self.english())
+        await model.settled()
+        #expect(source.translated.isEmpty && model.document?.translation == nil, "a late answer for another message")
+
+        model.translation(message: 7, shown: Self.english())
+        await model.settled()
+        model.open(message: 8, index: 3, total: 9, mainWidth: 1440)
+        await model.settled()
+        #expect(model.displayed == 8 && model.document?.translation == nil)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+        #expect(model.document?.translation == nil, "coming back shows the original")
+    }
+
+    @Test func macOSsSheetIsAskedForOnlyByAPairThatIsNotInstalled() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+        #expect(model.download == nil, "opening a message asks macOS for nothing")
+        model.translation(message: 7, shown: Self.english())
+        model.translation(message: 7, shown: nil)
+        await model.settled()
+        #expect(model.download == nil)
+
+        model.translation(message: 7, shown: .notInstalled(from: "de", to: "en"))
+        #expect(model.download == .init(message: 7, from: "de", to: "en"))
+        #expect(model.notice == nil, "the sheet is the answer; nothing else is said")
+        #expect(model.document?.translation == nil)
+
+        #expect(model.downloadAnswered(installed: true), "the pair is here: ask again")
+        #expect(model.download == nil)
+        #expect(!model.downloadAnswered(installed: true), "once")
+    }
+
+    @Test func aSheetTurnedDownOrOutlivedAsksNothingAgain() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+        model.translation(message: 7, shown: .notInstalled(from: "de", to: "en"))
+        #expect(!model.downloadAnswered(installed: false))
+        #expect(model.download == nil)
+
+        model.translation(message: 7, shown: .notInstalled(from: "de", to: "en"))
+        model.open(message: 8, index: 3, total: 9, mainWidth: 1440)
+        await model.settled()
+        #expect(model.download == nil, "the sheet does not follow to another message")
+        #expect(!model.downloadAnswered(installed: true))
+
+        model.translation(message: 8, shown: .notInstalled(from: "de", to: "en"))
+        model.closed()
+        #expect(model.download == nil)
+    }
+
+    @Test func aTranslationThatDidNotHappenSaysWhyInTheEnginesWords() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
+        await model.settled()
+        model.translation(message: 7, shown: .sameLanguage)
+        #expect(model.notice == "Already in your language")
+        #expect(model.document?.translation == nil && source.translated.isEmpty)
+        model.translation(message: 7, shown: .failed)
+        #expect(model.notice == "Could not be translated")
+        #expect(model.download == nil, "a failure is not a reason to offer a download")
     }
 
     @Test func returnOpensTheRowsMessageAndSaysTheWindowIsNew() async {
@@ -549,7 +753,7 @@ struct MessageWindowModelTests {
         source.choices = OpenChoicesFfi(
             links: [OpenLinkFfi(words: "the report", target: "https://example.com/report")],
             parts: [FocusAttachmentFfi(id: 41, name: "report.pdf", size: "48 KB", saveName: "report.pdf")],
-            nothing: nil, save: "Save", saveAll: "Save all")
+            nothing: nil, save: "Save", saveAll: "Save all", whatsInIt: nil, describe: nil)
         let (model, _) = Self.model(source)
         _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
         await model.settled()
@@ -571,6 +775,200 @@ struct MessageWindowModelTests {
         await model.settled()
         model.openLink("https://example.com/report?q=1")
         #expect(handed == [URL(string: "https://example.com/report?q=1")!])
+    }
+
+    @Test func askingWhatIsInAPartSaysItIsReadingThenShowsWhatTheModelSaid() async {
+        let source = Source()
+        let statements = [AttachmentStatementFfi(text: "The total due is 99 EUR.", place: "Page 2")]
+        source.said = .said(title: "What's in report.pdf", statements: statements)
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        model.askWhatsIn(41, name: "report.pdf")
+        #expect(model.notice == "Reading report.pdf\u{2026}", "said at once, before the model answers")
+        await settle(model) { model.said != nil }
+        #expect(source.summarised == [41])
+        #expect(model.said?.title == "What's in report.pdf")
+        #expect(model.said?.statements == statements)
+        model.dismissSaid()
+        #expect(model.said == nil)
+    }
+
+    @Test func describingAPictureSaysItIsLookingThenShowsWhatTheModelSees() async {
+        let source = Source()
+        source.seen[42] = Self.harbor()
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        model.askDescribe(42, name: "photo.png")
+        #expect(model.notice == "Looking at photo.png\u{2026}", "said at once, before the model answers")
+        await settle(model) { model.said != nil }
+        #expect(source.described == [42])
+        #expect(model.said?.title == "About photo.png")
+        #expect(model.said?.statements.map(\.text) == ["A harbor at dawn."])
+
+        model.askDescribe(43, name: "chart.png")
+        await settle(model) { model.notice == "Nothing to say about chart.png" }
+    }
+
+    @Test func withVoiceOverOnAShownMessagesPicturesAreDescribedUnasked() async {
+        let source = Source()
+        source.parts = [7: [41, 42, 43], 8: [44]]
+        source.pictures = [7: [42, 43], 8: [44]]
+        source.seen = [42: Self.harbor(), 44: Self.harbor("A receipt.")]
+        let model = MessageWindowModel(source: source, report: { _, _ in }, voiceOver: { true })
+        _ = model.open(message: 7, index: 0, total: 2, mainWidth: 1440)
+        await settle(model) { source.described.count == 2 }
+        await model.settled()
+        #expect(source.described == [42, 43], "the pictures, not the other attachment")
+        #expect(model.descriptions == [42: "A harbor at dawn."], "only what the model could say")
+        #expect(model.said == nil && model.notice == nil, "nothing is shown or said for it")
+
+        _ = model.open(message: 8, index: 1, total: 2, mainWidth: 1440)
+        await settle(model) { model.descriptions[44] != nil }
+        #expect(model.descriptions == [44: "A receipt."], "the last message's are gone")
+        model.closed()
+        #expect(model.descriptions.isEmpty)
+    }
+
+    @Test func withVoiceOverOffNoPictureIsDescribedUntilAsked() async {
+        let source = Source()
+        source.parts = [7: [42]]
+        source.pictures = [7: [42]]
+        source.seen = [42: Self.harbor()]
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        try? await Task.sleep(for: .milliseconds(50))
+        await model.settled()
+        #expect(source.described.isEmpty && model.descriptions.isEmpty)
+    }
+
+    @Test func aPartTheModelHasNothingToSayAboutIsANoticeAndNoSheet() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        model.askWhatsIn(41, name: "report.pdf")
+        await settle(model) { model.notice == "Nothing to say about report.pdf" }
+        #expect(model.said == nil)
+    }
+
+    nonisolated static let lease = EarlierRowFfi(
+        message: 41, line: "Harbor lease renewal \u{b7} Tove Lindqvist \u{b7} Mar 3",
+        link: "postio://message/41")
+    nonisolated static let nearby = EarlierFfi(heading: "Earlier about this", rows: [lease])
+
+    @Test func earlierConversationsComeUnderTheMessageOnceItIsDrawnAndGoWithIt() async {
+        let source = Source()
+        source.earlier = Self.nearby
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 2, mainWidth: 1440)
+        await model.settled()
+        await settle(model) { model.earlier != nil }
+        #expect(model.earlier == Self.nearby)
+        #expect(source.earlierAsked == [7])
+
+        source.earlier = nil
+        _ = model.open(message: 8, index: 1, total: 2, mainWidth: 1440)
+        await model.settled()
+        await settle(model) { source.earlierAsked == [7, 8] && model.earlier == nil }
+        #expect(model.displayed == 8)
+        #expect(model.earlier == nil, "another message's conversations are not this one's")
+    }
+
+    @Test func theMessageIsDrawnWithoutWaitingForEarlierConversations() async {
+        let source = Source()
+        source.earlier = Self.nearby
+        let hold = DispatchSemaphore(value: 0)
+        source.earlierHold = hold
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        #expect(model.displayed == 7, "the words are on screen")
+        #expect(model.earlier == nil)
+        hold.signal()
+        await settle(model) { model.earlier != nil }
+        #expect(model.earlier == Self.nearby)
+    }
+
+    @Test func anAnswerForAMessageNoLongerShownIsDropped() async {
+        let source = Source()
+        source.earlier = Self.nearby
+        let hold = DispatchSemaphore(value: 0)
+        source.earlierHold = hold
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        model.closed()
+        hold.signal()
+        hold.signal()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(model.earlier == nil)
+    }
+
+    @Test func anEarlierRowOpensItsConversationByTheLinkItCarries() async {
+        let source = Source()
+        source.earlier = Self.nearby
+        let (model, _) = Self.model(source)
+        model.openEarlier(Self.lease)
+        #expect(source.followed.isEmpty, "nothing is open to follow from")
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        model.openEarlier(Self.lease)
+        #expect(source.followed == ["postio://message/41"])
+    }
+
+    nonisolated static func summary(of message: Int64, citing quote: String?) -> ThreadSummaryFfi {
+        ThreadSummaryFfi(
+            message: message, title: "Summary",
+            body: .sections(sections: [
+                SummarySectionFfi(heading: "Decided", lines: [
+                    SummaryLineFfi(said: "Ada sends the deck [2]", message: message, focused: true)
+                ])
+            ]),
+            footer: "From 3 messages", keys: [FocusHintFfi(key: "Return", label: "open")],
+            reference: quote.map { SummaryReferenceFfi(message: message, quote: $0) })
+    }
+
+    @Test func aThreadsSummaryShowsOverItsMessageAndMarksTheSentenceItCites() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        _ = model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        model.showSummary(Self.summary(of: 7, citing: "I will send the deck"))
+        #expect(model.summary?.title == "Summary")
+        for _ in 0..<200 where model.find.request == nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.find.request?.query == "I will send the deck")
+        #expect(!model.find.isOpen)
+
+        model.showSummary(nil)
+        #expect(model.summary == nil, "the controller closed it")
+    }
+
+    @Test func aPassageSaidBeforeItsMessageIsDrawnIsArrivedAtOnceItIs() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.showPassage("Can you send the slides by Thursday noon?", in: 7)
+        model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        for _ in 0..<200 where model.find.request == nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.find.request?.query == "Can you send the slides by Thursday noon?")
+        #expect(!model.find.isOpen, "the passage is selected; no find bar opens")
+    }
+
+    @Test func aPassageForAnotherMessageIsNotLookedFor() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.showPassage("Can you send the slides by Thursday noon?", in: 8)
+        model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        try? await Task.sleep(for: MessageWindowModel.drawPatience * 2)
+        #expect(model.find.request == nil)
     }
 
     @Test func savingAPartWritesItWhereThePersonSaidAndSaysSo() async {

@@ -483,6 +483,12 @@ impl FocusController {
     /// Search spans every folder, so an archived result still matches; the focus ring stays where
     /// it was.
     pub(crate) fn results_heard(&mut self, event: &postio_core::Event) -> Vec<Step> {
+        if let postio_core::Event::SearchRefined { query } = event {
+            return match self.results.as_mut() {
+                Some(results) if results.parsed.input() == query => results.refined(),
+                _ => Vec::new(),
+            };
+        }
         if !matches!(
             event,
             postio_core::Event::ActionCompleted { .. }

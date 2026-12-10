@@ -9,6 +9,8 @@ public final class AttachmentMenu: NSObject {
         case open(Int64)
         case save(id: Int64, name: String)
         case saveAll
+        case whatsIn(id: Int64, name: String)
+        case describe(id: Int64, name: String)
     }
 
     private let choose: (Choice) -> Void
@@ -38,6 +40,21 @@ public final class AttachmentMenu: NSObject {
                 add(.save(id: part.id, name: part.saveName), title: "\(part.name)\u{2026}", to: menu)
             }
             add(.saveAll, title: "\(choices.saveAll)\u{2026}", to: menu)
+        }
+        if let whatsInIt = choices.whatsInIt, !choices.parts.isEmpty {
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: whatsInIt))
+            for part in choices.parts {
+                add(.whatsIn(id: part.id, name: part.name), title: part.name, to: menu)
+            }
+        }
+        let pictures = choices.parts.filter { choices.describe?.attachments.contains($0.id) == true }
+        if let describe = choices.describe, !pictures.isEmpty {
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: describe.heading))
+            for part in pictures {
+                add(.describe(id: part.id, name: part.name), title: part.name, to: menu)
+            }
         }
         return menu
     }

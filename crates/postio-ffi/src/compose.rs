@@ -6,22 +6,12 @@ use postio_model::address;
 use postio_model::draft::{Draft, DraftKind};
 use postio_model::message::MessageBody;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum DraftKindFfi {
-    New,
-    Reply,
-    ReplyAll,
-    Forward,
-}
-
-impl From<DraftKind> for DraftKindFfi {
-    fn from(kind: DraftKind) -> Self {
-        match kind {
-            DraftKind::New => Self::New,
-            DraftKind::Reply => Self::Reply,
-            DraftKind::ReplyAll => Self::ReplyAll,
-            DraftKind::Forward => Self::Forward,
-        }
+ffi_enum! {
+    pub enum DraftKindFfi from DraftKind {
+        New,
+        Reply,
+        ReplyAll,
+        Forward,
     }
 }
 

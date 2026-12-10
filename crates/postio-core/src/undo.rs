@@ -31,6 +31,10 @@ pub enum UndoKind {
     Tentative,
     DismissMarker,
     UndismissMarker,
+    DismissOrder,
+    UndismissOrder,
+    DismissBill,
+    UndismissBill,
     Restore,
     Refilter,
     Sweep,
@@ -121,7 +125,7 @@ impl UndoKind {
             UndoKind::Mute => "Muted the thread".to_owned(),
             UndoKind::Unmute => "Unmuted the thread".to_owned(),
             UndoKind::Split => "Split into its own thread".to_owned(),
-            UndoKind::AddEvent => "Event added".to_owned(),
+            UndoKind::AddEvent => "Added to calendar".to_owned(),
             UndoKind::SaveEvent => "Event saved".to_owned(),
             UndoKind::DeleteEvent => "Event deleted".to_owned(),
             UndoKind::MoveEvent => "Event moved".to_owned(),
@@ -142,8 +146,19 @@ impl UndoKind {
             UndoKind::Decline => "Declined".to_owned(),
             UndoKind::Tentative => "Accepted tentatively".to_owned(),
             UndoKind::DismissMarker => format!("Dismissed {count} {}", markers(count)),
+            UndoKind::DismissOrder => format!("Dismissed {count} {}", orders(count)),
+            UndoKind::DismissBill => format!("Dismissed {count} {}", bills(count)),
+            UndoKind::UndismissBill => format!("Brought back {count} {}", bills(count)),
+            UndoKind::UndismissOrder => format!("Brought back {count} {}", orders(count)),
             UndoKind::UndismissMarker => format!("Brought back {count} {}", markers(count)),
-            UndoKind::Restore => format!("Restored {messages}"),
+            UndoKind::Restore => format!(
+                "Restored {messages}; {} won\u{2019}t be filtered again",
+                if count == 1 {
+                    "its sender"
+                } else {
+                    "their senders"
+                }
+            ),
             UndoKind::Refilter => format!("Filtered {messages} again"),
             UndoKind::Sweep => format!("Filtered {messages} out of the inbox"),
             UndoKind::StopDigesting => format!("Stopped digesting {count} {}", senders(count)),
@@ -158,6 +173,14 @@ fn threads(count: usize) -> &'static str {
 
 fn senders(count: usize) -> &'static str {
     if count == 1 { "sender" } else { "senders" }
+}
+
+fn orders(count: usize) -> &'static str {
+    if count == 1 { "order" } else { "orders" }
+}
+
+fn bills(count: usize) -> &'static str {
+    if count == 1 { "bill" } else { "bills" }
 }
 
 fn markers(count: usize) -> &'static str {
@@ -186,6 +209,8 @@ pub struct UndoEntry {
     rows: Option<Rows>,
     #[serde(default)]
     folder: Option<String>,
+    #[serde(default)]
+    named: Option<String>,
     inverse: Vec<Command>,
 }
 
@@ -197,6 +222,7 @@ impl UndoEntry {
             count: messages.len(),
             rows: None,
             folder: None,
+            named: None,
             messages,
             inverse,
         }
@@ -212,6 +238,7 @@ impl UndoEntry {
             count,
             rows: None,
             folder: None,
+            named: None,
             inverse,
         }
     }
@@ -230,6 +257,13 @@ impl UndoEntry {
     #[must_use]
     pub fn into_folder(mut self, name: impl Into<String>) -> Self {
         self.folder = Some(name.into());
+        self
+    }
+
+    /// Says which event an added event is, so the toast does not leave the person guessing.
+    #[must_use]
+    pub fn naming(mut self, title: impl Into<String>) -> Self {
+        self.named = Some(title.into());
         self
     }
 
@@ -267,6 +301,11 @@ impl UndoEntry {
     /// Derived, not stored, so a coalesced unit describes itself correctly.
     pub fn description(&self) -> String {
         let shown = self.shown();
+        if let (UndoKind::AddEvent, Some(title)) = (self.kind, &self.named)
+            && !title.is_empty()
+        {
+            return format!("Added \u{201c}{title}\u{201d} to calendar");
+        }
         let said = self.kind.describe(shown.chosen, shown.holding);
         match &self.folder {
             Some(folder) => format!("{said} to {folder}"),
@@ -435,6 +474,16 @@ mod tests {
     }
 
     #[test]
+    fn an_added_event_is_named_in_its_toast() {
+        let added = UndoEntry::bulk(UndoKind::AddEvent, 1, vec![Command::Undo]);
+        assert_eq!(added.description(), "Added to calendar");
+        assert_eq!(
+            added.naming("Flight to Lisbon").description(),
+            "Added \u{201c}Flight to Lisbon\u{201d} to calendar"
+        );
+    }
+
+    #[test]
     fn the_toast_counts_and_pluralizes() {
         assert_eq!(
             UndoKind::CancelledSend.describe(1, 1),
@@ -446,6 +495,18 @@ mod tests {
         assert_eq!(
             UndoKind::MarkUnread.describe(2, 2),
             "Marked 2 messages as unread"
+        );
+    }
+
+    #[test]
+    fn a_restore_says_its_senders_stay_out_of_filtered() {
+        assert_eq!(
+            UndoKind::Restore.describe(1, 1),
+            "Restored 1 message; its sender won\u{2019}t be filtered again"
+        );
+        assert_eq!(
+            UndoKind::Restore.describe(9, 9),
+            "Restored 9 messages; their senders won\u{2019}t be filtered again"
         );
     }
 

@@ -20,6 +20,7 @@ static SHIPPED: LazyLock<Senders> = LazyLock::new(|| {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Senders {
     entries: Vec<Sender>,
+    keep: Vec<table::Keep>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +31,13 @@ pub struct Sender {
     // None: a machine's mail, often the one thing to act on, so it is not filed.
     reason: Option<ReasonKind>,
     source: Option<SourceName>,
+}
+
+/// Ordered so that the longer keep is the greater.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kept {
+    Hours(u32),
+    Always,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,8 +57,9 @@ impl Senders {
     }
 
     pub fn parse(text: &str) -> Result<Senders, SendersError> {
-        let rows = table::parse(text).map_err(SendersError)?;
-        let entries = rows
+        let table = table::parse(text).map_err(SendersError)?;
+        let entries = table
+            .senders
             .into_iter()
             .map(|row| Sender {
                 reason: row.reason.as_deref().map(reason),
@@ -60,7 +69,32 @@ impl Senders {
                 domain: row.domain,
             })
             .collect();
-        Ok(Senders { entries })
+        Ok(Senders {
+            entries,
+            keep: table.keep,
+        })
+    }
+
+    /// How long the subject keeps the message in the inbox, when it says the person acts on it;
+    /// `bulk` is whether its headers say bulk mail, which only an entry with `bulk = true` keeps.
+    /// Of several entries that match, the longest keep wins.
+    pub fn keeping(&self, subject: &str, bulk: bool) -> Option<Kept> {
+        let words = table::subject_words(subject);
+        self.keep
+            .iter()
+            .filter(|keep| keep.bulk || !bulk)
+            .filter(|keep| {
+                keep.subject.iter().any(|phrase| {
+                    words.windows(phrase.len()).any(|run| {
+                        run.iter().zip(phrase).all(|(word, wanted)| {
+                            word == wanted
+                                || (wanted == "#" && word.chars().all(|c| c.is_ascii_digit()))
+                        })
+                    })
+                })
+            })
+            .map(|keep| keep.hours.map_or(Kept::Always, Kept::Hours))
+            .max()
     }
 
     pub fn find(&self, address: &EmailAddress) -> Option<&Sender> {
@@ -275,6 +309,84 @@ mod tests {
                 "{error:?} names {entry}"
             );
         }
+    }
+
+    #[test]
+    fn a_bad_keep_entry_is_a_load_error_that_names_it() {
+        for (text, entry) in [
+            ("[[keep]]\nname = \"none\"\n", "keep `none`"),
+            (
+                "[[keep]]\nname = \"blank\"\nsubject = [\"\"]\n",
+                "keep `blank`",
+            ),
+            (
+                "[[keep]]\nname = \"sign\"\nsubject = [\"case $\"]\n",
+                "keep `sign`",
+            ),
+            (
+                "[[keep]]\nname = \"typo\"\nsubjects = [\"a\"]\n",
+                "keep `typo`",
+            ),
+            (
+                "[[keep]]\nname = \"twice\"\nsubject = [\"a\"]\n\
+                 [[keep]]\nname = \"twice\"\nsubject = [\"b\"]\n",
+                "keep `twice`",
+            ),
+            ("[[keep]]\nsubject = [\"a\"]\n", "keep #1"),
+            (
+                "[[keep]]\nname = \"zero\"\nsubject = [\"a\"]\nhours = 0\n",
+                "keep `zero`",
+            ),
+        ] {
+            let error = load_error(text);
+            assert!(
+                error.contains(&format!("entry {entry}")),
+                "{error:?} names {entry}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_kept_phrase_matches_whole_words_in_order_and_a_hash_matches_a_number() {
+        let table =
+            Senders::parse("[[keep]]\nname = \"case\"\nsubject = [\"case #\", \"check-in\"]\n")
+                .expect("a table");
+
+        assert!(
+            table
+                .keeping("RE:[CASE 4821] Production access", false)
+                .is_some()
+        );
+        assert!(table.keeping("Online Check In reminder", false).is_some());
+        assert!(
+            table.keeping("Case closed", false).is_none(),
+            "a hash is a number"
+        );
+        assert!(
+            table.keeping("Showcase 4821", false).is_none(),
+            "a word is whole"
+        );
+        assert!(table.keeping("In check", false).is_none(), "in order");
+    }
+
+    #[test]
+    fn of_two_keeps_that_match_the_longer_wins() {
+        let table = Senders::parse(
+            "[[keep]]\nname = \"day\"\nsubject = [\"package\"]\nhours = 24\n\
+             [[keep]]\nname = \"week\"\nsubject = [\"delivery\"]\nhours = 168\n\
+             [[keep]]\nname = \"case\"\nsubject = [\"case #\"]\n",
+        )
+        .expect("a table");
+
+        assert_eq!(table.keeping("Your package", false), Some(Kept::Hours(24)));
+        assert_eq!(
+            table.keeping("Package delivery", false),
+            Some(Kept::Hours(168))
+        );
+        assert_eq!(
+            table.keeping("Case 4821: package delivery", false),
+            Some(Kept::Always)
+        );
     }
 
     #[test]

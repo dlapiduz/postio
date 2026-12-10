@@ -237,3 +237,90 @@ pub(crate) async fn digest_summary(
 pub(crate) fn line_of(json: Option<&str>) -> Option<String> {
     serde_json::from_str::<DigestSummary>(json?).ok()?.line()
 }
+
+pub(crate) async fn describe_image(
+    inner: &Inner,
+    attachment: postio_model::AttachmentId,
+) -> Result<Option<String>, StoreError> {
+    let Some(config) = inner.wiring.focus.config() else {
+        return Ok(None);
+    };
+    let models = inner
+        .focus
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|focus| Arc::clone(&focus.models));
+    let Some(client) =
+        models.and_then(|models| models.client(&config, ModelFeature::ImageDescription))
+    else {
+        return Ok(None);
+    };
+    let describer = postio_ai::ImageDescriber::new(client);
+    if !describer.takes_images() {
+        return Ok(None);
+    }
+    let Some((mime, bytes)) =
+        crate::parts::local_bytes(&inner.wiring.database, &inner.wiring.blobs, attachment).await
+    else {
+        return Ok(None);
+    };
+    if !mime.to_ascii_lowercase().starts_with("image/") {
+        return Ok(None);
+    }
+    let answered = tokio::task::spawn_blocking(move || {
+        describer.describe(
+            postio_ai::Image {
+                mime: &mime,
+                bytes: &bytes,
+            },
+            None,
+        )
+    })
+    .await
+    .unwrap_or(Err(AiError::Down));
+    Ok(answered.ok())
+}
+
+pub(crate) async fn attachment_summary(
+    inner: &Inner,
+    attachment: postio_model::AttachmentId,
+) -> Result<Option<postio_model::summary::AttachmentSummary>, StoreError> {
+    let Some(config) = inner.wiring.focus.config() else {
+        return Ok(None);
+    };
+    let models = inner
+        .focus
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|focus| Arc::clone(&focus.models));
+    let Some(client) =
+        models.and_then(|models| models.client(&config, ModelFeature::AttachmentSummary))
+    else {
+        return Ok(None);
+    };
+    let found = {
+        let reader = inner.wiring.database.read().await?;
+        postio_index::index::attachment_text(&reader, attachment)
+            .await
+            .map_err(|error| StoreError::new(error.to_string()))?
+    };
+    if found.is_empty() {
+        return Ok(None);
+    }
+    let answered = tokio::task::spawn_blocking(move || {
+        let named: Vec<(String, &str)> = found
+            .iter()
+            .map(|(location, text)| (location.label(), text.as_str()))
+            .collect();
+        let passages: Vec<postio_ai::Passage<'_>> = named
+            .iter()
+            .map(|(place, text)| postio_ai::Passage { place, text })
+            .collect();
+        postio_ai::AttachmentSummariser::new(client).summarise(&passages, None)
+    })
+    .await
+    .unwrap_or(Err(AiError::Down));
+    Ok(answered.ok().filter(|summary| !summary.is_empty()))
+}

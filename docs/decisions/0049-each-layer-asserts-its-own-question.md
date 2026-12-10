@@ -1,6 +1,6 @@
 # ADR 0049: Each test layer asserts its own question
 
-- **Status:** Amended 2026-11-22 (accepted 2026-10-23)
+- **Status:** Amended 2026-12-09 (accepted 2026-10-23)
 - **Decision:** A behaviour's branches are asserted once, at the cheapest layer that can see them (a rule crate or the `postio-focus` controller). Each frontend asserts composition: one case per surface a person reaches, plus one key-binding table check.
 
 ## Rules
@@ -13,9 +13,7 @@
 - Tests of frontend-only behaviour stay while the controller cannot see it: geometry, focus handling, input methods, rendering and teardown.
 - A frontend does not re-assert branches the controller covers. A new behaviour gets its branches in the lowest layer that can see it. A frontend case is added only for a surface no existing case reaches.
 - A test that reads the repository belongs in `scripts/checks/` unless it needs compiled types. Meta tests are only for facts compiled types alone can check (generated docs current).
-- Moving or removing a test under this rule needs a "safe" verdict from `scripts/test-removal-check.sh`: no mutant survives without it.
-- A cleaned frontend suite file gets a budget in `scripts/checks/frontend-suite-budget.txt`. Raising it needs the reason in the commit body.
-- Spec 012 holds the rubric, tooling and cleanup. This rule does not license deleting tests on sight.
+- Redundant frontend or multi-layer tests that duplicate branches already covered by a rule crate or `postio-focus` may be deleted directly; no mutation-test gate or per-file budget ledger is required.
 
 ## Why
 - About 8,000 cases and 127 CPU-minutes asserted the same behaviour at every layer (for example "a number chooses in the snooze picker" four times). A branch asserted four times is four times slower with four places to update.

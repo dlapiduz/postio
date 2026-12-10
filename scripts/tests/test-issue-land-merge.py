@@ -201,7 +201,7 @@ def land(
     environment["ORIGIN"] = str(origin)
     environment["BRANCH_NAME"] = branch_name
     environment["GH_STUB_DELETE_ON_MERGE"] = "1" if delete_on_merge else "0"
-    environment["POSTIO_CHECKS_GRACE"] = "1"
+    environment["POSTIO_CHECKS_GRACE"] = "0"
     environment["POSTIO_CHECKS_POLL"] = "1"
     return patience.run(
         ["bash", "scripts/issue-land.sh", "-m", "feat(dummy): add a file"],
@@ -308,8 +308,8 @@ def main() -> int:
         return 0
 
 
-    run_case("issue-1-x", delete_on_merge=False, cleanup=True)
-    run_case("issue-2-y", delete_on_merge=True, cleanup=False)
+    run_case("batch/1-x", delete_on_merge=False, cleanup=True)
+    run_case("batch/2-y", delete_on_merge=True, cleanup=False)
 
     if FAILURES:
         print(f"{len(FAILURES)} case(s) failed:\n", file=sys.stderr)

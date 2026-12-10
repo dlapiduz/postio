@@ -129,7 +129,7 @@ fn show(_session: &Session, _state: &str) -> bool {
 }
 
 /// `seed`, or `seed:screen`: `05`/`06` composer people and the Harbor thread, `27`/`28` HTML-body
-/// treatments, `22`/`23` a model for the digest summary, `25` a vault.
+/// treatments, `22`/`23` a model for the digest summary, `25` a vault, `meaning` vectors, `today` the widgets.
 #[cfg(feature = "demo")]
 fn open(name: &str) -> Result<Arc<Session>, SessionError> {
     let (seed, screen) = match name.split_once(':') {
@@ -143,12 +143,27 @@ fn open(name: &str) -> Result<Arc<Session>, SessionError> {
     if let Some(screen @ ("27" | "28" | "29" | "30" | "31")) = screen {
         crate::session::blocking(postio_demo::treatment_demo(&database, account, screen));
     }
+    if screen == Some(MEANING) {
+        crate::session::blocking(postio_demo::embed_demo(&database));
+    }
+    let today = screen == Some(TODAY);
+    if today {
+        crate::session::blocking(today_demo(&database, account)).map_err(|message| {
+            SessionError::StoreUnavailable {
+                message: format!("The demo's Today could not be seeded: {message}"),
+            }
+        })?;
+    }
+    if let Ok(mut kept) = DEMO_TRANSPORT.lock() {
+        *kept = today.then(scripted_model);
+    }
     if matches!(screen, Some("05" | "06")) {
         crate::session::blocking(postio_demo::compose_demo(&database, account));
     }
-    let (config, vault) = demo_config(screen).map_err(|error| SessionError::StoreUnavailable {
-        message: format!("The demo's vault could not be made: {error}"),
-    })?;
+    let (config, vault) =
+        demo_config(seed, screen).map_err(|error| SessionError::StoreUnavailable {
+            message: format!("The demo's vault could not be made: {error}"),
+        })?;
     if let Some(vault) = vault
         && let Ok(mut kept) = DEMO_VAULT.lock()
     {
@@ -201,10 +216,21 @@ fn open(name: &str) -> Result<Arc<Session>, SessionError> {
 const DEMO_MODEL: &str = "\n[focus.model]\nendpoint = \"unix:/nonexistent/postio-demo-model.sock\"\n\
 model = \"demo\"\nneeds_action = false\ndigest_summary = true\nlike_this = false\n";
 
+#[cfg(feature = "demo")]
+const WATCHING_MODEL: &str = "\n[focus.model]\nendpoint = \"unix:/nonexistent/postio-demo-model.sock\"\n\
+model = \"demo\"\nneeds_action = false\ndigest_summary = false\nlike_this = false\n\
+attachment_summary = false\ngist = true\n";
+
 /// The demo's file for `screen`, and the vault it names, if any.
 #[cfg(feature = "demo")]
-fn demo_config(screen: Option<&str>) -> std::io::Result<(String, Option<tempfile::TempDir>)> {
+fn demo_config(
+    seed: postio_demo::Seed,
+    screen: Option<&str>,
+) -> std::io::Result<(String, Option<tempfile::TempDir>)> {
     let base = postio_demo::config();
+    if seed == postio_demo::Seed::Watched {
+        return Ok((format!("{base}{WATCHING_MODEL}"), None));
+    }
     match screen {
         Some("22" | "23") => Ok((format!("{base}{DEMO_MODEL}"), None)),
         Some("25") => {
@@ -215,8 +241,53 @@ fn demo_config(screen: Option<&str>) -> std::io::Result<(String, Option<tempfile
             );
             Ok((text, Some(vault)))
         }
+        Some(MEANING) => Ok((postio_demo::earlier_config(), None)),
+        Some(TODAY) => Ok((format!("{base}{BRIEF_MODEL}"), None)),
         _ => Ok((base, None)),
     }
+}
+
+#[cfg(feature = "demo")]
+const MEANING: &str = "meaning";
+
+#[cfg(feature = "demo")]
+const TODAY: &str = "today";
+
+#[cfg(feature = "demo")]
+const BRIEF_MODEL: &str = "\n[focus.model]\nendpoint = \"http://127.0.0.1:1/v1\"\nmodel = \"demo\"\n\
+needs_action = false\ndigest_summary = false\nlike_this = false\n";
+
+#[cfg(feature = "demo")]
+async fn today_demo(
+    database: &postio_storage::Store,
+    account: postio_model::AccountId,
+) -> Result<(), String> {
+    postio_demo::record_a_bill(database, account).await?;
+    postio_demo::await_a_reply(database, account).await?;
+    postio_demo::away_since_the_new_year(database).await
+}
+
+#[cfg(feature = "demo")]
+static DEMO_TRANSPORT: std::sync::Mutex<Option<Arc<dyn postio_ai::Transport>>> =
+    std::sync::Mutex::new(None);
+
+#[cfg(feature = "demo")]
+pub(crate) fn model_transport() -> Option<Arc<dyn postio_ai::Transport>> {
+    DEMO_TRANSPORT.lock().ok()?.clone()
+}
+
+#[cfg(feature = "demo")]
+const EMPTY_SO_THE_CLIENT_DOES_NOT_REST: &str = "{}";
+
+#[cfg(feature = "demo")]
+fn scripted_model() -> Arc<dyn postio_ai::Transport> {
+    use postio_ai::fake::{FakeRuntime, Reply};
+    Arc::new(FakeRuntime::new(
+        |request| match postio_demo::scripted_statements(request.data()) {
+            Some(answer) => Reply::content(answer),
+            None => Reply::content(EMPTY_SO_THE_CLIENT_DOES_NOT_REST),
+        },
+    ))
 }
 
 /// Kept for the life of the process: the session reads it until it quits.
@@ -323,27 +394,54 @@ mod tests {
     fn a_screen_after_the_seed_refiles_the_opened_row() {
         let (_alone, session) = demo("small:27");
         session.open_focus(crate::FocusScopeFfi::Inbox);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        let found = loop {
-            let found = (0..12).any(|row| {
+        let has_newsletter = || {
+            (0..12).any(|row| {
                 session
                     .focus_row_at(row)
                     .is_some_and(|row| row.subject == "Issue 48: The quiet season")
-            });
-            if found || std::time::Instant::now() > deadline {
-                break found;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
+            })
         };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("a runtime");
+        let found = rt
+            .block_on(async {
+                tokio::time::timeout(
+                    postio_test_support::scaled(std::time::Duration::from_secs(10)),
+                    async {
+                        loop {
+                            if has_newsletter() {
+                                return true;
+                            }
+                            if session.next_event().await.is_none() {
+                                return has_newsletter();
+                            }
+                        }
+                    },
+                )
+                .await
+            })
+            .unwrap_or(false);
         assert!(found, "the newsletter is in the inbox");
         session.shutdown();
+    }
+
+    #[test]
+    fn the_meaning_screen_switches_semantic_search_on() {
+        let (text, _) = demo_config(postio_demo::Seed::Small, Some(MEANING)).expect("a config");
+        let config = postio_config::Config::from_toml_str(&text).expect("it parses");
+        assert!(config.focus.embedding_source().is_some(), "{text}");
+        let (plain, _) = demo_config(postio_demo::Seed::Small, None).expect("a config");
+        let config = postio_config::Config::from_toml_str(&plain).expect("it parses");
+        assert!(config.focus.embedding_source().is_none());
     }
 
     /// Screens 22 and 23 need a model configured, 25 a vault: the demo's file says so and the store
     /// stays as seeded.
     #[test]
     fn the_digest_and_capture_screens_have_a_model_and_a_vault() {
-        let (text, vault) = demo_config(Some("22")).expect("a config");
+        let (text, vault) = demo_config(postio_demo::Seed::Small, Some("22")).expect("a config");
         let config = postio_config::Config::from_toml_str(&text).expect("it parses");
         assert!(
             config
@@ -361,7 +459,7 @@ mod tests {
         );
         assert!(vault.is_none());
 
-        let (text, vault) = demo_config(Some("25")).expect("a config");
+        let (text, vault) = demo_config(postio_demo::Seed::Small, Some("25")).expect("a config");
         let config = postio_config::Config::from_toml_str(&text).expect("it parses");
         let vault = vault.expect("a vault");
         let configured = config.focus.vault.expect("[focus.vault]");
@@ -369,9 +467,25 @@ mod tests {
         assert!(vault.path().join("Projects/Harbor.md").exists());
         assert!(config.focus.model.is_none(), "{text}");
 
-        let (text, vault) = demo_config(None).expect("a config");
+        let (text, vault) = demo_config(postio_demo::Seed::Small, None).expect("a config");
         assert_eq!(text, postio_demo::config());
         assert!(vault.is_none());
+    }
+
+    #[test]
+    fn the_watched_demo_keeps_its_gist_switched_on_and_asks_its_model_nothing_else() {
+        use postio_config::model::ModelFeature;
+        let (text, _) = demo_config(postio_demo::Seed::Watched, None).expect("a config");
+        let focus = postio_config::Config::from_toml_str(&text)
+            .expect("it parses")
+            .focus;
+        assert!(
+            focus.model_for(ModelFeature::Gist).is_some(),
+            "the host forgets kept gists while their switch is off: {text}"
+        );
+        for other in [ModelFeature::NeedsAction, ModelFeature::ScamWarnings] {
+            assert!(focus.model_for(other).is_none(), "{other:?}: {text}");
+        }
     }
 
     /// The demo touches nobody's files: every ask for `config.toml` gets the demo's throwaway file.
