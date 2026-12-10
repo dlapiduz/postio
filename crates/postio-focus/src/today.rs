@@ -15,6 +15,7 @@ pub(crate) struct Away {
     asked: bool,
     stamp: u64,
     brief: Option<today::Brief>,
+    remembered: Option<RowKey>,
 }
 
 #[derive(Debug)]
@@ -31,6 +32,7 @@ pub(crate) struct Today {
     whys: std::collections::HashMap<postio_model::MessageId, String>,
     readings: std::collections::HashMap<postio_model::OrderId, String>,
     quotes: std::collections::HashMap<postio_model::MessageId, String>,
+    brief_subjects: std::collections::HashMap<postio_model::MessageId, String>,
     day: jiff::civil::Date,
 }
 
@@ -80,13 +82,55 @@ impl Rows for NeedsRows<'_> {
     }
 }
 
+fn brief_subject_map(
+    brief: &today::Brief,
+) -> std::collections::HashMap<postio_model::MessageId, String> {
+    let mut map = std::collections::HashMap::with_capacity(brief.lines.len());
+    for line in &brief.lines {
+        map.entry(line.message).or_insert_with(|| line.text.clone());
+    }
+    map
+}
+
 impl Today {
     pub(crate) fn subject_of(&self, message: postio_model::MessageId) -> Option<&str> {
-        let needs = self.needs.iter().find(|need| need.message == message);
-        let follow = self.follow_ups.iter().find(|up| up.message == message);
-        needs
+        self.needs
+            .iter()
+            .find(|need| need.message == message)
             .and_then(|need| need.subject.as_deref())
-            .or_else(|| follow.and_then(|up| up.subject.as_deref()))
+            .or_else(|| {
+                self.follow_ups
+                    .iter()
+                    .find(|up| up.message == message)
+                    .and_then(|up| up.subject.as_deref())
+            })
+            .or_else(|| {
+                self.coming
+                    .iter()
+                    .find(|item| item.message == message)
+                    .map(|item| item.title.as_str())
+                    .filter(|title| !title.is_empty())
+            })
+            .or_else(|| {
+                self.brief_subjects
+                    .get(&message)
+                    .map(String::as_str)
+                    .filter(|title| !title.is_empty())
+            })
+            .or_else(|| {
+                self.orders
+                    .iter()
+                    .find(|order| order.latest == message)
+                    .map(|order| order.domain.as_str())
+                    .filter(|domain| !domain.is_empty())
+            })
+            .or_else(|| {
+                self.bills
+                    .iter()
+                    .find(|bill| bill.message == message)
+                    .map(|bill| bill.domain.as_str())
+                    .filter(|domain| !domain.is_empty())
+            })
     }
 }
 
@@ -96,6 +140,12 @@ impl FocusController {
             return Vec::new();
         }
         let mut steps = self.leave_calendar();
+        let brief_subjects = self
+            .away
+            .brief
+            .as_ref()
+            .map(brief_subject_map)
+            .unwrap_or_default();
         self.today = Some(Today {
             needs: Vec::new(),
             events: Vec::new(),
@@ -109,6 +159,7 @@ impl FocusController {
             whys: std::collections::HashMap::new(),
             readings: std::collections::HashMap::new(),
             quotes: std::collections::HashMap::new(),
+            brief_subjects,
             day: self.now().date(),
         });
         steps.extend(
@@ -177,8 +228,12 @@ impl FocusController {
                     .unwrap_or_default(),
             })
             .collect();
-        self.away.brief = Some(today::Brief { title, lines });
-        if self.today.is_none() {
+        let brief = today::Brief { title, lines };
+        let subjects = brief_subject_map(&brief);
+        self.away.brief = Some(brief);
+        if let Some(today) = self.today.as_mut() {
+            today.brief_subjects = subjects;
+        } else {
             return Vec::new();
         }
         let position = held
@@ -215,7 +270,9 @@ impl FocusController {
             return Vec::new();
         };
         let before = today.position;
-        let held = before.and_then(|at| self.row_key(at));
+        let held = before
+            .and_then(|at| self.row_key(at))
+            .or_else(|| self.away.remembered.clone());
         let today = self.today.as_mut().expect("checked above");
         if let Ok(mut found) = needs {
             postio_model::today::rule_order(&mut found);
@@ -234,7 +291,12 @@ impl FocusController {
             today.follow_ups = found;
         }
         today.loaded = true;
-        let position = held.and_then(|key| self.find_row(&key)).or_else(|| {
+        let restored = held.as_ref().and_then(|key| self.find_row(key));
+        // Keep a remembered ComingUp cursor until ComingUp arrives asynchronously.
+        if restored.is_some() || !matches!(self.away.remembered, Some(RowKey::Coming(_))) {
+            self.away.remembered = None;
+        }
+        let position = restored.or_else(|| {
             let rows = self.today_rows();
             (rows > 0).then(|| before.unwrap_or(0).min(rows - 1))
         });
@@ -257,11 +319,7 @@ impl FocusController {
         if messages.len() > 1 {
             steps.push(Step::Ask(Request::TodayOrder {
                 stamp,
-                messages: self
-                    .today
-                    .as_ref()
-                    .map(|today| today.needs.iter().map(|row| row.message).collect())
-                    .unwrap_or_default(),
+                messages: messages.clone(),
             }));
         }
         if !messages.is_empty() {
@@ -299,7 +357,8 @@ impl FocusController {
         let Ok(order) = order else {
             return Vec::new();
         };
-        let mut held: Vec<_> = today.needs.iter().map(|row| row.message).collect();
+        let shown = today.needs.len().min(today::NEEDS_YOU_SHOWN);
+        let mut held: Vec<_> = today.needs[..shown].iter().map(|row| row.message).collect();
         let mut listed = order.clone();
         held.sort_unstable();
         listed.sort_unstable();
@@ -308,8 +367,7 @@ impl FocusController {
         }
         let kept = today.position.and_then(|at| self.row_key(at));
         let today = self.today.as_mut().expect("checked above");
-        today
-            .needs
+        today.needs[..shown]
             .sort_by_key(|row| order.iter().position(|message| *message == row.message));
         let position = kept
             .and_then(|key| self.find_row(&key))
@@ -357,7 +415,19 @@ impl FocusController {
             return Vec::new();
         };
         today.coming = found;
-        if today.position.is_none()
+        let remembered = self
+            .away
+            .remembered
+            .take()
+            .and_then(|key| self.find_row(&key));
+        if let Some(at) = remembered {
+            if let Some(today) = self.today.as_mut() {
+                today.position = Some(at);
+            }
+        } else if self
+            .today
+            .as_ref()
+            .is_some_and(|today| today.position.is_none())
             && self.today_rows() > 0
             && let Some(today) = self.today.as_mut()
         {
@@ -460,8 +530,13 @@ impl FocusController {
             readings: &today.readings,
             brief: self.away.brief.as_ref(),
         });
-        let on = today.position.and_then(|at| self.row_key(at));
-        screen.footer = today::footer(self.bar.keymap(), on.as_ref());
+        let on = screen
+            .parts
+            .iter()
+            .flat_map(|part| part.rows.iter())
+            .find(|row| row.cursor)
+            .map(|row| &row.key);
+        screen.footer = today::footer(self.bar.keymap(), on);
         vec![Step::Show(Intent::Today(Box::new(screen)))]
     }
 
@@ -561,7 +636,10 @@ impl FocusController {
     pub(crate) fn today_point(&mut self, index: u32) -> Vec<Step> {
         let total = self.today_rows();
         match self.today.as_mut() {
-            Some(today) if (index as usize) < total => today.position = Some(index as usize),
+            Some(today) if (index as usize) < total => {
+                today.position = Some(index as usize);
+                self.away.remembered = None;
+            }
             _ => return Vec::new(),
         }
         self.draw_today()
@@ -576,6 +654,7 @@ impl FocusController {
         }
         let from = today.position.map_or(-1, |at| at as i64);
         today.position = Some((from + by).clamp(0, total - 1) as usize);
+        self.away.remembered = None;
         self.draw_today()
     }
 
@@ -645,20 +724,17 @@ impl FocusController {
                 steps
             }
             RowKey::Event(event, start) => {
-                let entry = self.today.as_ref().and_then(|today| {
+                let Some(entry) = self.today.as_ref().and_then(|today| {
                     today
                         .events
                         .iter()
                         .find(|entry| entry.event == event && entry.start == start)
                         .cloned()
-                });
+                }) else {
+                    return Vec::new();
+                };
                 let mut steps = self.leave_today();
-                steps.push(Step::Show(Intent::Section(Section::Mail)));
-                steps.extend(
-                    entry
-                        .map(|entry| self.calendar_show(&entry))
-                        .unwrap_or_default(),
-                );
+                steps.extend(self.calendar_show(&entry));
                 steps
             }
             RowKey::More => {
@@ -670,48 +746,74 @@ impl FocusController {
     }
 
     fn today_verb(&mut self, id: CommandId) -> Vec<Step> {
-        let Some(today) = self.today.as_ref() else {
+        let Some(key) = self
+            .today
+            .as_ref()
+            .and_then(|today| today.position)
+            .and_then(|at| self.row_key(at))
+        else {
             return Vec::new();
         };
-        if id == CommandId::Archive
-            && let Some(RowKey::Bill(message)) = today.position.and_then(|at| self.row_key(at))
-        {
-            return vec![Step::Ask(Request::Post(
+        match key {
+            RowKey::Bill(message) if id == CommandId::Archive => vec![Step::Ask(Request::Post(
                 postio_core::Command::DismissBill {
                     message,
                     dismissed: true,
                 },
-            ))];
-        }
-        if id == CommandId::Archive
-            && let Some(RowKey::Order(order, _)) = today.position.and_then(|at| self.row_key(at))
-        {
-            return vec![Step::Ask(Request::Post(
+            ))],
+            RowKey::Order(order, _) if id == CommandId::Archive => vec![Step::Ask(Request::Post(
                 postio_core::Command::DismissOrder {
                     order,
                     dismissed: true,
                 },
-            ))];
+            ))],
+            RowKey::Message(message) => {
+                // `compose_verb` only aims over Mail/Message/Digest, so invoke `write` directly.
+                if matches!(
+                    id,
+                    CommandId::Reply | CommandId::ReplyAll | CommandId::Forward
+                ) {
+                    let kind = match id {
+                        CommandId::Reply => crate::ComposerKind::Reply,
+                        CommandId::ReplyAll => crate::ComposerKind::ReplyAll,
+                        _ => crate::ComposerKind::Forward {
+                            form: postio_model::ForwardForm::This,
+                        },
+                    };
+                    return self.write(kind, Some(message));
+                }
+                let Some(today) = self.today.as_ref() else {
+                    return Vec::new();
+                };
+                // Resolve against needs directly: CatchUp rows above NeedsYou shift today.position.
+                let Some(at) = today.needs.iter().position(|row| row.message == message) else {
+                    return Vec::new();
+                };
+                let needs = today.needs.clone();
+                let mut held = crate::cursor::Cursor::default();
+                std::mem::swap(&mut self.cursor, &mut held);
+                self.cursor.moved_to(Some(at as u32));
+                let steps = self.list_steps(id, &NeedsRows(&needs));
+                std::mem::swap(&mut self.cursor, &mut held);
+                steps
+            }
+            _ => Vec::new(),
         }
-        let Some(at) = today
-            .position
-            .filter(|at| matches!(self.row_key(*at), Some(RowKey::Message(_))))
-        else {
-            return Vec::new();
-        };
-        let needs = today.needs.clone();
-        let mut held = crate::cursor::Cursor::default();
-        std::mem::swap(&mut self.cursor, &mut held);
-        self.cursor.moved_to(Some(at as u32));
-        let steps = self.list_steps(id, &NeedsRows(&needs));
-        std::mem::swap(&mut self.cursor, &mut held);
-        steps
     }
 
     pub(crate) fn leave_today(&mut self) -> Vec<Step> {
-        if self.today.take().is_none() {
+        let Some(loaded) = self.today.as_ref().map(|today| today.loaded) else {
             return Vec::new();
+        };
+        let remembered = self
+            .today
+            .as_ref()
+            .and_then(|today| today.position)
+            .and_then(|at| self.row_key(at));
+        if remembered.is_some() || loaded {
+            self.away.remembered = remembered;
         }
+        self.today = None;
         self.surfaces.dismiss(SurfaceKind::Today);
         vec![Step::Show(Intent::CloseSurface(SurfaceKind::Today))]
     }

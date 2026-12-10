@@ -830,28 +830,70 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .to_zoned_datetime(jiff::tz::TimeZone::system())
                 .start_of_day()
                 .map_or(now, |start| start.timestamp());
+            let mut needs = std::pin::pin!(client.needs_you(now));
+            let mut events = std::pin::pin!(client.agenda_page(
+                postio_model::calendar::AgendaAnchor::From(day_start),
+                crate::today::EVENTS_READ,
+            ));
+            let mut orders = std::pin::pin!(client.on_the_way(now));
+            let mut bills = std::pin::pin!(client.bills_due());
+            let mut follow_ups = std::pin::pin!(client.follow_ups_waiting());
+            let (mut r_needs, mut r_events, mut r_orders, mut r_bills, mut r_follow_ups) =
+                (None, None, None, None, None);
+            // Poll all five independent reads concurrently without tying perform() to an executor.
+            let (needs, events, orders, bills, follow_ups) = std::future::poll_fn(|cx| {
+                use std::future::Future;
+                use std::task::Poll;
+                if r_needs.is_none()
+                    && let Poll::Ready(value) = needs.as_mut().poll(cx)
+                {
+                    r_needs = Some(value);
+                }
+                if r_events.is_none()
+                    && let Poll::Ready(value) = events.as_mut().poll(cx)
+                {
+                    r_events = Some(value);
+                }
+                if r_orders.is_none()
+                    && let Poll::Ready(value) = orders.as_mut().poll(cx)
+                {
+                    r_orders = Some(value);
+                }
+                if r_bills.is_none()
+                    && let Poll::Ready(value) = bills.as_mut().poll(cx)
+                {
+                    r_bills = Some(value);
+                }
+                if r_follow_ups.is_none()
+                    && let Poll::Ready(value) = follow_ups.as_mut().poll(cx)
+                {
+                    r_follow_ups = Some(value);
+                }
+                if r_needs.is_some()
+                    && r_events.is_some()
+                    && r_orders.is_some()
+                    && r_bills.is_some()
+                    && r_follow_ups.is_some()
+                {
+                    Poll::Ready((
+                        r_needs.take().expect("checked"),
+                        r_events.take().expect("checked"),
+                        r_orders.take().expect("checked"),
+                        r_bills.take().expect("checked"),
+                        r_follow_ups.take().expect("checked"),
+                    ))
+                } else {
+                    Poll::Pending
+                }
+            })
+            .await;
             Reply::Today {
                 stamp,
-                needs: client
-                    .needs_you(now)
-                    .await
-                    .map_err(|error| error.to_string()),
-                events: client
-                    .agenda_page(
-                        postio_model::calendar::AgendaAnchor::From(day_start),
-                        crate::today::EVENTS_READ,
-                    )
-                    .await
-                    .map_err(|error| error.to_string()),
-                orders: client
-                    .on_the_way(now)
-                    .await
-                    .map_err(|error| error.to_string()),
-                bills: client.bills_due().await.map_err(|error| error.to_string()),
-                follow_ups: client
-                    .follow_ups_waiting()
-                    .await
-                    .map_err(|error| error.to_string()),
+                needs: needs.map_err(|error| error.to_string()),
+                events: events.map_err(|error| error.to_string()),
+                orders: orders.map_err(|error| error.to_string()),
+                bills: bills.map_err(|error| error.to_string()),
+                follow_ups: follow_ups.map_err(|error| error.to_string()),
             }
         }
         Request::AgendaPage {

@@ -801,3 +801,130 @@ fn on_a_booking_the_footer_names_what_return_does() {
         .expect("a key for Return");
     assert_eq!(open.label, "open");
 }
+
+#[test]
+fn footer_advertises_only_the_verbs_each_row_kind_answers() {
+    let keymap = postio_core::Keymap::resolve_on(
+        &postio_config::KeyBindings::default(),
+        postio_config::paths::Platform::Freedesktop,
+    );
+    let cases: &[(Option<RowKey>, &[&str])] = &[
+        (
+            Some(RowKey::Message(MessageId::new(1))),
+            &["move", "open", "reply", "archive", "snooze", "back"],
+        ),
+        (
+            Some(RowKey::Order(
+                postio_model::OrderId::new(1),
+                MessageId::new(2),
+            )),
+            &["move", "open", "dismiss order", "back"],
+        ),
+        (
+            Some(RowKey::Bill(MessageId::new(3))),
+            &["move", "open", "dismiss bill", "back"],
+        ),
+        (
+            Some(RowKey::Coming(MessageId::new(4))),
+            &["move", "open to add to calendar", "back"],
+        ),
+        (
+            Some(RowKey::Event(EventId::new(5), at(7, 15, 0))),
+            &["move", "open", "back"],
+        ),
+        (
+            Some(RowKey::FollowUp(MessageId::new(6))),
+            &["move", "open", "back"],
+        ),
+        (
+            Some(RowKey::Brief(MessageId::new(7), "quote".to_owned())),
+            &["move", "open", "back"],
+        ),
+        (Some(RowKey::BriefMore), &["move", "open", "back"]),
+        (Some(RowKey::More), &["move", "open", "back"]),
+        (None, &["move", "open", "back"]),
+    ];
+    for (on, expected) in cases {
+        let labels: Vec<String> = today::footer(&keymap, on.as_ref())
+            .into_iter()
+            .map(|hint| hint.label)
+            .collect();
+        assert_eq!(labels, *expected, "for {on:?}");
+    }
+}
+
+#[test]
+fn row_count_matches_the_rows_drawn_by_screen() {
+    let long_needs: Vec<NeedsYou> = (1..=25).map(|id| mail(id, MarkerKind::Question)).collect();
+    let short_needs: Vec<NeedsYou> = (1..=3).map(|id| mail(id, MarkerKind::Todo)).collect();
+    let events = vec![
+        event(1, "Over", at(7, 8, 0), 30),
+        event(2, "Now", at(7, 8, 30), 60),
+        event(3, "Later", at(7, 15, 0), 45),
+        event(4, "Tomorrow 1", at(8, 10, 0), 60),
+        event(5, "Tomorrow 2", at(8, 14, 0), 60),
+        event(6, "Day after", at(9, 10, 0), 60),
+    ];
+    let orders = vec![parcel(1, postio_model::OrderStatus::Shipped, Some("1"))];
+    let bills = vec![owed(
+        1,
+        "power.example.test",
+        jiff::civil::date(2026, 12, 24),
+    )];
+    let follow_ups = vec![waiting(7, "Venue", "Grace", at(4, 10, 0))];
+    let coming = vec![
+        booked(1, "Past", 6, ""),
+        booked(2, "Soon", 11, ""),
+        booked(3, "Too far", 25, ""),
+    ];
+    let short_brief = the_brief();
+    let mut long_brief = the_brief();
+    long_brief.lines = (0..8)
+        .map(|i| today::BriefLine {
+            message: MessageId::new(100 + i),
+            group: "Arrived",
+            text: format!("Line {i}"),
+            excerpt: String::new(),
+        })
+        .collect();
+    let empty_brief = today::Brief {
+        title: String::new(),
+        lines: Vec::new(),
+    };
+
+    for (needs, brief) in [
+        (&[][..], None),
+        (&short_needs[..], Some(&empty_brief)),
+        (&short_needs[..], Some(&short_brief)),
+        (&long_needs[..], Some(&long_brief)),
+    ] {
+        let count = today::row_count(
+            needs,
+            &events,
+            &orders,
+            &bills,
+            &follow_ups,
+            &coming,
+            brief,
+            now(),
+            &TimeZone::UTC,
+        );
+        let built = today::screen(&today::Inputs {
+            needs,
+            events: &events,
+            now: now(),
+            zone: &TimeZone::UTC,
+            cursor: None,
+            loaded: true,
+            whys: &Default::default(),
+            orders: &orders,
+            bills: &bills,
+            follow_ups: &follow_ups,
+            coming: &coming,
+            readings: &Default::default(),
+            brief,
+        });
+        let drawn: usize = built.parts.iter().map(|part| part.rows.len()).sum();
+        assert_eq!(count, drawn);
+    }
+}

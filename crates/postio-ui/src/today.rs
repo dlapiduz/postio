@@ -103,13 +103,17 @@ pub struct TodayScreen {
 pub fn footer(keymap: &postio_core::Keymap, on: Option<&RowKey>) -> Vec<crate::hints::Hint> {
     use crate::hints::{hint, pair};
     use postio_core::CommandId;
-    let message_verbs = !matches!(on, Some(RowKey::Event(..)));
+    let message_verbs = matches!(on, Some(RowKey::Message(_)));
     let done = match on {
-        Some(RowKey::Bill(_)) => CommandId::DismissBill,
-        Some(RowKey::Order(..)) => CommandId::DismissOrder,
-        _ => CommandId::Archive,
+        Some(RowKey::Message(_)) => Some(CommandId::Archive),
+        Some(RowKey::Bill(_)) => Some(CommandId::DismissBill),
+        Some(RowKey::Order(..)) => Some(CommandId::DismissOrder),
+        _ => None,
     };
-    let done_label = postio_core::registry::get(done).title.to_lowercase();
+    let done_hint = done.and_then(|command| {
+        let label = postio_core::registry::get(command).title.to_lowercase();
+        hint(keymap, CommandId::Archive, &label)
+    });
     [
         pair(
             keymap,
@@ -127,7 +131,7 @@ pub fn footer(keymap: &postio_core::Keymap, on: Option<&RowKey>) -> Vec<crate::h
             },
         ),
         hint(keymap, CommandId::Reply, "reply").filter(|_| message_verbs),
-        hint(keymap, CommandId::Archive, &done_label).filter(|_| message_verbs),
+        done_hint,
         hint(keymap, CommandId::Snooze, "snooze").filter(|_| message_verbs),
         hint(keymap, CommandId::Back, "back"),
     ]
@@ -179,13 +183,40 @@ pub fn row_count(
     now: jiff::Timestamp,
     zone: &TimeZone,
 ) -> usize {
-    brief.map_or(0, |brief| brief_rows(brief).len())
-        + needs_rows(needs, &Default::default(), now, zone).len()
-        + todays_events(events, now, zone).len()
+    let brief_count = brief.map_or(0, |brief| {
+        if brief.lines.len() > BRIEF_SHOWN {
+            BRIEF_SHOWN + 1
+        } else {
+            brief.lines.len()
+        }
+    });
+    let needs_count = if needs.len() > NEEDS_YOU_SHOWN {
+        NEEDS_YOU_SHOWN + 1
+    } else {
+        needs.len()
+    };
+    let (tomorrow_start, after_start) = event_bounds(now, zone);
+    let events_count = events
+        .iter()
+        .filter(|entry| entry.start < tomorrow_start && entry.end > now)
+        .count()
+        + usize::from(
+            events
+                .iter()
+                .any(|entry| entry.start >= tomorrow_start && entry.start < after_start),
+        );
+    let coming_end = now + jiff::SignedDuration::from_hours(24 * COMING_UP_DAYS);
+    let coming_count = coming
+        .iter()
+        .filter(|item| item.start >= now && item.start < coming_end)
+        .count();
+    brief_count
+        + needs_count
+        + events_count
         + orders.len()
         + bills.len()
         + follow_ups.len()
-        + coming_up(coming, now).len()
+        + coming_count
 }
 
 pub fn screen(inputs: &Inputs) -> TodayScreen {
@@ -495,21 +526,25 @@ fn needs_detail(row: &NeedsYou, now: jiff::Timestamp, zone: &TimeZone) -> String
     }
 }
 
-fn todays_events<'a>(
-    events: &'a [AgendaEntry],
-    now: jiff::Timestamp,
-    zone: &TimeZone,
-) -> Vec<&'a AgendaEntry> {
+fn event_bounds(now: jiff::Timestamp, zone: &TimeZone) -> (jiff::Timestamp, jiff::Timestamp) {
     let today = now.to_zoned_datetime(zone.clone()).date();
     let start_of = |date: jiff::civil::Date| {
         date.to_zoned_datetime(zone.clone())
             .map_or(jiff::Timestamp::MAX, |at| at.timestamp())
     };
     let tomorrow = today.tomorrow().unwrap_or(today);
-    let (tomorrow_start, after_start) = (
+    (
         start_of(tomorrow),
         start_of(tomorrow.tomorrow().unwrap_or(tomorrow)),
-    );
+    )
+}
+
+fn todays_events<'a>(
+    events: &'a [AgendaEntry],
+    now: jiff::Timestamp,
+    zone: &TimeZone,
+) -> Vec<&'a AgendaEntry> {
+    let (tomorrow_start, after_start) = event_bounds(now, zone);
     let mut sorted: Vec<&AgendaEntry> = events.iter().collect();
     sorted.sort_by_key(|entry| (entry.start, entry.event));
     let mut shown: Vec<&AgendaEntry> = sorted
