@@ -278,13 +278,18 @@ impl Session {
         use postio_model::ids::AttachmentId;
         let (message, attachment) = (message.into(), AttachmentId::new(attachment));
         let (name, bytes) = self.attachment_bytes(message, attachment).await?;
-        let to = postio_host::parts::private_copy_path(
-            &std::env::temp_dir(),
-            message,
-            attachment,
-            name.as_deref(),
-        )?;
-        std::fs::write(&to, bytes).map_err(|error| error.to_string())?;
+        let to = tokio::task::spawn_blocking(move || -> Result<std::path::PathBuf, String> {
+            let to = postio_host::parts::private_copy_path(
+                &std::env::temp_dir(),
+                message,
+                attachment,
+                name.as_deref(),
+            )?;
+            std::fs::write(&to, bytes).map_err(|error| error.to_string())?;
+            Ok(to)
+        })
+        .await
+        .map_err(|error| error.to_string())??;
         tracing::debug!(
             message = message.get(),
             attachment = attachment.get(),
@@ -304,7 +309,11 @@ impl Session {
         // The bytes first, so a part that cannot be had leaves no empty file.
         let (_, bytes) = self.attachment_bytes(message, attachment).await?;
         let to = std::path::PathBuf::from(to);
-        std::fs::write(&to, bytes).map_err(|error| error.to_string())?;
+        let dest = to.clone();
+        tokio::task::spawn_blocking(move || std::fs::write(&dest, bytes))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
         tracing::debug!(
             message = message.get(),
             attachment = attachment.get(),
@@ -338,7 +347,12 @@ impl Session {
                 continue;
             };
             let saved = match self.attachment_bytes(message, attachment).await {
-                Ok((_, bytes)) => std::fs::write(folder.join(name), bytes).is_ok(),
+                Ok((_, bytes)) => {
+                    let dest = folder.join(name);
+                    tokio::task::spawn_blocking(move || std::fs::write(dest, bytes))
+                        .await
+                        .is_ok_and(|result| result.is_ok())
+                }
                 Err(_) => false,
             };
             if !saved {
@@ -512,9 +526,14 @@ impl Session {
     }
 
     pub async fn agent_activity(&self) -> crate::AgentActivityFfi {
-        let log = postio_session::agent_access::log_path(&self.store_at)
-            .and_then(|path| std::fs::read_to_string(path).ok())
-            .unwrap_or_default();
+        let log = match postio_session::agent_access::log_path(&self.store_at) {
+            Some(path) => tokio::task::spawn_blocking(move || std::fs::read_to_string(path).ok())
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default(),
+            None => String::new(),
+        };
         self.agent_activity_from(&log, jiff::Timestamp::now()).await
     }
 

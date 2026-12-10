@@ -153,14 +153,20 @@ impl Session {
     }
 }
 
+/// Fresh per write so `DraftWriter` never aliases two unsaved drafts to one row.
+fn next_draft_generation() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 impl Session {
     pub async fn new_draft(&self) -> Option<crate::DraftFfi> {
-        let (database, _) = self.store_and_blobs()?;
-        let account = self.writing_account(&database).await?;
+        let client = self.client()?;
+        let account = self.writing_account(&client).await?;
         let draft = postio_model::Draft::new(account.id);
         Some(
             self.named_labels(
-                &database,
+                &client,
                 crate::compose::to_ffi(&draft, account.address.to_string(), self.drafts_path()),
             )
             .await,
@@ -217,24 +223,11 @@ impl Session {
         message: i64,
         build: impl FnOnce(&postio_model::Message, &postio_model::Account) -> postio_model::Draft,
     ) -> Option<crate::DraftFfi> {
-        let (database, _) = self.store_and_blobs()?;
-        let connection = database.connect().await.ok()?;
-        let mut source = postio_storage::repository::MessageRepository::new(&connection)
-            .get(postio_model::ids::MessageId::new(message))
+        let client = self.client()?;
+        let (mut source, account) = client
+            .reply_source(postio_model::ids::MessageId::new(message))
             .await
             .ok()??;
-        // The body is not on the row: it is a compressed column read through the reader's path (ADR
-        // 0020), so quoting the row would quote nothing.
-        if let postio_session::reading::Body::Ready { body, .. } =
-            postio_session::reading::load_body_or_reason(
-                &connection,
-                source.id,
-                self.offline.load(std::sync::atomic::Ordering::SeqCst),
-            )
-            .await
-        {
-            source.body = body;
-        }
         // An HTML-only message has no `text`, so `plain_quote` would give the attribution line with
         // nothing under it; render
         // it here, since `postio-model` cannot depend on `postio-body`.
@@ -247,10 +240,6 @@ impl Session {
                 source.body.text = Some(rendered);
             }
         }
-        let account = postio_storage::repository::AccountRepository::new(&connection)
-            .get(source.account_id)
-            .await
-            .ok()??;
         let mut draft = build(&source, &account);
         // A reply starts with its conversation's labels, as GTK's composer does; a forward starts a
         // conversation of its own.
@@ -259,8 +248,8 @@ impl Session {
             postio_model::DraftKind::Reply | postio_model::DraftKind::ReplyAll
         ) && let Some(thread) = source.thread_id
         {
-            draft.labels = postio_storage::repository::LabelRepository::new(&connection)
-                .for_threads(&[thread])
+            draft.labels = client
+                .thread_labels(vec![thread])
                 .await
                 .unwrap_or_default()
                 .into_iter()
@@ -269,7 +258,7 @@ impl Session {
         }
         Some(
             self.named_labels(
-                &database,
+                &client,
                 crate::compose::to_ffi(&draft, account.address.to_string(), self.drafts_path()),
             )
             .await,
@@ -279,20 +268,19 @@ impl Session {
     /// The draft `id` as the store has it, or `None`: what a composer reopens with, and what a test
     /// must read to prove marks survived a save.
     pub async fn draft(&self, id: i64) -> Option<crate::DraftFfi> {
-        let (database, _) = self.store_and_blobs()?;
-        let connection = database.connect().await.ok()?;
-        let draft = postio_storage::repository::DraftRepository::new(&connection)
-            .get(postio_model::ids::DraftId::new(id))
+        let client = self.client()?;
+        let draft = client
+            .draft_by_id(postio_model::ids::DraftId::new(id))
             .await
             .ok()??;
         let from = self
-            .writing_account(&database)
+            .writing_account(&client)
             .await
             .map(|account| account.address.to_string())
             .unwrap_or_default();
         Some(
             self.named_labels(
-                &database,
+                &client,
                 crate::compose::to_ffi(&draft, from, self.drafts_path()),
             )
             .await,
@@ -302,20 +290,19 @@ impl Session {
     /// The draft whose message row is `message`, or `None` when it is not a draft this machine
     /// holds, including another client's (#175).
     pub async fn draft_for_message(&self, message: i64) -> Option<crate::DraftFfi> {
-        let (database, _) = self.store_and_blobs()?;
-        let connection = database.connect().await.ok()?;
-        let draft = postio_storage::repository::DraftRepository::new(&connection)
-            .by_message(postio_model::ids::MessageId::new(message))
+        let client = self.client()?;
+        let draft = client
+            .draft_behind(postio_model::ids::MessageId::new(message))
             .await
             .ok()??;
         let from = self
-            .writing_account(&database)
+            .writing_account(&client)
             .await
             .map(|account| account.address.to_string())
             .unwrap_or_default();
         Some(
             self.named_labels(
-                &database,
+                &client,
                 crate::compose::to_ffi(&draft, from, self.drafts_path()),
             )
             .await,
@@ -352,19 +339,17 @@ impl Session {
     /// Write the draft to the store and answer it with its id; idempotent on that id, or every
     /// autosave would insert a row.
     pub async fn save_draft(&self, edited: crate::DraftFfi) -> Option<crate::DraftFfi> {
-        let (database, _) = self.store_and_blobs()?;
-        let mut draft = self.rehydrate(&database, &edited).await?;
-        let (connection, _permit) = database.interactive_write().await.ok()?;
-        // `save_and_sync`, as `write_draft`: a local write without its queue row never reaches the
-        // server.
-        postio_storage::repository::DraftRepository::new(&connection)
-            .save_and_sync(&mut draft, jiff::Timestamp::now())
+        let client = self.client()?;
+        let draft = self.rehydrate_via_client(&client, &edited).await?;
+        let saved_id = client
+            .save_draft(next_draft_generation(), draft)
             .await
             .ok()?;
+        let saved = client.draft_by_id(saved_id).await.ok()??;
         Some(
             self.named_labels(
-                &database,
-                crate::compose::to_ffi(&draft, edited.from.clone(), self.drafts_path()),
+                &client,
+                crate::compose::to_ffi(&saved, edited.from.clone(), self.drafts_path()),
             )
             .await,
         )
@@ -375,15 +360,11 @@ impl Session {
     /// row is left to read them from. Discarding one already gone is not an error: a retried or
     /// racing discard is expected.
     pub async fn discard_draft(&self, draft: i64) -> Option<String> {
-        let (database, _) = self.store_and_blobs()?;
-        let (connection, _permit) = match database.interactive_write().await {
-            Ok(held) => held,
-            Err(error) => return Some(format!("The store would not take a write: {error}")),
-        };
-        postio_storage::repository::DraftRepository::new(&connection)
-            .discard(
-                postio_model::ids::DraftId::new(draft),
-                jiff::Timestamp::now(),
+        let client = self.client()?;
+        client
+            .discard_draft(
+                next_draft_generation(),
+                Some(postio_model::ids::DraftId::new(draft)),
             )
             .await
             .err()
@@ -399,22 +380,30 @@ impl Session {
         path: String,
         mime_type: String,
     ) -> Result<crate::DraftFfi, crate::ComposeError> {
-        let Some((database, blobs)) = self.store_and_blobs() else {
+        let (Some(client), Some((_, blobs))) = (self.client(), self.store_and_blobs()) else {
             return Err(crate::ComposeError::Refused {
                 message: "There is no store to attach a file to.".to_owned(),
             });
         };
-        let attachment =
+        // `Client::attach_as` drops the refusal sentence, so keep `attach_file` directly off the
+        // async runtime.
+        let attachment = tokio::task::spawn_blocking(move || {
             postio_session::attaching::attach_file(&blobs, std::path::Path::new(&path), &mime_type)
-                .map_err(|message| crate::ComposeError::Refused { message })?;
+        })
+        .await
+        .map_err(|error| crate::ComposeError::Refused {
+            message: error.to_string(),
+        })?
+        .map_err(|message| crate::ComposeError::Refused { message })?;
 
-        let mut draft = self.rehydrate(&database, &edited).await.ok_or_else(|| {
-            crate::ComposeError::Refused {
+        let mut draft = self
+            .rehydrate_via_client(&client, &edited)
+            .await
+            .ok_or_else(|| crate::ComposeError::Refused {
                 message: "This draft is no longer in the store.".to_owned(),
-            }
-        })?;
+            })?;
         draft.attachments.push(attachment);
-        self.write_draft(&database, draft, &edited).await
+        self.write_draft(&client, draft, &edited).await
     }
 
     /// The bytes first, then the row, and the content id only once both are written, so nothing
@@ -425,13 +414,21 @@ impl Session {
         bytes: Vec<u8>,
         mime_type: String,
     ) -> Result<crate::InlineImageFfi, crate::ComposeError> {
-        let Some((database, blobs)) = self.store_and_blobs() else {
+        let (Some(client), Some((_, blobs))) = (self.client(), self.store_and_blobs()) else {
             return Err(crate::ComposeError::Refused {
                 message: "There is no store to put a picture in.".to_owned(),
             });
         };
-        let attachment = postio_session::attaching::inline_image(&blobs, &bytes, &mime_type)
-            .map_err(|message| crate::ComposeError::Refused { message })?;
+        // `Client::inline_image` drops the refusal sentence, so keep `inline_image` directly off
+        // the async runtime.
+        let attachment = tokio::task::spawn_blocking(move || {
+            postio_session::attaching::inline_image(&blobs, &bytes, &mime_type)
+        })
+        .await
+        .map_err(|error| crate::ComposeError::Refused {
+            message: error.to_string(),
+        })?
+        .map_err(|message| crate::ComposeError::Refused { message })?;
         let alt = attachment
             .filename
             .clone()
@@ -446,13 +443,14 @@ impl Session {
                     .to_owned(),
             })?;
 
-        let mut draft = self.rehydrate(&database, &edited).await.ok_or_else(|| {
-            crate::ComposeError::Refused {
+        let mut draft = self
+            .rehydrate_via_client(&client, &edited)
+            .await
+            .ok_or_else(|| crate::ComposeError::Refused {
                 message: "This draft is no longer in the store.".to_owned(),
-            }
-        })?;
+            })?;
         draft.attachments.push(attachment);
-        let draft = self.write_draft(&database, draft, &edited).await?;
+        let draft = self.write_draft(&client, draft, &edited).await?;
         Ok(crate::InlineImageFfi {
             draft,
             content_id,
@@ -479,7 +477,7 @@ impl Session {
                 why.to_owned(),
             ))
         };
-        let (Some(client), Some((database, _))) = (self.client(), self.store_and_blobs()) else {
+        let Some(client) = self.client() else {
             return unreachable("the store is not open");
         };
         let id = postio_model::ids::DraftId::new(edited.id);
@@ -501,11 +499,11 @@ impl Session {
         document.attach_remote(&web, &content_id);
         let mut edited = edited;
         edited.body_html = Some(document.editor_html());
-        let Some(mut draft) = self.rehydrate(&database, &edited).await else {
+        let Some(mut draft) = self.rehydrate_via_client(&client, &edited).await else {
             return unreachable("this draft is no longer in the store");
         };
         draft.attachments.push(attachment);
-        match self.write_draft(&database, draft, &edited).await {
+        match self.write_draft(&client, draft, &edited).await {
             Ok(draft) => crate::RemoteAttachFfi::Attached {
                 draft: draft.id,
                 attachments: draft.attachments,
@@ -520,11 +518,10 @@ impl Session {
         draft: i64,
         content_id: String,
     ) -> Option<crate::InlinePart> {
-        let (database, blobs) = self.store_and_blobs()?;
+        let client = self.client()?;
         let wanted = postio_body::ContentId::parse(&content_id)?;
-        let connection = database.connect().await.ok()?;
-        let draft = postio_storage::repository::DraftRepository::new(&connection)
-            .get(postio_model::ids::DraftId::new(draft))
+        let draft = client
+            .draft_by_id(postio_model::ids::DraftId::new(draft))
             .await
             .ok()??;
         let part = draft.attachments.iter().find(|held| {
@@ -533,9 +530,10 @@ impl Session {
                 .and_then(postio_body::ContentId::parse)
                 .is_some_and(|id| id == wanted)
         })?;
-        let mut bytes = Vec::new();
-        std::io::Read::read_to_end(&mut blobs.reader(part.blob_id.as_ref()?).ok()?, &mut bytes)
-            .ok()?;
+        let bytes = client
+            .attachment_bytes(part.blob_id.clone()?)
+            .await
+            .ok()??;
         Some(crate::InlinePart {
             bytes,
             mime_type: part.mime_type.clone(),
@@ -549,18 +547,19 @@ impl Session {
         edited: crate::DraftFfi,
         attachment: i64,
     ) -> Result<crate::DraftFfi, crate::ComposeError> {
-        let Some((database, _)) = self.store_and_blobs() else {
+        let Some(client) = self.client() else {
             return Err(crate::ComposeError::Refused {
                 message: "There is no store open.".to_owned(),
             });
         };
-        let mut draft = self.rehydrate(&database, &edited).await.ok_or_else(|| {
-            crate::ComposeError::Refused {
+        let mut draft = self
+            .rehydrate_via_client(&client, &edited)
+            .await
+            .ok_or_else(|| crate::ComposeError::Refused {
                 message: "This draft is no longer in the store.".to_owned(),
-            }
-        })?;
+            })?;
         draft.attachments.retain(|held| held.id.get() != attachment);
-        self.write_draft(&database, draft, &edited).await
+        self.write_draft(&client, draft, &edited).await
     }
 
     /// The draft is saved first: an editor opened on an unwritten body is one crash from being the
@@ -569,19 +568,27 @@ impl Session {
         &self,
         edited: crate::DraftFfi,
     ) -> Result<String, crate::ComposeError> {
-        let Some((database, _)) = self.store_and_blobs() else {
+        let Some(client) = self.client() else {
             return Err(crate::ComposeError::Refused {
                 message: "There is no store open.".to_owned(),
             });
         };
-        let draft = self.rehydrate(&database, &edited).await.ok_or_else(|| {
-            crate::ComposeError::Refused {
+        let draft = self
+            .rehydrate_via_client(&client, &edited)
+            .await
+            .ok_or_else(|| crate::ComposeError::Refused {
                 message: "This draft is no longer in the store.".to_owned(),
-            }
-        })?;
-        let saved = self.write_draft(&database, draft, &edited).await?;
+            })?;
+        let saved = self.write_draft(&client, draft, &edited).await?;
 
-        postio_session::handoff::begin(&self.handoff_dir(), saved.id, &saved.body)
+        let dir = self.handoff_dir();
+        let id = saved.id;
+        let body = saved.body;
+        tokio::task::spawn_blocking(move || postio_session::handoff::begin(&dir, id, &body))
+            .await
+            .map_err(|error| crate::ComposeError::Refused {
+                message: error.to_string(),
+            })?
             .map(|out| out.path.display().to_string())
             .map_err(|message| crate::ComposeError::Refused { message })
     }
@@ -591,28 +598,36 @@ impl Session {
         edited: crate::DraftFfi,
         path: String,
     ) -> Result<crate::DraftFfi, crate::ComposeError> {
-        let out = postio_session::handoff::Handoff {
-            path: std::path::PathBuf::from(path),
-        };
-        let body = postio_session::handoff::read_back(&out)
-            .map_err(|message| crate::ComposeError::Refused { message })?;
-        postio_session::handoff::finish(&out);
+        let body = tokio::task::spawn_blocking(move || {
+            let out = postio_session::handoff::Handoff {
+                path: std::path::PathBuf::from(path),
+            };
+            let body = postio_session::handoff::read_back(&out)?;
+            postio_session::handoff::finish(&out);
+            Ok::<_, String>(body)
+        })
+        .await
+        .map_err(|error| crate::ComposeError::Refused {
+            message: error.to_string(),
+        })?
+        .map_err(|message| crate::ComposeError::Refused { message })?;
 
-        let Some((database, _)) = self.store_and_blobs() else {
+        let Some(client) = self.client() else {
             return Err(crate::ComposeError::Refused {
                 message: "There is no store open.".to_owned(),
             });
         };
-        let mut draft = self.rehydrate(&database, &edited).await.ok_or_else(|| {
-            crate::ComposeError::Refused {
+        let mut draft = self
+            .rehydrate_via_client(&client, &edited)
+            .await
+            .ok_or_else(|| crate::ComposeError::Refused {
                 message: "This draft is no longer in the store.".to_owned(),
-            }
-        })?;
+            })?;
         draft.body = postio_model::message::MessageBody {
             text: Some(body),
             html: draft.body.html.clone(),
         };
-        self.write_draft(&database, draft, &edited).await
+        self.write_draft(&client, draft, &edited).await
     }
 
     /// Where a handed-off draft is written: beside the store, not in the
@@ -636,30 +651,28 @@ impl Session {
 
     async fn write_draft(
         &self,
-        database: &postio_storage::Store,
-        mut draft: postio_model::Draft,
+        client: &postio_client::Client,
+        draft: postio_model::Draft,
         edited: &crate::DraftFfi,
     ) -> Result<crate::DraftFfi, crate::ComposeError> {
-        let (connection, _permit) =
-            database
-                .interactive_write()
-                .await
-                .map_err(|error| crate::ComposeError::Refused {
-                    message: format!("The store would not take a write: {error}"),
-                })?;
-        // `save_and_sync`, not `save`: a local write without its queue row never reaches the
-        // server. An account with no
-        // Drafts folder enqueues nothing and is not an error.
-        postio_storage::repository::DraftRepository::new(&connection)
-            .save_and_sync(&mut draft, jiff::Timestamp::now())
+        let saved_id = client
+            .save_draft(next_draft_generation(), draft)
             .await
             .map_err(|error| crate::ComposeError::Refused {
                 message: format!("The draft could not be saved: {error}"),
             })?;
+        let saved = client
+            .draft_by_id(saved_id)
+            .await
+            .ok()
+            .flatten()
+            .ok_or_else(|| crate::ComposeError::Refused {
+                message: "The draft could not be saved.".to_owned(),
+            })?;
         Ok(self
             .named_labels(
-                database,
-                crate::compose::to_ffi(&draft, edited.from.clone(), self.drafts_path()),
+                client,
+                crate::compose::to_ffi(&saved, edited.from.clone(), self.drafts_path()),
             )
             .await)
     }
@@ -667,10 +680,10 @@ impl Session {
     /// Nothing here opens a connection: the write is one local transaction and `postio-sync::send`
     /// drains the row when there is a network.
     pub async fn send_draft(&self, edited: crate::DraftFfi) -> Option<String> {
-        let Some((database, _)) = self.store_and_blobs() else {
+        let Some(client) = self.client() else {
             return Some("There is no store open to send from.".to_owned());
         };
-        let Some(mut draft) = self.rehydrate(&database, &edited).await else {
+        let Some(mut draft) = self.rehydrate_via_client(&client, &edited).await else {
             return Some("This draft is no longer in the store.".to_owned());
         };
         // Refused rather than queued: an unaddressed draft would close the window and drain as
@@ -688,16 +701,13 @@ impl Session {
         if !draft.rich {
             draft.body.html = None;
         }
-        let Ok((connection, _permit)) = database.interactive_write().await else {
-            return Some("The store would not take a write.".to_owned());
-        };
-        match postio_storage::repository::DraftRepository::new(&connection)
-            .queue_send(&mut draft, jiff::Timestamp::now())
+        match client
+            .queue_send(next_draft_generation(), draft, None)
             .await
         {
-            Ok(_) => {
+            Ok(queued) => {
                 self.focus_list.input(postio_focus::Input::SendQueued {
-                    draft: draft.id,
+                    draft: queued.draft,
                     at: None,
                 });
                 None
@@ -722,10 +732,10 @@ impl Session {
         if when <= now {
             return Some("That time is in the past.".to_owned());
         }
-        let Some((database, _)) = self.store_and_blobs() else {
+        let Some(client) = self.client() else {
             return Some("There is no store open to send from.".to_owned());
         };
-        let Some(mut draft) = self.rehydrate(&database, &edited).await else {
+        let Some(mut draft) = self.rehydrate_via_client(&client, &edited).await else {
             return Some("This draft is no longer in the store.".to_owned());
         };
         if !draft.has_recipients() {
@@ -737,16 +747,13 @@ impl Session {
         if !draft.rich {
             draft.body.html = None;
         }
-        let Ok((connection, _permit)) = database.interactive_write().await else {
-            return Some("The store would not take a write.".to_owned());
-        };
-        match postio_storage::repository::DraftRepository::new(&connection)
-            .queue_send_at(&mut draft, now, when)
+        match client
+            .queue_send(next_draft_generation(), draft, Some(when))
             .await
         {
-            Ok(_) => {
+            Ok(queued) => {
                 self.focus_list.input(postio_focus::Input::SendQueued {
-                    draft: draft.id,
+                    draft: queued.draft,
                     at: Some(when),
                 });
                 None
@@ -763,13 +770,21 @@ impl Session {
     /// reserved `Message-ID`, and the last stops one message being sent twice (ADR 0021).
     pub(crate) async fn rehydrate(
         &self,
-        database: &postio_storage::Store,
+        _database: &postio_storage::Store,
+        edited: &crate::DraftFfi,
+    ) -> Option<postio_model::Draft> {
+        let client = self.client()?;
+        self.rehydrate_via_client(&client, edited).await
+    }
+
+    async fn rehydrate_via_client(
+        &self,
+        client: &postio_client::Client,
         edited: &crate::DraftFfi,
     ) -> Option<postio_model::Draft> {
         let base = if edited.id > 0 {
-            let connection = database.connect().await.ok()?;
-            postio_storage::repository::DraftRepository::new(&connection)
-                .get(postio_model::ids::DraftId::new(edited.id))
+            client
+                .draft_by_id(postio_model::ids::DraftId::new(edited.id))
                 .await
                 .ok()??
         } else {
@@ -787,22 +802,28 @@ impl Session {
     /// chip for each. A label since deleted is left off.
     async fn named_labels(
         &self,
-        database: &postio_storage::Store,
+        client: &postio_client::Client,
         mut draft: crate::DraftFfi,
     ) -> crate::DraftFfi {
         if draft.labels.is_empty() {
             return draft;
         }
-        let Ok(connection) = database.read().await else {
+        let Ok(available) = client
+            .labels(postio_model::ids::AccountId::new(draft.account))
+            .await
+        else {
             return draft;
         };
-        let labels = postio_storage::repository::LabelRepository::new(&connection);
+        let by_id: std::collections::HashMap<i64, String> = available
+            .into_iter()
+            .map(|label| (label.id.get(), label.name))
+            .collect();
         let mut named = Vec::with_capacity(draft.labels.len());
         for label in &draft.labels {
-            if let Ok(Some(found)) = labels.get(postio_model::LabelId::new(label.id)).await {
+            if let Some(name) = by_id.get(&label.id) {
                 named.push(crate::DraftLabelFfi {
                     id: label.id,
-                    name: found.name,
+                    name: name.clone(),
                 });
             }
         }
@@ -812,11 +833,15 @@ impl Session {
 
     async fn writing_account(
         &self,
-        database: &postio_storage::Store,
+        client: &postio_client::Client,
     ) -> Option<postio_model::Account> {
-        let connection = database.connect().await.ok()?;
-        let accounts = postio_storage::repository::AccountRepository::new(&connection);
-        let enabled = accounts.list_enabled().await.ok()?;
+        let enabled: Vec<_> = client
+            .accounts()
+            .await
+            .ok()?
+            .into_iter()
+            .filter(|account| account.enabled)
+            .collect();
         enabled
             .iter()
             .find(|account| account.is_default)
