@@ -142,11 +142,51 @@ pub(crate) async fn coming_up(
     inner: &Inner,
     now: jiff::Timestamp,
 ) -> Result<Vec<ComingUp>, StoreError> {
+    use postio_storage::repository::{MessageRepository, TodayCacheRepository};
+    use std::collections::HashMap;
+
+    let config = inner.wiring.focus.config();
+    let has_model = config
+        .as_ref()
+        .and_then(|config| config.model.as_ref())
+        .is_some();
+    if !has_model {
+        return Ok(Vec::new());
+    }
+    let models = inner
+        .focus
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|focus| Arc::clone(&focus.models));
+    let name = config
+        .as_ref()
+        .and_then(|config| config.model_for(ModelFeature::EventFromProse))
+        .map(|source| match source {
+            postio_config::ModelSource::Runtime { model, .. } => model.to_owned(),
+            postio_config::ModelSource::System => postio_config::model::SYSTEM.to_owned(),
+        });
+    let (Some(name), Some(config), Some(models)) = (name, config, models) else {
+        let has_any = {
+            let reader = inner.wiring.database.read().await?;
+            TodayCacheRepository::new(&reader).any_coming().await?
+        };
+        if has_any {
+            let writer = inner.wiring.database.connect_background().await?;
+            let _permit = writer
+                .write_gate()
+                .acquire(postio_storage::WritePriority::Background)
+                .await;
+            TodayCacheRepository::new(&writer).forget_coming().await?;
+        }
+        return Ok(Vec::new());
+    };
+
     let end = now + jiff::SignedDuration::from_hours(24 * COMING_DAYS);
     let zone = jiff::tz::TimeZone::system();
-    let (candidates, held) = {
+    let (candidates, held, cached) = {
         let reader = inner.wiring.database.read().await?;
-        let messages = postio_storage::repository::MessageRepository::new(&reader);
+        let messages = MessageRepository::new(&reader);
         let inboxes = postio_storage::repository::ThreadRepository::new(&reader)
             .unified_inboxes()
             .await?;
@@ -172,33 +212,117 @@ pub(crate) async fn coming_up(
         let held = postio_storage::repository::CalendarRepository::new(&reader)
             .agenda(postio_model::calendar::AgendaAnchor::From(now), 200)
             .await?;
-        (candidates, held)
+        let cached = TodayCacheRepository::new(&reader)
+            .coming_cached(&candidates, &name)
+            .await?;
+        (candidates, held, cached)
     };
+    let mut cache: HashMap<MessageId, Option<ComingUp>> = cached.into_iter().collect();
+    let missing: Vec<MessageId> = candidates
+        .iter()
+        .copied()
+        .filter(|message| !cache.contains_key(message))
+        .collect();
+    if !missing.is_empty()
+        && let Some(client) = models.client(&config, ModelFeature::EventFromProse)
+    {
+        for message in missing {
+            let (row, body) = {
+                let reader = inner.wiring.database.read().await?;
+                let messages = MessageRepository::new(&reader);
+                let Some(row) = messages.get(message).await? else {
+                    continue;
+                };
+                (row, messages.body(message).await?)
+            };
+            let Some(body) = body else { continue };
+            let invited = row
+                .attachments
+                .iter()
+                .any(|part| part.mime_type.eq_ignore_ascii_case("text/calendar"));
+            if invited {
+                record_no_coming(inner, message, &name).await?;
+                cache.insert(message, None);
+                continue;
+            }
+            let sent = row
+                .date
+                .unwrap_or(row.received_at)
+                .to_zoned_datetime(zone.clone())
+                .date();
+            let client = Arc::clone(&client);
+            let asked = tokio::task::spawn_blocking(move || {
+                let text = postio_body::own_text(&postio_model::MessageBody {
+                    text: body.text,
+                    html: body.html,
+                });
+                postio_ai::EventFromProse::new(client).propose(&text, sent)
+            })
+            .await;
+            match asked {
+                Ok(Ok(Some(event))) => {
+                    if let Ok(start) = event
+                        .day
+                        .at(event.start.hour(), event.start.minute(), 0, 0)
+                        .to_zoned_datetime(zone.clone())
+                    {
+                        let item = ComingUp {
+                            message,
+                            title: event.title,
+                            start: start.timestamp(),
+                            place: event.location,
+                        };
+                        let writer = inner.wiring.database.connect_background().await?;
+                        let _permit = writer
+                            .write_gate()
+                            .acquire(postio_storage::WritePriority::Background)
+                            .await;
+                        TodayCacheRepository::new(&writer)
+                            .record_coming(message, &name, &item)
+                            .await?;
+                        cache.insert(message, Some(item));
+                    } else {
+                        record_no_coming(inner, message, &name).await?;
+                        cache.insert(message, None);
+                    }
+                }
+                Ok(Ok(None))
+                | Ok(Err(postio_ai::AiError::Malformed(_) | postio_ai::AiError::Declined)) => {
+                    record_no_coming(inner, message, &name).await?;
+                    cache.insert(message, None);
+                }
+                Ok(Err(postio_ai::AiError::Down | postio_ai::AiError::Status(_))) | Err(_) => {}
+            }
+        }
+    }
     let mut found = Vec::new();
     for message in candidates {
-        let Some(event) = from_prose(inner, message).await? else {
+        let Some(Some(item)) = cache.remove(&message) else {
             continue;
         };
-        let Ok(start) = event
-            .day
-            .at(event.start.hour(), event.start.minute(), 0, 0)
-            .to_zoned_datetime(zone.clone())
-        else {
-            continue;
-        };
-        let start = start.timestamp();
-        let already = held
-            .iter()
-            .any(|entry| entry.start == start && entry.title.eq_ignore_ascii_case(&event.title));
-        if start >= now && start < end && !already {
-            found.push(ComingUp {
-                message,
-                title: event.title,
-                start,
-                place: event.location,
-            });
+        let already = held.iter().any(|entry| {
+            entry.start == item.start && entry.title.eq_ignore_ascii_case(&item.title)
+        });
+        if item.start >= now && item.start < end && !already {
+            found.push(item);
         }
     }
     found.sort_by_key(|item| (item.start, item.message));
     Ok(found)
+}
+
+async fn record_no_coming(
+    inner: &Inner,
+    message: MessageId,
+    model: &str,
+) -> Result<(), StoreError> {
+    let writer = inner.wiring.database.connect_background().await?;
+    let _permit = writer
+        .write_gate()
+        .acquire(postio_storage::WritePriority::Background)
+        .await;
+    postio_storage::repository::TodayCacheRepository::new(&writer)
+        .record_no_coming(message, model)
+        .await?;
+    Ok(())
 }

@@ -92,14 +92,18 @@ pub async fn record_a_bill(database: &Store, account: AccountId) -> Result<(), S
     )
     .await
     .map_err(|error| error.to_string())?;
+    let sent_at = crate::today();
+    let due = (sent_at + jiff::SignedDuration::from_hours(24 * 5))
+        .to_zoned_datetime(postio_model::clock::now().time_zone().clone())
+        .date();
     postio_storage::repository::BillRepository::new(&connection)
         .record(&postio_model::BillEvent {
             account,
             message: postio_model::MessageId::new(message),
             domain: "power.example.test".to_owned(),
-            sent_at: jiff::Timestamp::now(),
+            sent_at,
             kind: postio_model::BillKind::Due,
-            due: Some(jiff::civil::date(2026, 6, 24)),
+            due: Some(due),
             at: postio_model::Found {
                 part: postio_model::Part::Text,
                 span: 0..10,

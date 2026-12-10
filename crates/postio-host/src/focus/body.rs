@@ -234,12 +234,6 @@ async fn resume_checked(
     }
 }
 
-enum Found {
-    /// An invitation's marker comes from the calendar, never from the words around it.
-    Invitation(Invitation, Vec<u8>),
-    Asks(Marker),
-}
-
 /// Reads first, with no write permit held, then every write in one background transaction.
 async fn classify(
     connection: &Checkout,
@@ -258,6 +252,7 @@ async fn classify(
     let mut bounced = Vec::new();
     let mut noticed = Vec::new();
     let mut lines = Vec::new();
+    let mut codes = Vec::new();
     let mut billed = Vec::new();
     let mut orders = Vec::new();
     // Whether to read signatures and forwarding headers; read once per batch.
@@ -265,14 +260,30 @@ async fn classify(
         .get()
         .await
         .unwrap_or_default();
+    let repository = MessageRepository::new(connection);
     for &message in batch {
-        if let Ok(Some(row)) = MessageRepository::new(connection).get(message).await
-            && let Some(bounce) = bounce_of(blobs, &row).await
+        let row = match repository.get(message).await {
+            Ok(row) => row,
+            // Recorded all the same so it is not taken again; logged by id and outcome, never
+            // content.
+            Err(error) => {
+                tracing::warn!(
+                    message = message.get(),
+                    %error,
+                    "Focus's body stage could not classify a message: {error}"
+                );
+                None
+            }
+        };
+        let stored = repository.body(message).await.ok().flatten();
+
+        if let Some(row) = &row
+            && let Some(bounce) = bounce_of(blobs, row).await
         {
             bounced.push((bounce, row.received_at));
         }
         if suggestions.is_on(postio_model::Suggestion::SuggestMerges)
-            && let Ok(Some(stored)) = MessageRepository::new(connection).body(message).await
+            && let Some(stored) = &stored
         {
             let found = postio_classify::duplicates::noticed(
                 stored.text.as_deref().unwrap_or(""),
@@ -283,42 +294,88 @@ async fn classify(
                 noticed.push((message, found));
             }
         }
-    }
-    for &message in batch {
-        if let Some(event) = bill_of(connection, message).await {
-            billed.push(event);
+
+        let mut action_identities = None;
+        if let Some(row) = &row {
+            if let Some((invitation, object)) = invitation_of(blobs, row).await {
+                invited.push((message, invitation, object));
+            } else {
+                match prepare_needs_action(connection, row, &mut people, corrections).await {
+                    Ok(identities) => action_identities = identities,
+                    Err(error) => tracing::warn!(
+                        message = message.get(),
+                        %error,
+                        "Focus's body stage could not classify a message: {error}"
+                    ),
+                }
+            }
         }
-    }
-    let mut codes = Vec::new();
-    for &message in batch {
-        let (available, line, code) = read_body_derived(connection, message).await;
-        if let Some(line) = line {
-            lines.push((message, line));
-        }
-        if available {
-            codes.push((message, code));
+
+        if let Some(stored) = stored {
+            let body = MessageBody {
+                text: stored.text,
+                html: stored.html,
+            };
+            let filter = corrections.filter.clone();
+            let model = corrections.model.clone();
+            // Parses and sanitises HTML and reads every clause: off the runtime's threads.
+            let derived = tokio::task::spawn_blocking(move || {
+                let subject = row.as_ref().and_then(|r| r.subject.as_deref());
+                let code = postio_body::validation_code(subject, &body);
+                let line = postio_body::own_line(&body);
+                let needs_own = action_identities.is_some()
+                    || body
+                        .text
+                        .as_deref()
+                        .is_none_or(|text| text.trim().is_empty());
+                let own = needs_own.then(|| postio_body::own_text(&body));
+                let rule_text = body
+                    .text
+                    .as_deref()
+                    .filter(|text| !text.trim().is_empty())
+                    .or(own.as_deref())
+                    .unwrap_or_default();
+                let bill = row.as_ref().and_then(|row| bill_of(row, rule_text));
+                let order = row.as_ref().and_then(|row| order_of(row, rule_text));
+                let marker = match (row, action_identities, own) {
+                    (Some(row), Some(identities), Some(own)) => {
+                        let text = OwnText::new(&own);
+                        let asked = BodyMessage {
+                            filed: filed_in_the_inbox(&row),
+                            identities: &identities,
+                        };
+                        let rules = Shipped {
+                            corrections: filter,
+                        };
+                        // The model answers in the detector's place, the detector when it cannot;
+                        // on a blocking thread so waiting holds up only this batch.
+                        let model = model.as_deref().map(|model| model as &dyn ModelLayer);
+                        postio_classify::at_body_with(&asked, &text, &NoGuards, &rules, model)
+                            .marker
+                            .and_then(|candidate| detected(message, &text, candidate))
+                    }
+                    _ => None,
+                };
+                (Some(line), code, bill, order, marker)
+            })
+            .await
+            .unwrap_or((None, None, None, None, None));
+            if let Some(line) = derived.0 {
+                lines.push((message, line));
+            }
+            codes.push((message, derived.1));
+            if let Some(bill) = derived.2 {
+                billed.push(bill);
+            }
+            if let Some(order) = derived.3 {
+                orders.push(order);
+            }
+            if let Some(marker) = derived.4 {
+                asks.push(marker);
+            }
         }
     }
     let checked = !codes.is_empty();
-    for &message in batch {
-        orders.extend(order_of(connection, message).await);
-    }
-    for &message in batch {
-        match found_in(connection, blobs, message, &mut people, corrections).await {
-            Ok(Some(Found::Invitation(invitation, object))) => {
-                invited.push((message, invitation, object));
-            }
-            Ok(Some(Found::Asks(marker))) => asks.push(marker),
-            Ok(None) => {}
-            // Recorded all the same so it is not taken again; logged by id and outcome, never
-            // content.
-            Err(error) => tracing::warn!(
-                message = message.get(),
-                %error,
-                "Focus's body stage could not classify a message: {error}"
-            ),
-        }
-    }
     let _permit = connection
         .write_gate()
         .acquire(WritePriority::Background)
@@ -428,23 +485,13 @@ async fn follow_answered(
     }
 }
 
-async fn bill_of(connection: &Checkout, message: MessageId) -> Option<postio_model::BillEvent> {
-    let row = MessageRepository::new(connection)
-        .get(message)
-        .await
-        .ok()??;
+fn bill_of(row: &Message, text: &str) -> Option<postio_model::BillEvent> {
     let domain = row.from.first().and_then(EmailAddress::domain)?;
-    let stored = MessageRepository::new(connection)
-        .body(message)
-        .await
-        .ok()??;
-    let reading = postio_classify::Bills::shipped().read(
-        row.subject.as_deref().unwrap_or_default(),
-        stored.text.as_deref().unwrap_or_default(),
-    )?;
+    let reading =
+        postio_classify::Bills::shipped().read(row.subject.as_deref().unwrap_or_default(), text)?;
     Some(postio_model::BillEvent {
         account: row.account_id,
-        message,
+        message: row.id,
         domain: domain.to_ascii_lowercase(),
         sent_at: row.date.unwrap_or(row.received_at),
         kind: reading.kind,
@@ -453,53 +500,15 @@ async fn bill_of(connection: &Checkout, message: MessageId) -> Option<postio_mod
     })
 }
 
-/// `false` when no body is here, which leaves the columns NULL.
-async fn read_body_derived(
-    connection: &Checkout,
-    message: MessageId,
-) -> (bool, Option<String>, Option<String>) {
-    let repository = MessageRepository::new(connection);
-    let Ok(Some(stored)) = repository.body(message).await else {
-        return (false, None, None);
-    };
-    let subject = repository
-        .get(message)
-        .await
-        .ok()
-        .flatten()
-        .and_then(|row| row.subject);
-    let body = MessageBody {
-        text: stored.text,
-        html: stored.html,
-    };
-    let (line, code) = tokio::task::spawn_blocking(move || {
-        let code = postio_body::validation_code(subject.as_deref(), &body);
-        let line = postio_body::own_line(&body);
-        (Some(line), code)
-    })
-    .await
-    .unwrap_or((None, None));
-    (true, line, code)
-}
-
-async fn order_of(connection: &Checkout, message: MessageId) -> Option<OrderEvent> {
-    let row = MessageRepository::new(connection)
-        .get(message)
-        .await
-        .ok()??;
+fn order_of(row: &Message, text: &str) -> Option<OrderEvent> {
     let domain = row.from.first()?.domain()?.to_ascii_lowercase();
-    let stored = MessageRepository::new(connection)
-        .body(message)
-        .await
-        .ok()??;
-    let text = stored.text.unwrap_or_default();
     let mention = postio_classify::Orders::shipped().read(
         row.subject.as_deref().unwrap_or_default(),
-        postio_classify::first_lines(&text),
+        postio_classify::first_lines(text),
     )?;
     Some(OrderEvent {
         account: row.account_id,
-        message,
+        message: row.id,
         thread: row.thread_id,
         domain,
         sent_at: row.date.unwrap_or(row.received_at),
@@ -538,22 +547,32 @@ async fn bounce_of(blobs: &BlobStore, row: &Message) -> Option<postio_classify::
     .flatten()
 }
 
-async fn found_in(
+/// Returns the account's identities when the guards allow reading this message's body for action.
+async fn prepare_needs_action(
     connection: &Checkout,
-    blobs: &BlobStore,
-    message: MessageId,
+    row: &Message,
     people: &mut HashMap<AccountId, Arc<Vec<Identity>>>,
     corrections: &Reading,
-) -> Result<Option<Found>, Failure> {
-    let Some(row) = MessageRepository::new(connection).get(message).await? else {
-        return Ok(None);
+) -> Result<Option<Arc<Vec<Identity>>>, Failure> {
+    let identities = match people.get(&row.account_id) {
+        Some(identities) => Arc::clone(identities),
+        None => {
+            let identities = Arc::new(identities_of(connection, row.account_id).await?);
+            people.insert(row.account_id, Arc::clone(&identities));
+            identities
+        }
     };
-    if let Some((invitation, object)) = invitation_of(blobs, &row).await {
-        return Ok(Some(Found::Invitation(invitation, object)));
+    let asked = BodyMessage {
+        filed: filed_in_the_inbox(row),
+        identities: &identities,
+    };
+    let rules = Shipped {
+        corrections: corrections.filter.clone(),
+    };
+    if postio_classify::asked(&asked, &rules) == postio_classify::Asked::Neither {
+        return Ok(None);
     }
-    Ok(needs_action(connection, row, people, corrections)
-        .await?
-        .map(Found::Asks))
+    Ok(Some(identities))
 }
 
 /// Marks every message carrying the same event (same `UID` and occurrence) with the newest word,
@@ -666,60 +685,6 @@ fn invitation_marker(
         answer: None,
         dismissed_at: None,
     }
-}
-
-/// Reads the body only for mail a guard asks of, from this machine, never fetched.
-async fn needs_action(
-    connection: &Checkout,
-    row: Message,
-    people: &mut HashMap<AccountId, Arc<Vec<Identity>>>,
-    corrections: &Reading,
-) -> Result<Option<Marker>, Failure> {
-    let message = row.id;
-    let identities = match people.get(&row.account_id) {
-        Some(identities) => Arc::clone(identities),
-        None => {
-            let identities = Arc::new(identities_of(connection, row.account_id).await?);
-            people.insert(row.account_id, Arc::clone(&identities));
-            identities
-        }
-    };
-    let asked = BodyMessage {
-        filed: filed_in_the_inbox(&row),
-        identities: &identities,
-    };
-    let rules = Shipped {
-        corrections: corrections.filter.clone(),
-    };
-    let model = corrections.model.clone();
-    if postio_classify::asked(&asked, &rules) == postio_classify::Asked::Neither {
-        return Ok(None);
-    }
-    let Some(stored) = MessageRepository::new(connection).body(message).await? else {
-        return Ok(None);
-    };
-    // Parses and sanitises HTML and reads every clause: off the runtime's threads.
-    let body = MessageBody {
-        text: stored.text,
-        html: stored.html,
-    };
-    let marker = tokio::task::spawn_blocking(move || {
-        let own = postio_body::own_text(&body);
-        let text = OwnText::new(&own);
-        let asked = BodyMessage {
-            filed: filed_in_the_inbox(&row),
-            identities: &identities,
-        };
-        // The model answers in the detector's place, the detector when it cannot; on a blocking
-        // thread so waiting holds up only this batch.
-        let model = model.as_deref().map(|model| model as &dyn ModelLayer);
-        postio_classify::at_body_with(&asked, &text, &NoGuards, &rules, model)
-            .marker
-            .and_then(|candidate| detected(message, &text, candidate))
-    })
-    .await
-    .unwrap_or(None);
-    Ok(marker)
 }
 
 fn filed_in_the_inbox(row: &Message) -> FiledMessage<'_> {
