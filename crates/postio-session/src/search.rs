@@ -146,9 +146,17 @@ async fn snippet_hits(
     if terms.is_empty() {
         return;
     }
+    let ids: Vec<MessageId> = results
+        .hits
+        .iter()
+        .take(snippets)
+        .map(|hit| hit.message_id)
+        .collect();
+    let bodies = crate::reading::load_bodies(connection, &ids).await;
     for hit in results.hits.iter_mut().take(snippets) {
-        let body = crate::reading::load_body(connection, hit.message_id).await;
-        if let Some(text) = postio_index::index::indexable_text(&body) {
+        if let Some(body) = bodies.get(&hit.message_id)
+            && let Some(text) = postio_index::index::indexable_text(body)
+        {
             hit.snippet = postio_search::highlight::snippet(&text, &terms);
         }
     }
@@ -463,11 +471,25 @@ pub async fn passages(
             .map_err(|error| tracing::warn!(%error, "attachment passages could not be read"))
             .unwrap_or_default()
     };
+    let body_ids: Vec<MessageId> = if terms.is_empty() {
+        Vec::new()
+    } else {
+        hits.iter()
+            .filter(|(_, sources)| sources.contains(&Source::Body))
+            .map(|(message, _)| *message)
+            .collect()
+    };
+    let bodies = if body_ids.is_empty() {
+        std::collections::HashMap::new()
+    } else {
+        crate::reading::load_bodies(connection, &body_ids).await
+    };
     let mut answered = Vec::with_capacity(hits.len());
     for (message, sources) in hits {
         let text = if sources.contains(&Source::Body) && !terms.is_empty() {
-            let body = crate::reading::load_body(connection, *message).await;
-            postio_index::index::indexable_text(&body)
+            bodies
+                .get(message)
+                .and_then(postio_index::index::indexable_text)
         } else {
             None
         };
@@ -673,13 +695,20 @@ async fn read_matches(
         _ => None,
     });
 
+    let bodies = if words.is_empty() {
+        std::collections::HashMap::new()
+    } else {
+        let ids: Vec<MessageId> = members.iter().map(|member| member.id).collect();
+        crate::reading::load_bodies(connection, &ids).await
+    };
     let mut told = Vec::with_capacity(members.len());
     for member in &members {
         let text = if words.is_empty() {
             None
         } else {
-            let body = crate::reading::load_body(connection, member.id).await;
-            postio_index::index::indexable_text(&body)
+            bodies
+                .get(&member.id)
+                .and_then(postio_index::index::indexable_text)
         };
         told.push(text.as_deref().map(Told::of));
     }

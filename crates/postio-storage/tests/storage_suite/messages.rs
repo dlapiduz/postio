@@ -2813,3 +2813,135 @@ async fn set_body_leaves_the_search_index_to_the_indexer() {
          that write belongs to the indexer, off the sync lane"
     );
 }
+
+#[tokio::test]
+async fn bodies_loads_a_batch_in_one_statement() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let messages = MessageRepository::new(&connection);
+
+    let mut ids = Vec::new();
+    for i in 0..8 {
+        let mut msg = a_message(inbox, account.id, i);
+        let id = messages.create(&mut msg).await.expect("create");
+        messages
+            .set_body(
+                id,
+                &StoredBody {
+                    text: Some(format!("body {i}")),
+                    html: None,
+                    headers: None,
+                    headers_truncated: false,
+                    encoding_problems: false,
+                },
+                BodyState::Full,
+            )
+            .await
+            .expect("set body");
+        ids.push(id);
+    }
+
+    let mut lookup = ids.clone();
+    lookup.push(MessageId::new(999_999));
+    let mut loaded = None;
+    let counts = postio_storage::test_support::counting::counted_async(async || {
+        loaded = Some(messages.bodies(&lookup).await.expect("bodies"));
+    })
+    .await;
+    let loaded = loaded.expect("loaded");
+    assert_eq!(counts.statements, 1, "one batched SELECT for the whole set");
+    assert_eq!(loaded.len(), ids.len());
+    for (i, id) in ids.iter().enumerate() {
+        assert_eq!(
+            loaded[id].text.as_deref(),
+            Some(format!("body {i}").as_str())
+        );
+    }
+}
+
+#[tokio::test]
+async fn subject_only_orphans_filters_reply_prefixes_in_sql() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let messages = MessageRepository::new(&connection);
+    connection
+        .execute(
+            "INSERT INTO threads (id, account_id) VALUES (1, ?1)",
+            [account.id.get()],
+        )
+        .await
+        .expect("thread");
+
+    let cases = [
+        ("Re: Contract", true),
+        ("  AW: Vertrag", true),
+        ("[postio-dev] Re: Patch", true),
+        ("Fwd: Report", true),
+        ("Ordinary newsletter", false),
+        ("Reference check", false),
+        ("Schedule: 10:00", false),
+    ];
+    let mut expected = Vec::new();
+    for (i, (subject, is_orphan)) in cases.iter().enumerate() {
+        let mut msg = Message::new(account.id, inbox, at(i as i64));
+        msg.subject = Some((*subject).to_owned());
+        let id = messages.create(&mut msg).await.expect("create");
+        messages
+            .set_thread(id, Some(ThreadId::new(1)))
+            .await
+            .expect("set thread");
+        if *is_orphan {
+            expected.push(id);
+        }
+    }
+
+    let mut found = messages
+        .subject_only_orphans(inbox)
+        .await
+        .expect("subject_only_orphans");
+    found.sort_by_key(|id| id.get());
+    expected.sort_by_key(|id| id.get());
+    assert_eq!(found, expected);
+}
+
+#[tokio::test]
+async fn upsert_batch_handles_intra_batch_duplicates_and_preserves_labels() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let messages = MessageRepository::new(&connection);
+
+    let mut initial = a_message(inbox, account.id, 10);
+    initial.server.remote_id = Some(postio_model::RemoteId::new("r-1"));
+    initial.server.uid = Some(Uid::new(10));
+    initial.server.uid_validity = Some(UidValidity::new(1));
+    let mut first_batch = vec![initial];
+    let report = messages
+        .upsert_batch(&mut first_batch)
+        .await
+        .expect("first upsert");
+    assert_eq!(report.inserted, 1);
+
+    let mut dup_a = a_message(inbox, account.id, 20);
+    dup_a.server.remote_id = Some(postio_model::RemoteId::new("r-new"));
+    dup_a.subject = Some("first".to_owned());
+    let mut dup_b = a_message(inbox, account.id, 20);
+    dup_b.server.remote_id = Some(postio_model::RemoteId::new("r-new"));
+    dup_b.subject = Some("updated".to_owned());
+    let mut second_batch = vec![dup_a, dup_b];
+    let report = messages
+        .upsert_batch(&mut second_batch)
+        .await
+        .expect("second upsert");
+    assert_eq!(report.inserted, 1);
+    assert_eq!(report.updated, 1);
+    assert_eq!(second_batch[0].id, second_batch[1].id);
+    let stored = messages
+        .get(second_batch[0].id)
+        .await
+        .expect("get")
+        .expect("present");
+    assert_eq!(stored.subject.as_deref(), Some("updated"));
+}

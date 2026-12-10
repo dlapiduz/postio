@@ -26,6 +26,28 @@ pub async fn load_body(connection: &postio_storage::Checkout, id: MessageId) -> 
     }
 }
 
+/// Batched form of [`load_body`]: one query per chunk instead of one per message.
+pub async fn load_bodies(
+    connection: &postio_storage::Checkout,
+    ids: &[MessageId],
+) -> std::collections::HashMap<MessageId, MessageBody> {
+    let Ok(stored) = MessageRepository::new(connection).bodies(ids).await else {
+        return std::collections::HashMap::new();
+    };
+    stored
+        .into_iter()
+        .map(|(id, body)| {
+            (
+                id,
+                MessageBody {
+                    text: body.text,
+                    html: body.html,
+                },
+            )
+        })
+        .collect()
+}
+
 pub enum Body {
     Ready {
         body: postio_model::MessageBody,
@@ -356,9 +378,14 @@ pub async fn save_part(
     path: &std::path::Path,
 ) -> Result<(), String> {
     let bytes = part_bytes_at(database, blobs, engine, events, message, part_id).await?;
-    std::fs::write(path, &bytes).map_err(|error| format!("Could not save that part: {error}"))?;
+    let len = bytes.len();
+    let target = path.to_path_buf();
+    tokio::task::spawn_blocking(move || std::fs::write(&target, &bytes))
+        .await
+        .map_err(|error| format!("Could not save that part: {error}"))?
+        .map_err(|error| format!("Could not save that part: {error}"))?;
     // Not the filename: the sender chose it.
-    tracing::debug!(message = %message, part = part_id, bytes = bytes.len(), "part saved");
+    tracing::debug!(message = %message, part = part_id, bytes = len, "part saved");
     Ok(())
 }
 
@@ -384,7 +411,11 @@ pub async fn save_all_parts(
         .filter(Node::is_leaf)
         .collect();
     let names = parts::save_names(&leaves);
-    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    let dir = directory.to_path_buf();
+    tokio::task::spawn_blocking(move || std::fs::create_dir_all(&dir))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
 
     let mut outcome = SavedParts {
         saved: 0,
@@ -401,7 +432,12 @@ pub async fn save_all_parts(
         )
         .await
         {
-            Ok(bytes) => std::fs::write(directory.join(name), &bytes).is_ok(),
+            Ok(bytes) => {
+                let target = directory.join(name);
+                tokio::task::spawn_blocking(move || std::fs::write(target, &bytes))
+                    .await
+                    .is_ok_and(|result| result.is_ok())
+            }
             Err(_) => false,
         };
         if written {

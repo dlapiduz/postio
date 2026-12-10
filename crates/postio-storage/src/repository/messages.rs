@@ -5,7 +5,7 @@
 //! ended whatever arrived meanwhile, and the index turns it into a seek.
 //! [`MessageRepository::page_at`] exists for random access by row number and carries the caveat.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 use postio_model::{
     AccountId, Attachment, BlobId, BodyState, Disposition, DraftState, EmailAddress, Flag, FlagSet,
@@ -573,43 +573,71 @@ impl<'a> MessageRepository<'a> {
 
             let unacknowledged = unacknowledged_flag_changes(&transaction).await?;
 
+            // Pre-fetch candidate matches in bulk so a sync batch pays a handful of batched
+            // lookups instead of three sequential SELECTs per message.
+            let mut by_remote_id = find_by_remote_id_batch(&transaction, batch).await?;
+            let mut by_gen_uid =
+                find_by_generation_uid_batch(&transaction, batch, &by_remote_id).await?;
+            let mut awaiting_rfc =
+                find_awaiting_identity_batch(&transaction, batch, &by_remote_id, &by_gen_uid)
+                    .await?;
+
+            let mut matched_needing_labels: Vec<MessageId> = Vec::new();
+            for message in batch.iter() {
+                if !message.labels.is_empty() {
+                    continue;
+                }
+                let matched = message
+                    .server
+                    .remote_id
+                    .as_ref()
+                    .and_then(|r| by_remote_id.get(&(message.mailbox_id, r.as_str().to_owned())))
+                    .copied()
+                    .or_else(|| match (message.server.uid, message.server.uid_validity) {
+                        (Some(uid), Some(validity)) => by_gen_uid
+                            .get(&(message.mailbox_id, validity.get(), uid.get()))
+                            .copied(),
+                        _ => None,
+                    })
+                    .or_else(|| {
+                        message.rfc_message_id.as_ref().and_then(|rfc| {
+                            awaiting_rfc
+                                .get(&(message.account_id, message.mailbox_id, rfc.folded()))
+                                .and_then(VecDeque::front)
+                                .copied()
+                        })
+                    });
+                if let Some(id) = matched {
+                    matched_needing_labels.push(id);
+                }
+            }
+            let mut labels_by_id = read_labels_batch(&transaction, &matched_needing_labels).await?;
+
             for message in batch.iter_mut() {
                 // The identity names a message (#543); the wire pair is the fallback for rows
                 // synced before it. Matching the pair first would let a backend with synthetic uids
                 // (#544) insert a second copy.
-                let by_identity = match &message.server.remote_id {
-                    Some(remote_id) => {
-                        find_by_remote_id(&transaction, message.mailbox_id, remote_id).await?
-                    }
-                    None => None,
-                };
+                let by_identity = message
+                    .server
+                    .remote_id
+                    .as_ref()
+                    .and_then(|r| by_remote_id.get(&(message.mailbox_id, r.as_str().to_owned())))
+                    .copied();
                 let existing = match (by_identity, message.server.uid, message.server.uid_validity)
                 {
                     (Some(id), _, _) => Some(id),
-                    (None, Some(uid), Some(validity)) => {
-                        find_by_generation_uid(
-                            &transaction,
-                            message.mailbox_id,
-                            Generation::new(validity.get()),
-                            uid,
-                        )
-                        .await?
-                    }
+                    (None, Some(uid), Some(validity)) => by_gen_uid
+                        .get(&(message.mailbox_id, validity.get(), uid.get()))
+                        .copied(),
                     _ => None,
                 };
                 // Last, for a row with no server coordinates: the copy this client wrote before the
                 // server named it (#942). After both server-identity routes, so a message the
                 // server can place is never resolved by `Message-ID`.
                 let existing = match (existing, &message.rfc_message_id) {
-                    (None, Some(rfc)) => {
-                        find_awaiting_identity(
-                            &transaction,
-                            message.account_id,
-                            message.mailbox_id,
-                            rfc,
-                        )
-                        .await?
-                    }
+                    (None, Some(rfc)) => awaiting_rfc
+                        .get_mut(&(message.account_id, message.mailbox_id, rfc.folded()))
+                        .and_then(VecDeque::pop_front),
                     // No `Message-ID`: a server that answered the move without a `COPYUID` (#1994).
                     (None, None) => {
                         find_awaiting_headerless(
@@ -638,20 +666,40 @@ impl<'a> MessageRepository<'a> {
                         // means this sync has nothing to say, not that the server says none (#780).
                         // A set a sync supplies wins.
                         if message.labels.is_empty() {
-                            message.labels = read_labels(&transaction, id).await?;
+                            if let Some(labels) = labels_by_id.get(&id) {
+                                message.labels.clone_from(labels);
+                            } else {
+                                message.labels = read_labels(&transaction, id).await?;
+                            }
                             if !message.labels.is_empty() {
                                 report.labels_preserved += 1;
                             }
                         }
                         write_update(&transaction, message).await?;
+                        labels_by_id.insert(id, message.labels.clone());
                         report.updated += 1;
                     }
                     None => {
                         message.id = insert(&transaction, message).await?;
                         write_children(&transaction, message).await?;
+                        if !message.labels.is_empty() {
+                            labels_by_id.insert(message.id, message.labels.clone());
+                        }
                         report.inserted += 1;
                         report.inserted_ids.push(message.id);
                     }
+                }
+                // Keep intra-batch duplicates consistent with sequential lookups.
+                if let Some(remote_id) = &message.server.remote_id {
+                    by_remote_id.insert(
+                        (message.mailbox_id, remote_id.as_str().to_owned()),
+                        message.id,
+                    );
+                }
+                if let (Some(uid), Some(validity)) =
+                    (message.server.uid, message.server.uid_validity)
+                {
+                    by_gen_uid.insert((message.mailbox_id, validity.get(), uid.get()), message.id);
                 }
                 // Another machine's filing, carried on the message (#2076); no statement unless the
                 // flags carry a reason's keyword.
@@ -1394,6 +1442,50 @@ impl<'a> MessageRepository<'a> {
         .await
     }
 
+    /// Batched form of [`MessageRepository::body`]: one statement per [`ID_CHUNK`] messages.
+    pub async fn bodies(&self, ids: &[MessageId]) -> Result<HashMap<MessageId, StoredBody>> {
+        let mut out = HashMap::with_capacity(ids.len());
+        if ids.is_empty() {
+            return Ok(out);
+        }
+        for chunk in ids.chunks(ID_CHUNK) {
+            let placeholders = placeholders(chunk.len(), 1);
+            let sql = format!(
+                "SELECT messages.id, message_contents.body_text, message_contents.body_html,
+                        message_contents.body_headers, message_contents.body_headers_truncated,
+                        message_contents.body_encoding_problems
+                   FROM messages JOIN message_contents ON message_contents.id = messages.content_id
+                  WHERE messages.id IN ({placeholders})"
+            );
+            let mut statement = sql::statement(self.connection, &sql).await?;
+            let rows = sql::mapped(
+                &mut statement,
+                chunk.iter().map(|id| id.get()).collect::<Vec<_>>(),
+                |row| {
+                    crate::store::BODY_LOADS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let id = MessageId::new(row.col(0)?);
+                    let text: Option<Vec<u8>> = row.col(1)?;
+                    let html: Option<Vec<u8>> = row.col(2)?;
+                    Ok((
+                        id,
+                        StoredBody {
+                            text: text.map(crate::body_codec::unpack),
+                            html: html.map(crate::body_codec::unpack),
+                            headers: row.col(3)?,
+                            headers_truncated: row.col(4)?,
+                            encoding_problems: row.col(5)?,
+                        },
+                    ))
+                },
+            )
+            .await?;
+            for (id, body) in rows {
+                out.insert(id, body);
+            }
+        }
+        Ok(out)
+    }
+
     /// Not on [`get`](Self::get): the block is part of the body (written by
     /// [`set_body`](Self::set_body) in the same statement), and every list row and reading-pane
     /// open would pay a decompression and a parse for a field only the indexer and `header:` want.
@@ -2058,24 +2150,42 @@ impl<'a> MessageRepository<'a> {
     }
 
     /// The only messages [`crate::repository::ThreadingRepository::reconsider`] can have a better
-    /// answer for later: one naming an ancestor already found it or is waiting to. And only those
-    /// whose subject reads as a reply, filtered from two columns rather than loading every
-    /// newsletter.
+    /// answer for later: one naming an ancestor already found it or is waiting to. Bounded and
+    /// pre-filtered in SQL by reply-prefix shape so a large archive never loads into memory.
     pub async fn subject_only_orphans(&self, mailbox_id: MailboxId) -> Result<Vec<MessageId>> {
+        const SUBJECT_ORPHAN_LIMIT: i64 = 1000;
         let mut statement = sql::statement(
             self.connection,
             "SELECT id, subject FROM messages
               WHERE mailbox_id = ?1
                 AND thread_id IS NOT NULL
                 AND in_reply_to IS NULL
-                AND reference_ids = ''",
+                AND reference_ids = ''
+                AND subject IS NOT NULL
+                AND instr(subject, ':') > 0
+                AND (
+                    lower(ltrim(subject, ?2)) LIKE 're%'
+                 OR lower(ltrim(subject, ?2)) LIKE 'fw%'
+                 OR lower(ltrim(subject, ?2)) LIKE 'aw%'
+                 OR lower(ltrim(subject, ?2)) LIKE 'sv%'
+                 OR lower(ltrim(subject, ?2)) LIKE 'vs%'
+                 OR lower(ltrim(subject, ?2)) LIKE 'antw%'
+                 OR lower(ltrim(subject, ?2)) LIKE 'odp%'
+                 OR lower(ltrim(subject, ?2)) LIKE 'rif%'
+                 OR lower(ltrim(subject, ?2)) LIKE 'enc%'
+                 OR lower(ltrim(subject, ?2)) LIKE 'tr%'
+                 OR ltrim(subject, ?2) LIKE '[%'
+                )
+              ORDER BY sort_at DESC, id DESC
+              LIMIT ?3",
         )
         .await?;
-        let rows: Vec<(i64, Option<String>)> =
-            sql::mapped(&mut statement, [mailbox_id.get()], |row| {
-                Ok((row.col(0)?, row.col(1)?))
-            })
-            .await?;
+        let rows: Vec<(i64, Option<String>)> = sql::mapped(
+            &mut statement,
+            bind![mailbox_id.get(), " \t\r\n", SUBJECT_ORPHAN_LIMIT],
+            |row| Ok((row.col(0)?, row.col(1)?)),
+        )
+        .await?;
         Ok(rows
             .into_iter()
             .filter(|(_, subject)| {
@@ -2662,23 +2772,91 @@ async fn write_children(connection: &Connection, message: &mut Message) -> Resul
     Ok(())
 }
 
-async fn find_by_remote_id(
+async fn find_by_remote_id_batch(
     connection: &Connection,
-    mailbox_id: MailboxId,
-    remote_id: &RemoteId,
-) -> Result<Option<MessageId>> {
-    // Cached: once per message on every batch a sync pass writes (#728).
-    let mut statement = sql::statement(
-        connection,
-        "SELECT id FROM messages WHERE mailbox_id = ?1 AND remote_id = ?2",
-    )
-    .await?;
-    crate::sql::first_of(
-        &mut statement,
-        bind![mailbox_id.get(), remote_id.as_str()],
-        |row| Ok(MessageId::new(row.col(0)?)),
-    )
-    .await
+    batch: &[Message],
+) -> Result<HashMap<(MailboxId, String), MessageId>> {
+    let mut by_mailbox: BTreeMap<MailboxId, BTreeSet<&str>> = BTreeMap::new();
+    for message in batch {
+        if let Some(remote_id) = &message.server.remote_id {
+            by_mailbox
+                .entry(message.mailbox_id)
+                .or_default()
+                .insert(remote_id.as_str());
+        }
+    }
+    let mut out = HashMap::new();
+    for (mailbox_id, remote_ids) in by_mailbox {
+        let list: Vec<&str> = remote_ids.into_iter().collect();
+        for chunk in list.chunks(ID_LOOKUP_CHUNK) {
+            let placeholders = placeholders(chunk.len(), 2);
+            let sql = format!(
+                "SELECT remote_id, id FROM messages
+                  WHERE mailbox_id = ?1 AND remote_id IN ({placeholders})"
+            );
+            let mut arguments = Vec::with_capacity(chunk.len() + 1);
+            arguments.push(turso::Value::Integer(mailbox_id.get()));
+            arguments.extend(chunk.iter().map(|id| turso::Value::Text((*id).to_owned())));
+            let mut statement = sql::statement(connection, &sql).await?;
+            let rows = sql::mapped(&mut statement, arguments, |row| {
+                Ok((row.col::<String>(0)?, MessageId::new(row.col(1)?)))
+            })
+            .await?;
+            for (remote_id, id) in rows {
+                out.insert((mailbox_id, remote_id), id);
+            }
+        }
+    }
+    Ok(out)
+}
+
+async fn find_by_generation_uid_batch(
+    connection: &Connection,
+    batch: &[Message],
+    by_remote_id: &HashMap<(MailboxId, String), MessageId>,
+) -> Result<HashMap<(MailboxId, u32, u32), MessageId>> {
+    let mut by_key: BTreeMap<(MailboxId, u32), BTreeSet<u32>> = BTreeMap::new();
+    for message in batch {
+        if message.server.remote_id.as_ref().is_some_and(|r| {
+            by_remote_id.contains_key(&(message.mailbox_id, r.as_str().to_owned()))
+        }) {
+            continue;
+        }
+        if let (Some(uid), Some(validity)) = (message.server.uid, message.server.uid_validity) {
+            by_key
+                .entry((message.mailbox_id, validity.get()))
+                .or_default()
+                .insert(uid.get());
+        }
+    }
+    let mut out = HashMap::new();
+    for ((mailbox_id, validity), uids) in by_key {
+        let list: Vec<u32> = uids.into_iter().collect();
+        for chunk in list.chunks(ID_LOOKUP_CHUNK) {
+            let placeholders = placeholders(chunk.len(), 3);
+            let sql = format!(
+                "SELECT uid, id FROM messages
+                  WHERE mailbox_id = ?1 AND uid_validity = ?2 AND uid IN ({placeholders})"
+            );
+            let mut arguments = Vec::with_capacity(chunk.len() + 2);
+            arguments.push(turso::Value::Integer(mailbox_id.get()));
+            arguments.push(turso::Value::Integer(i64::from(validity)));
+            arguments.extend(
+                chunk
+                    .iter()
+                    .map(|uid| turso::Value::Integer(i64::from(*uid))),
+            );
+            let mut statement = sql::statement(connection, &sql).await?;
+            let rows = sql::mapped(&mut statement, arguments, |row| {
+                Ok((row.col::<i64>(0)? as u32, MessageId::new(row.col(1)?)))
+            })
+            .await?;
+            for (uid, id) in rows {
+                out.insert((mailbox_id, validity, uid), id);
+            }
+        }
+    }
+    Ok(out)
 }
 
 const ID_LOOKUP_CHUNK: usize = 500;
@@ -2944,6 +3122,40 @@ async fn read_labels(connection: &Connection, id: MessageId) -> Result<Vec<Label
     .await
 }
 
+async fn read_labels_batch(
+    connection: &Connection,
+    ids: &[MessageId],
+) -> Result<HashMap<MessageId, Vec<LabelId>>> {
+    let mut out: HashMap<MessageId, Vec<LabelId>> = HashMap::with_capacity(ids.len());
+    if ids.is_empty() {
+        return Ok(out);
+    }
+    let unique: BTreeSet<MessageId> = ids.iter().copied().collect();
+    for id in &unique {
+        out.insert(*id, Vec::new());
+    }
+    let list: Vec<MessageId> = unique.into_iter().collect();
+    for chunk in list.chunks(ID_LOOKUP_CHUNK) {
+        let placeholders = placeholders(chunk.len(), 1);
+        let sql = format!(
+            "SELECT message_id, label_id FROM message_labels
+              WHERE message_id IN ({placeholders})
+              ORDER BY message_id, label_id"
+        );
+        let mut statement = sql::statement(connection, &sql).await?;
+        let rows = sql::mapped(
+            &mut statement,
+            chunk.iter().map(|id| id.get()).collect::<Vec<_>>(),
+            |row| Ok((MessageId::new(row.col(0)?), LabelId::new(row.col(1)?))),
+        )
+        .await?;
+        for (message_id, label_id) in rows {
+            out.entry(message_id).or_default().push(label_id);
+        }
+    }
+    Ok(out)
+}
+
 /// `seen` and `flagged` are SQL expressions so a bulk write can substitute the value it sets for
 /// the one the column still holds; see [`MessageRepository::set_flag_on_set`].
 fn flags_expression(seen: &str, flagged: &str) -> String {
@@ -2993,33 +3205,64 @@ async fn own_draft_copies(connection: &Connection) -> Result<BTreeSet<(MailboxId
 /// Narrow on purpose: a row that carries an identity is a different message sharing a `Message-ID`
 /// (a mailing list's copy of one's own post), and collapsing them would lose one.
 ///
-/// One indexed seek per message that missed both identity routes, not a scan per batch (the scan
-/// cost an hour of CPU on a first sync); no partial index can help, as this planner will not read
-/// through one (ADR 0017).
-///
-/// Compared against the folded key, binary, because `COLLATE NOCASE` would make the index unusable:
-/// [`row_values`] stores a row with no server identity folded ([`RfcMessageId::folded`]).
-async fn find_awaiting_identity(
+async fn find_awaiting_identity_batch(
     connection: &Connection,
-    account_id: AccountId,
-    mailbox_id: MailboxId,
-    rfc: &RfcMessageId,
-) -> Result<Option<MessageId>> {
-    let mut statement = sql::statement(
-        connection,
-        "SELECT id FROM messages
-          WHERE account_id = ?1 AND rfc_message_id = ?2 AND mailbox_id = ?3
-            AND remote_id IS NULL
-            AND uid IS NULL
-            AND deleted_locally = 0",
-    )
-    .await?;
-    crate::sql::first_of(
-        &mut statement,
-        bind![account_id.get(), rfc.folded(), mailbox_id.get()],
-        |row| Ok(MessageId::new(row.col(0)?)),
-    )
-    .await
+    batch: &[Message],
+    by_remote_id: &HashMap<(MailboxId, String), MessageId>,
+    by_gen_uid: &HashMap<(MailboxId, u32, u32), MessageId>,
+) -> Result<HashMap<(AccountId, MailboxId, String), VecDeque<MessageId>>> {
+    let mut by_scope: BTreeMap<(AccountId, MailboxId), BTreeSet<String>> = BTreeMap::new();
+    for message in batch {
+        if message.server.remote_id.as_ref().is_some_and(|r| {
+            by_remote_id.contains_key(&(message.mailbox_id, r.as_str().to_owned()))
+        }) {
+            continue;
+        }
+        if let (Some(uid), Some(validity)) = (message.server.uid, message.server.uid_validity)
+            && by_gen_uid.contains_key(&(message.mailbox_id, validity.get(), uid.get()))
+        {
+            continue;
+        }
+        if let Some(rfc) = &message.rfc_message_id {
+            by_scope
+                .entry((message.account_id, message.mailbox_id))
+                .or_default()
+                .insert(rfc.folded());
+        }
+    }
+    let mut out: HashMap<(AccountId, MailboxId, String), VecDeque<MessageId>> = HashMap::new();
+    for ((account_id, mailbox_id), rfcs) in by_scope {
+        let list: Vec<String> = rfcs.into_iter().collect();
+        for chunk in list.chunks(ID_LOOKUP_CHUNK) {
+            let placeholders = placeholders(chunk.len(), 3);
+            // Compared against the folded key, binary, so `idx_messages_rfc_message_id` stays
+            // usable (see `row_values`).
+            let sql = format!(
+                "SELECT rfc_message_id, id FROM messages
+                  WHERE account_id = ?1 AND mailbox_id = ?2
+                    AND rfc_message_id IN ({placeholders})
+                    AND remote_id IS NULL
+                    AND uid IS NULL
+                    AND deleted_locally = 0
+                  ORDER BY id"
+            );
+            let mut arguments = Vec::with_capacity(chunk.len() + 2);
+            arguments.push(turso::Value::Integer(account_id.get()));
+            arguments.push(turso::Value::Integer(mailbox_id.get()));
+            arguments.extend(chunk.iter().map(|rfc| turso::Value::Text(rfc.clone())));
+            let mut statement = sql::statement(connection, &sql).await?;
+            let rows = sql::mapped(&mut statement, arguments, |row| {
+                Ok((row.col::<String>(0)?, MessageId::new(row.col(1)?)))
+            })
+            .await?;
+            for (rfc, id) in rows {
+                out.entry((account_id, mailbox_id, rfc))
+                    .or_default()
+                    .push_back(id);
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// The header-less twin of [`find_awaiting_identity`] (#1994): matched on the internal date and
