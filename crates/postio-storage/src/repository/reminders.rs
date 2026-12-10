@@ -136,27 +136,36 @@ impl<'a> ReminderRepository<'a> {
     }
 
     /// One statement, a seek per standing reminder on the message's primary key; only mail the
-    /// account itself sent.
+    /// account itself sent whose wait has elapsed.
     pub async fn waiting(&self, limit: u32) -> Result<Vec<postio_model::today::FollowUp>> {
+        self.waiting_due(postio_model::clock::now().timestamp(), limit)
+            .await
+    }
+
+    /// Standing reminders on mail the account itself sent that have fired or reached `due_at`.
+    pub async fn waiting_due(
+        &self,
+        now: jiff::Timestamp,
+        limit: u32,
+    ) -> Result<Vec<postio_model::today::FollowUp>> {
         sql::all(
             self.connection,
-            &format!(
-                "SELECT r.anchor_message_id, r.thread_id, m.subject,
-                        coalesce(t.name, a.address, ''), m.received_at
-                   FROM reminders r
-                   JOIN messages m ON m.id = r.anchor_message_id AND m.deleted_locally = 0
-                   JOIN accounts own ON own.id = m.account_id
-                   JOIN recipients sender
-                     ON sender.message_id = m.id AND sender.kind = 'from' AND sender.position = 0
-                   JOIN addresses sent_by
-                     ON sent_by.id = sender.address_id AND sent_by.address = own.address COLLATE NOCASE
-                   LEFT JOIN recipients t
-                     ON t.message_id = m.id AND t.kind = 'to' AND t.position = 0
-                   LEFT JOIN addresses a ON a.id = t.address_id
-                  WHERE r.cancelled_at IS NULL AND r.settled_at IS NULL
-                  ORDER BY m.received_at, r.id LIMIT {limit}"
-            ),
-            (),
+            "SELECT r.anchor_message_id, r.thread_id, m.subject,
+                    coalesce(t.name, a.address, ''), m.received_at
+               FROM reminders r
+               JOIN messages m ON m.id = r.anchor_message_id AND m.deleted_locally = 0
+               JOIN accounts own ON own.id = m.account_id
+               JOIN recipients sender
+                 ON sender.message_id = m.id AND sender.kind = 'from' AND sender.position = 0
+               JOIN addresses sent_by
+                 ON sent_by.id = sender.address_id AND sent_by.address = own.address COLLATE NOCASE
+               LEFT JOIN recipients t
+                 ON t.message_id = m.id AND t.kind = 'to' AND t.position = 0
+               LEFT JOIN addresses a ON a.id = t.address_id
+              WHERE r.cancelled_at IS NULL AND r.settled_at IS NULL
+                AND (r.fired_at IS NOT NULL OR r.due_at <= ?1)
+              ORDER BY m.received_at, r.id LIMIT ?2",
+            bind![to_millis(now), i64::from(limit)],
             |row| {
                 Ok(postio_model::today::FollowUp {
                     message: MessageId::new(row.col(0)?),

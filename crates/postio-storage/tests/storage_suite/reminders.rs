@@ -353,21 +353,62 @@ async fn the_replies_still_awaited_are_the_standing_reminders_oldest_first_with_
     }
     reminders.clear(sent[0].1).await.expect("cleared");
     assert!(
-        reminders.waiting(10).await.expect("a read").len() == 1,
+        reminders
+            .waiting_due(at(100), 10)
+            .await
+            .expect("a read")
+            .len()
+            == 1,
         "a cleared one is no longer awaited"
     );
-    reminders
+    let venue_reminder = reminders
         .set(sent[0].1, sent[0].0, at(80), at(4))
         .await
         .expect("set again");
 
-    let waiting = reminders.waiting(10).await.expect("a read");
+    assert!(
+        reminders
+            .waiting_due(at(10), 10)
+            .await
+            .expect("a read")
+            .is_empty(),
+        "newly sent mail whose wait has not elapsed is not awaited yet"
+    );
+    assert_eq!(
+        reminders
+            .waiting_due(at(73), 10)
+            .await
+            .expect("a read")
+            .len(),
+        1,
+        "only the reminder whose due time has passed appears"
+    );
+
+    let waiting = reminders.waiting_due(at(100), 10).await.expect("a read");
     let subjects: Vec<_> = waiting.iter().map(|row| row.subject.as_deref()).collect();
     assert_eq!(subjects, [Some("Budget"), Some("Venue")], "oldest first");
     assert_eq!(waiting[0].message, sent[1].0);
     assert_eq!(waiting[0].to, "Grace");
     assert_eq!(waiting[0].sent_at, at(1));
-    assert_eq!(reminders.waiting(1).await.expect("a read").len(), 1);
+    assert_eq!(
+        reminders
+            .waiting_due(at(100), 1)
+            .await
+            .expect("a read")
+            .len(),
+        1
+    );
+
+    reminders.fire(venue_reminder, at(5)).await.expect("fired");
+    let fired_early = reminders.waiting_due(at(10), 10).await.expect("a read");
+    assert_eq!(
+        fired_early
+            .iter()
+            .map(|row| row.subject.as_deref())
+            .collect::<Vec<_>>(),
+        [Some("Venue")],
+        "a fired reminder appears even before due_at"
+    );
 }
 
 #[tokio::test]
@@ -393,7 +434,11 @@ async fn a_reminder_on_mail_the_account_received_is_not_a_reply_awaited() {
     reminders.set(thread, id, at(80), at(2)).await.expect("set");
 
     assert!(
-        reminders.waiting(10).await.expect("a read").is_empty(),
+        reminders
+            .waiting_due(at(100), 10)
+            .await
+            .expect("a read")
+            .is_empty(),
         "nobody owes an answer to mail they received"
     );
 }

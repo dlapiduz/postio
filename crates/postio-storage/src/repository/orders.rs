@@ -12,8 +12,14 @@ use crate::store::Connection;
 const DAY_MILLIS: i64 = 24 * 60 * 60 * 1000;
 const NO_NEWS_MILLIS: i64 = 30 * DAY_MILLIS;
 
-const NEWEST_EVENT: &str = "SELECT message_id FROM order_events
-                       WHERE order_id = o.id ORDER BY sent_at DESC, message_id DESC LIMIT 1";
+const ON_THE_WAY: &str = "SELECT id, account_id, domain, number, dismissed_at,
+        latest_message_id, latest_status, latest_sent_at
+   FROM orders
+  WHERE dismissed_at IS NULL
+    AND latest_sent_at > ?3
+    AND latest_status NOT IN ('cancelled', 'returned')
+    AND (latest_status != 'delivered' OR latest_sent_at > ?1)
+  ORDER BY latest_sent_at DESC, id DESC LIMIT ?2";
 
 #[derive(Debug)]
 pub struct OrderRepository<'a> {
@@ -26,33 +32,90 @@ impl<'a> OrderRepository<'a> {
     }
 
     /// The message joins the order its sender and number name, else its thread's; recording a
-    /// message again replaces what it said and leaves it in its order.
+    /// message again replaces what it said and leaves it in its order, merging an unnumbered
+    /// order into the numbered one if body backfill later discovers its number.
     pub async fn record(&self, event: &OrderEvent) -> Result<OrderId> {
         let event = event.clone();
         sql::in_scope(self.connection, |transaction| async move {
-            let gathered = gather(&transaction, &event).await?;
             let key = event.number.as_ref().map(|number| number.key.clone());
-            let order = match gathered {
-                Some(order) => {
-                    if let Some(key) = &key {
-                        sql::execute(
+            let own = sql::first(
+                &transaction,
+                "SELECT o.id, o.number
+                   FROM order_events e
+                   JOIN orders o ON o.id = e.order_id
+                  WHERE e.message_id = ?1",
+                [event.message.get()],
+                |row| Ok((OrderId::new(row.col(0)?), row.opt_text(1)?)),
+            )
+            .await?;
+            let order = match own {
+                Some((own_id, own_number)) => {
+                    if own_number.is_none()
+                        && let Some(key) = &key
+                    {
+                        let existing = sql::first(
                             &transaction,
-                            "UPDATE orders SET number = ?2 WHERE id = ?1 AND number IS NULL",
-                            bind![order.get(), key.clone()],
+                            "SELECT id FROM orders
+                              WHERE account_id = ?1 AND domain = ?2 AND number = ?3 AND id != ?4
+                              ORDER BY id LIMIT 1",
+                            bind![
+                                event.account.get(),
+                                event.domain.clone(),
+                                key.clone(),
+                                own_id.get()
+                            ],
+                            |row| Ok(OrderId::new(row.col(0)?)),
                         )
                         .await?;
+                        if let Some(target) = existing {
+                            sql::execute(
+                                &transaction,
+                                "UPDATE order_events SET order_id = ?1 WHERE order_id = ?2",
+                                bind![target.get(), own_id.get()],
+                            )
+                            .await?;
+                            sql::execute(
+                                &transaction,
+                                "DELETE FROM orders WHERE id = ?1",
+                                [own_id.get()],
+                            )
+                            .await?;
+                            target
+                        } else {
+                            sql::execute(
+                                &transaction,
+                                "UPDATE orders SET number = ?2 WHERE id = ?1 AND number IS NULL",
+                                bind![own_id.get(), key.clone()],
+                            )
+                            .await?;
+                            own_id
+                        }
+                    } else {
+                        own_id
                     }
-                    order
                 }
-                None => {
-                    sql::execute(
-                        &transaction,
-                        "INSERT INTO orders (account_id, domain, number) VALUES (?1, ?2, ?3)",
-                        bind![event.account.get(), event.domain.clone(), key],
-                    )
-                    .await?;
-                    OrderId::new(transaction.last_insert_rowid())
-                }
+                None => match gather(&transaction, &event).await? {
+                    Some(order) => {
+                        if let Some(key) = &key {
+                            sql::execute(
+                                &transaction,
+                                "UPDATE orders SET number = ?2 WHERE id = ?1 AND number IS NULL",
+                                bind![order.get(), key.clone()],
+                            )
+                            .await?;
+                        }
+                        order
+                    }
+                    None => {
+                        sql::execute(
+                            &transaction,
+                            "INSERT INTO orders (account_id, domain, number) VALUES (?1, ?2, ?3)",
+                            bind![event.account.get(), event.domain.clone(), key],
+                        )
+                        .await?;
+                        OrderId::new(transaction.last_insert_rowid())
+                    }
+                },
             };
             let number = event.number.as_ref().map(|number| &number.at);
             sql::execute(
@@ -62,6 +125,7 @@ impl<'a> OrderRepository<'a> {
                       status_end, number_part, number_start, number_end)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
                  ON CONFLICT (message_id) DO UPDATE SET
+                     order_id = excluded.order_id,
                      status = excluded.status, sent_at = excluded.sent_at,
                      status_part = excluded.status_part, status_start = excluded.status_start,
                      status_end = excluded.status_end, number_part = excluded.number_part,
@@ -80,9 +144,14 @@ impl<'a> OrderRepository<'a> {
                 ],
             )
             .await?;
+            refresh_latest(&transaction, order).await?;
             Ok(order)
         })
         .await
+    }
+
+    pub fn explain_on_the_way() -> &'static str {
+        ON_THE_WAY
     }
 
     /// Newest first. An order is gone a day after its delivery message was sent, at once when
@@ -91,17 +160,7 @@ impl<'a> OrderRepository<'a> {
     pub async fn on_the_way(&self, now: jiff::Timestamp, limit: u32) -> Result<Vec<Order>> {
         sql::all(
             self.connection,
-            &format!(
-                "SELECT o.id, o.account_id, o.domain, o.number, o.dismissed_at,
-                        e.message_id, e.status, e.sent_at
-                   FROM orders o
-                   JOIN order_events e ON e.message_id = ({NEWEST_EVENT})
-                  WHERE o.dismissed_at IS NULL
-                    AND e.status NOT IN ('cancelled', 'returned')
-                    AND (e.status != 'delivered' OR e.sent_at > ?1)
-                    AND e.sent_at > ?3
-                  ORDER BY e.sent_at DESC, o.id DESC LIMIT ?2"
-            ),
+            Self::explain_on_the_way(),
             bind![
                 to_millis(now) - DAY_MILLIS,
                 i64::from(limit),
@@ -180,17 +239,31 @@ impl<'a> OrderRepository<'a> {
     }
 }
 
-async fn gather(connection: &Connection, event: &OrderEvent) -> Result<Option<OrderId>> {
-    let own = sql::first(
+async fn refresh_latest(connection: &Connection, order: OrderId) -> Result<()> {
+    let latest = sql::first(
         connection,
-        "SELECT order_id FROM order_events WHERE message_id = ?1",
-        [event.message.get()],
-        |row| Ok(OrderId::new(row.col(0)?)),
+        "SELECT message_id, status, sent_at FROM order_events
+          WHERE order_id = ?1 ORDER BY sent_at DESC, message_id DESC LIMIT 1",
+        [order.get()],
+        |row| Ok((row.int(0)?, row.text(1)?, row.int(2)?)),
     )
     .await?;
-    if own.is_some() {
-        return Ok(own);
-    }
+    let (message_id, status, sent_at) = match latest {
+        Some((message_id, status, sent_at)) => (Some(message_id), Some(status), Some(sent_at)),
+        None => (None, None, None),
+    };
+    sql::execute(
+        connection,
+        "UPDATE orders
+            SET latest_message_id = ?2, latest_status = ?3, latest_sent_at = ?4
+          WHERE id = ?1",
+        bind![order.get(), message_id, status, sent_at],
+    )
+    .await?;
+    Ok(())
+}
+
+async fn gather(connection: &Connection, event: &OrderEvent) -> Result<Option<OrderId>> {
     if let Some(number) = &event.number {
         let named = sql::first(
             connection,

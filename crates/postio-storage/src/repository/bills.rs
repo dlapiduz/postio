@@ -44,18 +44,20 @@ impl<'a> BillRepository<'a> {
     }
 
     /// Soonest due first. Unpaid until a later message from the same sender says it was paid, or
-    /// the person dismisses it.
-    pub async fn unpaid(&self, limit: u32) -> Result<Vec<Bill>> {
+    /// the person dismisses it; bills due before `oldest_due` are left out so years-old archive
+    /// mail does not crowd out current bills.
+    pub async fn unpaid(&self, oldest_due: jiff::civil::Date, limit: u32) -> Result<Vec<Bill>> {
         sql::all(
             self.connection,
             "SELECT b.message_id, b.account_id, b.domain, b.sent_at, b.due_on, b.kind
                FROM bill_events b
               WHERE b.kind = 'due' AND b.dismissed_at IS NULL
+                AND b.due_on >= ?1
                 AND NOT EXISTS (SELECT 1 FROM bill_events p
                                  WHERE p.account_id = b.account_id AND p.domain = b.domain
                                    AND p.kind = 'paid' AND p.sent_at > b.sent_at)
-              ORDER BY b.due_on ASC, b.message_id ASC LIMIT ?1",
-            [i64::from(limit)],
+              ORDER BY b.due_on ASC, b.message_id ASC LIMIT ?2",
+            bind![oldest_due.to_string(), i64::from(limit)],
             |row| {
                 let kind = row.text(5)?;
                 BillKind::from_name(&kind)

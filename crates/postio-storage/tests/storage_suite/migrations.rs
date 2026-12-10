@@ -203,3 +203,38 @@ async fn a_validation_code_arrives_with_its_check_time_and_pending_flag() {
     assert_eq!(user_moved.2, 1);
     assert_eq!(user_moved.3.as_deref(), Some("0"));
 }
+
+#[tokio::test]
+async fn existing_orders_backfill_their_latest_event_during_migration() {
+    let text = std::fs::read_to_string(format!("{SCHEMAS}/dca627a9.sql")).expect("the v0.9.0 head");
+    let seed = format!(
+        "{HELD}\n\
+         INSERT INTO mailboxes (id, account_id, name, path, role)
+              VALUES (1, 7, 'INBOX', 'INBOX', 'inbox');
+         INSERT INTO messages (id, account_id, mailbox_id, received_at, sort_at, body_state)
+              VALUES (10, 7, 1, 1780000000000, 1780000000000, 'full'),
+                     (11, 7, 1, 1780050000000, 1780050000000, 'full');
+         INSERT INTO orders (id, account_id, domain, number)
+              VALUES (3, 7, 'harbor.example.test', '100482');
+         INSERT INTO order_events (message_id, order_id, status, sent_at, status_part, status_start, status_end)
+              VALUES (10, 3, 'ordered', 1780000000000, 'subject', 0, 5),
+                     (11, 3, 'shipped', 1780050000000, 'subject', 0, 5);"
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("postio.db");
+    Store::create_at_schema(&path, &test_support::key(), &text, &seed)
+        .await
+        .expect("seeded store");
+    let store = Store::open(&path, &test_support::key())
+        .await
+        .expect("migrates");
+    let connection = store.connect().await.expect("checkout");
+    let now = jiff::Timestamp::from_millisecond(1_780_060_000_000).unwrap();
+    let active = postio_storage::repository::OrderRepository::new(&connection)
+        .on_the_way(now, 10)
+        .await
+        .expect("on_the_way");
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].latest, postio_model::MessageId::new(11));
+    assert_eq!(active[0].status, postio_model::OrderStatus::Shipped);
+}
