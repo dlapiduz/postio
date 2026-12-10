@@ -12,7 +12,7 @@ pub use search::{search_demo, store_search_blobs};
 pub use threads::{Arrival, deliver_harbor_reply, store_threads_blobs, threads_demo};
 pub use today::{
     AWAY_SINCE, await_a_reply, away_since_the_new_year, nothing_awaited, record_a_bill,
-    scripted_statements,
+    scripted_statements, seed_orders_and_flight,
 };
 
 /// The bases decide what mail the store holds; the rest add one thing to the small inbox.

@@ -23,11 +23,48 @@ pub fn strip(frame: &mut Frame, area: Rect, theme: &Theme) {
 pub fn body(frame: &mut Frame, area: Rect, screen: &TodayScreen, theme: &Theme, hits: &mut Hits) {
     let width = usize::from(area.width);
     let mut lines: Vec<(Line<'static>, bool, Option<usize>)> = Vec::new();
-    let mut place = 0;
-    for part in &screen.parts {
+    if !screen.header.date_line.is_empty() {
+        let mut head = format!(" {}", screen.header.date_line);
+        if !screen.header.summary.is_empty() {
+            head.push_str("  \u{b7}  ");
+            head.push_str(&screen.header.summary);
+        }
         lines.push((
             Line::styled(
-                format!(" {}", part.kind.title()),
+                fit(SafeText::new(&head).as_str(), width),
+                theme.style(Role::Text).add_modifier(Modifier::BOLD),
+            ),
+            false,
+            None,
+        ));
+    }
+    if !screen.header.glance.is_empty() {
+        let chips: Vec<&str> = screen
+            .header
+            .glance
+            .iter()
+            .map(|chip| chip.label.as_str())
+            .collect();
+        let glance = format!(" {}", chips.join("  \u{b7}  "));
+        lines.push((
+            Line::styled(
+                fit(SafeText::new(&glance).as_str(), width),
+                theme.style(Role::Dim),
+            ),
+            false,
+            None,
+        ));
+    }
+    let mut place = 0;
+    for part in &screen.parts {
+        let heading = if part.subtitle.is_empty() {
+            format!(" {}", part.kind.title())
+        } else {
+            format!(" {}  ({})", part.kind.title(), part.subtitle)
+        };
+        lines.push((
+            Line::styled(
+                fit(SafeText::new(&heading).as_str(), width),
                 theme.style(Role::Text).add_modifier(Modifier::BOLD),
             ),
             false,
@@ -49,10 +86,29 @@ pub fn body(frame: &mut Frame, area: Rect, screen: &TodayScreen, theme: &Theme, 
         }
         for row in &part.rows {
             let detail = row.detail_line();
-            let text = match &row.why {
-                Some(why) => format!("   {}  {detail} \u{b7} {why}", row.title),
-                None => format!("   {}  {detail}", row.title),
-            };
+            let mut text = format!("   {}", row.title);
+            if let Some(progress) = row.progress.filter(|&stage| stage >= 1) {
+                let filled = usize::from(progress.min(4));
+                let empty = 4 - filled;
+                text.push_str(&format!(
+                    "  [{}{}]",
+                    "\u{25cf}".repeat(filled),
+                    "\u{25cb}".repeat(empty)
+                ));
+            }
+            if !detail.is_empty() {
+                text.push_str("  ");
+                text.push_str(&detail);
+            }
+            if !row.meta.is_empty() && !detail.contains(&row.meta) && !row.title.contains(&row.meta)
+            {
+                text.push_str(" \u{b7} ");
+                text.push_str(&row.meta);
+            }
+            if let Some(why) = &row.why {
+                text.push_str(" \u{b7} ");
+                text.push_str(why);
+            }
             let text = fit(SafeText::new(&text).as_str(), width);
             let role = if row.cursor {
                 Role::Selection

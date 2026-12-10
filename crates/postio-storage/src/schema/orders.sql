@@ -7,7 +7,8 @@ CREATE TABLE orders (
     dismissed_at      INTEGER,
     latest_message_id INTEGER,
     latest_status     TEXT,
-    latest_sent_at    INTEGER
+    latest_sent_at    INTEGER,
+    latest_arrival    TEXT
 );
 CREATE INDEX idx_orders_number ON orders (account_id, domain, number);
 -- Whole index leading with dismissed_at because Turso's planner does not read partial indexes.
@@ -24,7 +25,8 @@ CREATE TABLE order_events (
     status_end    INTEGER NOT NULL,
     number_part   TEXT    CHECK (number_part IN ('subject', 'text')),
     number_start  INTEGER,
-    number_end    INTEGER
+    number_end    INTEGER,
+    arrival       TEXT
 );
 CREATE INDEX idx_order_events_latest ON order_events (order_id, sent_at DESC, message_id DESC);
 CREATE TRIGGER trg_orders_latest_before_message_delete BEFORE DELETE ON messages
@@ -37,6 +39,9 @@ BEGIN
                              WHERE e.order_id = orders.id AND e.message_id != OLD.id
                              ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1),
            latest_sent_at = (SELECT e.sent_at FROM order_events e
+                              WHERE e.order_id = orders.id AND e.message_id != OLD.id
+                              ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1),
+           latest_arrival = (SELECT e.arrival FROM order_events e
                               WHERE e.order_id = orders.id AND e.message_id != OLD.id
                               ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1)
      WHERE id = (SELECT order_id FROM order_events WHERE message_id = OLD.id);

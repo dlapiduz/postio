@@ -2518,6 +2518,7 @@ fn drawing_today_connects_to_nothing_whatever_the_mail_links_to() {
                     span: 17..24,
                 },
                 number: None,
+                arrival: None,
             })
             .await
             .expect("an order");
@@ -2641,6 +2642,7 @@ fn a_shipped_order(world: &World) -> (postio_model::OrderId, postio_model::Messa
                     span: 17..24,
                 },
                 number: None,
+                arrival: None,
             })
             .await
             .expect("an order")
@@ -3660,4 +3662,30 @@ fn the_mac_s_model_is_handed_the_picture_only_if_it_says_it_takes_one() {
         assert_eq!(said.as_deref(), expected);
         assert_eq!(system.asks().len(), usize::from(sees));
     }
+}
+
+#[test]
+fn coming_up_finds_a_flight_by_rules_even_without_a_model() {
+    let world = World::new();
+    let flight_mail = letter_from_tove(
+        &world,
+        saturday_noon(),
+        "Boarding pass for Flight AA 142 JFK to SFO on 28 September 2026 at 08:15 AM. Terminal 4, Gate B12.",
+        |message| {
+            message.subject = Some("Boarding pass: Flight AA 142 JFK to SFO".to_owned());
+        },
+    );
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let found = world
+        .rt
+        .block_on(client.coming_up(saturday_noon()))
+        .expect("coming_up read");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].message, flight_mail);
+    assert_eq!(found[0].kind, postio_model::today::ComingKind::Flight);
+    assert!(found[0].title.contains("AA 142"), "{:?}", found[0]);
+    assert!(found[0].title.contains("JFK"), "{:?}", found[0]);
 }

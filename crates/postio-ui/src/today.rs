@@ -2,7 +2,7 @@ use jiff::tz::TimeZone;
 use postio_model::calendar::AgendaEntry;
 use postio_model::ids::{EventId, MessageId};
 use postio_model::listing::MarkerKind;
-use postio_model::today::{ComingUp, FollowUp, NeedsYou};
+use postio_model::today::{ComingKind, ComingUp, FollowUp, NeedsYou};
 use postio_model::{Bill, Order, OrderId, OrderStatus};
 
 use crate::times;
@@ -26,6 +26,53 @@ pub enum PartKind {
     ComingUp,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartColumn {
+    /// Schedule, flights/travel, packages, and bills — the day's logistics.
+    Primary,
+    /// Mail waiting on you, replies awaited, and the catch-up brief.
+    Secondary,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BadgeTone {
+    Neutral,
+    Accent,
+    Success,
+    Warning,
+    Danger,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowBadge {
+    pub label: String,
+    pub tone: BadgeTone,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GlanceKind {
+    Calendar,
+    Flight,
+    Package,
+    Bill,
+    NeedsYou,
+    FollowUp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlanceChip {
+    pub kind: GlanceKind,
+    pub label: String,
+    pub tone: BadgeTone,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TodayHeader {
+    pub date_line: String,
+    pub summary: String,
+    pub glance: Vec<GlanceChip>,
+}
+
 impl PartKind {
     pub fn title(self) -> &'static str {
         match self {
@@ -36,6 +83,15 @@ impl PartKind {
             PartKind::BillsDue => "Bills due",
             PartKind::FollowUps => "Follow-ups",
             PartKind::ComingUp => "Coming up",
+        }
+    }
+
+    pub fn column(self) -> PartColumn {
+        match self {
+            PartKind::Calendar | PartKind::ComingUp | PartKind::OnTheWay | PartKind::BillsDue => {
+                PartColumn::Primary
+            }
+            PartKind::NeedsYou | PartKind::FollowUps | PartKind::CatchUp => PartColumn::Secondary,
         }
     }
 }
@@ -63,6 +119,13 @@ pub struct TodayRow {
     pub mark: String,
     pub why: Option<String>,
     pub cursor: bool,
+    pub badge: Option<RowBadge>,
+    /// Right-aligned compact metadata (time span, order number, bill amount).
+    pub meta: String,
+    /// Optional hex colour for calendar dots.
+    pub accent_color: Option<String>,
+    /// Delivery stage 1..=4 for packages (`Ordered` -> `Delivered`).
+    pub progress: Option<u8>,
 }
 
 impl TodayRow {
@@ -76,17 +139,26 @@ impl TodayRow {
     }
 
     pub fn accessible(&self) -> String {
-        format!(
-            "{}, {}",
-            self.title,
-            self.why.clone().unwrap_or_else(|| self.detail_line())
-        )
+        let mut parts = vec![self.title.clone()];
+        if let Some(badge) = &self.badge
+            && !self.detail_line().contains(&badge.label)
+        {
+            parts.push(badge.label.clone());
+        }
+        parts.push(self.why.clone().unwrap_or_else(|| self.detail_line()));
+        if !self.meta.is_empty() && !self.detail.contains(&self.meta) {
+            parts.push(self.meta.clone());
+        }
+        parts.join(", ")
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayPart {
     pub kind: PartKind,
+    pub column: PartColumn,
+    /// Compact count or status shown beside the heading.
+    pub subtitle: String,
     /// A line under the heading; empty on every part but the brief's.
     pub note: String,
     pub rows: Vec<TodayRow>,
@@ -95,12 +167,21 @@ pub struct TodayPart {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayScreen {
+    pub header: TodayHeader,
     pub parts: Vec<TodayPart>,
     pub loaded: bool,
     pub footer: Vec<crate::hints::Hint>,
 }
 
 pub fn footer(keymap: &postio_core::Keymap, on: Option<&RowKey>) -> Vec<crate::hints::Hint> {
+    footer_for(keymap, on, false)
+}
+
+pub fn footer_for(
+    keymap: &postio_core::Keymap,
+    on: Option<&RowKey>,
+    event_needs_rsvp: bool,
+) -> Vec<crate::hints::Hint> {
     use crate::hints::{hint, pair};
     use postio_core::CommandId;
     let message_verbs = matches!(on, Some(RowKey::Message(_)));
@@ -130,6 +211,8 @@ pub fn footer(keymap: &postio_core::Keymap, on: Option<&RowKey>) -> Vec<crate::h
                 "open"
             },
         ),
+        hint(keymap, CommandId::AcceptInvite, "accept").filter(|_| event_needs_rsvp),
+        hint(keymap, CommandId::DeclineInvite, "decline").filter(|_| event_needs_rsvp),
         hint(keymap, CommandId::Reply, "reply").filter(|_| message_verbs),
         done_hint,
         hint(keymap, CommandId::Snooze, "snooze").filter(|_| message_verbs),
@@ -220,13 +303,17 @@ pub fn row_count(
 }
 
 pub fn screen(inputs: &Inputs) -> TodayScreen {
+    let shown_events = todays_events(inputs.events, inputs.now, inputs.zone);
+    let shown_coming = coming_up(inputs.coming, inputs.now);
+    let header = build_header(inputs, &shown_events, &shown_coming);
+
     let mut needs = needs_rows(inputs.needs, inputs.whys, inputs.now, inputs.zone);
-    let mut events = event_rows(inputs.events, inputs.now, inputs.zone);
+    let mut events = event_rows_from(&shown_events, inputs.now, inputs.zone);
     let mut on_the_way = order_rows(inputs.orders, inputs.readings);
     let mut brief = inputs.brief.map(brief_rows).unwrap_or_default();
     let mut owed = bill_rows(inputs.bills, inputs.now, inputs.zone);
     let mut waiting = follow_up_rows(inputs.follow_ups, inputs.now, inputs.zone);
-    let mut ahead = coming_rows(inputs.coming, inputs.now, inputs.zone);
+    let mut ahead = coming_rows_from(&shown_coming, inputs.now, inputs.zone);
     if let Some(at) = inputs.cursor {
         for (place, row) in brief
             .iter_mut()
@@ -243,8 +330,11 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
     }
     let mut parts = Vec::new();
     if let Some(shown) = inputs.brief.filter(|brief| !brief.lines.is_empty()) {
+        let count = shown.lines.len();
         parts.push(TodayPart {
             kind: PartKind::CatchUp,
+            column: PartKind::CatchUp.column(),
+            subtitle: plural(count, "update", "updates"),
             note: shown.title.clone(),
             rows: brief,
             empty: "",
@@ -253,20 +343,47 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
     parts.extend([
         TodayPart {
             kind: PartKind::NeedsYou,
+            column: PartKind::NeedsYou.column(),
+            subtitle: if inputs.needs.is_empty() {
+                String::new()
+            } else {
+                format!("{} waiting", inputs.needs.len())
+            },
             note: String::new(),
             rows: needs,
             empty: NEEDS_YOU_EMPTY,
         },
         TodayPart {
             kind: PartKind::Calendar,
+            column: PartKind::Calendar.column(),
+            subtitle: if shown_events.is_empty() {
+                String::new()
+            } else {
+                plural(shown_events.len(), "event", "events")
+            },
             note: String::new(),
             rows: events,
             empty: CALENDAR_EMPTY,
         },
     ]);
     if !on_the_way.is_empty() {
+        let today_count = inputs
+            .orders
+            .iter()
+            .filter(|order| order.status == OrderStatus::OutForDelivery)
+            .count();
+        let subtitle = if today_count > 0 {
+            format!(
+                "{} in transit \u{b7} {today_count} out today",
+                inputs.orders.len()
+            )
+        } else {
+            format!("{} in transit", inputs.orders.len())
+        };
         parts.push(TodayPart {
             kind: PartKind::OnTheWay,
+            column: PartKind::OnTheWay.column(),
+            subtitle,
             note: String::new(),
             rows: on_the_way,
             empty: "",
@@ -275,6 +392,8 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
     if !owed.is_empty() {
         parts.push(TodayPart {
             kind: PartKind::BillsDue,
+            column: PartKind::BillsDue.column(),
+            subtitle: format!("{} unpaid", inputs.bills.len()),
             note: String::new(),
             rows: owed,
             empty: "",
@@ -283,23 +402,200 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
     if !waiting.is_empty() {
         parts.push(TodayPart {
             kind: PartKind::FollowUps,
+            column: PartKind::FollowUps.column(),
+            subtitle: format!("{} awaiting reply", inputs.follow_ups.len()),
             note: String::new(),
             rows: waiting,
             empty: "",
         });
     }
     if !ahead.is_empty() {
+        let flights = shown_coming
+            .iter()
+            .filter(|item| item.kind == ComingKind::Flight)
+            .count();
+        let subtitle = if flights > 0 && flights == shown_coming.len() {
+            plural(flights, "flight", "flights")
+        } else {
+            format!("{} in next 7 days", shown_coming.len())
+        };
         parts.push(TodayPart {
             kind: PartKind::ComingUp,
+            column: PartKind::ComingUp.column(),
+            subtitle,
             note: String::new(),
             rows: ahead,
             empty: "",
         });
     }
     TodayScreen {
+        header,
         parts,
         loaded: inputs.loaded,
         footer: Vec::new(),
+    }
+}
+
+fn plural(count: usize, singular: &str, plural: &str) -> String {
+    if count == 1 {
+        format!("1 {singular}")
+    } else {
+        format!("{count} {plural}")
+    }
+}
+
+fn build_header(inputs: &Inputs, events: &[&AgendaEntry], coming: &[&ComingUp]) -> TodayHeader {
+    let local_now = inputs.now.to_zoned_datetime(inputs.zone.clone());
+    let today = local_now.date();
+    let date_line = local_now.strftime("%A, %-d %B").to_string();
+
+    let mut glance = Vec::new();
+    let mut highlights = Vec::new();
+
+    if !events.is_empty() {
+        let today_events = events
+            .iter()
+            .filter(|entry| entry.start.to_zoned_datetime(inputs.zone.clone()).date() == today)
+            .count();
+        let chip_label = if today_events > 0 {
+            plural(today_events, "event today", "events today")
+        } else {
+            "Tomorrow's agenda".to_owned()
+        };
+        glance.push(GlanceChip {
+            kind: GlanceKind::Calendar,
+            label: chip_label,
+            tone: BadgeTone::Accent,
+        });
+        if let Some(first) = events.first() {
+            if let Some(countdown) = relative_event_label(first, inputs.now, inputs.zone) {
+                highlights.push(format!("{}: {countdown}", first.title));
+            }
+        }
+    }
+
+    if !coming.is_empty() {
+        let flights = coming
+            .iter()
+            .filter(|item| item.kind == ComingKind::Flight)
+            .count();
+        let label = if flights > 0 {
+            plural(flights, "flight", "flights")
+        } else {
+            plural(coming.len(), "booking", "bookings")
+        };
+        glance.push(GlanceChip {
+            kind: GlanceKind::Flight,
+            label: label.clone(),
+            tone: BadgeTone::Accent,
+        });
+        highlights.push(format!("{label} coming up"));
+    }
+
+    if !inputs.orders.is_empty() {
+        let out = inputs
+            .orders
+            .iter()
+            .filter(|order| order.status == OrderStatus::OutForDelivery)
+            .count();
+        let label = if out > 0 {
+            format!(
+                "{} \u{b7} {out} out today",
+                plural(inputs.orders.len(), "package", "packages")
+            )
+        } else {
+            plural(inputs.orders.len(), "package", "packages")
+        };
+        glance.push(GlanceChip {
+            kind: GlanceKind::Package,
+            label,
+            tone: if out > 0 {
+                BadgeTone::Success
+            } else {
+                BadgeTone::Accent
+            },
+        });
+        if out > 0 {
+            highlights.push(format!(
+                "{} out for delivery",
+                plural(out, "package", "packages")
+            ));
+        } else {
+            highlights.push(format!(
+                "{} on the way",
+                plural(inputs.orders.len(), "package", "packages")
+            ));
+        }
+    }
+
+    if !inputs.bills.is_empty() {
+        let overdue = inputs.bills.iter().any(|bill| bill.due < today);
+        let due_today = inputs.bills.iter().any(|bill| bill.due == today);
+        let label = if inputs.bills.len() == 1
+            && let Some(amount) = &inputs.bills[0].amount
+        {
+            format!("1 bill \u{b7} {amount}")
+        } else {
+            plural(inputs.bills.len(), "bill due", "bills due")
+        };
+        glance.push(GlanceChip {
+            kind: GlanceKind::Bill,
+            label,
+            tone: if overdue {
+                BadgeTone::Danger
+            } else if due_today {
+                BadgeTone::Warning
+            } else {
+                BadgeTone::Neutral
+            },
+        });
+        if overdue {
+            highlights.push("overdue bill".to_owned());
+        }
+    }
+
+    if !inputs.needs.is_empty() {
+        let urgent = inputs
+            .needs
+            .iter()
+            .any(|row| row.due_at.is_some_and(|due| due <= inputs.now));
+        glance.push(GlanceChip {
+            kind: GlanceKind::NeedsYou,
+            label: format!("{} need reply", inputs.needs.len()),
+            tone: if urgent {
+                BadgeTone::Warning
+            } else {
+                BadgeTone::Accent
+            },
+        });
+    }
+
+    if !inputs.follow_ups.is_empty() {
+        glance.push(GlanceChip {
+            kind: GlanceKind::FollowUp,
+            label: format!("{} awaiting reply", inputs.follow_ups.len()),
+            tone: BadgeTone::Neutral,
+        });
+    }
+
+    highlights.truncate(3);
+    let summary = if !inputs.loaded {
+        String::new()
+    } else if !highlights.is_empty() {
+        highlights.join(" \u{b7} ")
+    } else if !inputs.needs.is_empty() {
+        format!(
+            "{} waiting on your reply",
+            plural(inputs.needs.len(), "email", "emails")
+        )
+    } else {
+        "Clear schedule — nothing waiting on you.".to_owned()
+    };
+
+    TodayHeader {
+        date_line,
+        summary,
+        glance,
     }
 }
 
@@ -308,13 +604,27 @@ fn brief_rows(brief: &Brief) -> Vec<TodayRow> {
         .lines
         .iter()
         .take(BRIEF_SHOWN)
-        .map(|line| TodayRow {
-            key: RowKey::Brief(line.message, line.excerpt.clone()),
-            title: line.text.clone(),
-            detail: line.group.to_owned(),
-            mark: String::new(),
-            why: None,
-            cursor: false,
+        .map(|line| {
+            let tone = match line.group {
+                "Decided" => BadgeTone::Success,
+                "Asked of you" => BadgeTone::Warning,
+                _ => BadgeTone::Neutral,
+            };
+            TodayRow {
+                key: RowKey::Brief(line.message, line.excerpt.clone()),
+                title: line.text.clone(),
+                detail: line.group.to_owned(),
+                mark: String::new(),
+                why: None,
+                cursor: false,
+                badge: Some(RowBadge {
+                    label: line.group.to_owned(),
+                    tone,
+                }),
+                meta: String::new(),
+                accent_color: None,
+                progress: None,
+            }
         })
         .collect();
     if brief.lines.len() > BRIEF_SHOWN {
@@ -325,6 +635,10 @@ fn brief_rows(brief: &Brief) -> Vec<TodayRow> {
             mark: String::new(),
             why: None,
             cursor: false,
+            badge: None,
+            meta: String::new(),
+            accent_color: None,
+            progress: None,
         });
     }
     rows
@@ -336,19 +650,49 @@ fn order_rows(
 ) -> Vec<TodayRow> {
     orders
         .iter()
-        .map(|order| TodayRow {
-            key: RowKey::Order(order.id, order.latest),
-            title: match &order.number {
-                Some(number) => format!("{} \u{b7} order {number}", order.domain),
-                None => order.domain.clone(),
-            },
-            detail: match readings.get(&order.id) {
-                Some(arrival) => format!("{} \u{b7} {arrival}", status_words(order.status)),
-                None => status_words(order.status).to_owned(),
-            },
-            mark: String::new(),
-            why: None,
-            cursor: false,
+        .map(|order| {
+            let merchant = order
+                .merchant
+                .as_deref()
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or(&order.domain);
+            let arrival = readings
+                .get(&order.id)
+                .map(String::as_str)
+                .or(order.arrival.as_deref())
+                .filter(|text| !text.trim().is_empty());
+            let (tone, progress) = match order.status {
+                OrderStatus::Ordered => (BadgeTone::Neutral, Some(1)),
+                OrderStatus::Shipped => (BadgeTone::Accent, Some(2)),
+                OrderStatus::OutForDelivery => (BadgeTone::Success, Some(3)),
+                OrderStatus::Delivered => (BadgeTone::Success, Some(4)),
+                OrderStatus::Cancelled | OrderStatus::Returned => (BadgeTone::Neutral, None),
+            };
+            TodayRow {
+                key: RowKey::Order(order.id, order.latest),
+                title: match &order.number {
+                    Some(number) => format!("{merchant} \u{b7} order {number}"),
+                    None => merchant.to_owned(),
+                },
+                detail: match arrival {
+                    Some(arrival) => format!("{} \u{b7} {arrival}", status_words(order.status)),
+                    None => status_words(order.status).to_owned(),
+                },
+                mark: String::new(),
+                why: None,
+                cursor: false,
+                badge: Some(RowBadge {
+                    label: status_words(order.status).to_owned(),
+                    tone,
+                }),
+                meta: order
+                    .number
+                    .as_deref()
+                    .map(|num| format!("#{num}"))
+                    .unwrap_or_default(),
+                accent_color: None,
+                progress,
+            }
         })
         .collect()
 }
@@ -365,23 +709,46 @@ fn coming_up(coming: &[ComingUp], now: jiff::Timestamp) -> Vec<&ComingUp> {
     shown
 }
 
-fn coming_rows(coming: &[ComingUp], now: jiff::Timestamp, zone: &TimeZone) -> Vec<TodayRow> {
-    coming_up(coming, now)
-        .into_iter()
+fn coming_rows_from(coming: &[&ComingUp], now: jiff::Timestamp, zone: &TimeZone) -> Vec<TodayRow> {
+    let today = now.to_zoned_datetime(zone.clone()).date();
+    coming
+        .iter()
         .map(|item| {
             let at = item.start.to_zoned_datetime(zone.clone());
-            let when = format!("{} {}", at.strftime("%a %-d %b"), times::time(at.time()));
+            let day_label = if at.date() == today {
+                "Today".to_owned()
+            } else if Some(at.date()) == today.tomorrow().ok() {
+                "Tomorrow".to_owned()
+            } else {
+                at.strftime("%a %-d %b").to_string()
+            };
+            let when = format!("{day_label} {}", times::time(at.time()));
+            let full_when = format!("{} {}", at.strftime("%a %-d %b"), times::time(at.time()));
+            let badge_label = match item.kind {
+                ComingKind::Flight => "Flight",
+                ComingKind::Hotel => "Hotel check-in",
+                ComingKind::Travel => "Travel",
+                ComingKind::Appointment => "Appointment",
+                ComingKind::Event => crate::offer::ADD_EVENT,
+            };
             TodayRow {
                 key: RowKey::Coming(item.message),
                 title: item.title.clone(),
                 detail: if item.place.is_empty() {
-                    when
+                    full_when
                 } else {
-                    format!("{when} \u{b7} {}", item.place)
+                    format!("{full_when} \u{b7} {}", item.place)
                 },
                 mark: crate::offer::ADD_EVENT.to_owned(),
                 why: None,
                 cursor: false,
+                badge: Some(RowBadge {
+                    label: badge_label.to_owned(),
+                    tone: BadgeTone::Accent,
+                }),
+                meta: when,
+                accent_color: None,
+                progress: None,
             }
         })
         .collect()
@@ -391,16 +758,39 @@ fn follow_up_rows(follow_ups: &[FollowUp], now: jiff::Timestamp, zone: &TimeZone
     let at = now.to_zoned_datetime(zone.clone());
     follow_ups
         .iter()
-        .map(|wait| TodayRow {
-            key: RowKey::FollowUp(wait.message),
-            title: wait
-                .subject
-                .clone()
-                .unwrap_or_else(|| "(no subject)".to_owned()),
-            detail: format!("To {} \u{b7} sent {}", wait.to, sent_on(wait.sent_at, &at)),
-            mark: String::new(),
-            why: None,
-            cursor: false,
+        .map(|wait| {
+            let days = now.duration_since(wait.sent_at).as_hours().max(0) / 24;
+            let badge = if days >= 1 {
+                Some(RowBadge {
+                    label: format!("{days}d waiting"),
+                    tone: if days >= 3 {
+                        BadgeTone::Warning
+                    } else {
+                        BadgeTone::Neutral
+                    },
+                })
+            } else {
+                Some(RowBadge {
+                    label: "Awaiting reply".to_owned(),
+                    tone: BadgeTone::Neutral,
+                })
+            };
+            let sent = sent_on(wait.sent_at, &at);
+            TodayRow {
+                key: RowKey::FollowUp(wait.message),
+                title: wait
+                    .subject
+                    .clone()
+                    .unwrap_or_else(|| "(no subject)".to_owned()),
+                detail: format!("To {} \u{b7} sent {sent}", wait.to),
+                mark: String::new(),
+                why: None,
+                cursor: false,
+                badge,
+                meta: sent,
+                accent_color: None,
+                progress: None,
+            }
         })
         .collect()
 }
@@ -419,13 +809,45 @@ fn bill_rows(bills: &[Bill], now: jiff::Timestamp, zone: &TimeZone) -> Vec<Today
     let today = now.to_zoned_datetime(zone.clone()).date();
     bills
         .iter()
-        .map(|bill| TodayRow {
-            key: RowKey::Bill(bill.message),
-            title: bill.domain.clone(),
-            detail: due_words(bill.due, today),
-            mark: String::new(),
-            why: None,
-            cursor: false,
+        .map(|bill| {
+            let title = bill
+                .biller
+                .as_deref()
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or(&bill.domain)
+                .to_owned();
+            let (badge_label, tone) = if bill.due < today {
+                ("Overdue".to_owned(), BadgeTone::Danger)
+            } else if bill.due == today {
+                ("Due today".to_owned(), BadgeTone::Warning)
+            } else if Some(bill.due) == today.tomorrow().ok() {
+                ("Due tomorrow".to_owned(), BadgeTone::Warning)
+            } else {
+                let days = today.until(bill.due).map_or(0, |span| span.get_days());
+                (
+                    if days > 0 {
+                        format!("Due in {days}d")
+                    } else {
+                        "Bill due".to_owned()
+                    },
+                    BadgeTone::Neutral,
+                )
+            };
+            TodayRow {
+                key: RowKey::Bill(bill.message),
+                title,
+                detail: due_words(bill.due, today),
+                mark: String::new(),
+                why: None,
+                cursor: false,
+                badge: Some(RowBadge {
+                    label: badge_label,
+                    tone,
+                }),
+                meta: bill.amount.clone().unwrap_or_default(),
+                accent_color: None,
+                progress: None,
+            }
         })
         .collect()
 }
@@ -459,19 +881,55 @@ fn needs_rows(
     now: jiff::Timestamp,
     zone: &TimeZone,
 ) -> Vec<TodayRow> {
+    let today = now.to_zoned_datetime(zone.clone()).date();
     let mut rows: Vec<TodayRow> = needs
         .iter()
         .take(NEEDS_YOU_SHOWN)
-        .map(|row| TodayRow {
-            key: RowKey::Message(row.message),
-            title: row
-                .subject
-                .clone()
-                .unwrap_or_else(|| "(no subject)".to_owned()),
-            detail: needs_detail(row, now, zone),
-            mark: mark_of(row.kind).to_owned(),
-            why: whys.get(&row.message).cloned(),
-            cursor: false,
+        .map(|row| {
+            let (badge_label, tone, meta) = match row.due_at {
+                Some(due) if due < now => ("Overdue", BadgeTone::Danger, "Overdue".to_owned()),
+                Some(due) => {
+                    let due_local = due.to_zoned_datetime(zone.clone());
+                    let when = if due_local.date() == today {
+                        format!("Today {}", times::time(due_local.time()))
+                    } else if Some(due_local.date()) == today.tomorrow().ok() {
+                        format!("Tomorrow {}", times::time(due_local.time()))
+                    } else {
+                        due_local.strftime("%a %-d %b").to_string()
+                    };
+                    let tone = if due_local.date() == today {
+                        BadgeTone::Warning
+                    } else {
+                        BadgeTone::Accent
+                    };
+                    (mark_of(row.kind), tone, when)
+                }
+                None => {
+                    let tone = match row.kind {
+                        MarkerKind::Question | MarkerKind::Invite => BadgeTone::Accent,
+                        MarkerKind::Todo | MarkerKind::NoReply => BadgeTone::Neutral,
+                    };
+                    (mark_of(row.kind), tone, String::new())
+                }
+            };
+            TodayRow {
+                key: RowKey::Message(row.message),
+                title: row
+                    .subject
+                    .clone()
+                    .unwrap_or_else(|| "(no subject)".to_owned()),
+                detail: needs_detail(row, now, zone),
+                mark: mark_of(row.kind).to_owned(),
+                why: whys.get(&row.message).cloned(),
+                cursor: false,
+                badge: Some(RowBadge {
+                    label: badge_label.to_owned(),
+                    tone,
+                }),
+                meta,
+                accent_color: None,
+                progress: None,
+            }
         })
         .collect();
     if needs.len() > NEEDS_YOU_SHOWN {
@@ -482,6 +940,10 @@ fn needs_rows(
             mark: String::new(),
             why: None,
             cursor: false,
+            badge: None,
+            meta: String::new(),
+            accent_color: None,
+            progress: None,
         });
     }
     rows
@@ -560,9 +1022,50 @@ fn todays_events<'a>(
     shown
 }
 
-fn event_rows(events: &[AgendaEntry], now: jiff::Timestamp, zone: &TimeZone) -> Vec<TodayRow> {
-    todays_events(events, now, zone)
-        .into_iter()
+fn relative_event_label(
+    entry: &AgendaEntry,
+    now: jiff::Timestamp,
+    zone: &TimeZone,
+) -> Option<String> {
+    if entry.all_day {
+        return None;
+    }
+    if entry.start <= now && entry.end > now {
+        let mins = entry.end.duration_since(now).as_mins().max(1);
+        return Some(format!("Now \u{b7} {mins}m left"));
+    }
+    let until_mins = entry.start.duration_since(now).as_mins();
+    if (1..=120).contains(&until_mins) {
+        if until_mins >= 60 {
+            let h = until_mins / 60;
+            let m = until_mins % 60;
+            return Some(if m == 0 {
+                format!("in {h}h")
+            } else {
+                format!("in {h}h {m}m")
+            });
+        }
+        return Some(format!("in {until_mins}m"));
+    }
+    let later = entry.start.to_zoned_datetime(zone.clone()).date()
+        > now.to_zoned_datetime(zone.clone()).date();
+    if later {
+        let clock = entry.start.to_zoned_datetime(zone.clone()).time();
+        Some(format!("tomorrow {}", times::time(clock)))
+    } else {
+        let clock = entry.start.to_zoned_datetime(zone.clone()).time();
+        Some(format!("at {}", times::time(clock)))
+    }
+}
+
+fn event_rows_from(
+    events: &[&AgendaEntry],
+    now: jiff::Timestamp,
+    zone: &TimeZone,
+) -> Vec<TodayRow> {
+    let today = now.to_zoned_datetime(zone.clone()).date();
+    events
+        .iter()
         .map(|entry| {
             let when = if entry.all_day {
                 "All day".to_owned()
@@ -570,24 +1073,78 @@ fn event_rows(events: &[AgendaEntry], now: jiff::Timestamp, zone: &TimeZone) -> 
                 let clock = |at: jiff::Timestamp| at.to_zoned_datetime(zone.clone()).time();
                 times::span(clock(entry.start), clock(entry.end))
             };
-            let later = entry.start.to_zoned_datetime(zone.clone()).date()
-                > now.to_zoned_datetime(zone.clone()).date();
+            let later = entry.start.to_zoned_datetime(zone.clone()).date() > today;
             let when = if later {
                 format!("Tomorrow {when}")
             } else {
                 when
             };
+            let mut detail_parts = vec![when.clone()];
+            if !entry.location.is_empty() {
+                detail_parts.push(entry.location.clone());
+            }
+            if entry.conflict {
+                detail_parts.push("overlaps another".to_owned());
+            }
+            let badge = if entry.my_partstat.as_deref() == Some("NEEDS-ACTION") {
+                Some(RowBadge {
+                    label: "RSVP".to_owned(),
+                    tone: BadgeTone::Warning,
+                })
+            } else if entry.conflict {
+                Some(RowBadge {
+                    label: "Overlap".to_owned(),
+                    tone: BadgeTone::Warning,
+                })
+            } else if !entry.all_day && entry.start <= now && entry.end > now {
+                Some(RowBadge {
+                    label: "Now".to_owned(),
+                    tone: BadgeTone::Accent,
+                })
+            } else if !entry.all_day {
+                let mins = entry.start.duration_since(now).as_mins();
+                if (1..=120).contains(&mins) {
+                    Some(RowBadge {
+                        label: if mins >= 60 {
+                            let h = mins / 60;
+                            let m = mins % 60;
+                            if m == 0 {
+                                format!("In {h}h")
+                            } else {
+                                format!("In {h}h {m}m")
+                            }
+                        } else {
+                            format!("In {mins}m")
+                        },
+                        tone: BadgeTone::Accent,
+                    })
+                } else if later {
+                    Some(RowBadge {
+                        label: "Tomorrow".to_owned(),
+                        tone: BadgeTone::Neutral,
+                    })
+                } else {
+                    None
+                }
+            } else if later {
+                Some(RowBadge {
+                    label: "Tomorrow".to_owned(),
+                    tone: BadgeTone::Neutral,
+                })
+            } else {
+                None
+            };
             TodayRow {
                 key: RowKey::Event(entry.event, entry.start),
                 title: entry.title.clone(),
-                detail: if entry.conflict {
-                    format!("{when} · overlaps another")
-                } else {
-                    when
-                },
+                detail: detail_parts.join(" · "),
                 mark: String::new(),
                 why: None,
                 cursor: false,
+                badge,
+                meta: when,
+                accent_color: entry.colour.clone(),
+                progress: None,
             }
         })
         .collect()

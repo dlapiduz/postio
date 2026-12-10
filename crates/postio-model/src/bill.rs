@@ -32,6 +32,7 @@ pub struct BillEvent {
     pub kind: BillKind,
     /// `None` on a paid notice.
     pub due: Option<jiff::civil::Date>,
+    pub amount: Option<String>,
     /// The words the mail said it in, so the row can quote them byte for byte.
     pub at: Found,
 }
@@ -42,6 +43,8 @@ pub struct Bill {
     pub account: AccountId,
     pub message: MessageId,
     pub domain: String,
+    pub biller: Option<String>,
+    pub amount: Option<String>,
     pub sent_at: jiff::Timestamp,
     pub due: jiff::civil::Date,
 }

@@ -81,29 +81,61 @@ pub async fn await_a_reply(database: &Store, account: AccountId) -> Result<(), S
 }
 
 pub async fn record_a_bill(database: &Store, account: AccountId) -> Result<(), String> {
+    use postio_storage::repository::{MessageRepository, ThreadingRepository};
+
     let connection = database
         .connect()
         .await
         .map_err(|error| error.to_string())?;
-    let message = postio_storage::sql::scalar(
-        &connection,
-        "SELECT id FROM messages WHERE account_id = ?1 ORDER BY id LIMIT 1",
-        [account.get()],
-    )
-    .await
-    .map_err(|error| error.to_string())?;
-    let sent_at = crate::today();
-    let due = (sent_at + jiff::SignedDuration::from_hours(24 * 5))
+    let inbox = inbox_of(&connection, account).await?;
+    let sent_at = crate::today() - jiff::SignedDuration::from_hours(18);
+    let due = (crate::today() + jiff::SignedDuration::from_hours(24 * 5))
         .to_zoned_datetime(postio_model::clock::now().time_zone().clone())
         .date();
+    let mut message = postio_model::Message::new(account, inbox, sent_at);
+    message.rfc_message_id = Some(postio_model::RfcMessageId::new("bill-lantern@example.com"));
+    message.subject = Some("Your monthly electricity statement is ready".to_owned());
+    message.from = vec![postio_model::EmailAddress::new(
+        Some("Lantern Power"),
+        "billing@power.example.test",
+    )];
+    message.to = vec![postio_model::EmailAddress::new(
+        Some("Test User"),
+        "test@example.com",
+    )];
+    let id = MessageRepository::new(&connection)
+        .create(&mut message)
+        .await
+        .map_err(|error| error.to_string())?;
+    MessageRepository::new(&connection)
+        .set_body(
+            id,
+            &postio_storage::repository::StoredBody {
+                text: Some(format!(
+                    "Your current statement balance is $142.50. Payment due on {due}.\n"
+                )),
+                html: None,
+                headers: None,
+                headers_truncated: false,
+                encoding_problems: false,
+            },
+            postio_model::BodyState::Full,
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    let _ = ThreadingRepository::new(&connection, account)
+        .thread(&message)
+        .await
+        .map_err(|error| error.to_string())?;
     postio_storage::repository::BillRepository::new(&connection)
         .record(&postio_model::BillEvent {
             account,
-            message: postio_model::MessageId::new(message),
+            message: id,
             domain: "power.example.test".to_owned(),
             sent_at,
             kind: postio_model::BillKind::Due,
             due: Some(due),
+            amount: Some("$142.50".to_owned()),
             at: postio_model::Found {
                 part: postio_model::Part::Text,
                 span: 0..10,
@@ -111,6 +143,206 @@ pub async fn record_a_bill(database: &Store, account: AccountId) -> Result<(), S
         })
         .await
         .map_err(|error| error.to_string())
+}
+
+pub async fn seed_orders_and_flight(database: &Store, account: AccountId) -> Result<(), String> {
+    use postio_storage::repository::{MessageRepository, OrderRepository, ThreadingRepository};
+
+    let connection = database
+        .connect()
+        .await
+        .map_err(|error| error.to_string())?;
+    let inbox = inbox_of(&connection, account).await?;
+    let now = crate::today();
+    let zone = postio_model::clock::now().time_zone().clone();
+
+    // Package 1: Out for delivery today
+    let lamp_at = now - jiff::SignedDuration::from_hours(2);
+    let mut lamp = postio_model::Message::new(account, inbox, lamp_at);
+    lamp.rfc_message_id = Some(postio_model::RfcMessageId::new("order-4821@example.com"));
+    lamp.subject = Some("Out for delivery: your desk lamp (Order #4821)".to_owned());
+    lamp.from = vec![postio_model::EmailAddress::new(
+        Some("Harbor Goods"),
+        "orders@harbor-goods.example.test",
+    )];
+    lamp.to = vec![postio_model::EmailAddress::new(
+        Some("Test User"),
+        "test@example.com",
+    )];
+    let lamp_id = MessageRepository::new(&connection)
+        .create(&mut lamp)
+        .await
+        .map_err(|error| error.to_string())?;
+    MessageRepository::new(&connection)
+        .set_body(
+            lamp_id,
+            &postio_storage::repository::StoredBody {
+                text: Some(
+                    "Your Harbor Goods parcel (Order #4821) is out for delivery.\n\
+                     Arriving today by 6:00 PM.\n"
+                        .to_owned(),
+                ),
+                html: None,
+                headers: None,
+                headers_truncated: false,
+                encoding_problems: false,
+            },
+            postio_model::BodyState::Full,
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    let lamp_thread = ThreadingRepository::new(&connection, account)
+        .thread(&lamp)
+        .await
+        .map_err(|error| error.to_string())?
+        .thread_id;
+    OrderRepository::new(&connection)
+        .record(&postio_model::OrderEvent {
+            account,
+            message: lamp_id,
+            thread: Some(lamp_thread),
+            domain: "harbor-goods.example.test".to_owned(),
+            sent_at: lamp_at,
+            status: postio_model::OrderStatus::OutForDelivery,
+            status_at: postio_model::Found {
+                part: postio_model::Part::Subject,
+                span: 0..16,
+            },
+            number: Some(postio_model::OrderNumber {
+                key: "4821".to_owned(),
+                at: postio_model::Found {
+                    part: postio_model::Part::Subject,
+                    span: 41..45,
+                },
+            }),
+            arrival: Some("Arriving today by 6:00 PM".to_owned()),
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+
+    // Package 2: Shipped, arriving in 2 days
+    let books_at = now - jiff::SignedDuration::from_hours(14);
+    let books_eta = (now + jiff::SignedDuration::from_hours(48))
+        .to_zoned_datetime(zone.clone())
+        .strftime("%a %-d %b")
+        .to_string();
+    let mut books = postio_model::Message::new(account, inbox, books_at);
+    books.rfc_message_id = Some(postio_model::RfcMessageId::new("order-9104@example.com"));
+    books.subject = Some("Your order #9104 has shipped".to_owned());
+    books.from = vec![postio_model::EmailAddress::new(
+        Some("Pine Books"),
+        "shipping@pine-books.example.test",
+    )];
+    books.to = vec![postio_model::EmailAddress::new(
+        Some("Test User"),
+        "test@example.com",
+    )];
+    let books_id = MessageRepository::new(&connection)
+        .create(&mut books)
+        .await
+        .map_err(|error| error.to_string())?;
+    MessageRepository::new(&connection)
+        .set_body(
+            books_id,
+            &postio_storage::repository::StoredBody {
+                text: Some(format!(
+                    "Your Pine Books order #9104 has shipped.\nArriving {books_eta}.\n"
+                )),
+                html: None,
+                headers: None,
+                headers_truncated: false,
+                encoding_problems: false,
+            },
+            postio_model::BodyState::Full,
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    let books_thread = ThreadingRepository::new(&connection, account)
+        .thread(&books)
+        .await
+        .map_err(|error| error.to_string())?
+        .thread_id;
+    OrderRepository::new(&connection)
+        .record(&postio_model::OrderEvent {
+            account,
+            message: books_id,
+            thread: Some(books_thread),
+            domain: "pine-books.example.test".to_owned(),
+            sent_at: books_at,
+            status: postio_model::OrderStatus::Shipped,
+            status_at: postio_model::Found {
+                part: postio_model::Part::Subject,
+                span: 17..28,
+            },
+            number: Some(postio_model::OrderNumber {
+                key: "9104".to_owned(),
+                at: postio_model::Found {
+                    part: postio_model::Part::Subject,
+                    span: 12..16,
+                },
+            }),
+            arrival: Some(format!("Arriving {books_eta}")),
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+
+    // Flight departing tomorrow morning (automatically picked up by Coming::read rules)
+    let flight_day = (now + jiff::SignedDuration::from_hours(24))
+        .to_zoned_datetime(zone)
+        .date();
+    let flight_at = now - jiff::SignedDuration::from_hours(5);
+    let mut flight = postio_model::Message::new(account, inbox, flight_at);
+    flight.rfc_message_id = Some(postio_model::RfcMessageId::new("flight-aa142@example.com"));
+    flight.subject = Some("Boarding pass: Flight AA 142 JFK to SFO".to_owned());
+    flight.from = vec![postio_model::EmailAddress::new(
+        Some("Meridian Air"),
+        "reservations@meridian-air.example.test",
+    )];
+    flight.to = vec![postio_model::EmailAddress::new(
+        Some("Test User"),
+        "test@example.com",
+    )];
+    let flight_id = MessageRepository::new(&connection)
+        .create(&mut flight)
+        .await
+        .map_err(|error| error.to_string())?;
+    MessageRepository::new(&connection)
+        .set_body(
+            flight_id,
+            &postio_storage::repository::StoredBody {
+                text: Some(format!(
+                    "Check-in is open for Flight AA 142 (JFK to SFO).\n\
+                     Departure: {flight_day} at 8:15 AM.\n\
+                     Terminal 4, Gate B12.\n"
+                )),
+                html: None,
+                headers: None,
+                headers_truncated: false,
+                encoding_problems: false,
+            },
+            postio_model::BodyState::Full,
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    let _ = ThreadingRepository::new(&connection, account)
+        .thread(&flight)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+async fn inbox_of(
+    connection: &postio_storage::Connection,
+    account: AccountId,
+) -> Result<postio_model::MailboxId, String> {
+    let mailbox = postio_storage::sql::scalar(
+        connection,
+        "SELECT id FROM mailboxes WHERE account_id = ?1 ORDER BY (role = 'inbox') DESC, id LIMIT 1",
+        [account.get()],
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+    Ok(postio_model::MailboxId::new(mailbox))
 }
 
 pub const AWAY_SINCE: &str = "2026-01-01T00:00:00Z";

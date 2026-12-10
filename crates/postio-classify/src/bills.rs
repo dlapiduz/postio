@@ -12,6 +12,7 @@ static SHIPPED: LazyLock<Bills> = LazyLock::new(|| {
 pub struct Reading {
     pub kind: BillKind,
     pub due: Option<Date>,
+    pub amount: Option<String>,
     pub at: Found,
 }
 
@@ -86,6 +87,7 @@ impl Bills {
                 return Some(Reading {
                     kind: BillKind::Paid,
                     due: None,
+                    amount: None,
                     at: Found { part: *part, span },
                 });
             }
@@ -98,6 +100,7 @@ impl Bills {
         {
             return None;
         }
+        let amount = find_amount(subject).or_else(|| find_amount(text));
         parts.iter().find_map(|(part, chars)| {
             self.due.iter().find_map(|phrase| {
                 let mut from = 0;
@@ -107,6 +110,7 @@ impl Bills {
                         return Some(Reading {
                             kind: BillKind::Due,
                             due: Some(date),
+                            amount: amount.clone(),
                             at: Found {
                                 part: *part,
                                 span: start..end,
@@ -248,6 +252,34 @@ fn find_from(chars: &[char], phrase: &[char], from: usize) -> Option<usize> {
     })
 }
 
+fn find_amount(text: &str) -> Option<String> {
+    let chars: Vec<char> = text.chars().collect();
+    for (idx, &ch) in chars.iter().enumerate() {
+        if !matches!(ch, '$' | '€' | '£') {
+            continue;
+        }
+        let mut at = idx + 1;
+        while chars.get(at) == Some(&' ') {
+            at += 1;
+        }
+        let start_digits = at;
+        while chars
+            .get(at)
+            .is_some_and(|c| c.is_ascii_digit() || matches!(c, ',' | '.'))
+        {
+            at += 1;
+        }
+        while at > start_digits && matches!(chars[at - 1], ',' | '.') {
+            at -= 1;
+        }
+        if at > start_digits && chars[start_digits..at].iter().any(char::is_ascii_digit) {
+            let digits: String = chars[start_digits..at].iter().collect();
+            return Some(format!("{ch}{digits}"));
+        }
+    }
+    None
+}
+
 fn find_word(chars: &[char], word: &[char]) -> Option<usize> {
     let mut from = 0;
     while let Some(at) = find_from(chars, word, from) {
@@ -294,6 +326,7 @@ mod tests {
         let reading = read(subject, text).expect("a bill");
         assert_eq!(reading.kind, BillKind::Due);
         assert_eq!(reading.due, day(2027, 3, 14));
+        assert_eq!(reading.amount.as_deref(), Some("$120.00"));
         assert_eq!(
             quoted(&reading, subject, text),
             "Payment due on March 14, 2027"

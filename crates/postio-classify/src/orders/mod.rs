@@ -17,6 +17,7 @@ pub struct Mention {
     pub status: OrderStatus,
     pub status_at: Found,
     pub number: Option<Number>,
+    pub arrival: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,12 +90,51 @@ impl Orders {
                 })
             })
         });
+        let arrival = find_arrival(subject).or_else(|| find_arrival(text));
         Some(Mention {
             status,
             status_at,
             number,
+            arrival,
         })
     }
+}
+
+/// Extracts a concise verbatim arrival phrase (e.g. `"Arriving today by 6:00 PM"`,
+/// `"Expected delivery: Fri 12 Dec"`) from subject or first lines so packages show ETA without a
+/// model.
+fn find_arrival(text: &str) -> Option<String> {
+    const PREFIXES: &[&str] = &[
+        "arriving ",
+        "arrives ",
+        "estimated delivery:",
+        "estimated delivery ",
+        "expected delivery:",
+        "expected delivery ",
+        "expected arrival:",
+        "expected arrival ",
+        "delivery by ",
+        "delivered by ",
+        "should arrive ",
+    ];
+    for line in text.lines() {
+        let trimmed = line.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        for prefix in PREFIXES {
+            if let Some(pos) = lower.find(prefix) {
+                let slice = &trimmed[pos..];
+                let end = slice
+                    .find(['.', '!', '?', ';', '\n'])
+                    .unwrap_or(slice.len());
+                let candidate = slice[..end].trim();
+                let char_len = candidate.chars().count();
+                if (8..=60).contains(&char_len) {
+                    return Some(candidate.to_owned());
+                }
+            }
+        }
+    }
+    None
 }
 
 struct Words {

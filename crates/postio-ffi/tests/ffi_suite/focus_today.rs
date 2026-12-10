@@ -141,12 +141,20 @@ async fn point_at(session: &std::sync::Arc<Session>, index: u32) {
 async fn the_today_demo_hands_the_mac_the_widgets_with_their_words() {
     let session = the_today_demo().await;
     let screen = drawn(&session, |screen| {
-        ["Catch me up", "Bills due", "Follow-ups"]
-            .iter()
-            .all(|title| part(screen, title).is_some())
+        [
+            "Catch me up",
+            "On the way",
+            "Bills due",
+            "Follow-ups",
+            "Coming up",
+        ]
+        .iter()
+        .all(|title| part(screen, title).is_some())
     })
     .await;
 
+    assert!(!screen.header.date_line.is_empty());
+    assert!(!screen.header.glance.is_empty());
     assert_eq!(screen.parts[0].title, "Catch me up", "the brief is on top");
     assert!(
         screen.parts[0].note.starts_with("Since "),
@@ -159,13 +167,33 @@ async fn the_today_demo_hands_the_mac_the_widgets_with_their_words() {
         "only the brief has a line under its heading"
     );
 
+    let packages = part(&screen, "On the way").expect("packages");
+    assert_eq!(packages.rows.len(), 2);
+    assert!(
+        packages.rows[0].title.contains("Harbor Goods"),
+        "{:?}",
+        packages.rows[0]
+    );
+    assert_eq!(packages.rows[0].progress, Some(3));
+
     let bills = part(&screen, "Bills due").expect("bills");
     assert_eq!(bills.rows.len(), 1);
-    assert_eq!(bills.rows[0].title, "power.example.test");
+    assert_eq!(bills.rows[0].title, "Lantern Power");
+    assert_eq!(bills.rows[0].meta, "$142.50");
     assert!(
         bills.rows[0].detail.starts_with("Due "),
         "{:?}",
         bills.rows[0]
+    );
+
+    let coming = part(&screen, "Coming up").expect("coming up");
+    assert!(
+        coming
+            .rows
+            .iter()
+            .any(|row| row.title.contains("AA 142") && row.title.contains("JFK")),
+        "{:?}",
+        coming.rows
     );
 
     let waits = part(&screen, "Follow-ups").expect("follow-ups");

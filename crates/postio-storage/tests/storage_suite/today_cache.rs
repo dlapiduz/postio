@@ -39,6 +39,7 @@ async fn an_order(
                 span: 0..1,
             },
             number: None,
+            arrival: None,
         })
         .await
         .expect("an order")
@@ -181,9 +182,11 @@ async fn coming_up_cache_stores_events_and_negative_entries_per_model() {
 
     let event = postio_model::today::ComingUp {
         message: one,
+        kind: postio_model::today::ComingKind::Flight,
         title: "Flight to Lisbon".to_owned(),
         start: jiff::Timestamp::from_second(1_780_100_000).unwrap(),
         place: "Gate 4".to_owned(),
+        detail: "AA 142".to_owned(),
     };
     cache.record_coming(one, "small", &event).await.unwrap();
     cache.record_no_coming(two, "small").await.unwrap();

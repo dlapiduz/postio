@@ -280,10 +280,12 @@ fn parcel(id: i64, status: postio_model::OrderStatus, number: Option<&str>) -> p
         id: postio_model::OrderId::new(id),
         account: postio_model::AccountId::new(1),
         domain: "lamp-shop.example.test".to_owned(),
+        merchant: None,
         number: number.map(str::to_owned),
         status,
         status_at: at(6, 9, 0),
         latest: postio_model::MessageId::new(100 + id),
+        arrival: None,
         dismissed_at: None,
     }
 }
@@ -396,6 +398,8 @@ fn owed(message: i64, domain: &str, due: jiff::civil::Date) -> postio_model::Bil
         account: postio_model::AccountId::new(1),
         message: postio_model::MessageId::new(message),
         domain: domain.to_owned(),
+        biller: None,
+        amount: None,
         sent_at: at(1, 9, 0),
         due,
     }
@@ -724,9 +728,11 @@ fn a_follow_up_dates_what_was_sent_one_way_however_old_it_is() {
 fn booked(message: i64, title: &str, day: i8, place: &str) -> postio_model::today::ComingUp {
     postio_model::today::ComingUp {
         message: MessageId::new(message),
+        kind: postio_model::today::ComingKind::Event,
         title: title.to_owned(),
         start: at(day, 9, 30),
         place: place.to_owned(),
+        detail: String::new(),
     }
 }
 
@@ -927,4 +933,83 @@ fn row_count_matches_the_rows_drawn_by_screen() {
         let drawn: usize = built.parts.iter().map(|part| part.rows.len()).sum();
         assert_eq!(count, drawn);
     }
+}
+
+#[test]
+fn header_glance_and_row_metadata_reflect_packages_bills_flights_and_rsvp() {
+    let mut pkg = parcel(1, postio_model::OrderStatus::OutForDelivery, Some("4821"));
+    pkg.merchant = Some("Harbor Goods".to_owned());
+    pkg.arrival = Some("Arriving today by 6:00 PM".to_owned());
+
+    let mut bill = owed(2, "power.example.test", jiff::civil::date(2026, 6, 12));
+    bill.biller = Some("Lantern Power".to_owned());
+    bill.amount = Some("$142.50".to_owned());
+
+    let mut flight = booked(3, "Flight AA 142 · JFK → SFO", 11, "Terminal 4, Gate B12");
+    flight.kind = postio_model::today::ComingKind::Flight;
+
+    let mut meeting = event(10, "Design review", at(10, 10, 30), 30);
+    meeting.my_partstat = Some("NEEDS-ACTION".to_owned());
+    meeting.colour = Some("#2563eb".to_owned());
+
+    let screen = today::screen(&today::Inputs {
+        needs: &[],
+        events: &[meeting],
+        now: now(),
+        zone: &TimeZone::UTC,
+        cursor: None,
+        loaded: true,
+        whys: &Default::default(),
+        orders: &[pkg],
+        bills: &[bill],
+        follow_ups: &[],
+        coming: &[flight],
+        readings: &Default::default(),
+        brief: None,
+    });
+
+    assert!(!screen.header.date_line.is_empty());
+    assert!(
+        screen
+            .header
+            .glance
+            .iter()
+            .any(|chip| chip.kind == today::GlanceKind::Flight && chip.label == "1 flight")
+    );
+    assert!(
+        screen
+            .header
+            .glance
+            .iter()
+            .any(|chip| chip.kind == today::GlanceKind::Package && chip.label.contains("out today"))
+    );
+    assert!(
+        screen
+            .header
+            .glance
+            .iter()
+            .any(|chip| chip.kind == today::GlanceKind::Bill && chip.label.contains("$142.50"))
+    );
+
+    let cal = part(&screen, today::PartKind::Calendar);
+    assert_eq!(
+        cal.rows[0].badge.as_ref().map(|b| b.label.as_str()),
+        Some("RSVP")
+    );
+    assert_eq!(cal.rows[0].accent_color.as_deref(), Some("#2563eb"));
+
+    let orders = part(&screen, today::PartKind::OnTheWay);
+    assert_eq!(orders.rows[0].title, "Harbor Goods \u{b7} order 4821");
+    assert_eq!(orders.rows[0].progress, Some(3));
+    assert!(orders.rows[0].detail.contains("Arriving today by 6:00 PM"));
+
+    let bills = part(&screen, today::PartKind::BillsDue);
+    assert_eq!(bills.rows[0].title, "Lantern Power");
+    assert_eq!(bills.rows[0].meta, "$142.50");
+
+    let coming = part(&screen, today::PartKind::ComingUp);
+    assert_eq!(
+        coming.rows[0].badge.as_ref().map(|b| b.label.as_str()),
+        Some("Flight")
+    );
 }

@@ -49,6 +49,7 @@ async fn record(
             sent_at: sent,
             kind,
             due,
+            amount: None,
             at: Found {
                 part: Part::Text,
                 span: 3..20,
@@ -198,6 +199,7 @@ async fn a_dismissed_bill_leaves_and_comes_back_and_recording_it_again_keeps_the
             sent_at: at(2),
             kind: BillKind::Due,
             due: on(21),
+            amount: None,
             at: Found {
                 part: Part::Text,
                 span: 3..20,

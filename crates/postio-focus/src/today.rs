@@ -536,7 +536,12 @@ impl FocusController {
             .flat_map(|part| part.rows.iter())
             .find(|row| row.cursor)
             .map(|row| &row.key);
-        screen.footer = today::footer(self.bar.keymap(), on);
+        let event_needs_rsvp = matches!(on, Some(RowKey::Event(ev, start)) if today.events.iter().any(|entry| {
+            entry.event == *ev
+                && entry.start == *start
+                && entry.my_partstat.as_deref() == Some("NEEDS-ACTION")
+        }));
+        screen.footer = today::footer_for(self.bar.keymap(), on, event_needs_rsvp);
         vec![Step::Show(Intent::Today(Box::new(screen)))]
     }
 
@@ -604,6 +609,9 @@ impl FocusController {
                 | CommandId::Move
                 | CommandId::ViewSource
                 | CommandId::Print
+                | CommandId::AcceptInvite
+                | CommandId::DeclineInvite
+                | CommandId::TentativeInvite
         )
     }
 
@@ -755,6 +763,31 @@ impl FocusController {
             return Vec::new();
         };
         match key {
+            RowKey::Event(event_id, start)
+                if matches!(
+                    id,
+                    CommandId::AcceptInvite | CommandId::DeclineInvite | CommandId::TentativeInvite
+                ) =>
+            {
+                let Some(entry) = self.today.as_ref().and_then(|today| {
+                    today
+                        .events
+                        .iter()
+                        .find(|entry| entry.event == event_id && entry.start == start)
+                }) else {
+                    return Vec::new();
+                };
+                let event = postio_model::calendar::EventTarget {
+                    occurrence: entry.cursor(),
+                    recurrence_id: entry.recurrence_id.clone(),
+                };
+                let command = match id {
+                    CommandId::AcceptInvite => postio_core::Command::AcceptEvent { event },
+                    CommandId::DeclineInvite => postio_core::Command::DeclineEvent { event },
+                    _ => postio_core::Command::TentativeEvent { event },
+                };
+                vec![Step::Ask(Request::Post(command))]
+            }
             RowKey::Bill(message) if id == CommandId::Archive => vec![Step::Ask(Request::Post(
                 postio_core::Command::DismissBill {
                     message,

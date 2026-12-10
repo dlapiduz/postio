@@ -79,6 +79,7 @@ fn event(
                 span: 20..26,
             },
         }),
+        arrival: None,
     }
 }
 

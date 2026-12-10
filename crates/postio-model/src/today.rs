@@ -59,10 +59,49 @@ fn kind_rank(kind: MarkerKind) -> u8 {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ComingKind {
+    Flight,
+    Hotel,
+    Travel,
+    Appointment,
+    #[default]
+    Event,
+}
+
+impl ComingKind {
+    pub const ALL: [ComingKind; 5] = [
+        ComingKind::Flight,
+        ComingKind::Hotel,
+        ComingKind::Travel,
+        ComingKind::Appointment,
+        ComingKind::Event,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            ComingKind::Flight => "flight",
+            ComingKind::Hotel => "hotel",
+            ComingKind::Travel => "travel",
+            ComingKind::Appointment => "appointment",
+            ComingKind::Event => "event",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<ComingKind> {
+        ComingKind::ALL
+            .into_iter()
+            .find(|kind| kind.as_str() == name)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComingUp {
     pub message: MessageId,
+    pub kind: ComingKind,
     pub title: String,
     pub start: jiff::Timestamp,
     pub place: String,
+    /// Structured extra detail when present (e.g. flight code/route `"AA 142 · JFK → SFO"`).
+    pub detail: String,
 }

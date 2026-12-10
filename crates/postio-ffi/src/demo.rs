@@ -263,6 +263,7 @@ async fn today_demo(
     account: postio_model::AccountId,
 ) -> Result<(), String> {
     postio_demo::record_a_bill(database, account).await?;
+    postio_demo::seed_orders_and_flight(database, account).await?;
     postio_demo::await_a_reply(database, account).await?;
     postio_demo::away_since_the_new_year(database).await
 }

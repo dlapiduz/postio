@@ -521,10 +521,12 @@ fn parcel() -> postio_model::Order {
         id: postio_model::OrderId::new(1),
         account: AccountId::new(1),
         domain: "lamp-shop.example.test".to_owned(),
+        merchant: None,
         number: Some("4821".to_owned()),
         status: postio_model::OrderStatus::Shipped,
         status_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
         latest: MessageId::new(55),
+        arrival: None,
         dismissed_at: None,
     }
 }
@@ -781,6 +783,8 @@ fn owed() -> postio_model::Bill {
         account: AccountId::new(1),
         message: MessageId::new(77),
         domain: "power.example.test".to_owned(),
+        biller: None,
+        amount: None,
         sent_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
         due: jiff::civil::date(2027, 1, 24),
     }
@@ -1335,9 +1339,11 @@ fn a_message_opened_from_today_shows_the_reader_s_footer_not_today_s() {
 fn a_booking(message: i64) -> postio_model::today::ComingUp {
     postio_model::today::ComingUp {
         message: MessageId::new(message),
+        kind: postio_model::today::ComingKind::Flight,
         title: "Flight to Lisbon".to_owned(),
         start: jiff::Timestamp::now() + jiff::SignedDuration::from_hours(48),
         place: String::new(),
+        detail: String::new(),
     }
 }
 
@@ -1584,5 +1590,60 @@ fn opening_a_coming_up_brief_order_or_bill_row_shows_its_title_in_the_reader_foo
     assert_eq!(
         reader_footer_title(&opened).as_deref(),
         Some("power.example.test")
+    );
+}
+
+#[test]
+fn calendar_event_with_needs_action_offers_and_runs_rsvp_from_today() {
+    let mut focus = linux();
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&asked).expect("Today reads the store");
+    let start = jiff::Timestamp::now() + jiff::SignedDuration::from_mins(30);
+    let invite = postio_model::calendar::AgendaEntry {
+        event: postio_model::ids::EventId::new(10),
+        calendar: postio_model::ids::CalendarId::new(1),
+        calendar_name: "Work".to_owned(),
+        colour: Some("#2563eb".to_owned()),
+        title: "Design review".to_owned(),
+        location: String::new(),
+        start,
+        end: start + jiff::SignedDuration::from_mins(30),
+        all_day: false,
+        floating: false,
+        recurrence_id: None,
+        status: postio_model::calendar::EventStatus::Confirmed,
+        my_partstat: Some("NEEDS-ACTION".to_owned()),
+        queued: false,
+        conflict: false,
+    };
+    let read = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(Vec::new()),
+                events: Ok(vec![invite]),
+                orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
+            },
+        ),
+        &NoRows,
+    );
+    let screen = drawn(&read).expect("drawn");
+    let labels: Vec<&str> = screen
+        .footer
+        .iter()
+        .map(|hint| hint.label.as_str())
+        .collect();
+    assert!(labels.contains(&"accept"), "{labels:?}");
+    assert!(labels.contains(&"decline"), "{labels:?}");
+
+    let accepted = press(&mut focus, CommandId::AcceptInvite);
+    assert!(
+        asks(&accepted)
+            .iter()
+            .any(|(_, req)| matches!(req, Request::Post(postio_core::Command::AcceptEvent { .. }))),
+        "accepting an invited event on Today posts AcceptEvent: {accepted:?}"
     );
 }

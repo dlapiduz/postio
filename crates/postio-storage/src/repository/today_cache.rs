@@ -185,18 +185,24 @@ impl<'a> TodayCacheRepository<'a> {
         let rows = sql::all(
             self.connection,
             &format!(
-                "SELECT message_id, title, start_at, place FROM today_coming
+                "SELECT message_id, kind, title, start_at, place, detail FROM today_coming
                   WHERE model = ?1 AND message_id IN ({placeholders})"
             ),
             params,
             |row| {
                 let message = MessageId::new(row.col(0)?);
-                let item = match (row.opt_text(1)?, row.opt_int(2)?) {
+                let item = match (row.opt_text(2)?, row.opt_int(3)?) {
                     (Some(title), Some(start_at)) => Some(ComingUp {
                         message,
+                        kind: row
+                            .opt_text(1)?
+                            .as_deref()
+                            .and_then(postio_model::today::ComingKind::from_name)
+                            .unwrap_or_default(),
                         title,
                         start: from_millis(start_at),
-                        place: row.opt_text(3)?.unwrap_or_default(),
+                        place: row.opt_text(4)?.unwrap_or_default(),
+                        detail: row.opt_text(5)?.unwrap_or_default(),
                     }),
                     _ => None,
                 };
@@ -219,16 +225,19 @@ impl<'a> TodayCacheRepository<'a> {
     ) -> Result<()> {
         sql::execute(
             self.connection,
-            "INSERT INTO today_coming (message_id, model, title, start_at, place)
-             VALUES (?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO today_coming (message_id, model, kind, title, start_at, place, detail)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
              ON CONFLICT (message_id, model) DO UPDATE SET
-                 title = excluded.title, start_at = excluded.start_at, place = excluded.place",
+                 kind = excluded.kind, title = excluded.title, start_at = excluded.start_at,
+                 place = excluded.place, detail = excluded.detail",
             bind![
                 message.get(),
                 model.to_owned(),
+                item.kind.as_str().to_owned(),
                 item.title.clone(),
                 to_millis(item.start),
-                item.place.clone()
+                item.place.clone(),
+                item.detail.clone()
             ],
         )
         .await?;
@@ -238,10 +247,10 @@ impl<'a> TodayCacheRepository<'a> {
     pub async fn record_no_coming(&self, message: MessageId, model: &str) -> Result<()> {
         sql::execute(
             self.connection,
-            "INSERT INTO today_coming (message_id, model, title, start_at, place)
-             VALUES (?1, ?2, NULL, NULL, NULL)
+            "INSERT INTO today_coming (message_id, model, kind, title, start_at, place, detail)
+             VALUES (?1, ?2, NULL, NULL, NULL, NULL, NULL)
              ON CONFLICT (message_id, model) DO UPDATE SET
-                 title = NULL, start_at = NULL, place = NULL",
+                 kind = NULL, title = NULL, start_at = NULL, place = NULL, detail = NULL",
             bind![message.get(), model.to_owned()],
         )
         .await?;

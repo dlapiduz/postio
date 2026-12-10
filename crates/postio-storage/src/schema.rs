@@ -69,6 +69,9 @@ CREATE INDEX idx_messages_validation_unchecked
 ALTER TABLE orders ADD COLUMN latest_message_id INTEGER;
 ALTER TABLE orders ADD COLUMN latest_status TEXT;
 ALTER TABLE orders ADD COLUMN latest_sent_at INTEGER;
+ALTER TABLE orders ADD COLUMN latest_arrival TEXT;
+ALTER TABLE order_events ADD COLUMN arrival TEXT;
+ALTER TABLE bill_events ADD COLUMN amount TEXT;
 UPDATE orders
    SET latest_message_id = (SELECT e.message_id FROM order_events e
                              WHERE e.order_id = orders.id
@@ -77,6 +80,9 @@ UPDATE orders
                          WHERE e.order_id = orders.id
                          ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1),
        latest_sent_at = (SELECT e.sent_at FROM order_events e
+                          WHERE e.order_id = orders.id
+                          ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1),
+       latest_arrival = (SELECT e.arrival FROM order_events e
                           WHERE e.order_id = orders.id
                           ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1);
 CREATE INDEX idx_orders_open ON orders (dismissed_at, latest_sent_at DESC, id DESC);
@@ -91,15 +97,20 @@ BEGIN
                              ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1),
            latest_sent_at = (SELECT e.sent_at FROM order_events e
                               WHERE e.order_id = orders.id AND e.message_id != OLD.id
+                              ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1),
+           latest_arrival = (SELECT e.arrival FROM order_events e
+                              WHERE e.order_id = orders.id AND e.message_id != OLD.id
                               ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1)
      WHERE id = (SELECT order_id FROM order_events WHERE message_id = OLD.id);
 END;
 CREATE TABLE today_coming (
     message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
     model      TEXT    NOT NULL,
+    kind       TEXT,
     title      TEXT,
     start_at   INTEGER,
     place      TEXT,
+    detail     TEXT,
     PRIMARY KEY (message_id, model)
 );
 "#,

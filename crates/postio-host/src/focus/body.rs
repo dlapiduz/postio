@@ -496,6 +496,7 @@ fn bill_of(row: &Message, text: &str) -> Option<postio_model::BillEvent> {
         sent_at: row.date.unwrap_or(row.received_at),
         kind: reading.kind,
         due: reading.due,
+        amount: reading.amount,
         at: reading.at,
     })
 }
@@ -515,6 +516,7 @@ fn order_of(row: &Message, text: &str) -> Option<OrderEvent> {
         status: mention.status,
         status_at: mention.status_at,
         number: mention.number,
+        arrival: mention.arrival,
     })
 }
 
