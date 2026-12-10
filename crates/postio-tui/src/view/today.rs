@@ -48,9 +48,10 @@ pub fn body(frame: &mut Frame, area: Rect, screen: &TodayScreen, theme: &Theme, 
             ));
         }
         for row in &part.rows {
+            let detail = row.detail_line();
             let text = match &row.why {
-                Some(why) => format!("   {}  {} \u{b7} {why}", row.title, row.detail),
-                None => format!("   {}  {}", row.title, row.detail),
+                Some(why) => format!("   {}  {detail} \u{b7} {why}", row.title),
+                None => format!("   {}  {detail}", row.title),
             };
             let text = fit(SafeText::new(&text).as_str(), width);
             let role = if row.cursor {

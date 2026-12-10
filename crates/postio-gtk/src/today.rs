@@ -227,12 +227,7 @@ impl TodayView {
         title.set_xalign(0.0);
         title.set_ellipsize(gtk::pango::EllipsizeMode::End);
         line.append(&title);
-        let detail = if row.mark.is_empty() {
-            row.detail.clone()
-        } else {
-            format!("{} · {}", row.mark, row.detail)
-        };
-        let detail = gtk::Label::new(Some(&detail));
+        let detail = gtk::Label::new(Some(&row.detail_line()));
         detail.add_css_class("focus-today-detail");
         detail.set_xalign(0.0);
         detail.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -244,11 +239,7 @@ impl TodayView {
             why.set_ellipsize(gtk::pango::EllipsizeMode::End);
             line.append(&why);
         }
-        line.update_property(&[gtk::accessible::Property::Label(&format!(
-            "{}, {}",
-            row.title,
-            row.why.clone().unwrap_or_else(|| detail.text().to_string())
-        ))]);
+        line.update_property(&[gtk::accessible::Property::Label(&row.accessible())]);
         let click = gtk::GestureClick::new();
         let point = Rc::clone(&self.point);
         click.connect_pressed(move |_, _, _, _| point(place));

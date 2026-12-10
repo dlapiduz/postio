@@ -14,7 +14,7 @@ public struct TodayScreen: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Self.lines(of: screen), id: \.self) { line in
+                            ForEach(Self.lines(of: screen)) { line in
                                 drawn(line)
                             }
                         }
@@ -22,8 +22,8 @@ public struct TodayScreen: View {
                         .frame(maxWidth: Self.column, alignment: .leading)
                         .frame(maxWidth: .infinity)
                     }
-                    .onChange(of: Self.cursor(in: screen)) { _, row in
-                        if let row { proxy.scrollTo(Line.row(row)) }
+                    .onChange(of: Self.cursor(in: screen)) { _, index in
+                        if let index { proxy.scrollTo(LineId.row(index)) }
                     }
                 }
                 Divider()
@@ -41,15 +41,31 @@ public struct TodayScreen: View {
 
     static let column: CGFloat = 720
 
-    static func cursor(in screen: TodayScreenFfi) -> TodayRowFfi? {
-        screen.parts.lazy.flatMap(\.rows).first(where: \.cursor)
+    static func cursor(in screen: TodayScreenFfi) -> UInt32? {
+        screen.parts.lazy.flatMap(\.rows).first(where: \.cursor)?.index
     }
 
-    enum Line: Hashable {
+    enum LineId: Hashable {
+        case heading(String)
+        case note(String)
+        case row(UInt32)
+        case empty(String)
+    }
+
+    enum Line: Hashable, Identifiable {
         case heading(String)
         case note(String)
         case row(TodayRowFfi)
         case empty(String)
+
+        var id: LineId {
+            switch self {
+            case let .heading(title): .heading(title)
+            case let .note(text): .note(text)
+            case let .row(row): .row(row.index)
+            case let .empty(text): .empty(text)
+            }
+        }
     }
 
     static func lines(of screen: TodayScreenFfi) -> [Line] {
@@ -99,6 +115,7 @@ public struct TodayScreen: View {
             if row.cursor { Rectangle().fill(Color.accentColor).frame(width: 3) }
         }
         .contentShape(Rectangle())
+        .onTapGesture(count: 2) { model.open(row.index) }
         .onTapGesture { model.point(row.index) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.accessible)

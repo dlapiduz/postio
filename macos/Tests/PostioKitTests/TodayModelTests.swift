@@ -8,7 +8,9 @@ import Testing
 struct TodayModelTests {
     final class Engine: TodayEngine {
         var pointed: [UInt32] = []
+        var invoked: [String] = []
         func focusTodayPoint(_ index: UInt32) { pointed.append(index) }
+        func invoke(_ id: String) { invoked.append(id) }
     }
 
     static let screen = TodayScreenFfi(
@@ -111,5 +113,29 @@ struct TodayModelTests {
         let after = Self.row(0, "Harbor API draft v3 \u{b7} Juno: It asks you.", "Asked of you")
         #expect(TodayScreen.Line.row(before) != TodayScreen.Line.row(after))
         #expect(Set(Self.drawn([Self.screen.parts[1]])).count == 2, "each line is its own identity")
+    }
+
+    @Test func rowIdentityStaysStableWhenCursorOrWhyChanges() {
+        let plain = TodayRowFfi(
+            index: 0, title: "Slides", detail: "Question \u{b7} Quinn", why: nil, cursor: false,
+            accessible: "Slides, Question \u{b7} Quinn")
+        let focused = TodayRowFfi(
+            index: 0, title: "Slides", detail: "Question \u{b7} Quinn", why: "Asks for slides",
+            cursor: true, accessible: "Slides, Asks for slides")
+        #expect(TodayScreen.Line.row(plain).id == TodayScreen.Line.row(focused).id)
+        #expect(TodayScreen.Line.row(focused).id == .row(0))
+        #expect(TodayScreen.cursor(in: Self.screen) == 0)
+    }
+
+    @Test func openingARowPointsAndInvokesOpenMessageOnlyWhileTodayIsOpen() {
+        let engine = Engine()
+        let model = TodayModel(engine: engine)
+        model.open(0)
+        #expect(engine.pointed.isEmpty)
+        #expect(engine.invoked.isEmpty)
+        model.apply(.focusToday(screen: Self.screen))
+        model.open(0)
+        #expect(engine.pointed == [0])
+        #expect(engine.invoked == ["open_message"])
     }
 }

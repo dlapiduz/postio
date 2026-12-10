@@ -266,4 +266,34 @@ mod tests {
         assert!(shown.contains("Follow-ups"), "{shown}");
         assert!(shown.contains("Venue for the launch"), "{shown}");
     }
+
+    #[test]
+    fn needs_you_and_coming_up_rows_show_their_marks_in_detail() {
+        let mut app = app((120, 30));
+        update(&mut app, press('g'));
+        let effects = update(&mut app, press('y'));
+        serve_focus(&mut app, effects, |request| match request {
+            Request::Today { stamp, .. } => Some(Reply::Today {
+                stamp: *stamp,
+                needs: Ok(vec![waiting()]),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
+            }),
+            Request::ComingUp { stamp, now } => Some(Reply::Coming {
+                stamp: *stamp,
+                answer: Ok(vec![postio_model::today::ComingUp {
+                    message: MessageId::new(9),
+                    title: "Flight to Lisbon".to_owned(),
+                    start: *now + jiff::SignedDuration::from_hours(48),
+                    place: "Gate 4".to_owned(),
+                }]),
+            }),
+            _ => None,
+        });
+        let shown = screen(120, 30, &app);
+        assert!(shown.contains("Question \u{b7} Quinn"), "{shown}");
+        assert!(shown.contains("Add to calendar \u{b7}"), "{shown}");
+    }
 }
