@@ -49,10 +49,12 @@ async fn letter(
     );
     let mut message =
         postio_model::mime::parse(raw.as_bytes()).into_message(account, mailbox, at(0));
-    message.id = MessageRepository::new(connection)
-        .create(&mut message)
+    let messages = MessageRepository::new(connection);
+    message.id = messages.create(&mut message).await.expect("a message");
+    messages
+        .set_validation_code(message.id, None, at(0))
         .await
-        .expect("a message");
+        .expect("checked");
     ThreadingRepository::new(connection, account)
         .thread(&message)
         .await
