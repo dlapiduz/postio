@@ -214,17 +214,17 @@ fn find_flight_code(text: &str) -> Option<String> {
         .collect();
     for (idx, token) in tokens.iter().enumerate() {
         let lower = token.to_ascii_lowercase();
-        if lower == "flight" {
-            if let Some(next) = tokens.get(idx + 1) {
-                if is_carrier_code(next)
-                    && let Some(num) = tokens.get(idx + 2)
-                    && is_flight_number(num)
-                {
-                    return Some(format!("{} {num}", next.to_ascii_uppercase()));
-                }
-                if let Some((carrier, num)) = split_combined_flight(next) {
-                    return Some(format!("{carrier} {num}"));
-                }
+        if lower == "flight"
+            && let Some(next) = tokens.get(idx + 1)
+        {
+            if is_carrier_code(next)
+                && let Some(num) = tokens.get(idx + 2)
+                && is_flight_number(num)
+            {
+                return Some(format!("{} {num}", next.to_ascii_uppercase()));
+            }
+            if let Some((carrier, num)) = split_combined_flight(next) {
+                return Some(format!("{carrier} {num}"));
             }
         }
     }
@@ -325,7 +325,7 @@ fn find_place(text: &str) -> Option<String> {
     for line in text.lines() {
         let trimmed = line.trim();
         let lower = trimmed.to_ascii_lowercase();
-        for prefix in ["terminal ", "gate ", "location:", "address:", "at "] {
+        for prefix in ["terminal ", "gate ", "location:", "address:"] {
             if let Some(pos) = lower.find(prefix) {
                 let slice = &trimmed[pos..];
                 let end = slice.find(['.', '\n', ';']).unwrap_or(slice.len()).min(60);

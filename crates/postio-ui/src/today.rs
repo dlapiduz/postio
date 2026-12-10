@@ -467,10 +467,10 @@ fn build_header(inputs: &Inputs, events: &[&AgendaEntry], coming: &[&ComingUp]) 
             label: chip_label,
             tone: BadgeTone::Accent,
         });
-        if let Some(first) = events.first() {
-            if let Some(countdown) = relative_event_label(first, inputs.now, inputs.zone) {
-                highlights.push(format!("{}: {countdown}", first.title));
-            }
+        if let Some(first) = events.first()
+            && let Some(countdown) = relative_event_label(first, inputs.now, inputs.zone)
+        {
+            highlights.push(format!("{}: {countdown}", first.title));
         }
     }
 
