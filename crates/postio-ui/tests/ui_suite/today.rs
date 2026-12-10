@@ -941,14 +941,14 @@ fn header_glance_and_row_metadata_reflect_packages_bills_flights_and_rsvp() {
     pkg.merchant = Some("Harbor Goods".to_owned());
     pkg.arrival = Some("Arriving today by 6:00 PM".to_owned());
 
-    let mut bill = owed(2, "power.example.test", jiff::civil::date(2026, 6, 12));
+    let mut bill = owed(2, "power.example.test", jiff::civil::date(2026, 12, 10));
     bill.biller = Some("Lantern Power".to_owned());
     bill.amount = Some("$142.50".to_owned());
 
     let mut flight = booked(3, "Flight AA 142 · JFK → SFO", 11, "Terminal 4, Gate B12");
     flight.kind = postio_model::today::ComingKind::Flight;
 
-    let mut meeting = event(10, "Design review", at(10, 10, 30), 30);
+    let mut meeting = event(10, "Design review", at(7, 10, 30), 30);
     meeting.my_partstat = Some("NEEDS-ACTION".to_owned());
     meeting.colour = Some("#2563eb".to_owned());
 
