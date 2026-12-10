@@ -174,7 +174,8 @@ struct MessageWindowModelTests {
             message: message, subject: "Harbor API draft v3", position: "Message 1 of 3",
             labels: [], addLabel: action,
             fields: [], date: "Today, 15:22", marker: nil, dismiss: action, warning: nil, actions: [],
-            more: nil, attachments: [], signed: nil)
+            more: nil, attachments: [], signed: nil,
+            validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
     }
 
     nonisolated static func document(shown: TreatmentFfi, of message: Int64 = 0) -> FocusReaderDocumentFfi {

@@ -138,7 +138,19 @@ impl Actions {
             else {
                 continue;
             };
-            count += MessageRepository::new(&transaction)
+            let messages = MessageRepository::new(&transaction);
+            if matches!(kind, UndoKind::Archive | UndoKind::Move) {
+                let inbox = MailboxRepository::new(&transaction)
+                    .by_role(account, MailboxRole::Inbox)
+                    .await
+                    .map_err(store_failure)?
+                    .map(|mailbox| mailbox.id);
+                messages
+                    .set_validation_user_moved_in(&group, inbox != Some(destination))
+                    .await
+                    .map_err(store_failure)?;
+            }
+            count += messages
                 .move_set(&group, destination)
                 .await
                 .map_err(store_failure)?;
@@ -239,6 +251,18 @@ impl Actions {
         )
         .await
         .map_err(store_failure)?;
+        if matches!(kind, UndoKind::Archive | UndoKind::Move) {
+            let moved: Vec<MessageId> = by_source.values().flatten().copied().collect();
+            let inbox = MailboxRepository::new(&transaction)
+                .by_role(account, MailboxRole::Inbox)
+                .await
+                .map_err(store_failure)?
+                .map(|mailbox| mailbox.id);
+            MessageRepository::new(&transaction)
+                .set_validation_user_moved_many(&moved, inbox != Some(destination))
+                .await
+                .map_err(store_failure)?;
+        }
         transaction.commit().await.map_err(store_failure)?;
 
         let removed: Vec<(MailboxId, Vec<MessageId>)> = by_source.into_iter().collect();
@@ -291,6 +315,16 @@ impl Actions {
             let messages = MessageRepository::new(&transaction);
             let queue = OperationQueueRepository::new(&transaction);
             let sagas = postio_storage::repository::CrossAccountMoveRepository::new(&transaction);
+            let ids: Vec<MessageId> = rows.iter().map(|row| row.id).collect();
+            let states = messages
+                .validation_filing_states(&ids)
+                .await
+                .map_err(store_failure)?;
+            let target_inbox = MailboxRepository::new(&transaction)
+                .by_role(target.account_id, MailboxRole::Inbox)
+                .await
+                .map_err(store_failure)?
+                .map(|mailbox| mailbox.id);
             for row in &rows {
                 // The raw `.eml` and payloads are content-addressed, so the copy shares them; the
                 // body text is copied since ADR 0020 put it in the row.
@@ -352,6 +386,30 @@ impl Actions {
                     .set_deleted_locally(&[row.id], true)
                     .await
                     .map_err(store_failure)?;
+                if let Some(state) = states.get(&row.id) {
+                    if let Some(checked_at) = state.checked_at {
+                        messages
+                            .set_validation_code(
+                                copy_id,
+                                state.validation_code.as_deref(),
+                                checked_at,
+                            )
+                            .await
+                            .map_err(store_failure)?;
+                    }
+                    if state.auto_filing_pending {
+                        messages
+                            .set_auto_filing_pending(copy_id, true)
+                            .await
+                            .map_err(store_failure)?;
+                    }
+                }
+                if matches!(kind, UndoKind::Archive | UndoKind::Move) {
+                    messages
+                        .set_validation_user_moved(copy_id, target_inbox != Some(target.id))
+                        .await
+                        .map_err(store_failure)?;
+                }
 
                 moved.push(row.id);
                 by_source.entry(row.mailbox_id).or_default().push(row.id);

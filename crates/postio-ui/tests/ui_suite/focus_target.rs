@@ -29,6 +29,7 @@ fn row(id: i64, thread: Option<i64>, copies: &[i64]) -> FocusRow {
     FocusRow::conversation(ThreadSummary {
         id: thread.map(ThreadId::new),
         representative: MessageSummary {
+            validation_code: None,
             id: MessageId::new(id),
             thread: thread.map(ThreadId::new),
             from: Some(EmailAddress::new(Some("Ada"), "ada@example.com")),

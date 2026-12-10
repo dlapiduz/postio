@@ -170,3 +170,54 @@ async fn a_thread_that_is_not_there_reads_as_empty_rather_than_stale() {
     );
     assert_eq!(conversation.focus, None);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conversation_row_carries_the_code_and_copy_words() {
+    let database = test_support::memory().await;
+    let (thread, coded_id) = {
+        let connection = database.connect().await.expect("a connection");
+        let (account, inbox) = test_support::account_with_inbox(&connection).await;
+        let mut thread = Thread::new(account.id);
+        thread.subject = Some("Your sign-in code".to_owned());
+        let threads = ThreadRepository::new(&connection);
+        threads.create(&mut thread).await.expect("a thread");
+        let coded = message(&connection, account.id, inbox, "Ada", 100, false).await;
+        let plain = message(&connection, account.id, inbox, "Quinn", 200, false).await;
+        for one in [&coded, &plain] {
+            threads.add_message(thread.id, one.id).await.expect("add");
+        }
+        MessageRepository::new(&connection)
+            .set_validation_code(coded.id, Some("483920"), jiff::Timestamp::now())
+            .await
+            .expect("the code is stored");
+        (thread.id.get(), coded.id.get())
+    };
+    let state = SharedState::default();
+    let bus = postio_session::actions::wire(
+        Dispatcher::builder(),
+        postio_session::actions::Actions::new(database.clone(), state),
+    )
+    .build();
+    let (bridge, _replies) = Bridge::new(bus).expect("a runtime");
+    let bridge = Box::leak(Box::new(bridge));
+    let session = Session::open(
+        SessionOptions::in_memory_with(database).on_bridge(bridge.handle(), bridge.commands()),
+    )
+    .expect("a session");
+
+    let conversation = read(&session, thread);
+    let coded = conversation
+        .rows
+        .iter()
+        .find(|row| row.id == coded_id)
+        .expect("the coded row");
+    assert_eq!(coded.validation_code.as_deref(), Some("483920"));
+    assert_eq!(coded.copy_code_label, "Copy code");
+    let plain = conversation
+        .rows
+        .iter()
+        .find(|row| row.id != coded_id)
+        .expect("the plain row");
+    assert_eq!(plain.validation_code, None);
+    assert_eq!(plain.copy_code_label, "Copy code");
+}

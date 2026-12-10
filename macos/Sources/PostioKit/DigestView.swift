@@ -6,18 +6,21 @@ public struct DigestWindowView<BodyView: View>: View {
     let column: CGFloat
     let binding: (String) -> String?
     let run: (String) -> Void
+    let copyCode: (String) -> Void
     let bodyView: (FocusReaderDocumentFfi, String?) -> BodyView
 
     public init(
         model: DigestModel, column: CGFloat,
         binding: @escaping (String) -> String?,
         run: @escaping (String) -> Void,
+        copyCode: @escaping (String) -> Void = { _ in },
         @ViewBuilder body: @escaping (FocusReaderDocumentFfi, String?) -> BodyView
     ) {
         self.model = model
         self.column = column
         self.binding = binding
         self.run = run
+        self.copyCode = copyCode
         bodyView = body
     }
 
@@ -69,6 +72,7 @@ public struct DigestWindowView<BodyView: View>: View {
                     binding: binding,
                     run: run,
                     alwaysForSender: {},
+                    copyCode: copyCode,
                     body: { document, _ in bodyView(document, model.highlight) })
                     .id(header.message)
             } else {

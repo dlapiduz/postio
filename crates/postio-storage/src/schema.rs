@@ -39,13 +39,28 @@ pub struct Migration {
     pub statements: &'static str,
 }
 
-#[cfg(test)]
 const fn stamp(hex: u32) -> i64 {
     hex as i32 as i64
 }
 
 /// When non-empty, the last step's `to` is [`FINGERPRINT`]; a test holds it there.
-pub const MIGRATIONS: &[Migration] = &[];
+pub const MIGRATIONS: &[Migration] = &[Migration {
+    from: stamp(0xdca6_27a9),
+    to: FINGERPRINT,
+    statements: r#"
+ALTER TABLE messages ADD COLUMN validation_code TEXT;
+ALTER TABLE messages ADD COLUMN validation_checked_at INTEGER;
+ALTER TABLE messages ADD COLUMN auto_filing_pending INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE messages ADD COLUMN validation_user_moved INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX idx_messages_validation_expiry
+    ON messages (validation_code, received_at)
+    WHERE validation_code IS NOT NULL;
+CREATE INDEX idx_messages_auto_filing_pending
+    ON messages (auto_filing_pending, id);
+CREATE INDEX idx_messages_validation_unchecked
+    ON messages (mailbox_id, validation_checked_at, sort_at DESC, id DESC);
+"#,
+}];
 
 /// Driven from `body_failures` and reaching `messages` only by primary key (`CROSS JOIN`, and the
 /// unary `+` keeping the planner off the mailbox's message index): the other order walks every
@@ -995,7 +1010,18 @@ CREATE TABLE messages (
     -- The sender's own words, cut to a line: what a child row of a thread
     -- shows (spec 013, research R5). NULL until the body is local; '' when
     -- the message is all quote.
-    own_line                    TEXT
+    own_line                    TEXT,
+    -- The one-time code the visible subject and own text make clear, and
+    -- when its body was checked. NULL code means none or not checked yet;
+    -- `validation_checked_at` tells those apart.
+    validation_code             TEXT,
+    validation_checked_at       INTEGER,
+    -- Focus left this arrival in the inbox while its body check decides
+    -- whether an automatic filing rule applies.
+    auto_filing_pending         INTEGER NOT NULL DEFAULT 0,
+    -- The person moved this occurrence to a non-inbox folder themselves, so
+    -- expiry leaves it where they put it; automatic filing never sets this.
+    validation_user_moved       INTEGER NOT NULL DEFAULT 0
 );
 
 -- The body folded for the full-text index, one row per indexed message.
@@ -1483,6 +1509,22 @@ CREATE INDEX idx_unsubscribe_activations_account
 -- looks a message up by `(mailbox_id, uid_validity, uid)` once per message,
 -- so a scan there is a scan per message of a sync.
 CREATE INDEX idx_messages_uid_read ON messages (mailbox_id, uid_validity, uid);
+
+-- Validation codes expire from the received time, independently of the
+-- six-hour auto-empty policy.
+CREATE INDEX idx_messages_validation_expiry
+    ON messages (validation_code, received_at)
+    WHERE validation_code IS NOT NULL;
+
+-- The deferred-filing poll seeks the pending flag; this engine will not read
+-- a partial index, so it is whole and leads with the flag.
+CREATE INDEX idx_messages_auto_filing_pending
+    ON messages (auto_filing_pending, id);
+
+-- The body-stage backlog seeks unchecked rows in one mailbox, newest first,
+-- instead of walking every checked row to find the few that are not.
+CREATE INDEX idx_messages_validation_unchecked
+    ON messages (mailbox_id, validation_checked_at, sort_at DESC, id DESC);
 
 CREATE INDEX idx_identities_default_read ON identities (account_id, is_default);
 

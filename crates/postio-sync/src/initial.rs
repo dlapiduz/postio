@@ -554,6 +554,7 @@ async fn write_batch(
         report.filed_away.extend(effects.filtered);
         report.filed_away.extend(effects.held);
         report.filed_away.extend(effects.blocked);
+        report.filed_away.extend(effects.deferred);
         report.updated += upsert.updated;
         report.threaded += written.len();
 

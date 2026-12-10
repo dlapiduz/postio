@@ -16,6 +16,7 @@ const DELIVERY: i64 = 40;
 
 fn message(id: i64, name: &str, address: &str, subject: &str) -> MessageSummary {
     MessageSummary {
+        validation_code: None,
         id: MessageId::new(id),
         thread: Some(ThreadId::new(id + 1000)),
         from: Some(EmailAddress::new(Some(name), address)),

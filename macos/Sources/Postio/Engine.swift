@@ -381,6 +381,7 @@ final class Engine {
             session?.focusContactPopoverAt(address)
         }
         table.onAtTop = { [weak session] atTop in session?.focusAtTop(atTop) }
+        table.onCopyCode = { CodeClipboard.copy($0) }
         table.onAction = { [weak self, weak table] command, row in
             // An answer on a row is about that row: the controller's cursor
             // goes there first (synchronously, on the other side), so a verb
@@ -578,11 +579,13 @@ final class Engine {
         let run: (String) -> Void = { [weak self] in self?.run($0) }
         let chrome = MessageWindowChrome(model: model, binding: binding, run: run)
         messageChrome = chrome
+        let copyCode: (String) -> Void = { CodeClipboard.copy($0) }
         let content = MessageWindowView(
             model: model, binding: binding, run: run,
             alwaysForSender: { [weak session, weak model] in
                 model?.keepForSender { session?.alwaysTreatment(sender: $0, treatment: $1) }
             },
+            copyCode: copyCode,
             verbFrames: { [weak self] in self?.verbFrames = $0 },
             barRoom: { [weak session] in session?.focusBarRoom($0) },
             barChip: { [weak session] in session?.focusThreadBarChipClicked($0) },
@@ -678,8 +681,10 @@ final class Engine {
         let run: (String) -> Void = { [weak self] in self?.run($0) }
         let chrome = DigestWindowChrome(model: model)
         digestChrome = chrome
+        let copyCode: (String) -> Void = { CodeClipboard.copy($0) }
         let content = DigestWindowView(
-            model: model, column: CGFloat(geometry.columnWidth), binding: binding, run: run
+            model: model, column: CGFloat(geometry.columnWidth), binding: binding, run: run,
+            copyCode: copyCode
         ) { [weak session, weak model] document, highlight in
             MessageBodyView(
                 message: model?.emailView?.message ?? 0,
