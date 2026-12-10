@@ -21,14 +21,18 @@ command = "next_message"
 check   = { cursor.index = 2 }
 
 [[step]]
+command = "next_message"
+check   = { cursor.index = 3 }
+
+[[step]]
 id      = "on-code"
 command = "next_message"
-check   = { keyboard.region = "list", cursor.index = 3, cursor.subject = "Your sign-in verification code" }
+check   = { keyboard.region = "list", cursor.index = 4, cursor.subject = "Your sign-in verification code" }
 
 [[step]]
 id      = "open"
 command = "open_message"
-check   = { keyboard.region = "message" }
+check   = { keyboard.region = "reader" }
 expect  = "The opened message header shows the Code line with 483920 and its Copy code button above the message body."
 
 [[step]]

@@ -33,6 +33,10 @@ async fn shipped(
     }
     let messages = MessageRepository::new(connection);
     message.id = messages.create(&mut message).await.expect("a message");
+    messages
+        .set_validation_code(message.id, None, at(0))
+        .await
+        .expect("checked");
     ThreadingRepository::new(connection, account)
         .thread(&message)
         .await
