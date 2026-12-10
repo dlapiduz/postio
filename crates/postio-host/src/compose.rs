@@ -631,7 +631,7 @@ pub async fn follow_ups_waiting(
     let read = async {
         let connection = database.read().await?;
         postio_storage::repository::ReminderRepository::new(&connection)
-            .waiting(FOLLOW_UPS_SHOWN)
+            .waiting_due(now(), FOLLOW_UPS_SHOWN)
             .await
     };
     read.await.map_err(|error| {
@@ -642,13 +642,19 @@ pub async fn follow_ups_waiting(
 
 const FOLLOW_UPS_SHOWN: u32 = 20;
 
+const BILL_OVERDUE_DAYS: i64 = 60;
+
 pub async fn bills_due(
     database: &Store,
 ) -> Result<Vec<postio_model::Bill>, postio_model::listing::StoreError> {
     let read = async {
         let connection = database.read().await?;
+        let oldest_due = postio_model::clock::now()
+            .date()
+            .checked_sub(jiff::Span::new().days(BILL_OVERDUE_DAYS))
+            .unwrap_or(jiff::civil::Date::MIN);
         postio_storage::repository::BillRepository::new(&connection)
-            .unpaid(BILLS_SHOWN)
+            .unpaid(oldest_due, BILLS_SHOWN)
             .await
     };
     read.await.map_err(|error| {

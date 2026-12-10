@@ -280,10 +280,12 @@ fn parcel(id: i64, status: postio_model::OrderStatus, number: Option<&str>) -> p
         id: postio_model::OrderId::new(id),
         account: postio_model::AccountId::new(1),
         domain: "lamp-shop.example.test".to_owned(),
+        merchant: None,
         number: number.map(str::to_owned),
         status,
         status_at: at(6, 9, 0),
         latest: postio_model::MessageId::new(100 + id),
+        arrival: None,
         dismissed_at: None,
     }
 }
@@ -396,6 +398,8 @@ fn owed(message: i64, domain: &str, due: jiff::civil::Date) -> postio_model::Bil
         account: postio_model::AccountId::new(1),
         message: postio_model::MessageId::new(message),
         domain: domain.to_owned(),
+        biller: None,
+        amount: None,
         sent_at: at(1, 9, 0),
         due,
     }
@@ -724,9 +728,11 @@ fn a_follow_up_dates_what_was_sent_one_way_however_old_it_is() {
 fn booked(message: i64, title: &str, day: i8, place: &str) -> postio_model::today::ComingUp {
     postio_model::today::ComingUp {
         message: MessageId::new(message),
+        kind: postio_model::today::ComingKind::Event,
         title: title.to_owned(),
         start: at(day, 9, 30),
         place: place.to_owned(),
+        detail: String::new(),
     }
 }
 
@@ -800,4 +806,210 @@ fn on_a_booking_the_footer_names_what_return_does() {
         .find(|hint| hint.key == "Return")
         .expect("a key for Return");
     assert_eq!(open.label, "open");
+}
+
+#[test]
+fn footer_advertises_only_the_verbs_each_row_kind_answers() {
+    let keymap = postio_core::Keymap::resolve_on(
+        &postio_config::KeyBindings::default(),
+        postio_config::paths::Platform::Freedesktop,
+    );
+    let cases: &[(Option<RowKey>, &[&str])] = &[
+        (
+            Some(RowKey::Message(MessageId::new(1))),
+            &["move", "open", "reply", "archive", "snooze", "back"],
+        ),
+        (
+            Some(RowKey::Order(
+                postio_model::OrderId::new(1),
+                MessageId::new(2),
+            )),
+            &["move", "open", "dismiss order", "back"],
+        ),
+        (
+            Some(RowKey::Bill(MessageId::new(3))),
+            &["move", "open", "dismiss bill", "back"],
+        ),
+        (
+            Some(RowKey::Coming(MessageId::new(4))),
+            &["move", "open to add to calendar", "back"],
+        ),
+        (
+            Some(RowKey::Event(EventId::new(5), at(7, 15, 0))),
+            &["move", "open", "back"],
+        ),
+        (
+            Some(RowKey::FollowUp(MessageId::new(6))),
+            &["move", "open", "back"],
+        ),
+        (
+            Some(RowKey::Brief(MessageId::new(7), "quote".to_owned())),
+            &["move", "open", "back"],
+        ),
+        (Some(RowKey::BriefMore), &["move", "open", "back"]),
+        (Some(RowKey::More), &["move", "open", "back"]),
+        (None, &["move", "open", "back"]),
+    ];
+    for (on, expected) in cases {
+        let labels: Vec<String> = today::footer(&keymap, on.as_ref())
+            .into_iter()
+            .map(|hint| hint.label)
+            .collect();
+        assert_eq!(labels, *expected, "for {on:?}");
+    }
+}
+
+#[test]
+fn row_count_matches_the_rows_drawn_by_screen() {
+    let long_needs: Vec<NeedsYou> = (1..=25).map(|id| mail(id, MarkerKind::Question)).collect();
+    let short_needs: Vec<NeedsYou> = (1..=3).map(|id| mail(id, MarkerKind::Todo)).collect();
+    let events = vec![
+        event(1, "Over", at(7, 8, 0), 30),
+        event(2, "Now", at(7, 8, 30), 60),
+        event(3, "Later", at(7, 15, 0), 45),
+        event(4, "Tomorrow 1", at(8, 10, 0), 60),
+        event(5, "Tomorrow 2", at(8, 14, 0), 60),
+        event(6, "Day after", at(9, 10, 0), 60),
+    ];
+    let orders = vec![parcel(1, postio_model::OrderStatus::Shipped, Some("1"))];
+    let bills = vec![owed(
+        1,
+        "power.example.test",
+        jiff::civil::date(2026, 12, 24),
+    )];
+    let follow_ups = vec![waiting(7, "Venue", "Grace", at(4, 10, 0))];
+    let coming = vec![
+        booked(1, "Past", 6, ""),
+        booked(2, "Soon", 11, ""),
+        booked(3, "Too far", 25, ""),
+    ];
+    let short_brief = the_brief();
+    let mut long_brief = the_brief();
+    long_brief.lines = (0..8)
+        .map(|i| today::BriefLine {
+            message: MessageId::new(100 + i),
+            group: "Arrived",
+            text: format!("Line {i}"),
+            excerpt: String::new(),
+        })
+        .collect();
+    let empty_brief = today::Brief {
+        title: String::new(),
+        lines: Vec::new(),
+    };
+
+    for (needs, brief) in [
+        (&[][..], None),
+        (&short_needs[..], Some(&empty_brief)),
+        (&short_needs[..], Some(&short_brief)),
+        (&long_needs[..], Some(&long_brief)),
+    ] {
+        let count = today::row_count(
+            needs,
+            &events,
+            &orders,
+            &bills,
+            &follow_ups,
+            &coming,
+            brief,
+            now(),
+            &TimeZone::UTC,
+        );
+        let built = today::screen(&today::Inputs {
+            needs,
+            events: &events,
+            now: now(),
+            zone: &TimeZone::UTC,
+            cursor: None,
+            loaded: true,
+            whys: &Default::default(),
+            orders: &orders,
+            bills: &bills,
+            follow_ups: &follow_ups,
+            coming: &coming,
+            readings: &Default::default(),
+            brief,
+        });
+        let drawn: usize = built.parts.iter().map(|part| part.rows.len()).sum();
+        assert_eq!(count, drawn);
+    }
+}
+
+#[test]
+fn header_glance_and_row_metadata_reflect_packages_bills_flights_and_rsvp() {
+    let mut pkg = parcel(1, postio_model::OrderStatus::OutForDelivery, Some("4821"));
+    pkg.merchant = Some("Harbor Goods".to_owned());
+    pkg.arrival = Some("Arriving today by 6:00 PM".to_owned());
+
+    let mut bill = owed(2, "power.example.test", jiff::civil::date(2026, 12, 10));
+    bill.biller = Some("Lantern Power".to_owned());
+    bill.amount = Some("$142.50".to_owned());
+
+    let mut flight = booked(3, "Flight AA 142 · JFK → SFO", 11, "Terminal 4, Gate B12");
+    flight.kind = postio_model::today::ComingKind::Flight;
+
+    let mut meeting = event(10, "Design review", at(7, 10, 30), 30);
+    meeting.my_partstat = Some("NEEDS-ACTION".to_owned());
+    meeting.colour = Some("#2563eb".to_owned());
+
+    let screen = today::screen(&today::Inputs {
+        needs: &[],
+        events: &[meeting],
+        now: now(),
+        zone: &TimeZone::UTC,
+        cursor: None,
+        loaded: true,
+        whys: &Default::default(),
+        orders: &[pkg],
+        bills: &[bill],
+        follow_ups: &[],
+        coming: &[flight],
+        readings: &Default::default(),
+        brief: None,
+    });
+
+    assert!(!screen.header.date_line.is_empty());
+    assert!(
+        screen
+            .header
+            .glance
+            .iter()
+            .any(|chip| chip.kind == today::GlanceKind::Flight && chip.label == "1 flight")
+    );
+    assert!(
+        screen
+            .header
+            .glance
+            .iter()
+            .any(|chip| chip.kind == today::GlanceKind::Package && chip.label.contains("out today"))
+    );
+    assert!(
+        screen
+            .header
+            .glance
+            .iter()
+            .any(|chip| chip.kind == today::GlanceKind::Bill && chip.label.contains("$142.50"))
+    );
+
+    let cal = part(&screen, today::PartKind::Calendar);
+    assert_eq!(
+        cal.rows[0].badge.as_ref().map(|b| b.label.as_str()),
+        Some("RSVP")
+    );
+    assert_eq!(cal.rows[0].accent_color.as_deref(), Some("#2563eb"));
+
+    let orders = part(&screen, today::PartKind::OnTheWay);
+    assert_eq!(orders.rows[0].title, "Harbor Goods \u{b7} order 4821");
+    assert_eq!(orders.rows[0].progress, Some(3));
+    assert!(orders.rows[0].detail.contains("Arriving today by 6:00 PM"));
+
+    let bills = part(&screen, today::PartKind::BillsDue);
+    assert_eq!(bills.rows[0].title, "Lantern Power");
+    assert_eq!(bills.rows[0].meta, "$142.50");
+
+    let coming = part(&screen, today::PartKind::ComingUp);
+    assert_eq!(
+        coming.rows[0].badge.as_ref().map(|b| b.label.as_str()),
+        Some("Flight")
+    );
 }

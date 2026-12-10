@@ -2,9 +2,11 @@ import PostioFFI
 import PostioAppKit
 import PostioKit
 import SwiftUI
+import os
 
 @main
 struct PostioApp: App {
+    private static let log = Logger(subsystem: "dev.postio.Postio", category: "app")
     @State private var engine = Engine()
     @State private var settings: SettingsStore
     @State private var shortcuts: ShortcutsSettingsModel
@@ -14,7 +16,16 @@ struct PostioApp: App {
     @NSApplicationDelegateAdaptor(URLHandler.self) private var urls
 
     init() {
-        let settings = SettingsStore(path: (try? settingsPath()) ?? "")
+        let path: String
+        do {
+            path = try settingsPath()
+        } catch {
+            Self.log.error(
+                "settings path unavailable (\(String(describing: type(of: error)), privacy: .public))"
+            )
+            path = ""
+        }
+        let settings = SettingsStore(path: path)
         _settings = State(wrappedValue: settings)
         _shortcuts = State(wrappedValue: ShortcutsSettingsModel(engine: settings))
     }
@@ -73,6 +84,7 @@ extension SessionPhase {
 /// `engine.mailboxes`, which moves every sync event, rebuilding the menus each time (`File` blinked
 /// in the menu bar). Read in a view's own body, a change redraws only this window.
 private struct SettingsWindow: View {
+    private static let log = Logger(subsystem: "dev.postio.Postio", category: "app")
     let engine: Engine
     let settings: SettingsStore
     let shortcuts: ShortcutsSettingsModel
@@ -98,9 +110,18 @@ private struct SettingsWindow: View {
         // `nil` until it lands, so the pane says nothing rather than a zero.
         .task {
             guard let session = engine.session else { return }
-            let counts = await Task.detached { try? session.focusCounts() }.value
-            settings.filteredToday = counts?.filteredToday
-            settings.modelFilingStopped = counts?.modelFilingStopped ?? false
+            let outcome = await Task.detached(priority: .userInitiated) {
+                Result { try session.focusCounts() }
+            }.value
+            switch outcome {
+            case let .success(counts):
+                settings.filteredToday = counts.filteredToday
+                settings.modelFilingStopped = counts.modelFilingStopped
+            case let .failure(error):
+                Self.log.error(
+                    "focus counts read failed (\(String(describing: type(of: error)), privacy: .public))"
+                )
+            }
         }
     }
 }

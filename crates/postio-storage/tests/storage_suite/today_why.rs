@@ -104,3 +104,50 @@ async fn a_deleted_message_takes_its_why_with_it() {
         .expect("read");
     assert!(rows.is_empty());
 }
+
+#[tokio::test]
+async fn found_batches_in_requested_order_and_negative_cache_skips_reasking() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let one = mail(&connection, inbox, account.id).await;
+    let two = mail(&connection, inbox, account.id).await;
+    let three = mail(&connection, inbox, account.id).await;
+    let whys = TodayWhyRepository::new(&connection);
+
+    assert!(!whys.any().await.expect("any"));
+    assert!(whys.found(&[], "m").await.expect("empty").is_empty());
+    assert!(whys.missing(&[], "m").await.expect("empty").is_empty());
+
+    whys.record(one, "m", &line("First")).await.expect("record");
+    whys.record_none(two, "m").await.expect("record_none");
+    whys.record(three, "m", &line("Third"))
+        .await
+        .expect("record");
+
+    assert!(whys.any().await.expect("any"));
+    assert_eq!(
+        whys.found(&[three, two, one], "m").await.expect("found"),
+        [(three, line("Third")), (one, line("First"))]
+    );
+    assert!(
+        whys.missing(&[one, two, three], "m")
+            .await
+            .expect("missing")
+            .is_empty(),
+        "negative-cached messages are not missing"
+    );
+
+    whys.record(two, "m", &line("Second"))
+        .await
+        .expect("overwrite");
+    assert_eq!(
+        whys.found(&[two], "m").await.expect("found"),
+        [(two, line("Second"))]
+    );
+
+    whys.clear().await.expect("clear");
+    assert!(!whys.any().await.expect("empty after clear"));
+    whys.record_none(one, "m").await.expect("record_none");
+    assert!(whys.any().await.expect("any sees negative entry"));
+}

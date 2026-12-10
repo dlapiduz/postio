@@ -6,9 +6,10 @@
 //! never retried or reported failed.
 
 use postio_account::backend::{BackendError, Capabilities, FlagChange, MailBackend, UidMapping};
+use postio_model::ids::CrossAccountMoveId;
 use postio_model::{
     AccountId, Flag, FlagSet, Mailbox, MailboxId, MessageId, Operation, OperationId,
-    OperationTarget,
+    OperationTarget, RemoteId,
 };
 use postio_storage::BlobStore;
 use postio_storage::Connection;
@@ -203,15 +204,9 @@ impl<'a> Drainer<'a> {
                     .await?;
                 Ok::<_, crate::drain::SyncError>(match outcome {
                     Pending::Settled(outcome) => outcome,
-                    Pending::Send(context) => {
-                        self.send(
-                            connection,
-                            &context,
-                            &capabilities,
-                            &mut resync,
-                            &mut threaded,
-                        )
-                        .await
+                    Pending::Send(op) => {
+                        self.send(connection, &op, &capabilities, &mut resync, &mut threaded)
+                            .await
                     }
                 })
             };
@@ -261,12 +256,12 @@ impl<'a> Drainer<'a> {
         step: &Step,
         _capabilities: &Capabilities,
         resync: &mut BTreeSet<i64>,
-    ) -> Result<Pending> {
+    ) -> Result<Pending<'_>> {
         if let Some(outcome) = self.carry(connection, step).await? {
             return Ok(Pending::Settled(outcome));
         }
         Ok(match self.resolve(connection, step).await? {
-            Resolved::Ready(context) => Pending::Send(context),
+            Resolved::Ready(op) => Pending::Send(op),
             Resolved::Obsolete { reason, mailbox } => {
                 if let Some(mailbox) = mailbox {
                     resync.insert(mailbox.get());
@@ -285,130 +280,135 @@ impl<'a> Drainer<'a> {
     async fn send(
         &self,
         connection: &Connection,
-        context: &Context,
+        op: &ResolvedOp<'_>,
         capabilities: &Capabilities,
         resync: &mut BTreeSet<i64>,
         threaded: &mut crate::threaded::ThreadArrivals,
     ) -> Outcome {
-        if let Operation::CrossAccountCopy { saga } = &context.operation {
-            return crate::cross_account::copy(self.backend, self.blobs, connection, *saga).await;
-        }
-        if let Operation::CrossAccountRemove { saga } = &context.operation {
-            return crate::cross_account::remove(self.backend, connection, *saga, &context.ids)
-                .await;
-        }
-
-        let result = match &context.operation {
-            Operation::SetFlags { flags } => self
-                .store(context, FlagChange::Add(flags.clone()))
-                .await
-                .map(vanished_if_untouched),
-            Operation::ClearFlags { flags } => self
-                .store(context, FlagChange::Remove(flags.clone()))
-                .await
-                .map(vanished_if_untouched),
-            Operation::Move { .. } | Operation::Delete { .. } => {
-                let destination = context
-                    .destination
-                    .as_deref()
-                    .expect("a move always resolves a destination");
-                self.move_and_adopt(connection, context, destination)
-                    .await
-                    .map(|_mapping| {
-                        // An empty mapping is not a vanished message: RFC 4315 §3 lets a server
-                        // omit COPYUID, so the new UIDs are unknown (#903).
-                        // Applied, and the destination is resynced, since that is where the answer
-                        // is.
-                        // A mapping does not spare the resync: `move_to` cleared the row's UID, and
-                        // only a destination sync restores it (#1978).
-                        let landed = match &context.operation {
-                            Operation::Move { to, .. } => Some(*to),
-                            Operation::Delete { trash, .. } => Some(*trash),
-                            _ => None,
-                        };
-                        if let Some(landed) = landed {
-                            resync.insert(landed.get());
-                        }
-                        Outcome::Applied
-                    })
+        let (mailbox, result) = match op {
+            ResolvedOp::CrossAccountCopy { saga } => {
+                return crate::cross_account::copy(self.backend, self.blobs, connection, *saga)
+                    .await;
             }
-            Operation::CrossAccountCopy { .. } | Operation::CrossAccountRemove { .. } => {
-                unreachable!("handled above, before the match")
+            ResolvedOp::CrossAccountRemove { saga, ids } => {
+                return crate::cross_account::remove(self.backend, connection, *saga, ids).await;
             }
-            Operation::CreateMailbox { .. } => self
-                .backend
-                .create_mailbox(&context.path)
-                .await
-                .map(|()| Outcome::Applied),
-            Operation::RenameMailbox { .. } => {
-                let to = context
-                    .destination
-                    .as_deref()
-                    .expect("a rename always resolves its new path");
-                self.backend
-                    .rename_mailbox(&context.path, to)
-                    .await
-                    .map(|()| Outcome::Applied)
-            }
-            Operation::DeleteMailbox { .. } => self.delete_if_empty(&context.path).await,
-            Operation::Expunge { .. } => self
-                .backend
-                .expunge(&context.path, None)
-                .await
-                .map(|_| Outcome::Applied),
-            // Mark, then expunge only these: a backend without a targeted expunge leaves it marked,
-            // the safe half.
-            Operation::Purge { .. } => {
-                let deleted: FlagSet = std::iter::once(Flag::Deleted).collect();
-                match self.store(context, FlagChange::Add(deleted)).await {
-                    Ok(_) => self
-                        .backend
-                        .expunge(&context.path, Some(&context.ids))
-                        .await
-                        .map(|_| Outcome::Applied),
-                    Err(error) => Err(error),
-                }
-            }
-            Operation::Append { .. } => {
+            ResolvedOp::Append { op_type } => {
                 return Outcome::Failed {
                     reason: format!(
-                        "`{}` needs the blob store, which the drainer does not have yet",
-                        context.operation.op_type()
+                        "`{op_type}` needs the blob store, which the drainer does not have yet"
                     ),
                 };
             }
-            Operation::SaveDraft { .. } | Operation::DiscardDraft { .. } => {
-                let job = context
-                    .draft
-                    .as_ref()
-                    .expect("resolve() always attaches a DraftJob to a Ready draft context");
+            ResolvedOp::Draft(job) => {
                 return crate::drafts::run(connection, self.backend, capabilities, resync, job)
                     .await;
             }
-            Operation::Send { .. } => {
-                let job = context
-                    .send
-                    .as_ref()
-                    .expect("resolve() always attaches a SendJob to a Ready Send context");
-                let smtp = self
-                    .smtp
-                    .as_ref()
-                    .expect("resolve() only returns Ready for Send when smtp is configured");
+            ResolvedOp::Send { job, smtp } => {
                 return crate::send::send(connection, self.backend, smtp, resync, threaded, job)
                     .await;
+            }
+            ResolvedOp::SetFlags {
+                mailbox,
+                path,
+                ids,
+                flags,
+            } => (
+                *mailbox,
+                self.store(path, ids, FlagChange::Add(flags.clone()))
+                    .await
+                    .map(vanished_if_untouched),
+            ),
+            ResolvedOp::ClearFlags {
+                mailbox,
+                path,
+                ids,
+                flags,
+            } => (
+                *mailbox,
+                self.store(path, ids, FlagChange::Remove(flags.clone()))
+                    .await
+                    .map(vanished_if_untouched),
+            ),
+            ResolvedOp::Move {
+                mailbox,
+                path,
+                destination_mailbox,
+                destination,
+                ids,
+                message,
+            } => (
+                *mailbox,
+                self.move_and_adopt(
+                    connection,
+                    path,
+                    ids,
+                    destination,
+                    *destination_mailbox,
+                    *message,
+                )
+                .await
+                .map(|_mapping| {
+                    // An empty mapping is not a vanished message: RFC 4315 §3 lets a server
+                    // omit COPYUID, so the new UIDs are unknown (#903).
+                    // Applied, and the destination is resynced, since that is where the answer
+                    // is.
+                    // A mapping does not spare the resync: `move_to` cleared the row's UID, and
+                    // only a destination sync restores it (#1978).
+                    resync.insert(destination_mailbox.get());
+                    Outcome::Applied
+                }),
+            ),
+            ResolvedOp::CreateMailbox { mailbox, path } => (
+                *mailbox,
+                self.backend
+                    .create_mailbox(path)
+                    .await
+                    .map(|()| Outcome::Applied),
+            ),
+            ResolvedOp::RenameMailbox { mailbox, from, to } => (
+                *mailbox,
+                self.backend
+                    .rename_mailbox(from, to)
+                    .await
+                    .map(|()| Outcome::Applied),
+            ),
+            ResolvedOp::DeleteMailbox { mailbox, path } => {
+                (*mailbox, self.delete_if_empty(path).await)
+            }
+            ResolvedOp::Expunge { mailbox, path } => (
+                *mailbox,
+                self.backend
+                    .expunge(path, None)
+                    .await
+                    .map(|_| Outcome::Applied),
+            ),
+            // Mark, then expunge only these: a backend without a targeted expunge leaves it marked,
+            // the safe half.
+            ResolvedOp::Purge { mailbox, path, ids } => {
+                let deleted: FlagSet = std::iter::once(Flag::Deleted).collect();
+                let outcome = match self.store(path, ids, FlagChange::Add(deleted)).await {
+                    Ok(_) => self
+                        .backend
+                        .expunge(path, Some(ids))
+                        .await
+                        .map(|_| Outcome::Applied),
+                    Err(error) => Err(error),
+                };
+                (*mailbox, outcome)
             }
         };
 
         match result {
             Ok(outcome) => {
                 if matches!(outcome, Outcome::Obsolete { .. }) {
-                    resync.insert(context.mailbox.get());
+                    resync.insert(mailbox.get());
                 }
                 outcome
             }
             Err(error) => {
                 if error.requires_full_resync() {
-                    resync.insert(context.mailbox.get());
+                    resync.insert(mailbox.get());
                 }
                 Outcome::from_error(error)
             }
@@ -436,20 +436,14 @@ impl<'a> Drainer<'a> {
     async fn move_and_adopt(
         &self,
         connection: &Connection,
-        context: &Context,
+        path: &str,
+        ids: &[RemoteId],
         destination: &str,
+        landed: MailboxId,
+        message: Option<MessageId>,
     ) -> std::result::Result<Vec<UidMapping>, BackendError> {
-        let mapping = self
-            .backend
-            .move_messages(&context.path, &context.ids, destination)
-            .await?;
-        let landed = match &context.operation {
-            Operation::Move { to, .. } => Some(*to),
-            Operation::Delete { trash, .. } => Some(*trash),
-            _ => None,
-        };
-        if let (Some(message), Some(landed), [landing]) =
-            (context.message, landed, mapping.as_slice())
+        let mapping = self.backend.move_messages(path, ids, destination).await?;
+        if let (Some(message), [landing]) = (message, mapping.as_slice())
             && let Err(error) = MessageRepository::new(connection)
                 .adopt_moved_identity(
                     message,
@@ -467,13 +461,11 @@ impl<'a> Drainer<'a> {
 
     async fn store(
         &self,
-        context: &Context,
+        path: &str,
+        ids: &[RemoteId],
         change: FlagChange,
     ) -> std::result::Result<bool, BackendError> {
-        let updates = self
-            .backend
-            .store_flags(&context.path, &context.ids, &change)
-            .await?;
+        let updates = self.backend.store_flags(path, ids, &change).await?;
         Ok(updates.is_empty())
     }
 
@@ -509,20 +501,16 @@ impl<'a> Drainer<'a> {
         )
     }
 
-    async fn resolve(&self, connection: &Connection, step: &Step) -> Result<Resolved> {
+    async fn resolve(&self, connection: &Connection, step: &Step) -> Result<Resolved<'_>> {
         if let Operation::Send { draft } = &step.operation {
             return Ok(
                 match crate::send::resolve(connection, self.smtp.as_ref(), *draft).await? {
-                    crate::send::ResolvedSend::Ready(job) => Resolved::Ready(Context {
-                        operation: step.operation.clone(),
-                        path: String::new(),
-                        destination: None,
-                        ids: Vec::new(),
-                        mailbox: MailboxId::UNASSIGNED,
-                        message: None,
-                        send: Some(job),
-                        draft: None,
-                    }),
+                    crate::send::ResolvedSend::Ready(job) => match self.smtp.as_ref() {
+                        Some(smtp) => Resolved::Ready(ResolvedOp::Send { job, smtp }),
+                        None => Resolved::Impossible(
+                            "SMTP is not configured for this account".to_owned(),
+                        ),
+                    },
                     crate::send::ResolvedSend::Obsolete(reason) => Resolved::Obsolete {
                         reason,
                         mailbox: None,
@@ -535,45 +523,34 @@ impl<'a> Drainer<'a> {
         if let Some(resolved) = self.resolve_draft(connection, step).await? {
             return Ok(resolved);
         }
-        if matches!(
-            step.operation,
-            Operation::CrossAccountCopy { .. } | Operation::CrossAccountRemove { .. }
-        ) {
+        if let Operation::CrossAccountCopy { saga } = &step.operation {
+            return Ok(Resolved::Ready(ResolvedOp::CrossAccountCopy {
+                saga: *saga,
+            }));
+        }
+        if let Operation::CrossAccountRemove { saga } = &step.operation {
             // A saga phase reads its state from the saga row at `send`, except the source
             // coordinate phase 3 removes by:
             // a snapshot taken before the local write hid the source row, needed because an inverse
             // saga's source has no identity (#940, #531, #289).
-            let snapshot = match step.operation {
-                Operation::CrossAccountRemove { .. } => OperationQueueRepository::new(connection)
-                    .get(step.head())
-                    .await?
-                    .and_then(|row| row.source_remote_id),
-                _ => None,
-            };
-            return Ok(Resolved::Ready(Context {
-                operation: step.operation.clone(),
-                path: String::new(),
-                destination: None,
+            let snapshot = OperationQueueRepository::new(connection)
+                .get(step.head())
+                .await?
+                .and_then(|row| row.source_remote_id);
+            return Ok(Resolved::Ready(ResolvedOp::CrossAccountRemove {
+                saga: *saga,
                 ids: snapshot.into_iter().collect(),
-                mailbox: MailboxId::UNASSIGNED,
-                message: None,
-                send: None,
-                draft: None,
             }));
         }
         if let Operation::DeleteMailbox { mailbox } = &step.operation {
             return Ok(
                 match MailboxRepository::new(connection).get(*mailbox).await? {
-                    Some(folder) if folder.pending_delete => Resolved::Ready(Context {
-                        operation: step.operation.clone(),
-                        path: folder.path,
-                        destination: None,
-                        ids: Vec::new(),
-                        mailbox: *mailbox,
-                        message: None,
-                        send: None,
-                        draft: None,
-                    }),
+                    Some(folder) if folder.pending_delete => {
+                        Resolved::Ready(ResolvedOp::DeleteMailbox {
+                            mailbox: *mailbox,
+                            path: folder.path,
+                        })
+                    }
                     _ => Resolved::Obsolete {
                         reason: "the folder was kept".to_owned(),
                         mailbox: None,
@@ -584,16 +561,12 @@ impl<'a> Drainer<'a> {
         if let Operation::CreateMailbox { mailbox } = &step.operation {
             return Ok(
                 match MailboxRepository::new(connection).get(*mailbox).await? {
-                    Some(folder) if folder.pending_create => Resolved::Ready(Context {
-                        operation: step.operation.clone(),
-                        path: folder.path,
-                        destination: None,
-                        ids: Vec::new(),
-                        mailbox: *mailbox,
-                        message: None,
-                        send: None,
-                        draft: None,
-                    }),
+                    Some(folder) if folder.pending_create => {
+                        Resolved::Ready(ResolvedOp::CreateMailbox {
+                            mailbox: *mailbox,
+                            path: folder.path,
+                        })
+                    }
                     Some(_) => Resolved::Obsolete {
                         reason: "the server already has the folder".to_owned(),
                         mailbox: None,
@@ -615,15 +588,10 @@ impl<'a> Drainer<'a> {
                         pending_rename: Some(from),
                         path,
                         ..
-                    }) => Resolved::Ready(Context {
-                        operation: step.operation.clone(),
-                        path: from,
-                        destination: Some(path),
-                        ids: Vec::new(),
+                    }) => Resolved::Ready(ResolvedOp::RenameMailbox {
                         mailbox: *mailbox,
-                        message: None,
-                        send: None,
-                        draft: None,
+                        from,
+                        to: path,
                     }),
                     Some(_) => Resolved::Obsolete {
                         reason: "the folder has its server name again".to_owned(),
@@ -637,15 +605,8 @@ impl<'a> Drainer<'a> {
             );
         }
         if matches!(step.operation, Operation::Append { .. }) {
-            return Ok(Resolved::Ready(Context {
-                operation: step.operation.clone(),
-                path: String::new(),
-                destination: None,
-                ids: Vec::new(),
-                mailbox: MailboxId::UNASSIGNED,
-                message: None,
-                send: None,
-                draft: None,
+            return Ok(Resolved::Ready(ResolvedOp::Append {
+                op_type: step.operation.op_type(),
             }));
         }
 
@@ -669,15 +630,13 @@ impl<'a> Drainer<'a> {
             _ => None,
         };
 
-        let (mailbox, destination) = match &step.operation {
-            Operation::Move { from, to } => (*from, Some(*to)),
-            Operation::Delete { from, trash } => (*from, Some(*trash)),
-            Operation::Expunge { mailbox } | Operation::Purge { mailbox } => (*mailbox, None),
+        let mailbox = match &step.operation {
+            Operation::Move { from, .. }
+            | Operation::Delete { from, .. }
+            | Operation::Expunge { mailbox: from }
+            | Operation::Purge { mailbox: from } => *from,
             Operation::SetFlags { .. } | Operation::ClearFlags { .. } => match &message {
-                Some(message) => (
-                    left.as_ref().map_or(message.mailbox_id, |(from, _)| *from),
-                    None,
-                ),
+                Some(message) => left.as_ref().map_or(message.mailbox_id, |(from, _)| *from),
                 None => {
                     return Ok(Resolved::Obsolete {
                         reason: "the message is no longer in the local store".to_owned(),
@@ -742,49 +701,80 @@ impl<'a> Drainer<'a> {
                 "its folder's rename is not on the server yet".to_owned(),
             ));
         }
-        let destination = match destination {
-            None => None,
-            Some(id) => match mailboxes.get(id).await? {
-                Some(mailbox) if mailbox.pending_rename.is_some() => {
-                    return Ok(Resolved::Later(
-                        "its folder's rename is not on the server yet".to_owned(),
-                    ));
-                }
-                Some(mailbox) if mailbox.pending_create => {
-                    return Ok(Resolved::Later(
-                        "its folder is not on the server yet".to_owned(),
-                    ));
-                }
-                Some(mailbox) => Some(mailbox.path),
-                None => {
-                    return Ok(Resolved::Impossible(format!(
-                        "the destination mailbox {} is no longer in the local store",
-                        id.get()
-                    )));
-                }
+
+        let op = match &step.operation {
+            Operation::SetFlags { flags } => ResolvedOp::SetFlags {
+                mailbox,
+                path: source.path,
+                ids,
+                flags: flags.clone(),
             },
+            Operation::ClearFlags { flags } => ResolvedOp::ClearFlags {
+                mailbox,
+                path: source.path,
+                ids,
+                flags: flags.clone(),
+            },
+            Operation::Move { to: dest, .. } | Operation::Delete { trash: dest, .. } => {
+                let destination = match mailboxes.get(*dest).await? {
+                    Some(mailbox) if mailbox.pending_rename.is_some() => {
+                        return Ok(Resolved::Later(
+                            "its folder's rename is not on the server yet".to_owned(),
+                        ));
+                    }
+                    Some(mailbox) if mailbox.pending_create => {
+                        return Ok(Resolved::Later(
+                            "its folder is not on the server yet".to_owned(),
+                        ));
+                    }
+                    Some(mailbox) => mailbox.path,
+                    None => {
+                        return Ok(Resolved::Impossible(format!(
+                            "the destination mailbox {} is no longer in the local store",
+                            dest.get()
+                        )));
+                    }
+                };
+                ResolvedOp::Move {
+                    mailbox,
+                    path: source.path,
+                    destination_mailbox: *dest,
+                    destination,
+                    ids,
+                    message: match step.target {
+                        OperationTarget::Message(id) => Some(id),
+                        _ => None,
+                    },
+                }
+            }
+            Operation::Expunge { .. } => ResolvedOp::Expunge {
+                mailbox,
+                path: source.path,
+            },
+            Operation::Purge { .. } => ResolvedOp::Purge {
+                mailbox,
+                path: source.path,
+                ids,
+            },
+            Operation::Append { .. }
+            | Operation::Send { .. }
+            | Operation::SaveDraft { .. }
+            | Operation::DiscardDraft { .. }
+            | Operation::CrossAccountCopy { .. }
+            | Operation::CrossAccountRemove { .. }
+            | Operation::CreateMailbox { .. }
+            | Operation::RenameMailbox { .. }
+            | Operation::DeleteMailbox { .. } => unreachable!("handled above"),
         };
 
-        Ok(Resolved::Ready(Context {
-            operation: step.operation.clone(),
-            path: source.path,
-            destination,
-            ids,
-            mailbox,
-            message: match step.target {
-                OperationTarget::Message(id) => Some(id),
-                _ => None,
-            },
-            send: None,
-            draft: None,
-        }))
+        Ok(Resolved::Ready(op))
     }
 
     async fn resolve_draft(
         &self,
         connection: &Connection,
         step: &Step,
-    ) -> Result<Option<Resolved>> {
+    ) -> Result<Option<Resolved<'_>>> {
         let resolved = match (&step.operation, step.target) {
             (Operation::SaveDraft { mailbox }, OperationTarget::Draft(draft)) => {
                 crate::drafts::resolve_save(connection, self.blobs, draft, *mailbox).await?
@@ -800,16 +790,7 @@ impl<'a> Drainer<'a> {
         };
 
         Ok(Some(match resolved {
-            crate::drafts::ResolvedDraft::Ready(job) => Resolved::Ready(Context {
-                operation: step.operation.clone(),
-                path: String::new(),
-                destination: None,
-                ids: Vec::new(),
-                mailbox: MailboxId::UNASSIGNED,
-                message: None,
-                send: None,
-                draft: Some(job),
-            }),
+            crate::drafts::ResolvedDraft::Ready(job) => Resolved::Ready(ResolvedOp::Draft(job)),
             crate::drafts::ResolvedDraft::Obsolete(reason) => Resolved::Obsolete {
                 reason,
                 mailbox: None,
@@ -928,31 +909,77 @@ impl<'a> Drainer<'a> {
 }
 
 #[derive(Debug)]
-struct Context {
-    operation: Operation,
-    path: String,
-    destination: Option<String>,
-    ids: Vec<postio_model::RemoteId>,
-    mailbox: MailboxId,
-    message: Option<MessageId>,
-    /// Resolved only for `Operation::Send`. Boxed: by far the largest field.
-    send: Option<Box<crate::send::SendJob>>,
-    draft: Option<Box<crate::drafts::DraftJob>>,
+enum ResolvedOp<'a> {
+    SetFlags {
+        mailbox: MailboxId,
+        path: String,
+        ids: Vec<RemoteId>,
+        flags: FlagSet,
+    },
+    ClearFlags {
+        mailbox: MailboxId,
+        path: String,
+        ids: Vec<RemoteId>,
+        flags: FlagSet,
+    },
+    Move {
+        mailbox: MailboxId,
+        path: String,
+        destination_mailbox: MailboxId,
+        destination: String,
+        ids: Vec<RemoteId>,
+        message: Option<MessageId>,
+    },
+    CrossAccountCopy {
+        saga: CrossAccountMoveId,
+    },
+    CrossAccountRemove {
+        saga: CrossAccountMoveId,
+        ids: Vec<RemoteId>,
+    },
+    CreateMailbox {
+        mailbox: MailboxId,
+        path: String,
+    },
+    RenameMailbox {
+        mailbox: MailboxId,
+        from: String,
+        to: String,
+    },
+    DeleteMailbox {
+        mailbox: MailboxId,
+        path: String,
+    },
+    Expunge {
+        mailbox: MailboxId,
+        path: String,
+    },
+    Purge {
+        mailbox: MailboxId,
+        path: String,
+        ids: Vec<RemoteId>,
+    },
+    Append {
+        op_type: &'static str,
+    },
+    Draft(Box<crate::drafts::DraftJob>),
+    Send {
+        job: Box<crate::send::SendJob>,
+        smtp: &'a SmtpContext<'a>,
+    },
 }
 
-enum Pending {
-    Send(Context),
+enum Pending<'a> {
+    Send(ResolvedOp<'a>),
     Settled(Outcome),
 }
 
-enum Resolved {
-    Ready(Context),
+enum Resolved<'a> {
+    Ready(ResolvedOp<'a>),
     Obsolete {
         reason: String,
         mailbox: Option<MailboxId>,
     },
-    /// Not sendable yet: something local is still being written. Deferred with the same backoff and
-    /// attempt limit as a transient failure.
     Later(String),
     Impossible(String),
     Uncertain(String),

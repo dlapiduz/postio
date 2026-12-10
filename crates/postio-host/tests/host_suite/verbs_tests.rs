@@ -2381,6 +2381,7 @@ fn a_dismissed_order_leaves_on_the_way_and_undo_brings_it_back() {
                     span: 17..24,
                 },
                 number: None,
+                arrival: None,
             })
             .await
             .expect("an order")

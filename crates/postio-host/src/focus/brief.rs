@@ -79,10 +79,12 @@ pub(crate) async fn catch_me_up(inner: &Inner, away: bool) -> Result<CatchUpRepl
             ThreadSummaryReply::Off => return Ok(CatchUpReply::Off),
         }
     }
-    mark(inner, now).await?;
     let (Some(model), false) = (model, statements.is_empty()) else {
         return Ok(CatchUpReply::Nothing { since, total });
     };
+    // Only advance the mark once a brief is actually written; existing tests require the mark to
+    // move on both explicit and away catch-ups when a brief is shown.
+    mark(inner, now).await?;
     for (at, statement) in statements.iter_mut().enumerate() {
         statement.reference.number = u32::try_from(at + 1).unwrap_or(u32::MAX);
     }

@@ -17,6 +17,7 @@ pub struct Mention {
     pub status: OrderStatus,
     pub status_at: Found,
     pub number: Option<Number>,
+    pub arrival: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,28 +90,70 @@ impl Orders {
                 })
             })
         });
+        let arrival = find_arrival(subject).or_else(|| find_arrival(text));
         Some(Mention {
             status,
             status_at,
             number,
+            arrival,
         })
     }
+}
+
+/// Extracts a concise verbatim arrival phrase (e.g. `"Arriving today by 6:00 PM"`,
+/// `"Expected delivery: Fri 12 Dec"`) from subject or first lines so packages show ETA without a
+/// model.
+fn find_arrival(text: &str) -> Option<String> {
+    const PREFIXES: &[&str] = &[
+        "arriving ",
+        "arrives ",
+        "estimated delivery:",
+        "estimated delivery ",
+        "expected delivery:",
+        "expected delivery ",
+        "expected arrival:",
+        "expected arrival ",
+        "delivery by ",
+        "delivered by ",
+        "should arrive ",
+    ];
+    for line in text.lines() {
+        let trimmed = line.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        for prefix in PREFIXES {
+            if let Some(pos) = lower.find(prefix) {
+                let slice = &trimmed[pos..];
+                let end = slice
+                    .find(['.', '!', '?', ';', '\n'])
+                    .unwrap_or(slice.len());
+                let candidate = slice[..end].trim();
+                let char_len = candidate.chars().count();
+                if (8..=60).contains(&char_len) {
+                    return Some(candidate.to_owned());
+                }
+            }
+        }
+    }
+    None
 }
 
 struct Words {
     chars: Vec<char>,
     words: Vec<Span>,
+    lowered: Vec<String>,
 }
 
 impl Words {
     fn of(text: &str) -> Words {
         let chars: Vec<char> = text.chars().collect();
         let mut words = Vec::new();
+        let mut lowered = Vec::new();
         let mut start = None;
         for (at, c) in chars.iter().enumerate() {
             match (c.is_alphanumeric(), start) {
                 (true, None) => start = Some(at),
                 (false, Some(from)) => {
+                    lowered.push(chars[from..at].iter().collect::<String>().to_lowercase());
                     words.push(from..at);
                     start = None;
                 }
@@ -118,16 +161,18 @@ impl Words {
             }
         }
         if let Some(from) = start {
+            lowered.push(chars[from..].iter().collect::<String>().to_lowercase());
             words.push(from..chars.len());
         }
-        Words { chars, words }
+        Words {
+            chars,
+            words,
+            lowered,
+        }
     }
 
-    fn word(&self, index: usize) -> String {
-        self.chars[self.words[index].clone()]
-            .iter()
-            .collect::<String>()
-            .to_lowercase()
+    fn word(&self, index: usize) -> &str {
+        &self.lowered[index]
     }
 
     fn run_from(&self, index: usize) -> usize {
@@ -316,6 +361,20 @@ mod tests {
         assert_eq!(mention.map(|m| m.status), Some(OrderStatus::Shipped));
         let mention = read("Order cancelled: it had shipped", "").expect("an order");
         assert_eq!(mention.status, OrderStatus::Cancelled);
+    }
+
+    #[test]
+    fn delivered_wins_when_mail_also_mentions_out_for_delivery() {
+        let mention = read(
+            "Your parcel from Harbor Goods",
+            "Your parcel was out for delivery this morning and has been delivered to your door.",
+        )
+        .expect("an order");
+        assert_eq!(mention.status, OrderStatus::Delivered);
+
+        let subject_mention =
+            read("Out for delivery update: your order has been delivered", "").expect("an order");
+        assert_eq!(subject_mention.status, OrderStatus::Delivered);
     }
 
     #[test]

@@ -2152,6 +2152,11 @@ fn threads_not_changed_since_the_mark_are_left_out_and_the_mark_moves() {
         postio_client::protocol::CatchUpReply::Nothing { total: 0, .. }
     ));
     assert_eq!(runtime.connections(), 0, "nothing to read, nothing asked");
+    assert_eq!(
+        the_mark(&world).as_deref(),
+        Some("2999-01-01T00:00:00Z"),
+        "an empty catch-up does not overwrite the mark"
+    );
 
     set_mark(&world, "2000-01-01T00:00:00Z");
     let _ = caught_up(&world);
@@ -2423,6 +2428,39 @@ fn a_why_is_asked_once_kept_and_quotes_the_message() {
 }
 
 #[test]
+fn an_unquotable_why_is_cached_so_today_does_not_reask_every_open() {
+    let world = World::new();
+    let question = the_question(&world);
+    let runtime = FakeRuntime::always(Reply::content(
+        r#"{"why":"Asks for approval","quote":"not actually in the message"}"#,
+    ));
+    focus_with(&world, saying_why(true), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    assert!(
+        world
+            .rt
+            .block_on(client.today_why(vec![question]))
+            .expect("a read")
+            .is_empty()
+    );
+    assert!(
+        world
+            .rt
+            .block_on(client.today_why(vec![question]))
+            .expect("a read")
+            .is_empty()
+    );
+    assert_eq!(
+        runtime.requests().len(),
+        1,
+        "a message with no usable quote is not asked again"
+    );
+}
+
+#[test]
 fn with_the_switch_off_no_why_is_asked_and_the_kept_ones_are_forgotten() {
     let world = World::new();
     let question = the_question(&world);
@@ -2480,6 +2518,7 @@ fn drawing_today_connects_to_nothing_whatever_the_mail_links_to() {
                     span: 17..24,
                 },
                 number: None,
+                arrival: None,
             })
             .await
             .expect("an order");
@@ -2603,6 +2642,7 @@ fn a_shipped_order(world: &World) -> (postio_model::OrderId, postio_model::Messa
                     span: 17..24,
                 },
                 number: None,
+                arrival: None,
             })
             .await
             .expect("an order")
@@ -2676,10 +2716,11 @@ fn a_statement(world: &World, subject: &str, text: &str) -> postio_model::Messag
 #[test]
 fn a_statement_with_a_due_date_in_its_body_becomes_a_bill_without_any_model() {
     let world = World::new();
+    let due = in_days(5);
     let statement = a_statement(
         &world,
         "Your statement is ready",
-        "Hi,\n\nPayment due on June 24, 2026.\n",
+        &format!("Hi,\n\nPayment due on {}.\n", due.strftime("%B %-d, %Y")),
     );
     let runtime = FakeRuntime::always(Reply::content("{}"));
     focus_with(&world, FocusConfig::default(), &runtime);
@@ -2691,8 +2732,72 @@ fn a_statement_with_a_due_date_in_its_body_becomes_a_bill_without_any_model() {
 
     assert_eq!(bills.len(), 1, "{bills:?}");
     assert_eq!(bills[0].message, statement);
-    assert_eq!(bills[0].due, jiff::civil::date(2026, 6, 24));
+    assert_eq!(bills[0].due, due);
     assert_eq!(runtime.connections(), 0);
+}
+
+#[test]
+fn html_only_statement_and_order_are_detected_by_body_stage() {
+    let world = World::new();
+    let due = in_days(5);
+    let bill_msg = a_statement(&world, "Your monthly statement", "");
+    let order_msg = a_statement(&world, "Update from Harbor Goods", "");
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let messages = postio_storage::repository::MessageRepository::new(&connection);
+        messages
+            .set_body(
+                bill_msg,
+                &postio_storage::repository::StoredBody {
+                    text: None,
+                    html: Some(format!(
+                        "<html><body><p>Payment due on {}.</p></body></html>",
+                        due.strftime("%B %-d, %Y")
+                    )),
+                    headers: None,
+                    headers_truncated: false,
+                    encoding_problems: false,
+                },
+                postio_model::BodyState::Full,
+            )
+            .await
+            .expect("html bill body");
+        messages
+            .set_body(
+                order_msg,
+                &postio_storage::repository::StoredBody {
+                    text: Some("   ".to_owned()),
+                    html: Some(
+                        "<html><body><p>Order #990412 has shipped today.</p></body></html>"
+                            .to_owned(),
+                    ),
+                    headers: None,
+                    headers_truncated: false,
+                    encoding_problems: false,
+                },
+                postio_model::BodyState::Full,
+            )
+            .await
+            .expect("html order body");
+    });
+    let runtime = FakeRuntime::always(Reply::content("{}"));
+    focus_with(&world, FocusConfig::default(), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let bills = world.rt.block_on(client.bills_due()).expect("bills");
+    assert_eq!(bills.len(), 1, "{bills:?}");
+    assert_eq!(bills[0].message, bill_msg);
+    assert_eq!(bills[0].due, due);
+
+    let orders = world
+        .rt
+        .block_on(client.on_the_way(saturday_noon()))
+        .expect("orders");
+    assert_eq!(orders.len(), 1, "{orders:?}");
+    assert_eq!(orders[0].latest, order_msg);
+    assert_eq!(orders[0].number.as_deref(), Some("990412"));
 }
 
 #[test]
@@ -3265,6 +3370,69 @@ fn what_the_calendar_already_holds_is_not_offered_again() {
     assert!(coming_up(&world).is_empty());
 }
 
+#[test]
+fn coming_up_short_circuits_without_a_model_caches_answers_and_clears_when_off() {
+    let no_model_world = World::new();
+    a_booking_in(&no_model_world, "Your flight to Lisbon");
+    let unused = FakeRuntime::always(Reply::content(proposing(&in_days(2).to_string(), CHECK_IN)));
+    focus_with(&no_model_world, FocusConfig::default(), &unused);
+    assert!(coming_up(&no_model_world).is_empty());
+    assert_eq!(unused.connections(), 0);
+
+    let world = World::new();
+    a_booking_in(&world, "Your flight to Lisbon");
+    let day = in_days(2);
+    let runtime = FakeRuntime::always(Reply::content(proposing(&day.to_string(), CHECK_IN)));
+    focus_with(&world, with_model(false), &runtime);
+    let first = coming_up(&world);
+    let second = coming_up(&world);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first, second);
+    assert_eq!(
+        runtime.requests().len(),
+        1,
+        "positive coming_up answer is cached"
+    );
+
+    let off_config = postio_config::Config::from_toml_str(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\nevent_from_prose = false\n",
+    )
+    .expect("a config")
+    .focus;
+    let off_runtime = FakeRuntime::always(Reply::content("{}"));
+    focus_with(&world, off_config, &off_runtime);
+    assert!(coming_up(&world).is_empty());
+    assert_eq!(off_runtime.connections(), 0);
+    let has_any = world.rt.block_on(async {
+        let reader = world.database.read().await.expect("reader");
+        postio_storage::repository::TodayCacheRepository::new(&reader)
+            .any_coming()
+            .await
+            .expect("any_coming")
+    });
+    assert!(!has_any, "turning the switch off clears today_coming");
+}
+
+#[test]
+fn coming_up_caches_negative_answers_so_candidate_mail_is_not_reasked() {
+    let world = World::new();
+    a_booking_in(&world, "Your flight to Lisbon");
+    let runtime = FakeRuntime::always(Reply::content(proposing(
+        &in_days(2).to_string(),
+        "quote that is not in the email",
+    )));
+    focus_with(&world, with_model(false), &runtime);
+
+    assert!(coming_up(&world).is_empty());
+    assert!(coming_up(&world).is_empty());
+    assert_eq!(
+        runtime.requests().len(),
+        1,
+        "negative coming_up answer is cached"
+    );
+}
+
 fn composing_with(subject: bool) -> FocusConfig {
     postio_config::Config::from_toml_str(&format!(
         "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
@@ -3494,4 +3662,30 @@ fn the_mac_s_model_is_handed_the_picture_only_if_it_says_it_takes_one() {
         assert_eq!(said.as_deref(), expected);
         assert_eq!(system.asks().len(), usize::from(sees));
     }
+}
+
+#[test]
+fn coming_up_finds_a_flight_by_rules_even_without_a_model() {
+    let world = World::new();
+    let flight_mail = letter_from_tove(
+        &world,
+        saturday_noon(),
+        "Boarding pass for Flight AA 142 JFK to SFO on 28 September 2026 at 08:15 AM. Terminal 4, Gate B12.",
+        |message| {
+            message.subject = Some("Boarding pass: Flight AA 142 JFK to SFO".to_owned());
+        },
+    );
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let found = world
+        .rt
+        .block_on(client.coming_up(saturday_noon()))
+        .expect("coming_up read");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].message, flight_mail);
+    assert_eq!(found[0].kind, postio_model::today::ComingKind::Flight);
+    assert!(found[0].title.contains("AA 142"), "{:?}", found[0]);
+    assert!(found[0].title.contains("JFK"), "{:?}", found[0]);
 }

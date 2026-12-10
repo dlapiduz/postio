@@ -9,7 +9,8 @@ CREATE TABLE bill_events (
     at_part      TEXT    NOT NULL CHECK (at_part IN ('subject', 'text')),
     at_start     INTEGER NOT NULL,
     at_end       INTEGER NOT NULL,
-    dismissed_at INTEGER
+    dismissed_at INTEGER,
+    amount       TEXT
 );
 CREATE INDEX idx_bill_events_sender ON bill_events (account_id, domain, kind, sent_at DESC);
 CREATE INDEX idx_bill_events_open ON bill_events (due_on, message_id)

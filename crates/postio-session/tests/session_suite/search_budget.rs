@@ -2,7 +2,7 @@ use postio_model::{BodyState, Message};
 use postio_search::facets::Scope;
 use postio_storage::repository::{MessageRepository, StoredBody};
 use postio_storage::test_support;
-use postio_storage::test_support::counting::{counted_async, install};
+use postio_storage::test_support::counting::{body_loads, counted_async, install};
 
 const COMMON: &str = "quarterly";
 
@@ -46,7 +46,7 @@ async fn indexed(count: usize) -> (postio_storage::Store, postio_model::ids::Acc
 
 async fn cost_of_searching(
     store: &(postio_storage::Store, postio_model::ids::AccountId),
-) -> (usize, usize) {
+) -> (usize, u64, usize) {
     let (database, account) = store;
     let connection = database.connect().await.expect("a connection");
     let query = postio_search::parse(
@@ -72,10 +72,13 @@ async fn cost_of_searching(
     let hits = warm.hits.len();
 
     install(&connection);
+    let before_loads = body_loads();
     let counts = counted_async(async || {
         let _ = run(&connection).await;
-    });
-    (counts.await.statements, hits)
+    })
+    .await;
+    let loads = body_loads().saturating_sub(before_loads);
+    (counts.statements, loads, hits)
 }
 
 #[tokio::test]
@@ -83,8 +86,8 @@ async fn a_search_costs_the_same_statements_however_large_the_store() {
     let smaller = indexed(120).await;
     let larger = indexed(400).await;
 
-    let (smaller_statements, smaller_hits) = cost_of_searching(&smaller).await;
-    let (larger_statements, larger_hits) = cost_of_searching(&larger).await;
+    let (smaller_statements, smaller_loads, smaller_hits) = cost_of_searching(&smaller).await;
+    let (larger_statements, larger_loads, larger_hits) = cost_of_searching(&larger).await;
 
     assert!(
         smaller_hits > 50 && larger_hits > 50,
@@ -103,6 +106,10 @@ async fn a_search_costs_the_same_statements_however_large_the_store() {
          Past the excerpt cap a search reads nothing further, so this number \
          must not move — one that does is work growing with the store."
     );
+    assert_eq!(
+        smaller_loads, larger_loads,
+        "past the excerpt cap body loads stay flat at 50"
+    );
 }
 
 #[tokio::test]
@@ -110,19 +117,23 @@ async fn excerpts_are_cut_for_a_bounded_number_of_hits() {
     let under = indexed(20).await;
     let over = indexed(200).await;
 
-    let (under_statements, under_hits) = cost_of_searching(&under).await;
-    let (over_statements, over_hits) = cost_of_searching(&over).await;
+    let (under_statements, under_loads, under_hits) = cost_of_searching(&under).await;
+    let (over_statements, over_loads, over_hits) = cost_of_searching(&over).await;
 
     assert!(
         under_hits < 50 && over_hits > 50,
         "this needs one store under the excerpt cap and one over it; got \
          {under_hits} and {over_hits}"
     );
-    let growth = over_statements.saturating_sub(under_statements);
+    assert_eq!(
+        over_statements, under_statements,
+        "batched excerpt loading keeps statement count flat ({under_statements} vs {over_statements})"
+    );
+    let growth = over_loads.saturating_sub(under_loads) as usize;
     let expected = 50 - under_hits;
     assert_eq!(
         growth, expected,
-        "{over_hits} hits cost {growth} more statements than {under_hits} did, \
+        "{over_hits} hits loaded {growth} more bodies than {under_hits} did, \
          where the {expected} excerpts between {under_hits} and the cap of 50 \
          account for exactly {expected}. Past the cap no further excerpt is \
          cut, so anything else is a body read that should not be happening."
@@ -154,15 +165,19 @@ async fn the_finder_s_search_cuts_one_excerpt_before_it_answers() {
     };
     let _warm = run(50).await;
     install(&connection);
+    let before_every = body_loads();
     let every = counted_async(async || {
         let _ = run(50).await;
     })
     .await;
+    let every_loads = body_loads().saturating_sub(before_every);
     let mut results = None;
+    let before_one = body_loads();
     let one = counted_async(async || {
         results = Some(run(1).await);
     })
     .await;
+    let one_loads = body_loads().saturating_sub(before_one);
     let results = results.expect("ran");
     assert!(
         !results.hits[0].snippet.is_empty(),
@@ -172,10 +187,15 @@ async fn the_finder_s_search_cuts_one_excerpt_before_it_answers() {
         results.hits[1..].iter().all(|hit| hit.snippet.is_empty()),
         "no other hit was cut before the answer"
     );
+    assert_eq!(
+        one.statements, every.statements,
+        "batched excerpt loading uses the same statement count ({} vs {})",
+        one.statements, every.statements
+    );
     assert!(
-        one.statements + 49 <= every.statements,
-        "one excerpt cost {} statements against {} for fifty",
-        one.statements,
-        every.statements
+        one_loads + 49 <= every_loads,
+        "one excerpt loaded {} bodies against {} for fifty",
+        one_loads,
+        every_loads
     );
 }

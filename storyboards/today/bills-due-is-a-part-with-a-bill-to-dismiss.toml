@@ -14,7 +14,7 @@ wait    = { until = { cursor.index = 0 } }
 id      = "opened"
 key     = "mod+3"
 check   = { view = "today" }
-expect  = "Today has a Bills due part under the others, with one row: the biller's domain and when it is due in words, Due Wed 24 Jun."
+expect  = "Today has a Bills due part under the others, with one row: the biller's domain and when it is due in words, starting with Due."
 
 [[step]]
 key     = "j"

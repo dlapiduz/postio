@@ -27,7 +27,7 @@ pub mod signature;
 pub mod tally;
 
 pub use bills::{Bills, BillsError, Reading as BillReading};
-pub use coming::{Coming, ComingError};
+pub use coming::{Coming, ComingError, ComingReading};
 pub use digests::Digests;
 pub use facts::Facts;
 pub use input::{BodyMessage, EXCERPT_CHARS, FiledMessage, OwnText};

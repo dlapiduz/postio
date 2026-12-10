@@ -123,6 +123,8 @@ mod tests {
                     account: AccountId::new(1),
                     message: MessageId::new(77),
                     domain: "power.example.test".to_owned(),
+                    biller: None,
+                    amount: None,
                     sent_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
                     due: jiff::civil::date(2099, 1, 5),
                 }]),
@@ -150,10 +152,12 @@ mod tests {
                     id: postio_model::OrderId::new(1),
                     account: AccountId::new(1),
                     domain: "lamp-shop.example.test".to_owned(),
+                    merchant: None,
                     number: Some("4821".to_owned()),
                     status: postio_model::OrderStatus::Shipped,
                     status_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
                     latest: MessageId::new(55),
+                    arrival: None,
                     dismissed_at: None,
                 }]),
                 bills: Ok(Vec::new()),
@@ -265,5 +269,37 @@ mod tests {
         let shown = screen(100, 30, &app);
         assert!(shown.contains("Follow-ups"), "{shown}");
         assert!(shown.contains("Venue for the launch"), "{shown}");
+    }
+
+    #[test]
+    fn needs_you_and_coming_up_rows_show_their_marks_in_detail() {
+        let mut app = app((120, 30));
+        update(&mut app, press('g'));
+        let effects = update(&mut app, press('y'));
+        serve_focus(&mut app, effects, |request| match request {
+            Request::Today { stamp, .. } => Some(Reply::Today {
+                stamp: *stamp,
+                needs: Ok(vec![waiting()]),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
+            }),
+            Request::ComingUp { stamp, now } => Some(Reply::Coming {
+                stamp: *stamp,
+                answer: Ok(vec![postio_model::today::ComingUp {
+                    message: MessageId::new(9),
+                    kind: postio_model::today::ComingKind::Flight,
+                    title: "Flight to Lisbon".to_owned(),
+                    start: *now + jiff::SignedDuration::from_hours(48),
+                    place: "Gate 4".to_owned(),
+                    detail: String::new(),
+                }]),
+            }),
+            _ => None,
+        });
+        let shown = screen(120, 30, &app);
+        assert!(shown.contains("Question \u{b7} Quinn"), "{shown}");
+        assert!(shown.contains("Add to calendar \u{b7}"), "{shown}");
     }
 }

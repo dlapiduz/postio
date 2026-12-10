@@ -329,9 +329,10 @@ fn return_on_an_event_opens_it_in_calendar() {
 
     let _ = press(&mut focus, CommandId::LastMessage);
     let calendar = press(&mut focus, CommandId::OpenMessage);
-    assert!(
-        sections(&calendar).contains(&Section::Calendar),
-        "{calendar:?}"
+    assert_eq!(
+        sections(&calendar),
+        [Section::Calendar],
+        "opening an event transitions straight to Calendar without flashing Mail: {calendar:?}"
     );
     assert_ne!(focus.section(), Section::Today);
 }
@@ -520,10 +521,12 @@ fn parcel() -> postio_model::Order {
         id: postio_model::OrderId::new(1),
         account: AccountId::new(1),
         domain: "lamp-shop.example.test".to_owned(),
+        merchant: None,
         number: Some("4821".to_owned()),
         status: postio_model::OrderStatus::Shipped,
         status_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
         latest: MessageId::new(55),
+        arrival: None,
         dismissed_at: None,
     }
 }
@@ -780,6 +783,8 @@ fn owed() -> postio_model::Bill {
         account: AccountId::new(1),
         message: MessageId::new(77),
         domain: "power.example.test".to_owned(),
+        biller: None,
+        amount: None,
         sent_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
         due: jiff::civil::date(2027, 1, 24),
     }
@@ -1294,8 +1299,7 @@ fn on_a_bill_the_footer_says_what_done_does() {
     let (_, read) = with_a_bill();
     let screen = drawn(&read).expect("drawn");
     let labels = footer_labels(&screen);
-    assert!(labels.contains(&"dismiss bill".to_owned()), "{labels:?}");
-    assert!(!labels.contains(&"archive".to_owned()), "{labels:?}");
+    assert_eq!(labels, ["move", "open", "dismiss bill", "back"]);
     let keys = screen
         .footer
         .iter()
@@ -1309,8 +1313,7 @@ fn on_an_order_the_footer_says_what_done_does() {
     let (_, read) = today_read(Vec::new(), vec![parcel()]);
     let screen = drawn(&read).expect("drawn");
     let labels = footer_labels(&screen);
-    assert!(labels.contains(&"dismiss order".to_owned()), "{labels:?}");
-    assert!(!labels.contains(&"archive".to_owned()), "{labels:?}");
+    assert_eq!(labels, ["move", "open", "dismiss order", "back"]);
 }
 
 #[test]
@@ -1336,9 +1339,11 @@ fn a_message_opened_from_today_shows_the_reader_s_footer_not_today_s() {
 fn a_booking(message: i64) -> postio_model::today::ComingUp {
     postio_model::today::ComingUp {
         message: MessageId::new(message),
+        kind: postio_model::today::ComingKind::Flight,
         title: "Flight to Lisbon".to_owned(),
         start: jiff::Timestamp::now() + jiff::SignedDuration::from_hours(48),
         place: String::new(),
+        detail: String::new(),
     }
 }
 
@@ -1396,4 +1401,249 @@ fn return_on_a_booking_opens_its_message_and_asks_for_the_event() {
         "the event offer is asked for on the message: {opened:?}"
     );
     assert!(format!("{opened:?}").contains("MessageId(9)"), "{opened:?}");
+}
+
+#[test]
+fn verbs_on_needs_you_act_on_the_ringed_message_when_a_brief_sits_above_it() {
+    let mut focus = catching_up_linux();
+    set_clock(&mut focus, 7, 9);
+    let opened = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&opened).expect("Today reads the store");
+    let _ = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(vec![
+                    mail(1, MarkerKind::Question, 5),
+                    mail(2, MarkerKind::Question, 3),
+                    mail(3, MarkerKind::Question, 1),
+                ]),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
+            },
+        ),
+        &NoRows,
+    );
+    let landed = answered_catch_up(&mut focus, &opened, a_brief());
+    let screen = drawn(&landed).expect("redrawn with brief above Needs you");
+    assert_eq!(titles(&screen, PartKind::CatchUp).len(), 2);
+    assert_eq!(ringed(&screen).as_deref(), Some("Subject 1"));
+
+    let open = press(&mut focus, CommandId::OpenMessage);
+    assert!(
+        shown(&open)
+            .iter()
+            .any(|intent| matches!(intent, Intent::OpenMessage { message, .. } if *message == MessageId::new(1))),
+        "open must target MessageId(1), not shift by brief rows: {open:?}"
+    );
+    let _ = press(&mut focus, CommandId::Back);
+
+    let reply = press(&mut focus, CommandId::Reply);
+    assert!(
+        format!("{reply:?}").contains("MessageId(1)"),
+        "reply must target MessageId(1), not shift by brief rows: {reply:?}"
+    );
+    let _ = press(&mut focus, CommandId::Back);
+
+    let archive = press(&mut focus, CommandId::Archive);
+    assert!(
+        format!("{archive:?}").contains("Threads([ThreadId(101)])"),
+        "archive must target ThreadId(101), not shift by brief rows: {archive:?}"
+    );
+}
+
+#[test]
+fn more_than_twenty_waiting_messages_asks_order_for_the_twenty_shown_and_reorders_only_them() {
+    let many: Vec<NeedsYou> = (1..=22)
+        .map(|id| mail(id, MarkerKind::Question, (30 - id) as u32))
+        .collect();
+    let (mut focus, read) = today_read(many, Vec::new());
+    let (ticket, stamp, messages) = asked_order(&read).expect("TodayOrder is asked");
+    assert_eq!(messages.len(), postio_ui::today::NEEDS_YOU_SHOWN);
+    assert_eq!(messages, (1..=20).map(MessageId::new).collect::<Vec<_>>());
+
+    let moved = drawn(&press(&mut focus, CommandId::NextMessage)).expect("redrawn");
+    assert_eq!(ringed(&moved).as_deref(), Some("Subject 2"));
+
+    let reversed: Vec<MessageId> = (1..=20).rev().map(MessageId::new).collect();
+    let reordered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::TodayOrder {
+                stamp,
+                order: Ok(reversed),
+            },
+        ),
+        &NoRows,
+    );
+    let screen = drawn(&reordered).expect("redrawn in model order");
+    let shown_titles = titles(&screen, PartKind::NeedsYou);
+    assert_eq!(shown_titles.len(), 21);
+    assert_eq!(shown_titles[0], "Subject 20");
+    assert_eq!(shown_titles[19], "Subject 1");
+    assert_eq!(shown_titles[20], "2 more are waiting on you");
+    assert_eq!(
+        ringed(&screen).as_deref(),
+        Some("Subject 2"),
+        "cursor follows its row when the top 20 reorder"
+    );
+}
+
+#[test]
+fn leaving_today_and_coming_back_restores_the_cursor_when_the_row_still_exists() {
+    let items = vec![
+        mail(1, MarkerKind::Question, 5),
+        mail(2, MarkerKind::Question, 3),
+        mail(3, MarkerKind::Question, 1),
+    ];
+    let (mut focus, _) = opened_with(items.clone());
+    let moved = drawn(&press(&mut focus, CommandId::NextMessage)).expect("moved");
+    assert_eq!(ringed(&moved).as_deref(), Some("Subject 2"));
+
+    let _ = press(&mut focus, CommandId::GoToMail);
+    let reopened = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&reopened).expect("reads again");
+    let restored = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(items),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
+            },
+        ),
+        &NoRows,
+    );
+    assert_eq!(
+        ringed(&drawn(&restored).expect("drawn")).as_deref(),
+        Some("Subject 2")
+    );
+
+    let _ = press(&mut focus, CommandId::GoToMail);
+    let reopened = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&reopened).expect("reads again");
+    let gone = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(vec![
+                    mail(1, MarkerKind::Question, 5),
+                    mail(3, MarkerKind::Question, 1),
+                ]),
+                events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
+            },
+        ),
+        &NoRows,
+    );
+    assert_eq!(
+        ringed(&drawn(&gone).expect("drawn")).as_deref(),
+        Some("Subject 1"),
+        "falls back cleanly when the remembered row is gone"
+    );
+}
+
+fn reader_footer_title(effects: &[Effect]) -> Option<String> {
+    shown(effects).into_iter().find_map(|intent| match intent {
+        Intent::Footer(footer) => Some(footer.title),
+        _ => None,
+    })
+}
+
+#[test]
+fn opening_a_coming_up_brief_order_or_bill_row_shows_its_title_in_the_reader_footer() {
+    let (mut focus, _) = opened_with_a_booking();
+    let opened = press(&mut focus, CommandId::OpenMessage);
+    assert_eq!(
+        reader_footer_title(&opened).as_deref(),
+        Some("Flight to Lisbon")
+    );
+
+    let mut focus = catching_up_linux();
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let _ = answered_catch_up(&mut focus, &asked, a_brief());
+    let _ = press(&mut focus, CommandId::FirstMessage);
+    let opened = press(&mut focus, CommandId::OpenMessage);
+    assert_eq!(
+        reader_footer_title(&opened).as_deref(),
+        Some("Launch \u{b7} Grace: It moves to May.")
+    );
+
+    let (mut focus, _) = today_read(Vec::new(), vec![parcel()]);
+    let opened = press(&mut focus, CommandId::OpenMessage);
+    assert_eq!(
+        reader_footer_title(&opened).as_deref(),
+        Some("lamp-shop.example.test")
+    );
+
+    let (mut focus, _) = with_a_bill();
+    let opened = press(&mut focus, CommandId::OpenMessage);
+    assert_eq!(
+        reader_footer_title(&opened).as_deref(),
+        Some("power.example.test")
+    );
+}
+
+#[test]
+fn calendar_event_with_needs_action_offers_and_runs_rsvp_from_today() {
+    let mut focus = linux();
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&asked).expect("Today reads the store");
+    let start = jiff::Timestamp::now() + jiff::SignedDuration::from_mins(30);
+    let invite = postio_model::calendar::AgendaEntry {
+        event: postio_model::ids::EventId::new(10),
+        calendar: postio_model::ids::CalendarId::new(1),
+        calendar_name: "Work".to_owned(),
+        colour: Some("#2563eb".to_owned()),
+        title: "Design review".to_owned(),
+        location: String::new(),
+        start,
+        end: start + jiff::SignedDuration::from_mins(30),
+        all_day: false,
+        floating: false,
+        recurrence_id: None,
+        status: postio_model::calendar::EventStatus::Confirmed,
+        my_partstat: Some("NEEDS-ACTION".to_owned()),
+        queued: false,
+        conflict: false,
+    };
+    let read = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(Vec::new()),
+                events: Ok(vec![invite]),
+                orders: Ok(Vec::new()),
+                bills: Ok(Vec::new()),
+                follow_ups: Ok(Vec::new()),
+            },
+        ),
+        &NoRows,
+    );
+    let screen = drawn(&read).expect("drawn");
+    let labels: Vec<&str> = screen
+        .footer
+        .iter()
+        .map(|hint| hint.label.as_str())
+        .collect();
+    assert!(labels.contains(&"accept"), "{labels:?}");
+    assert!(labels.contains(&"decline"), "{labels:?}");
+
+    let accepted = press(&mut focus, CommandId::AcceptInvite);
+    assert!(
+        asks(&accepted)
+            .iter()
+            .any(|(_, req)| matches!(req, Request::Post(postio_core::Command::AcceptEvent { .. }))),
+        "accepting an invited event on Today posts AcceptEvent: {accepted:?}"
+    );
 }

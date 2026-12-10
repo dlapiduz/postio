@@ -802,10 +802,7 @@ impl Actions {
                 return self.rows(connection, ids).await.map(Aim::Rows);
             }
             Resolved::Threads(threads) => {
-                let mut ids = Vec::new();
-                for thread in threads {
-                    ids.extend(thread_messages(connection, thread).await?);
-                }
+                let ids = threads_messages(connection, &threads).await?;
                 return self.rows(connection, ids).await.map(Aim::Rows);
             }
             Resolved::Everything { scope, except } => match scope {
@@ -992,6 +989,57 @@ async fn thread_messages(
     Ok(rows.into_iter().map(|row| row.id).collect())
 }
 
+const THREAD_MESSAGES_CHUNK: usize = 500;
+
+async fn threads_messages(
+    connection: &Checkout,
+    threads: &[ThreadId],
+) -> Result<Vec<MessageId>, CommandError> {
+    use postio_storage::sql::{self, RowExt as _};
+    use std::collections::HashMap;
+
+    if threads.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut by_thread: HashMap<ThreadId, Vec<MessageId>> = HashMap::with_capacity(threads.len());
+    for chunk in threads.chunks(THREAD_MESSAGES_CHUNK) {
+        let placeholders = std::iter::repeat_n("?", chunk.len())
+            .collect::<Vec<_>>()
+            .join(", ");
+        // Matches `ThreadRepository::explain_messages` (visible, non-draft, oldest first).
+        let query = format!(
+            "SELECT thread_id, id FROM messages
+              WHERE thread_id IN ({placeholders})
+                AND deleted_locally = 0
+                AND (snoozed_until IS NULL OR snoozed_until <= (strftime('%s','now') * 1000))
+                AND draft = 0
+              ORDER BY received_at ASC, id ASC"
+        );
+        let mut statement = sql::statement(connection, &query)
+            .await
+            .map_err(store_failure)?;
+        let rows = sql::mapped(
+            &mut statement,
+            chunk.iter().map(|id| id.get()).collect::<Vec<_>>(),
+            |row| Ok((ThreadId::new(row.col(0)?), MessageId::new(row.col(1)?))),
+        )
+        .await
+        .map_err(store_failure)?;
+        for (thread, message) in rows {
+            by_thread.entry(thread).or_default().push(message);
+        }
+    }
+
+    let mut ids = Vec::new();
+    for thread in threads {
+        let Some(members) = by_thread.get(thread).filter(|members| !members.is_empty()) else {
+            return Err(CommandError::rejected("That thread is empty"));
+        };
+        ids.extend_from_slice(members);
+    }
+    Ok(ids)
+}
+
 /// A store that would not take the write. The detail goes to stderr, where it carries SQL rather
 /// than anyone's mail.
 fn store_failure(error: impl Into<postio_storage::Error>) -> CommandError {
@@ -1035,5 +1083,61 @@ mod tests {
             assert!(Applied::changes_authenticity(kind), "{kind:?}");
         }
         assert!(!Applied::changes_authenticity(UndoKind::Flag));
+    }
+
+    #[tokio::test]
+    async fn threads_messages_batches_multiple_threads_in_one_query() {
+        let store = postio_storage::test_support::memory().await;
+        let connection = store.connect().await.expect("connection");
+        let (account, inbox) = postio_storage::test_support::account_with_inbox(&connection).await;
+        let messages = MessageRepository::new(&connection);
+        connection
+            .execute(
+                "INSERT INTO threads (id, account_id) VALUES (10, ?1), (20, ?1), (30, ?1)",
+                [account.id.get()],
+            )
+            .await
+            .expect("threads");
+
+        let mut expected = Vec::new();
+        for (thread_id, base) in [(10i64, 100i64), (20, 200)] {
+            for offset in 0..3i64 {
+                let mut msg = Message::new(
+                    account.id,
+                    inbox,
+                    Timestamp::from_second(base + offset).unwrap(),
+                );
+                let id = messages.create(&mut msg).await.expect("create");
+                messages
+                    .set_thread(id, Some(ThreadId::new(thread_id)))
+                    .await
+                    .expect("set thread");
+                expected.push(id);
+            }
+        }
+        let mut draft = Message::new(account.id, inbox, Timestamp::from_second(300).unwrap());
+        draft.flags.insert(Flag::Draft);
+        let draft_id = messages.create(&mut draft).await.expect("draft");
+        messages
+            .set_thread(draft_id, Some(ThreadId::new(10)))
+            .await
+            .expect("set draft thread");
+
+        let mut got = None;
+        let counts = postio_storage::test_support::counting::counted_async(async || {
+            got = Some(
+                threads_messages(&connection, &[ThreadId::new(10), ThreadId::new(20)])
+                    .await
+                    .expect("batched"),
+            );
+        })
+        .await;
+        assert_eq!(counts.statements, 1, "one batched query for both threads");
+        assert_eq!(got.expect("ids"), expected);
+
+        let err = threads_messages(&connection, &[ThreadId::new(10), ThreadId::new(30)])
+            .await
+            .expect_err("empty thread rejected");
+        assert!(matches!(err, CommandError::Rejected(_)));
     }
 }

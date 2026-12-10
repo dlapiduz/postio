@@ -164,6 +164,8 @@ impl Session {
     /// message id and the offer is
     /// re-derived, so nothing a frontend supplies decides what is recorded (#1525).
     pub async fn activate_unsubscribe(&self, message: i64) -> Option<String> {
+        // `Client::unsubscribe` does not check `send_state`, which guards against unsubscribing
+        // from the user's own queued/sent mail (#1525), so this write stays direct until it does.
         let Some((database, _)) = self.store_and_blobs() else {
             return Some("There is no open store to record the activation in.".to_owned());
         };
@@ -193,11 +195,7 @@ impl Session {
     /// What the list `message` came from has left, as the offer after an
     /// unsubscribe words it (#1931). `None` when there is nothing to offer.
     pub async fn list_mail_offer(&self, message: i64) -> Option<crate::ListMailOfferFfi> {
-        let (database, _) = self.store_and_blobs()?;
-        let connection = database.connect().await.ok()?;
-        let found = postio_session::list_mail::find(&connection, message.into())
-            .await
-            .ok()?;
+        let found = self.client()?.list_mail(message.into()).await.ok()?;
         use postio_ui::unsubscribe::{SweepScope, sweep_notice};
         let action = self
             .focus_config
@@ -215,19 +213,15 @@ impl Session {
     }
 
     pub async fn clear_list_mail(&self, message: i64, delete: bool) -> Option<String> {
-        let Some((database, _)) = self.store_and_blobs() else {
+        let Some(client) = self.client() else {
             return Some("There is no open store.".to_owned());
         };
         let Some(outbox) = self.outbox() else {
             return Some("Postio is not running its mail host.".to_owned());
         };
-        let connection = match database.connect().await {
-            Ok(connection) => connection,
-            Err(error) => return Some(format!("The store would not answer: {error}")),
-        };
-        let found = match postio_session::list_mail::find(&connection, message.into()).await {
+        let found = match client.list_mail(message.into()).await {
             Ok(found) => found,
-            Err(refusal) => return Some(refusal.said()),
+            Err(error) => return Some(error.to_string()),
         };
         if found.ids.is_empty() {
             return None;
@@ -250,26 +244,13 @@ impl Session {
     /// Every activation this store holds, newest first, across every account like the remote-image
     /// grants beside it.
     pub async fn unsubscribe_activations(&self) -> Vec<crate::UnsubscribeActivationFfi> {
-        let Some((database, _)) = self.store_and_blobs() else {
+        let Some(client) = self.client() else {
             return Vec::new();
         };
-        let Ok(connection) = database.connect().await else {
+        let Ok(log) = client.privacy_log().await else {
             return Vec::new();
         };
-        let accounts = postio_storage::repository::AccountRepository::new(&connection)
-            .list()
-            .await
-            .unwrap_or_default();
-        let log = postio_storage::repository::UnsubscribeRepository::new(&connection);
-        let mut activations = Vec::new();
-        for account in &accounts {
-            match log.for_account(account.id).await {
-                Ok(rows) => activations.extend(rows),
-                Err(error) => {
-                    tracing::warn!(%error, "could not read the unsubscribe-activation log")
-                }
-            }
-        }
+        let mut activations = log.activations;
         // `postio_ui::unsubscribe::newest_first` is the one merge rule, tie-break included.
         postio_ui::unsubscribe::newest_first(&mut activations);
         activations

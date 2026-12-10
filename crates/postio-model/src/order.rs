@@ -87,6 +87,7 @@ pub struct OrderEvent {
     pub status: OrderStatus,
     pub status_at: Found,
     pub number: Option<OrderNumber>,
+    pub arrival: Option<String>,
 }
 
 /// What its latest message says it is.
@@ -95,9 +96,11 @@ pub struct Order {
     pub id: OrderId,
     pub account: AccountId,
     pub domain: String,
+    pub merchant: Option<String>,
     pub number: Option<String>,
     pub status: OrderStatus,
     pub status_at: jiff::Timestamp,
+    pub arrival: Option<String>,
     pub latest: MessageId,
     pub dismissed_at: Option<jiff::Timestamp>,
 }

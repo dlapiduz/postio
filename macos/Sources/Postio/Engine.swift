@@ -47,14 +47,35 @@ final class Engine {
         openStore()
     }
 
+    /// Runs a blocking FFI call off `@MainActor` so the UI never stalls on SQLite or Keychain I/O.
+    private nonisolated static func offMain<T: Sendable>(
+        _ work: @escaping @Sendable () -> T
+    ) async -> T {
+        await Task.detached(priority: .userInitiated, operation: work).value
+    }
+
+    private nonisolated static func offMain<T: Sendable>(
+        _ work: @escaping @Sendable () throws -> T
+    ) async -> Result<T, Error> {
+        await Task.detached(priority: .userInitiated) { Result(catching: work) }.value
+    }
+
+    private static func errorKind(_ error: Error) -> String {
+        String(describing: type(of: error))
+    }
+
     private func openStore(after started: StartedOverFfi? = nil) {
         state = .opening
         Task.detached(priority: .userInitiated) {
             // Before the store opens: its signature checker starts with it, and a chain checked
             // with no anchors stays unchecked.
             PostioSession.provideTrustAnchors(PlatformAnchors.certificates())
-            let opened = Result {
-                try DemoMode.seed.map(PostioSession.openDemo) ?? PostioSession.open()
+            let opened = Result { () -> (PostioSession, [AccountFfi], [MailboxFfi]) in
+                let session = try DemoMode.seed.map(PostioSession.openDemo) ?? PostioSession.open()
+                // Read initial accounts (may touch Keychain for OAuth) and mailboxes off MainActor.
+                let accounts = session.accounts()
+                let mailboxes = session.mailboxes
+                return (session, accounts, mailboxes)
             }
             await MainActor.run { [weak self] in
                 self?.adopt(opened)
@@ -68,13 +89,14 @@ final class Engine {
         }
     }
 
-    private func adopt(_ opened: Result<PostioSession, Error>) {
+    private func adopt(_ opened: Result<(PostioSession, [AccountFfi], [MailboxFfi]), Error>) {
         switch opened {
-        case let .success(session):
+        case let .success((session, initialAccounts, initialMailboxes)):
             self.session = session
             session.setTranslationLanguage(SystemTranslation.personLanguage())
             appearance = session.appearance()
-            accounts = session.accounts()
+            accountsGeneration += 1
+            accounts = initialAccounts
             if accounts.isEmpty { firstRun = FirstRunModel(session: session) }
             vouch()
             focusTable = makeFocusTable(session)
@@ -121,10 +143,11 @@ final class Engine {
             composer = ComposerWindow(engine: session)
             keycapsChanged?()
             state = .open
-            mailboxes = session.mailboxes
+            mailboxesGeneration += 1
+            mailboxes = initialMailboxes
             // Nothing is fetched until an engine starts (#648). A demo never syncs: its account has
             // no server.
-            if DemoMode.seed == nil { _ = try? session.startSyncing() }
+            if DemoMode.seed == nil { startSyncingOffMain(session) }
             if let said = DemoMode.state { _ = session.demoState(said) }
             for repair in [accountRepair, bannerRepair] {
                 repair.repaired = { [weak self] account in
@@ -133,12 +156,7 @@ final class Engine {
             }
             // An added account gets its engine here, so it syncs without a relaunch (#1299).
             settingsActions.accountAdded = { [weak self] in
-                guard let self, let session = self.session else { return }
-                self.accounts = session.accounts()
-                if !self.accounts.isEmpty { self.firstRun = nil }
-                self.vouch()
-                _ = try? session.startSyncing()
-                self.mailboxes = session.mailboxes
+                self?.handleAccountAdded()
             }
             notifications.start()
             notifications.open = { _, _ in }
@@ -222,39 +240,76 @@ final class Engine {
 
     static let composerWidth: CGFloat = 980
 
+    @ObservationIgnored private var composerOpenGeneration = 0
+    @ObservationIgnored private var draftSaveTask: Task<Void, Never>?
+
     private func apply(_ change: ComposerWindow.Change) {
         switch change {
         case let .open(kind, message):
             openComposer(kind, answering: message)
         case let .save(composition):
-            guard let session else { return }
-            composer?.save(composition) { session.saveDraft($0) }
+            saveComposerDraft(composition)
         case .close:
+            composerOpenGeneration += 1
             secondary.close(.composer)
         case .threadChanged:
             break
         }
     }
 
+    private func saveComposerDraft(_ composition: UInt64) {
+        guard let session, composer != nil else { return }
+        let previous = draftSaveTask
+        draftSaveTask = Task { @MainActor [weak self] in
+            // Serialise saves so an unsaved draft (`id == 0`) gets its store id before the next
+            // autosave snapshots it.
+            await previous?.value
+            guard let self, self.session === session, let composer = self.composer else { return }
+            guard let model = composer.model, !model.sent, model.isDirty else {
+                composer.save(composition) { $0 }
+                return
+            }
+            let modelId = model.id
+            let snapshot = model.edited
+            let saved = await Self.offMain { session.saveDraft(snapshot) }
+            guard self.session === session, let composer = self.composer else { return }
+            if composer.model?.id == modelId {
+                composer.save(composition) { _ in saved }
+            } else {
+                let kept = (saved?.id ?? 0) != 0
+                session.focusDraftSaved(
+                    composition, kept: kept, error: saved == nil ? ComposeModel.notSaved : nil)
+            }
+        }
+    }
+
     private func openComposer(_ kind: ComposerKindFfi, answering message: Int64?) {
-        guard let session, let composer else { return }
-        let draft: DraftFfi?
-        switch kind {
-        case .new: draft = session.newDraft()
-        case .reply: draft = message.flatMap { session.replyDraft(to: $0, all: false) }
-        case .replyAll: draft = message.flatMap { session.replyDraft(to: $0, all: true) }
-        case .forward: draft = message.flatMap { session.forwardDraft($0) }
-        case .draft: draft = message.flatMap { session.draftForMessage($0) }
-        // An unsent reply in a thread has no message: `message` is its id.
-        case .threadDraft: draft = message.flatMap { session.draft($0) }
+        guard let session, composer != nil else { return }
+        composerOpenGeneration += 1
+        let gen = composerOpenGeneration
+        Task { @MainActor [weak self] in
+            let draft = await Self.offMain { () -> DraftFfi? in
+                switch kind {
+                case .new: return session.newDraft()
+                case .reply: return message.flatMap { session.replyDraft(to: $0, all: false) }
+                case .replyAll: return message.flatMap { session.replyDraft(to: $0, all: true) }
+                case .forward: return message.flatMap { session.forwardDraft($0) }
+                case .draft: return message.flatMap { session.draftForMessage($0) }
+                // An unsent reply in a thread has no message: `message` is its id.
+                case .threadDraft: return message.flatMap { session.draft($0) }
+                }
+            }
+            guard let self, self.session === session, gen == self.composerOpenGeneration,
+                  let composer = self.composer, composer.isOpen
+            else { return }
+            guard let draft else {
+                NSSound.beep()
+                composer.couldNotOpen()
+                return
+            }
+            composer.show(draft)
+            self.showComposerWindow()
         }
-        guard let draft else {
-            NSSound.beep()
-            composer.couldNotOpen()
-            return
-        }
-        composer.show(draft)
-        showComposerWindow()
     }
 
     private func showComposerWindow() {
@@ -440,14 +495,24 @@ final class Engine {
             return
         }
         countsReading = true
-        Task {
-            let strip = await Task.detached { try? session.focusStrip() }.value
-            countsReading = false
-            if let strip { focusStrip = strip }
-            notifications.unread(focusStrip?.unread, badge: session.notices().badge)
-            if countsOwed {
-                countsOwed = false
-                refreshCounts()
+        Task { @MainActor [weak self] in
+            let outcome = await Self.offMain { try session.focusStrip() }
+            guard let self else { return }
+            self.countsReading = false
+            switch outcome {
+            case let .success(strip):
+                if self.session === session { self.focusStrip = strip }
+            case let .failure(error):
+                Self.log.error(
+                    "focus strip read failed (\(Self.errorKind(error), privacy: .public))"
+                )
+            }
+            if self.session === session {
+                self.notifications.unread(self.focusStrip?.unread, badge: session.notices().badge)
+            }
+            if self.countsOwed {
+                self.countsOwed = false
+                self.refreshCounts()
             }
         }
     }
@@ -620,6 +685,7 @@ final class Engine {
             return
         }
         if kind == .composer {
+            composerOpenGeneration += 1
             composeChrome = nil
             if composer?.closedByToolkit() == true { session?.focusSurfaceClosed(.composer) }
             return
@@ -1275,9 +1341,13 @@ final class Engine {
         noticeToken += 1
     }
 
-    func refreshAccounts() {
-        guard let session else { return }
-        accounts = session.accounts()
+    @ObservationIgnored private var accountsGeneration = 0
+    @ObservationIgnored private var mailboxesGeneration = 0
+    @ObservationIgnored private var mailboxesReading = false
+    @ObservationIgnored private var mailboxesOwed = false
+
+    private func applyAccounts(_ loaded: [AccountFfi], session: PostioSession) {
+        accounts = loaded
         if accounts.isEmpty, firstRun == nil {
             firstRun = FirstRunModel(session: session)
         } else if !accounts.isEmpty {
@@ -1286,13 +1356,96 @@ final class Engine {
         vouch()
     }
 
+    private func startSyncingOffMain(_ session: PostioSession) {
+        Task { @MainActor [weak self] in
+            let outcome = await Self.offMain { try session.startSyncing() }
+            if case let .failure(error) = outcome {
+                Self.log.error(
+                    "startSyncing failed (\(Self.errorKind(error), privacy: .public))"
+                )
+            }
+            _ = self
+        }
+    }
+
+    private func handleAccountAdded() {
+        guard let session else { return }
+        accountsGeneration += 1
+        let accountsGen = accountsGeneration
+        mailboxesGeneration += 1
+        let mailboxesGen = mailboxesGeneration
+        Task { @MainActor [weak self] in
+            let (loadedAccounts, syncOutcome, loadedMailboxes) = await Self.offMain {
+                let accounts = session.accounts()
+                let syncOutcome = Result { try session.startSyncing() }
+                let mailboxes = session.mailboxes
+                return (accounts, syncOutcome, mailboxes)
+            }
+            if case let .failure(error) = syncOutcome {
+                Self.log.error(
+                    "startSyncing after account add failed (\(Self.errorKind(error), privacy: .public))"
+                )
+            }
+            guard let self, self.session === session else { return }
+            if accountsGen == self.accountsGeneration {
+                self.applyAccounts(loadedAccounts, session: session)
+            }
+            if mailboxesGen == self.mailboxesGeneration {
+                self.mailboxes = loadedMailboxes
+            }
+        }
+    }
+
+    func refreshAccounts() {
+        guard let session else { return }
+        accountsGeneration += 1
+        let gen = accountsGeneration
+        Task { @MainActor [weak self] in
+            let loaded = await Self.offMain { session.accounts() }
+            guard let self, self.session === session, gen == self.accountsGeneration else { return }
+            self.applyAccounts(loaded, session: session)
+        }
+    }
+
+    private func refreshMailboxes() {
+        guard let session else {
+            mailboxes = []
+            return
+        }
+        guard !mailboxesReading else {
+            mailboxesOwed = true
+            return
+        }
+        mailboxesReading = true
+        mailboxesGeneration += 1
+        let gen = mailboxesGeneration
+        Task { @MainActor [weak self] in
+            let loaded = await Self.offMain { session.mailboxes }
+            guard let self else { return }
+            self.mailboxesReading = false
+            if self.session === session, gen == self.mailboxesGeneration {
+                self.mailboxes = loaded
+            }
+            if self.mailboxesOwed {
+                self.mailboxesOwed = false
+                self.refreshMailboxes()
+            }
+        }
+    }
+
     private func vouch() {
         session?.setReachableAccounts(VouchedFor.accounts(accounts, offline: session?.isOffline ?? true))
     }
 
     /// Created empty if missing: a first run has none and `NSWorkspace` cannot open what does not exist.
     private func openConfigFile() {
-        guard let path = try? settingsPath() else {
+        let path: String
+        do {
+            path = try settingsPath()
+        } catch {
+            Self.log.error(
+                "settings path unavailable (\(Self.errorKind(error), privacy: .public))"
+            )
             complain("Postio could not work out where its configuration file lives.")
             return
         }
@@ -1600,7 +1753,15 @@ final class Engine {
             }
             image.unlockFocus()
             guard let tiff = image.tiffRepresentation, let whole = NSBitmapImageRep(data: tiff) else { return }
-            try? whole.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            if let png = whole.representation(using: .png, properties: [:]) {
+                do {
+                    try png.write(to: URL(fileURLWithPath: path))
+                } catch {
+                    Self.log.error(
+                        "demo snapshot write failed (\(Self.errorKind(error), privacy: .public))"
+                    )
+                }
+            }
         }
     }
 
@@ -1716,7 +1877,7 @@ final class Engine {
     }
 
     private func mailMoved() {
-        mailboxes = session?.mailboxes ?? []
+        refreshMailboxes()
         refreshCounts()
     }
 
@@ -1867,22 +2028,45 @@ final class Engine {
         case Intercepted.editConfig:
             openConfigFile()
         case Intercepted.updateCredential where keyWindow.current == .main && states.banner?.account != nil:
-            guard let id = states.banner?.account,
-                  let account = (session?.accounts() ?? accounts).first(where: { $0.id == id })
-            else { return false }
-            let session = session
-            Task { await bannerRepair.begin(account, through: session) }
+            guard let id = states.banner?.account else { return false }
+            guard let session else {
+                guard let account = accounts.first(where: { $0.id == id }) else { return false }
+                Task { await bannerRepair.begin(account, through: nil) }
+                return true
+            }
+            accountsGeneration += 1
+            let gen = accountsGeneration
+            Task { @MainActor [weak self] in
+                let loaded = await Self.offMain { session.accounts() }
+                guard let self, self.session === session else { return }
+                if gen == self.accountsGeneration {
+                    self.applyAccounts(loaded, session: session)
+                }
+                guard let account = loaded.first(where: { $0.id == id }) else { return }
+                await self.bannerRepair.begin(account, through: session)
+            }
         case Intercepted.updateCredential:
             guard let account = settingsAccounts.focused(in: accounts) else { return false }
             settingsAccounts.ask(.updateCredential(account.id))
         case Intercepted.toggleAccountEnabled:
-            guard let account = settingsAccounts.focused(in: accounts) else { return false }
-            complain(session?.setAccountEnabled(account.id, !account.enabled))
-            refreshAccounts()
+            guard let account = settingsAccounts.focused(in: accounts), let session else { return false }
+            let id = account.id
+            let wanted = !account.enabled
+            Task { @MainActor [weak self] in
+                let complaint = await Self.offMain { session.setAccountEnabled(id, wanted) }
+                guard let self, self.session === session else { return }
+                self.complain(complaint)
+                self.refreshAccounts()
+            }
         case Intercepted.setDefaultAccount:
-            guard let account = settingsAccounts.focused(in: accounts) else { return false }
-            complain(session?.setDefaultAccount(account.id))
-            refreshAccounts()
+            guard let account = settingsAccounts.focused(in: accounts), let session else { return false }
+            let id = account.id
+            Task { @MainActor [weak self] in
+                let complaint = await Self.offMain { session.setDefaultAccount(id) }
+                guard let self, self.session === session else { return }
+                self.complain(complaint)
+                self.refreshAccounts()
+            }
         case Intercepted.removeAccount:
             // Asked about, never done: it takes the account's mail with it.
             guard let account = settingsAccounts.focused(in: accounts) else { return false }
@@ -1935,9 +2119,21 @@ final class Engine {
 
     /// `false` when there is nothing to open one from.
     func write(mailto: Mailto) -> Bool {
-        guard let session, let composer, let draft = session.mailtoDraft(mailto) else { return false }
-        composer.open(own: draft)
-        showComposerWindow()
+        guard let session, composer != nil, accounts.contains(where: \.enabled) else { return false }
+        composerOpenGeneration += 1
+        let gen = composerOpenGeneration
+        Task { @MainActor [weak self] in
+            let draft = await Self.offMain { session.mailtoDraft(mailto) }
+            guard let self, self.session === session, gen == self.composerOpenGeneration,
+                  let composer = self.composer
+            else { return }
+            guard let draft else {
+                NSSound.beep()
+                return
+            }
+            composer.open(own: draft)
+            self.showComposerWindow()
+        }
         return true
     }
 

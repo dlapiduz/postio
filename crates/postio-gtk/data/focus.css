@@ -3312,9 +3312,110 @@ button.focus-open-mark {
   padding: var(--postio-space-4);
 }
 
-.focus-today-heading {
+.focus-today-header {
+  padding: var(--postio-space-2) 0 var(--postio-space-3) 0;
+  border-bottom: 1px solid var(--postio-hairline);
+  margin-bottom: var(--postio-space-2);
+}
+
+.focus-today-date {
+  font-size: 1.45rem;
   font-weight: 700;
+  color: var(--postio-ink);
+}
+
+.focus-today-summary {
+  font-size: var(--postio-text-ui);
+  color: var(--postio-ink-secondary);
+}
+
+.focus-today-glance {
+  margin-top: var(--postio-space-1);
+}
+
+.focus-today-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: var(--postio-text-small);
+  font-weight: 600;
+  background-color: var(--postio-raised-bg);
+  color: var(--postio-ink-secondary);
+}
+
+.focus-today-heading {
   padding: var(--postio-space-4) 0 var(--postio-space-2) 0;
+}
+
+.focus-today-heading-title {
+  font-weight: 700;
+  color: var(--postio-ink);
+}
+
+.focus-today-heading-sub {
+  font-size: var(--postio-text-small);
+  color: var(--postio-dim);
+}
+
+.focus-today-title {
+  font-weight: 600;
+  color: var(--postio-ink);
+}
+
+.focus-today-meta {
+  font-family: var(--postio-font-mono);
+  font-size: var(--postio-text-small);
+  color: var(--postio-dim);
+}
+
+.focus-today-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: var(--postio-text-small);
+  font-weight: 600;
+  background-color: var(--postio-raised-bg);
+  color: var(--postio-ink-secondary);
+}
+
+.focus-today-chip.tone-accent,
+.focus-today-badge.tone-accent {
+  background-color: var(--postio-accent-soft);
+  color: var(--postio-accent);
+}
+
+.focus-today-chip.tone-success,
+.focus-today-badge.tone-success {
+  background-color: color-mix(in srgb, var(--success-color) 14%, transparent);
+  color: var(--success-color);
+}
+
+.focus-today-chip.tone-warning,
+.focus-today-badge.tone-warning {
+  background-color: color-mix(in srgb, var(--warning-color) 16%, transparent);
+  color: var(--postio-warning);
+}
+
+.focus-today-chip.tone-danger,
+.focus-today-badge.tone-danger {
+  background-color: var(--postio-error-bg);
+  color: var(--postio-error);
+}
+
+.focus-today-progress {
+  margin-top: 2px;
+}
+
+.focus-today-progress-step {
+  min-height: 4px;
+  border-radius: 2px;
+  background-color: var(--postio-raised-bg);
+}
+
+.focus-today-progress-step.filled {
+  background-color: var(--postio-accent);
+}
+
+.focus-today-progress-step.filled.tone-success {
+  background-color: var(--success-color);
 }
 
 .focus-today-empty,

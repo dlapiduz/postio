@@ -79,6 +79,7 @@ fn event(
                 span: 20..26,
             },
         }),
+        arrival: None,
     }
 }
 
@@ -657,6 +658,137 @@ async fn deleting_every_message_of_an_order_takes_the_order_off_the_list() {
 }
 
 #[tokio::test]
+async fn rerecording_an_unnumbered_order_with_an_existing_number_merges_into_the_numbered_order() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let shop = shop(&connection).await;
+    let orders = OrderRepository::new(&connection);
+
+    let (numbered, first) = record(
+        &connection,
+        &shop,
+        "harbor.example.test",
+        Some("100482"),
+        OrderStatus::Ordered,
+        at(8, 9),
+    )
+    .await;
+
+    let thread = thread(&connection, &shop).await;
+    let second = message(&connection, &shop, at(9, 7), Some(thread)).await;
+    let mut unnumbered_ship = event(
+        &shop,
+        second,
+        "harbor.example.test",
+        None,
+        OrderStatus::Shipped,
+        at(9, 7),
+    );
+    unnumbered_ship.thread = Some(thread);
+    let orphan = orders.record(&unnumbered_ship).await.expect("recorded");
+    assert_ne!(orphan, numbered);
+
+    let third = message(&connection, &shop, at(10, 6), Some(thread)).await;
+    let mut unnumbered_out = event(
+        &shop,
+        third,
+        "harbor.example.test",
+        None,
+        OrderStatus::OutForDelivery,
+        at(10, 6),
+    );
+    unnumbered_out.thread = Some(thread);
+    assert_eq!(
+        orders.record(&unnumbered_out).await.expect("recorded"),
+        orphan
+    );
+
+    let mut backfilled = event(
+        &shop,
+        second,
+        "harbor.example.test",
+        Some("100482"),
+        OrderStatus::Shipped,
+        at(9, 7),
+    );
+    backfilled.thread = Some(thread);
+    let merged = orders.record(&backfilled).await.expect("merged");
+
+    assert_eq!(merged, numbered);
+    let active = orders.on_the_way(at(10, 12), 10).await.expect("a read");
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].id, numbered);
+    assert_eq!(active[0].status, OrderStatus::OutForDelivery);
+    assert_eq!(active[0].latest, third);
+
+    let events = orders.events(numbered).await.expect("events");
+    let ids: Vec<_> = events.iter().map(|e| e.message).collect();
+    assert_eq!(ids, [third, second, first]);
+    assert!(orders.events(orphan).await.expect("orphan").is_empty());
+    let order_rows: i64 =
+        postio_storage::sql::scalar(&connection, "SELECT count(*) FROM orders", ())
+            .await
+            .expect("count");
+    assert_eq!(order_rows, 1, "orphan order row is deleted");
+}
+
+#[tokio::test]
+async fn deleting_the_latest_message_falls_back_to_the_earlier_event_and_deleting_all_removes_it() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let shop = shop(&connection).await;
+    let (_, first) = record(
+        &connection,
+        &shop,
+        "harbor.example.test",
+        Some("100482"),
+        OrderStatus::Ordered,
+        at(8, 9),
+    )
+    .await;
+    let (_, second) = record(
+        &connection,
+        &shop,
+        "harbor.example.test",
+        Some("100482"),
+        OrderStatus::Shipped,
+        at(9, 7),
+    )
+    .await;
+    let orders = OrderRepository::new(&connection);
+
+    postio_storage::sql::execute(
+        &connection,
+        "DELETE FROM messages WHERE id = ?1",
+        [second.get()],
+    )
+    .await
+    .expect("deleted latest");
+    let active = orders.on_the_way(at(9, 8), 10).await.expect("a read");
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].status, OrderStatus::Ordered);
+    assert_eq!(active[0].latest, first);
+
+    let (_, third) = record(
+        &connection,
+        &shop,
+        "harbor.example.test",
+        Some("100482"),
+        OrderStatus::OutForDelivery,
+        at(10, 7),
+    )
+    .await;
+    postio_storage::sql::execute(
+        &connection,
+        "DELETE FROM messages WHERE id IN (?1, ?2)",
+        postio_storage::sql::bind![first.get(), third.get()],
+    )
+    .await
+    .expect("deleted all");
+    assert!(orders.on_the_way(at(10, 8), 10).await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn gathering_reads_seek_an_index_and_never_scan() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
@@ -667,6 +799,7 @@ async fn gathering_reads_seek_an_index_and_never_scan() {
         "SELECT id FROM orders WHERE account_id = ?1 AND domain = ?2 AND number = ?3",
         "SELECT message_id FROM order_events WHERE order_id = ?1
           ORDER BY sent_at DESC, message_id DESC LIMIT 1",
+        OrderRepository::explain_on_the_way(),
     ];
     for sql in statements {
         assert_eq!(scans(&connection, sql).await, Vec::<String>::new(), "{sql}");

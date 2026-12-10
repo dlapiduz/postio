@@ -2117,6 +2117,7 @@ impl SettingsPanel {
         self.imp().turn_off_dialog.borrow().clone()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn test_press_calendar_sync(&self, label: &str) {
         let mut stack = vec![self.imp().calendars_pane.clone().upcast::<gtk::Widget>()];
         while let Some(widget) = stack.pop() {
@@ -2150,6 +2151,7 @@ impl SettingsPanel {
         panic!("no {label:?} in the Calendars pane");
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn calendars_texts(&self) -> Vec<String> {
         texts_under(self.imp().calendars_pane.clone().upcast())
     }
@@ -2158,6 +2160,7 @@ impl SettingsPanel {
         self.imp().calendars_view.borrow().clone()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn test_choose_calendar(&self, menu: &str, name: &str, label: &str) {
         let mut stack = vec![self.imp().calendars_pane.clone().upcast::<gtk::Widget>()];
         while let Some(widget) = stack.pop() {
@@ -2179,6 +2182,7 @@ impl SettingsPanel {
         panic!("no choice {label:?} for {name}");
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn contacts_texts(&self) -> Vec<String> {
         texts_under(self.imp().contacts_pane.clone().upcast())
     }
@@ -2187,6 +2191,7 @@ impl SettingsPanel {
         self.imp().contacts_view.borrow().clone()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn test_flip_suggestion(&self, index: usize) {
         let toggle = self
             .imp()
@@ -2817,6 +2822,7 @@ impl SettingsPanel {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_press_add_signature(&self) -> bool {
         if self.imp().account_detail_id.borrow().is_none() {
@@ -2826,6 +2832,7 @@ impl SettingsPanel {
         true
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_open_signature(&self, id: SignatureId) -> bool {
         if !self
@@ -2840,6 +2847,7 @@ impl SettingsPanel {
         true
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_type_signature(&self, name: &str, text: &str) {
         let imp = self.imp();
@@ -2851,6 +2859,7 @@ impl SettingsPanel {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_signature_name(&self) -> String {
         self.imp()
@@ -2860,6 +2869,7 @@ impl SettingsPanel {
             .unwrap_or_default()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_signature_error_text(&self) -> String {
         self.imp()
@@ -2869,6 +2879,7 @@ impl SettingsPanel {
             .unwrap_or_default()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_press_save_signature(&self) -> bool {
         let open = self.imp().signature_editor_on.borrow().is_some();
@@ -2878,6 +2889,7 @@ impl SettingsPanel {
         open
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_press_delete_signature(&self) -> bool {
         let deletable = matches!(*self.imp().signature_editor_on.borrow(), Some((_, Some(_))));
@@ -2923,6 +2935,7 @@ impl SettingsPanel {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_press_test_connection(&self) -> bool {
         match self.imp().account_detail_test_button.get() {
@@ -2934,6 +2947,7 @@ impl SettingsPanel {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_connection_status_text(&self) -> String {
         self.imp()
@@ -2967,6 +2981,7 @@ impl SettingsPanel {
 
     /// Test seam: GTK4 gives a test no way to simulate the click itself. Drive the result with
     /// `activate_action("account.<verb>", None)`.
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_open_account_menu(&self, x: f64, y: f64) {
         self.open_account_menu(x, y);
@@ -2974,6 +2989,7 @@ impl SettingsPanel {
 
     /// A test must call this before tearing down the window, as for
     /// `Sidebar::test_close_saved_search_menu`.
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_close_account_menu(&self) {
         if let Some(popover) = self.imp().account_menu.take() {
@@ -4011,11 +4027,13 @@ impl SettingsPanel {
 
     /// Test seam: a window's own key handling resolves a synthetic keypress directly and never
     /// reaches this panel's capture controller, so this exercises the logic it calls.
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_capture_key(&self, keyval: gtk::gdk::Key, state: gtk::gdk::ModifierType) {
         self.resolve_capture(keyval, state);
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_press_on_focus(&self, keyval: gtk::gdk::Key, state: gtk::gdk::ModifierType) {
         let _ = self.start_from_focused_keycap(keyval, state);
@@ -5685,6 +5703,7 @@ fn keys_heading(title: &str) -> gtk::ListBoxRow {
     row
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn texts_under(root: gtk::Widget) -> Vec<String> {
     let mut said = Vec::new();
     let mut stack = vec![root];

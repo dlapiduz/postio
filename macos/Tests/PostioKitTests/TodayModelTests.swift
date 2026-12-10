@@ -8,20 +8,27 @@ import Testing
 struct TodayModelTests {
     final class Engine: TodayEngine {
         var pointed: [UInt32] = []
+        var invoked: [String] = []
         func focusTodayPoint(_ index: UInt32) { pointed.append(index) }
+        func invoke(_ id: String) { invoked.append(id) }
     }
+
+    static let emptyHeader = TodayHeaderFfi(dateLine: "Thursday, 10 December", summary: "", glance: [])
 
     static let screen = TodayScreenFfi(
         title: "Today",
+        header: Self.emptyHeader,
         parts: [
-            TodayPartFfi(title: "Needs you", note: "", rows: [], empty: "Nothing is waiting on you."),
             TodayPartFfi(
-                title: "Calendar",
-                note: "",
+                kind: .needsYou, column: .secondary, title: "Needs you", subtitle: "", note: "",
+                rows: [], empty: "Nothing is waiting on you."),
+            TodayPartFfi(
+                kind: .calendar, column: .primary, title: "Calendar", subtitle: "1 event", note: "",
                 rows: [
                     TodayRowFfi(
                         index: 0, title: "Team offsite", detail: "All day", why: nil, cursor: true,
-                        accessible: "Team offsite, All day")
+                        accessible: "Team offsite, All day", badge: nil, meta: "All day",
+                        accentColor: "#2563eb", progress: nil)
                 ],
                 empty: "Nothing else today."),
         ],
@@ -56,20 +63,35 @@ struct TodayModelTests {
         #expect(model.footer.allSatisfy { !$0.cap.isEmpty })
     }
 
-    static func row(_ index: UInt32, _ title: String, _ detail: String) -> TodayRowFfi {
+    static func row(
+        _ index: UInt32, _ title: String, _ detail: String, badge: TodayBadgeFfi? = nil,
+        meta: String = "", progress: UInt8? = nil
+    ) -> TodayRowFfi {
         TodayRowFfi(
             index: index, title: title, detail: detail, why: nil, cursor: false,
-            accessible: "\(title), \(detail)")
+            accessible: "\(title), \(detail)", badge: badge, meta: meta, accentColor: nil,
+            progress: progress)
+    }
+
+    static func part(
+        _ kind: TodayPartKindFfi, _ column: TodayColumnFfi, _ title: String, note: String = "",
+        rows: [TodayRowFfi] = [], empty: String = ""
+    ) -> TodayPartFfi {
+        TodayPartFfi(
+            kind: kind, column: column, title: title, subtitle: "", note: note, rows: rows,
+            empty: empty)
     }
 
     static func drawn(_ parts: [TodayPartFfi], loaded: Bool = true) -> [TodayScreen.Line] {
-        TodayScreen.lines(of: TodayScreenFfi(title: "Today", parts: parts, loaded: loaded, footer: []))
+        TodayScreen.lines(
+            of: TodayScreenFfi(
+                title: "Today", header: Self.emptyHeader, parts: parts, loaded: loaded, footer: []))
     }
 
     @Test func theBriefDrawsItsSinceLineBetweenItsHeadingAndItsRows() {
         let line = Self.row(0, "Launch \u{b7} Grace: It moves to May.", "Decided")
-        let brief = TodayPartFfi(
-            title: "Catch me up", note: "Since Thu: 1 decided", rows: [line], empty: "")
+        let brief = Self.part(
+            .catchUp, .secondary, "Catch me up", note: "Since Thu: 1 decided", rows: [line])
         #expect(
             Self.drawn([brief]) == [
                 .heading("Catch me up"), .note("Since Thu: 1 decided"), .row(line),
@@ -77,14 +99,14 @@ struct TodayModelTests {
     }
 
     @Test func aBillIsARowUnderItsHeadingWithNoLineOfItsOwn() {
-        let bill = Self.row(0, "power.example.test", "Due Fri 12 Dec")
-        let part = TodayPartFfi(title: "Bills due", note: "", rows: [bill], empty: "")
+        let bill = Self.row(0, "Lantern Power", "Due Fri 12 Dec", meta: "$142.50")
+        let part = Self.part(.billsDue, .primary, "Bills due", rows: [bill])
         #expect(Self.drawn([part]) == [.heading("Bills due"), .row(bill)])
     }
 
     @Test func aFollowUpIsARowUnderItsHeading() {
         let wait = Self.row(0, "Can you confirm the venue?", "to Tamsin Okafor \u{b7} sent 4 days ago")
-        let part = TodayPartFfi(title: "Follow-ups", note: "", rows: [wait], empty: "")
+        let part = Self.part(.followUps, .secondary, "Follow-ups", rows: [wait])
         #expect(Self.drawn([part]) == [.heading("Follow-ups"), .row(wait)])
     }
 
@@ -92,15 +114,15 @@ struct TodayModelTests {
         let event = Self.row(0, "Flight to Lisbon", "Sat 09:40")
         let wait = Self.row(1, "Venue", "to Grace")
         let lines = Self.drawn([
-            TodayPartFfi(title: "Coming up", note: "", rows: [event], empty: ""),
-            TodayPartFfi(title: "Follow-ups", note: "", rows: [wait], empty: ""),
+            Self.part(.comingUp, .primary, "Coming up", rows: [event]),
+            Self.part(.followUps, .secondary, "Follow-ups", rows: [wait]),
         ])
         #expect(lines == [.heading("Coming up"), .row(event), .heading("Follow-ups"), .row(wait)])
     }
 
     @Test func anEmptyPartSaysItsSentenceOnlyOnceTodayHasBeenRead() {
-        let needs = TodayPartFfi(
-            title: "Needs you", note: "", rows: [], empty: "Nothing is waiting on you.")
+        let needs = Self.part(
+            .needsYou, .secondary, "Needs you", empty: "Nothing is waiting on you.")
         #expect(Self.drawn([needs], loaded: false) == [.heading("Needs you")])
         #expect(
             Self.drawn([needs]) == [.heading("Needs you"), .empty("Nothing is waiting on you.")])
@@ -111,5 +133,47 @@ struct TodayModelTests {
         let after = Self.row(0, "Harbor API draft v3 \u{b7} Juno: It asks you.", "Asked of you")
         #expect(TodayScreen.Line.row(before) != TodayScreen.Line.row(after))
         #expect(Set(Self.drawn([Self.screen.parts[1]])).count == 2, "each line is its own identity")
+    }
+
+    @Test func rowIdentityStaysStableWhenCursorOrWhyChanges() {
+        let plain = TodayRowFfi(
+            index: 0, title: "Slides", detail: "Question \u{b7} Quinn", why: nil, cursor: false,
+            accessible: "Slides, Question \u{b7} Quinn", badge: nil, meta: "", accentColor: nil,
+            progress: nil)
+        let focused = TodayRowFfi(
+            index: 0, title: "Slides", detail: "Question \u{b7} Quinn", why: "Asks for slides",
+            cursor: true, accessible: "Slides, Asks for slides", badge: nil, meta: "",
+            accentColor: nil, progress: nil)
+        #expect(TodayScreen.Line.row(plain).id == TodayScreen.Line.row(focused).id)
+        #expect(TodayScreen.Line.row(focused).id == .row(0))
+        #expect(TodayScreen.cursor(in: Self.screen) == 0)
+    }
+
+    @Test func twoColumnSplitSeparatesLogisticsAndMailWithoutReordering() {
+        let split = TodayScreen.columns(of: Self.screen)
+        #expect(split.primary.map(\.kind) == [.calendar])
+        #expect(split.secondary.map(\.kind) == [.needsYou])
+    }
+
+    @Test func displayDetailTrimsBadgePrefixWithoutMutatingRawDetail() {
+        let pkg = Self.row(
+            0, "Harbor Goods", "Out for delivery \u{b7} Arriving today by 6:00 PM",
+            badge: TodayBadgeFfi(label: "Out for delivery", tone: .success), progress: 3)
+        #expect(TodayScreen.displayDetail(for: pkg) == "Arriving today by 6:00 PM")
+        let brief = Self.row(
+            1, "Launch", "Decided", badge: TodayBadgeFfi(label: "Decided", tone: .success))
+        #expect(TodayScreen.displayDetail(for: brief).isEmpty)
+    }
+
+    @Test func openingARowPointsAndInvokesOpenMessageOnlyWhileTodayIsOpen() {
+        let engine = Engine()
+        let model = TodayModel(engine: engine)
+        model.open(0)
+        #expect(engine.pointed.isEmpty)
+        #expect(engine.invoked.isEmpty)
+        model.apply(.focusToday(screen: Self.screen))
+        model.open(0)
+        #expect(engine.pointed == [0])
+        #expect(engine.invoked == ["open_message"])
     }
 }

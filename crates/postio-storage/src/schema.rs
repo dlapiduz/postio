@@ -44,10 +44,11 @@ const fn stamp(hex: u32) -> i64 {
 }
 
 /// When non-empty, the last step's `to` is [`FINGERPRINT`]; a test holds it there.
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    from: stamp(0xdca6_27a9),
-    to: FINGERPRINT,
-    statements: r#"
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        from: stamp(0xdca6_27a9),
+        to: stamp(0xa283_1532),
+        statements: r#"
 ALTER TABLE messages ADD COLUMN validation_code TEXT;
 ALTER TABLE messages ADD COLUMN validation_checked_at INTEGER;
 ALTER TABLE messages ADD COLUMN auto_filing_pending INTEGER NOT NULL DEFAULT 0;
@@ -60,7 +61,61 @@ CREATE INDEX idx_messages_auto_filing_pending
 CREATE INDEX idx_messages_validation_unchecked
     ON messages (mailbox_id, validation_checked_at, sort_at DESC, id DESC);
 "#,
-}];
+    },
+    Migration {
+        from: stamp(0xa283_1532),
+        to: FINGERPRINT,
+        statements: r#"
+ALTER TABLE orders ADD COLUMN latest_message_id INTEGER;
+ALTER TABLE orders ADD COLUMN latest_status TEXT;
+ALTER TABLE orders ADD COLUMN latest_sent_at INTEGER;
+ALTER TABLE orders ADD COLUMN latest_arrival TEXT;
+ALTER TABLE order_events ADD COLUMN arrival TEXT;
+ALTER TABLE bill_events ADD COLUMN amount TEXT;
+UPDATE orders
+   SET latest_message_id = (SELECT e.message_id FROM order_events e
+                             WHERE e.order_id = orders.id
+                             ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1),
+       latest_status = (SELECT e.status FROM order_events e
+                         WHERE e.order_id = orders.id
+                         ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1),
+       latest_sent_at = (SELECT e.sent_at FROM order_events e
+                          WHERE e.order_id = orders.id
+                          ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1),
+       latest_arrival = (SELECT e.arrival FROM order_events e
+                          WHERE e.order_id = orders.id
+                          ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1);
+CREATE INDEX idx_orders_open ON orders (dismissed_at, latest_sent_at DESC, id DESC);
+CREATE TRIGGER trg_orders_latest_before_message_delete BEFORE DELETE ON messages
+BEGIN
+    UPDATE orders
+       SET latest_message_id = (SELECT e.message_id FROM order_events e
+                                 WHERE e.order_id = orders.id AND e.message_id != OLD.id
+                                 ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1),
+           latest_status = (SELECT e.status FROM order_events e
+                             WHERE e.order_id = orders.id AND e.message_id != OLD.id
+                             ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1),
+           latest_sent_at = (SELECT e.sent_at FROM order_events e
+                              WHERE e.order_id = orders.id AND e.message_id != OLD.id
+                              ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1),
+           latest_arrival = (SELECT e.arrival FROM order_events e
+                              WHERE e.order_id = orders.id AND e.message_id != OLD.id
+                              ORDER BY e.sent_at DESC, e.message_id DESC LIMIT 1)
+     WHERE id = (SELECT order_id FROM order_events WHERE message_id = OLD.id);
+END;
+CREATE TABLE today_coming (
+    message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    model      TEXT    NOT NULL,
+    kind       TEXT,
+    title      TEXT,
+    start_at   INTEGER,
+    place      TEXT,
+    detail     TEXT,
+    PRIMARY KEY (message_id, model)
+);
+"#,
+    },
+];
 
 /// Driven from `body_failures` and reaching `messages` only by primary key (`CROSS JOIN`, and the
 /// unary `+` keeping the planner off the mailbox's message index): the other order walks every

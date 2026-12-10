@@ -3,6 +3,7 @@ import PostioFFI
 
 public protocol TodayEngine: AnyObject {
     func focusTodayPoint(_ index: UInt32)
+    func invoke(_ id: String)
 }
 
 extension PostioSession: TodayEngine {}
@@ -43,5 +44,11 @@ public final class TodayModel {
     public func point(_ index: UInt32) {
         guard screen != nil else { return }
         engine.focusTodayPoint(index)
+    }
+
+    public func open(_ index: UInt32) {
+        guard screen != nil else { return }
+        engine.focusTodayPoint(index)
+        engine.invoke("open_message")
     }
 }
