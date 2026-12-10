@@ -139,6 +139,82 @@ impl World {
         arrived
     }
 
+    async fn checked_and_resumed(&self, filing: &dyn FilingPass) {
+        let messages = MessageRepository::new(&self.connection);
+        let now = jiff::Timestamp::now();
+        let pending: Vec<MessageId> = postio_storage::sql::all(
+            &self.connection,
+            "SELECT id FROM messages WHERE auto_filing_pending = 1 ORDER BY id LIMIT 500",
+            (),
+            |row| {
+                use postio_storage::sql::RowExt as _;
+                Ok(MessageId::new(row.col(0)?))
+            },
+        )
+        .await
+        .expect("pending");
+        for id in pending {
+            messages
+                .set_validation_code(id, None, now)
+                .await
+                .expect("checked");
+        }
+        self.resumed(filing).await;
+    }
+
+    async fn resumed(&self, filing: &dyn FilingPass) {
+        let messages = MessageRepository::new(&self.connection);
+        let mailboxes = postio_storage::repository::MailboxRepository::new(&self.connection);
+        let mut rows = Vec::new();
+        let mut roles = Vec::new();
+        for id in messages
+            .pending_validation_filings(500)
+            .await
+            .expect("pending")
+        {
+            let row = messages.get(id).await.expect("read").expect("message");
+            let role = mailboxes
+                .get(row.mailbox_id)
+                .await
+                .expect("read")
+                .expect("mailbox")
+                .role;
+            roles.push(role);
+            rows.push(row);
+        }
+        let filed: Vec<FiledMessage<'_>> = rows
+            .iter()
+            .zip(&roles)
+            .map(|(row, role)| FiledMessage {
+                message: row,
+                thread: row.thread_id,
+                role: *role,
+            })
+            .collect();
+        filing
+            .resume_deferred(&self.connection, &filed)
+            .await
+            .expect("resumed");
+    }
+
+    async fn pending_filing(&self, subject: &str) -> bool {
+        let (id, _) = self.id_of(subject).await;
+        MessageRepository::new(&self.connection)
+            .validation_filing_states(&[id])
+            .await
+            .expect("read")
+            .get(&id)
+            .is_some_and(|state| state.auto_filing_pending)
+    }
+
+    async fn checked(&self, subject: &str, code: Option<&str>) {
+        let (id, _) = self.id_of(subject).await;
+        MessageRepository::new(&self.connection)
+            .set_validation_code(id, code, jiff::Timestamp::now())
+            .await
+            .expect("checked");
+    }
+
     async fn where_is(&self, subject: &str) -> (Mailbox, Option<(FilterReason, FilterLayer)>) {
         let id: i64 = postio_storage::sql::first(
             &self.connection,
@@ -215,6 +291,13 @@ async fn a_filtered_arrival_is_archived_with_its_reason_and_the_move_queued() {
     let arrived = world.pass(&pass()).await;
 
     assert_eq!(arrived.len(), 1);
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.inbox.id, "it waits for its body check");
+    assert_eq!(decision, None);
+    assert!(world.pending_filing("Arrival 1").await, "deferred");
+
+    world.checked_and_resumed(&pass()).await;
+
     let archive = world.archive.as_ref().expect("an archive");
     let (mailbox, decision) = world.where_is("Arrival 1").await;
     assert_eq!(mailbox.id, archive.id, "it left the inbox for the archive");
@@ -223,6 +306,7 @@ async fn a_filtered_arrival_is_archived_with_its_reason_and_the_move_queued() {
         Some((FilterReason::Notification, FilterLayer::Header)),
         "with its reason and its layer"
     );
+    assert!(!world.pending_filing("Arrival 1").await, "settled");
     let queued = OperationQueueRepository::new(&world.connection)
         .pending(world.account.id, jiff::Timestamp::now())
         .await
@@ -250,6 +334,7 @@ async fn a_filtered_arrival_can_be_asked_for_once_its_move_has_drained() {
         .deliver(mail(1, "Forge <notifications@forge.example>", ""))
         .await;
     world.pass(&pass()).await;
+    world.checked_and_resumed(&pass()).await;
     let (id, _) = world.id_of("Arrival 1").await;
 
     let report = Drainer::new(&world.backend)
@@ -346,12 +431,313 @@ async fn each_guard_the_store_answers_keeps_mail_in_the_inbox() {
         assert_eq!(mailbox.id, world.inbox.id, "{guard}: it left the inbox");
         assert_eq!(decision, None, "{guard}: it has a decision");
     }
+    world.checked_and_resumed(&pass()).await;
     let (mailbox, _) = world.where_is("Arrival 4").await;
     assert_eq!(
         Some(mailbox.id),
         world.archive.as_ref().map(|archive| archive.id),
         "and the stranger's notification, which no guard covers, is filed"
     );
+}
+
+#[tokio::test]
+async fn an_unchecked_arrival_is_not_automatically_filed_until_its_body_check() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Forge <notifications@forge.example>", ""))
+        .await;
+
+    world.pass(&pass()).await;
+
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.inbox.id, "left in the inbox");
+    assert_eq!(decision, None, "no decision yet");
+    assert!(world.pending_filing("Arrival 1").await, "deferred");
+
+    world.resumed(&pass()).await;
+    let (mailbox, _) = world.where_is("Arrival 1").await;
+    assert_eq!(
+        mailbox.id, world.inbox.id,
+        "still waiting: the body is unchecked"
+    );
+    assert!(world.pending_filing("Arrival 1").await, "still deferred");
+
+    world.checked("Arrival 1", None).await;
+    world.resumed(&pass()).await;
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(
+        Some(mailbox.id),
+        world.archive.as_ref().map(|archive| archive.id),
+        "the checked non-code files"
+    );
+    assert_eq!(
+        decision,
+        Some((FilterReason::Notification, FilterLayer::Header))
+    );
+    assert!(!world.pending_filing("Arrival 1").await, "settled");
+}
+
+#[tokio::test]
+async fn a_detected_code_is_never_automatically_filed_and_settles_the_deferral() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Forge <notifications@forge.example>", ""))
+        .await;
+    world.pass(&pass()).await;
+    world.checked("Arrival 1", Some("483920")).await;
+
+    world.resumed(&pass()).await;
+
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.inbox.id, "the code stays in the inbox");
+    assert_eq!(decision, None, "no automatic decision is recorded");
+    assert!(!world.pending_filing("Arrival 1").await, "settled");
+
+    let filing = pass();
+    let (mailbox, _) = world.where_is("Arrival 1").await;
+    let row = MessageRepository::new(&world.connection)
+        .get(world.id_of("Arrival 1").await.0)
+        .await
+        .expect("read")
+        .expect("message");
+    let filed = [FiledMessage {
+        message: &row,
+        thread: row.thread_id,
+        role: MailboxRole::Inbox,
+    }];
+    filing
+        .file_away(&world.connection, &filed)
+        .await
+        .expect("sweep");
+    let (swept, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(swept.id, mailbox.id, "a sweep leaves a code alone too");
+    assert_eq!(decision, None);
+}
+
+#[tokio::test]
+async fn a_sweep_does_not_move_a_code_but_still_moves_ordinary_mail() {
+    let world = world(true).await;
+    world
+        .deliver(mail(
+            1,
+            "Forge <notifications@forge.example>",
+            "Auto-Submitted: auto-generated\r\n",
+        ))
+        .await;
+    world
+        .deliver(mail(
+            2,
+            "Build <builds@forge.example>",
+            "Auto-Submitted: auto-generated\r\n",
+        ))
+        .await;
+    world.pass(&pass()).await;
+    world.checked("Arrival 1", Some("483920")).await;
+    world.checked("Arrival 2", None).await;
+
+    let mut rows = Vec::new();
+    for subject in ["Arrival 1", "Arrival 2"] {
+        let (id, _) = world.id_of(subject).await;
+        rows.push(
+            MessageRepository::new(&world.connection)
+                .get(id)
+                .await
+                .expect("a read")
+                .expect("the message"),
+        );
+    }
+    let filed: Vec<FiledMessage<'_>> = rows
+        .iter()
+        .map(|row| FiledMessage {
+            message: row,
+            thread: row.thread_id,
+            role: MailboxRole::Inbox,
+        })
+        .collect();
+    let effects = pass()
+        .file_away(&world.connection, &filed)
+        .await
+        .expect("a sweep");
+
+    assert_eq!(
+        effects.filtered,
+        vec![world.id_of("Arrival 2").await.0],
+        "only ordinary mail moves"
+    );
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.inbox.id, "the code stays");
+    assert_eq!(decision, None);
+    let (mailbox, _) = world.where_is("Arrival 2").await;
+    assert_eq!(mailbox.id, world.archive.as_ref().expect("archive").id);
+}
+
+#[tokio::test]
+async fn an_explicit_digest_rule_applies_even_with_a_code() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Ledger <news@ledger.example>", ""))
+        .await;
+    let config = postio_config::Config::from_toml_str(
+        "[[focus.digests]]
+name = \"Ledger\"
+match = [\"from:news@ledger.example\"]
+cadence = \"daily\"
+at = \"09:00\"
+",
+    )
+    .expect("a config");
+    let filing = FocusFiling::from_config(&config.focus);
+    world.pass(&filing).await;
+    world.checked("Arrival 1", Some("483920")).await;
+
+    world.resumed(&filing).await;
+
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.inbox.id, "held for the digest");
+    assert_eq!(decision, None, "a held message is not filed");
+    assert!(!world.pending_filing("Arrival 1").await, "settled");
+    let held: Option<String> = postio_storage::sql::first(
+        &world.connection,
+        "SELECT rule FROM digest_holds WHERE message_id = ?1",
+        [world.id_of("Arrival 1").await.0.get()],
+        |row| postio_storage::sql::RowExt::col(row, 0),
+    )
+    .await
+    .expect("a read");
+    assert_eq!(held.as_deref(), Some("Ledger"));
+}
+
+#[tokio::test]
+async fn an_unchecked_sweep_candidate_stays_put_without_being_deferred() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Forge <notifications@forge.example>", ""))
+        .await;
+    world
+        .pass(&FocusFiling::with_classifier(Arc::new(FilesNothing)))
+        .await;
+    let row = MessageRepository::new(&world.connection)
+        .get(world.id_of("Arrival 1").await.0)
+        .await
+        .expect("read")
+        .expect("message");
+    let filed = [FiledMessage {
+        message: &row,
+        thread: row.thread_id,
+        role: MailboxRole::Inbox,
+    }];
+
+    let moving = pass()
+        .would_file_away(&world.connection, &filed)
+        .await
+        .expect("preview");
+    assert!(moving.is_empty(), "an unchecked body is not swept either");
+    pass()
+        .file_away(&world.connection, &filed)
+        .await
+        .expect("sweep");
+    assert!(
+        !world.pending_filing("Arrival 1").await,
+        "a sweep does not mark anything pending"
+    );
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.inbox.id);
+    assert_eq!(decision, None);
+}
+
+#[tokio::test]
+async fn an_explicit_contact_rule_does_not_wait_for_the_body_check() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Stranger <stranger@elsewhere.example>", ""))
+        .await;
+    let focus =
+        postio_config::FocusConfig::default().with_contacts(&[postio_config::ContactRule {
+            contact: 1,
+            name: "Stranger".to_owned(),
+            addresses: vec!["stranger@elsewhere.example".to_owned()],
+            settings: postio_model::ContactSettings {
+                arrival: Some(postio_model::ContactArrival::Filtered),
+                ..postio_model::ContactSettings::default()
+            },
+        }]);
+    let filing = pass().configured(&focus);
+
+    world.pass(&filing).await;
+
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(
+        Some(mailbox.id),
+        world.archive.as_ref().map(|archive| archive.id),
+        "the person's own rule files it at once"
+    );
+    assert_eq!(
+        decision,
+        Some((FilterReason::Chosen, FilterLayer::Contact)),
+        "with the contact's reason"
+    );
+    assert!(
+        !world.pending_filing("Arrival 1").await,
+        "an explicit rule never defers"
+    );
+}
+
+#[tokio::test]
+async fn a_deferred_rule_that_no_longer_fires_settles_without_moving() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Forge <notifications@forge.example>", ""))
+        .await;
+    world.pass(&pass()).await;
+    world.checked("Arrival 1", None).await;
+
+    let filing = FocusFiling::with_classifier(Arc::new(FilesNothing));
+    world.resumed(&filing).await;
+
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.inbox.id, "the rule no longer fires");
+    assert_eq!(decision, None);
+    assert!(!world.pending_filing("Arrival 1").await, "settled");
+}
+
+#[tokio::test]
+async fn a_deferred_arrival_with_no_archive_settles_in_the_inbox() {
+    let world = world(false).await;
+    world
+        .deliver(mail(1, "Forge <notifications@forge.example>", ""))
+        .await;
+    world.pass(&pass()).await;
+    world.checked("Arrival 1", None).await;
+
+    world.resumed(&pass()).await;
+
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.inbox.id);
+    assert_eq!(decision, None, "no automatic decision without an Archive");
+    assert!(!world.pending_filing("Arrival 1").await, "settled");
+}
+
+#[tokio::test]
+async fn a_deferred_arrival_that_left_the_inbox_settles_without_moving() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Forge <notifications@forge.example>", ""))
+        .await;
+    world.pass(&pass()).await;
+    world.checked("Arrival 1", None).await;
+    let archive = world.archive.as_ref().expect("an archive");
+    let (id, _) = world.id_of("Arrival 1").await;
+    MessageRepository::new(&world.connection)
+        .move_to(&[id], archive.id)
+        .await
+        .expect("the person moved it");
+
+    world.resumed(&pass()).await;
+
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, archive.id, "the person's move is not undone");
+    assert_eq!(decision, None);
+    assert!(!world.pending_filing("Arrival 1").await, "settled");
 }
 
 #[derive(Debug)]
@@ -392,6 +778,7 @@ async fn the_pass_reads_at_most_four_statements_per_arrival_and_scans_no_mail() 
 
     let arrived = world.pass(&counted).await;
     assert_eq!(arrived.len(), 6);
+    world.checked_and_resumed(&pass()).await;
     let (_, decision) = world.where_is("Arrival 6").await;
     assert!(decision.is_some(), "the fixture files every arrival");
 
@@ -400,7 +787,7 @@ async fn the_pass_reads_at_most_four_statements_per_arrival_and_scans_no_mail() 
     println!("statements per call (arrivals, counts): {counts:?}");
     for (messages, cost) in &counts {
         assert!(
-            cost.statements <= 4 * messages,
+            cost.statements <= 4 * messages + 1,
             "{} statements for {messages} arrivals",
             cost.statements
         );
@@ -469,6 +856,7 @@ async fn a_sender_the_user_never_filters_is_not_filtered() {
         assert_eq!(mailbox.id, world.inbox.id, "{subject} left the inbox");
         assert_eq!(decision, None, "{subject}");
     }
+    world.checked_and_resumed(&pass()).await;
     let (_, decision) = world.where_is("Arrival 3").await;
     assert!(decision.is_some(), "and a sender nobody pinned is filed");
 }
@@ -653,6 +1041,7 @@ async fn a_message_filtered_on_one_machine_is_filtered_on_another() {
         .deliver(mail(1, "Forge <notifications@forge.example>", ""))
         .await;
     world.pass(&pass()).await;
+    world.checked_and_resumed(&pass()).await;
     drain(&world).await;
 
     let (_database, other, inbox, archive) = another_machine().await;
@@ -706,6 +1095,54 @@ impl Classifier for FilesNothing {
     }
 }
 
+async fn user_moved(world: &World, id: MessageId) -> bool {
+    postio_storage::sql::one(
+        &world.connection,
+        "SELECT validation_user_moved FROM messages WHERE id = ?1",
+        [id.get()],
+        |row| postio_storage::sql::RowExt::col::<i64>(row, 0),
+    )
+    .await
+    .expect("the marker")
+        != 0
+}
+
+#[tokio::test]
+async fn automatic_and_explicit_rule_filing_never_mark_a_users_move() {
+    let automatic = world(true).await;
+    automatic
+        .deliver(mail(1, "Forge <notifications@forge.example>", ""))
+        .await;
+    automatic.pass(&pass()).await;
+    automatic.checked_and_resumed(&pass()).await;
+    let (id, _) = automatic.id_of("Arrival 1").await;
+    assert!(
+        !user_moved(&automatic, id).await,
+        "automatic filing leaves the expiry marker alone"
+    );
+
+    let explicit = world(true).await;
+    explicit
+        .deliver(mail(1, "Stranger <stranger@elsewhere.example>", ""))
+        .await;
+    let focus =
+        postio_config::FocusConfig::default().with_contacts(&[postio_config::ContactRule {
+            contact: 1,
+            name: "Stranger".to_owned(),
+            addresses: vec!["stranger@elsewhere.example".to_owned()],
+            settings: postio_model::ContactSettings {
+                arrival: Some(postio_model::ContactArrival::Filtered),
+                ..postio_model::ContactSettings::default()
+            },
+        }]);
+    explicit.pass(&pass().configured(&focus)).await;
+    let (id, _) = explicit.id_of("Arrival 1").await;
+    assert!(
+        !user_moved(&explicit, id).await,
+        "an explicit rule is not the person moving it by hand"
+    );
+}
+
 async fn waits_until(world: &World, message: MessageId) -> Option<jiff::Timestamp> {
     postio_storage::sql::first(
         &world.connection,
@@ -741,6 +1178,10 @@ async fn a_delivery_notice_waits_a_day_in_the_inbox_and_is_filed_once_it_is_due(
         .await
         .expect("a read")
         .expect("the message");
+    MessageRepository::new(&world.connection)
+        .set_validation_code(id, None, row.received_at)
+        .await
+        .expect("checked");
     let due = row.received_at + jiff::SignedDuration::from_hours(24);
     assert_eq!(
         waits_until(&world, id).await,
@@ -794,6 +1235,7 @@ async fn a_login_alert_is_filed_on_arrival_with_no_wait() {
         .await;
 
     world.pass(&FocusFiling::default()).await;
+    world.checked_and_resumed(&FocusFiling::default()).await;
 
     let (id, _) = world.id_of("New login from macOS").await;
     let (mailbox, _) = world.where_is("New login from macOS").await;

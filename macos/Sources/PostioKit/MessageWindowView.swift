@@ -222,6 +222,7 @@ public struct MessageWindowView<BodyView: View>: View {
     let binding: (String) -> String?
     let run: (String) -> Void
     let alwaysForSender: () -> Void
+    let copyCode: (String) -> Void
     let verbFrames: ([String: CGRect]) -> Void
     let barRoom: (UInt32) -> Void
     let barChip: (UInt32) -> Void
@@ -235,6 +236,7 @@ public struct MessageWindowView<BodyView: View>: View {
         binding: @escaping (String) -> String?,
         run: @escaping (String) -> Void,
         alwaysForSender: @escaping () -> Void,
+        copyCode: @escaping (String) -> Void = { _ in },
         verbFrames: @escaping ([String: CGRect]) -> Void = { _ in },
         barRoom: @escaping (UInt32) -> Void = { _ in },
         barChip: @escaping (UInt32) -> Void = { _ in },
@@ -245,6 +247,7 @@ public struct MessageWindowView<BodyView: View>: View {
         self.binding = binding
         self.run = run
         self.alwaysForSender = alwaysForSender
+        self.copyCode = copyCode
         self.verbFrames = verbFrames
         self.barRoom = barRoom
         self.barChip = barChip
@@ -358,6 +361,7 @@ public struct MessageWindowView<BodyView: View>: View {
                         leave: { run(Intercepted.unsubscribe) },
                         clear: { model.clearListMail(delete: $0) },
                         openAttachment: { model.openAttachment($0) },
+                        copyCode: copyCode,
                         earlier: front ? model.earlier : nil,
                         openEarlier: { model.openEarlier($0) },
                         body: { document, card in bodyView(layer.message, document, card) })

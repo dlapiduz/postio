@@ -193,6 +193,69 @@ async fn the_catch_up_s_read_is_one_statement_that_seeks() {
 }
 
 #[tokio::test]
+async fn the_validation_backlog_seeks_unchecked_bodies_newest_first() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let archive = test_support::mailbox(&connection, &account, "Archive").await;
+    let hours = jiff::SignedDuration::from_hours;
+    let mut expected = Vec::new();
+    for hour in 1..=6 {
+        let id = message(&connection, account.id, inbox, hours(hour), BodyState::Full).await;
+        if hour % 2 == 0 {
+            MessageRepository::new(&connection)
+                .set_validation_code(id, None, now())
+                .await
+                .expect("checked");
+        } else {
+            expected.push(id);
+        }
+    }
+    let _archived = message(
+        &connection,
+        account.id,
+        archive.id,
+        hours(1),
+        BodyState::Full,
+    )
+    .await;
+    let _old = message(
+        &connection,
+        account.id,
+        inbox,
+        jiff::SignedDuration::from_hours(24 * 40),
+        BodyState::Full,
+    )
+    .await;
+    let focus = FocusClassifiedRepository::new(&connection);
+
+    let mut found = Vec::new();
+    let counts = counted_async(|| async {
+        found = focus
+            .validation_unchecked(inbox, since(), 10)
+            .await
+            .expect("a read");
+    })
+    .await;
+    assert_eq!(found, expected, "only unchecked bodies, newest first");
+    assert_eq!(counts.statements, 1, "{counts:?}");
+
+    let sql = FocusClassifiedRepository::explain_validation_unchecked();
+    let plan = test_support::plan(&connection, sql).await;
+    assert!(
+        plan.contains("idx_messages_validation_unchecked"),
+        "the backlog seeks its own index:\n{plan}"
+    );
+    assert!(
+        !plan
+            .lines()
+            .any(|step| step.trim_start().starts_with("SCAN")),
+        "{plan}"
+    );
+    assert!(!test_support::sorts(&plan), "{plan}");
+}
+
+#[tokio::test]
 async fn of_the_bodies_that_landed_the_stage_takes_recent_inbox_mail_it_has_not_classified() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");

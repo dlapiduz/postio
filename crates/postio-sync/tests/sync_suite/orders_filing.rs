@@ -174,6 +174,39 @@ async fn filtered_mail_still_counts_toward_its_order() {
     let filing = FocusFiling::with_classifier(Arc::new(FilesEverything));
 
     world.pass(&filing).await;
+    let messages = postio_storage::repository::MessageRepository::new(&world.connection);
+    let now = jiff::Timestamp::now();
+    let pending: Vec<postio_model::MessageId> = postio_storage::sql::all(
+        &world.connection,
+        "SELECT id FROM messages WHERE auto_filing_pending = 1 ORDER BY id LIMIT 500",
+        (),
+        |row| {
+            use postio_storage::sql::RowExt as _;
+            Ok(postio_model::MessageId::new(row.col(0)?))
+        },
+    )
+    .await
+    .expect("pending");
+    let mut rows = Vec::new();
+    for id in pending {
+        messages
+            .set_validation_code(id, None, now)
+            .await
+            .expect("checked");
+        rows.push(messages.get(id).await.expect("a read").expect("message"));
+    }
+    let filed: Vec<postio_sync::FiledMessage<'_>> = rows
+        .iter()
+        .map(|row| postio_sync::FiledMessage {
+            message: row,
+            thread: row.thread_id,
+            role: postio_model::MailboxRole::Inbox,
+        })
+        .collect();
+    filing
+        .file_away(&world.connection, &filed)
+        .await
+        .expect("resumed filing");
 
     let in_inbox = postio_storage::sql::scalar(
         &world.connection,

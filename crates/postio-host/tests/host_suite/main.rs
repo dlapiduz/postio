@@ -30,5 +30,7 @@ mod search_index;
 mod source_view;
 mod tests;
 mod trust_anchors;
+mod validation_expiry;
+mod validation_filing;
 mod vcard_round_trip;
 mod verbs_tests;

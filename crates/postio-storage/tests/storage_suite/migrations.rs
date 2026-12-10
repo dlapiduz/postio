@@ -160,3 +160,46 @@ async fn every_recorded_schema_is_migrated_in_place_to_head() {
             .expect("a migrated store opens again as this build's own");
     }
 }
+#[tokio::test]
+async fn a_validation_code_arrives_with_its_check_time_and_pending_flag() {
+    let text = std::fs::read_to_string(format!("{SCHEMAS}/dca627a9.sql")).expect("the v0.9.0 head");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("postio.db");
+    Store::create_at_schema(&path, &test_support::key(), &text, HELD)
+        .await
+        .expect("a store at the v0.9.0 head");
+    let store = Store::open(&path, &test_support::key())
+        .await
+        .expect("the v0.9.0 head migrates");
+    let connection = store.connect().await.expect("a connection");
+    let columns = sql::all_unbounded(&connection, "PRAGMA table_info(messages)", (), |row| {
+        Ok((row.text(1)?, row.text(2)?, row.int(3)?, row.opt_text(4)?))
+    })
+    .await
+    .expect("the columns read");
+
+    assert!(
+        columns
+            .iter()
+            .any(|(name, _, _, _)| name == "validation_code")
+    );
+    assert!(
+        columns
+            .iter()
+            .any(|(name, _, _, _)| name == "validation_checked_at")
+    );
+    let pending = columns
+        .iter()
+        .find(|(name, _, _, _)| name == "auto_filing_pending")
+        .expect("the pending flag");
+    assert_eq!(pending.1, "INTEGER");
+    assert_eq!(pending.2, 1, "the flag is never unknown");
+    assert_eq!(pending.3.as_deref(), Some("0"));
+    let user_moved = columns
+        .iter()
+        .find(|(name, _, _, _)| name == "validation_user_moved")
+        .expect("the user_moved flag");
+    assert_eq!(user_moved.1, "INTEGER");
+    assert_eq!(user_moved.2, 1);
+    assert_eq!(user_moved.3.as_deref(), Some("0"));
+}

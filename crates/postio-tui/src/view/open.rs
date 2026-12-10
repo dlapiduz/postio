@@ -1623,6 +1623,7 @@ mod tests {
             has_attachments: false,
             thread_count: 1,
             to: Vec::new(),
+            validation_code: None,
         }
     }
 

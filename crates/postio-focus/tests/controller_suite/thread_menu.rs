@@ -62,6 +62,7 @@ impl Rows for List {
         let position = self.below_split(position)?;
         let muted = *self.muted.get(position as usize)?;
         let mut summary = lone(MessageSummary {
+            validation_code: None,
             id: MessageId::new(100 + i64::from(position)),
             thread: Some(ThreadId::new(500 + i64::from(position))),
             from: Some(EmailAddress::new(Some("Ben Ortiz"), "ben@example.com")),

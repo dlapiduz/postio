@@ -1130,6 +1130,7 @@ fn a_restore_brings_the_message_back_pins_its_sender_and_one_undo_reverses_both(
     );
     assert!(engine(&world).filter.never.is_empty(), "and unpinned");
     let again = crate::tests::filed_elsewhere(&world, "notifications@forge.example", "Build fixed");
+    crate::tests::checked_body(&world, again);
     file_now(&world, again);
     assert_eq!(
         crate::tests::filed_where(&world, "Build fixed").map(|(role, _)| role),
@@ -2125,6 +2126,7 @@ fn where_the_corpus_lands(
     ];
     for (from, subject) in corpus {
         let message = newsletter_unheld(&world, from, subject);
+        crate::tests::checked_body(&world, message);
         file_now(&world, message);
     }
     let held = holds(&world);

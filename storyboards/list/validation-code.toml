@@ -1,0 +1,42 @@
+# One-time validation code row and message view (specs/018-validation-codes).
+#
+# A sign-in code stays in the inbox with its code and a Copy code button on the
+# row, and shows the same code and Copy code button in the opened message view.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-validation-codes" }
+seed   = "validation-code"
+
+[[step]]
+id      = "inbox"
+wait    = { until = { cursor.index = 0 } }
+check   = { keyboard.region = "list", cursor.index = 0 }
+expect  = "The inbox shows the Northgate sign-in verification code row with its monospace code 483920 and a Copy code button beside it."
+
+[[step]]
+command = "next_message"
+check   = { cursor.index = 1 }
+
+[[step]]
+command = "next_message"
+check   = { cursor.index = 2 }
+
+[[step]]
+command = "next_message"
+check   = { cursor.index = 3 }
+
+[[step]]
+id      = "on-code"
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 4, cursor.subject = "Your sign-in verification code" }
+
+[[step]]
+id      = "open"
+command = "open_message"
+check   = { keyboard.region = "reader" }
+expect  = "The opened message header shows the Code line with 483920 and its Copy code button above the message body."
+
+[[step]]
+id      = "close"
+command = "back"
+check   = { keyboard.region = "list" }
+expect  = "Closing the message returns focus to the inbox list."

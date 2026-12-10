@@ -25,8 +25,36 @@ import Testing
                     more: nil, all: "Ada Lovelace <ada@example.com>")
             ],
             date: "Today, 15:22", marker: nil, dismiss: action, warning: warning, actions: [],
-            more: nil, attachments: [], signed: nil)
+            more: nil, attachments: [], signed: nil,
+            validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
         return MessageHeaderWords(view: view, warned: warned, binding: { _ in nil })
+    }
+
+    static func wordsWithCode(_ code: String) -> MessageHeaderWords {
+        let action = FocusRowActionFfi(command: "dismiss_marker", label: "Dismiss")
+        let view = FocusMessageViewFfi(
+            message: 7, subject: "Your code", position: "", labels: [], addLabel: action,
+            fields: [], date: "", marker: nil, dismiss: action, warning: nil, actions: [],
+            more: nil, attachments: [], signed: nil,
+            validationCode: code, copyCodeLabel: "Copy code", codeLabel: "Code")
+        return MessageHeaderWords(view: view, binding: { _ in nil })
+    }
+
+    @Test func aCodeLineSitsAfterTheSenderAndBeforeTheBody() {
+        let words = Self.wordsWithCode("483920")
+        let drawn = MessageBlock.blocks(
+            words: words, document: Self.document(), unsubscribe: .offered)
+        let code = drawn.firstIndex(of: .code("483920"))
+        #expect(code != nil, "\(drawn)")
+        #expect(code! > drawn.firstIndex(of: .sender)!)
+        #expect(code! < drawn.firstIndex(of: .body)!)
+        #expect(words.codeLabel == "Code")
+        #expect(words.copyCodeLabel == "Copy code")
+    }
+
+    @Test func aMessageWithoutACodeHasNoCodeLine() {
+        let drawn = Self.blocks(Self.document())
+        #expect(!drawn.contains { if case .code = $0 { return true }; return false })
     }
 
     static func document(
