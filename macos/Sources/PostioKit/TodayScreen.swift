@@ -240,8 +240,8 @@ public struct TodayScreen: View {
             if let hex = row.accentColor, !hex.isEmpty {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(CalendarColour.of(hex))
-                    .frame(width: 3.5)
-                    .padding(.vertical, 2)
+                    .frame(width: 3.5, height: 32)
+                    .padding(.top, 2)
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
