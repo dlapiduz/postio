@@ -32,9 +32,12 @@ public struct SettingsPaneView: View {
     /// owned it would have to be open when each report landed.
     private let actions: AccountActions
     @State private var renamedTo = ""
+    @State private var accountWeights: [Int64: String] = [:]
     @State private var grants: [GrantFfi] = []
     @State private var activations: [UnsubscribeActivationFfi] = []
+    @State private var privacyGeneration = 0
     @State private var agentActivity: AgentActivityFfi?
+    @State private var agentActivityGeneration = 0
     @State private var newFilterKey = ""
     @State private var newFilterQuery = ""
 
@@ -301,6 +304,9 @@ public struct SettingsPaneView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
+        .task(id: accounts.map(\.id)) {
+            await refreshAccountWeights()
+        }
         .alert(
             "Remove this account?",
             isPresented: Binding(
@@ -386,7 +392,7 @@ public struct SettingsPaneView: View {
                                 AccountRow.line(
                                     account,
                                     mailboxes: mailboxes,
-                                    weight: session?.weight(of: account.id)
+                                    weight: accountWeights[account.id]
                                 )
                             )
                                 .font(.system(.caption, design: .monospaced))
@@ -450,8 +456,15 @@ public struct SettingsPaneView: View {
                     isOn: Binding(
                         get: { account.enabled },
                         set: { wanted in
-                            complain(session?.setAccountEnabled(account.id, wanted))
-                            reloadAccounts?()
+                            guard let session else { return }
+                            let id = account.id
+                            Task {
+                                let complaint = await Task.detached(priority: .userInitiated) {
+                                    session.setAccountEnabled(id, wanted)
+                                }.value
+                                complain(complaint)
+                                reloadAccounts?()
+                            }
                         }
                     )
                 )
@@ -466,8 +479,15 @@ public struct SettingsPaneView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     Button("Make this the default") {
-                        complain(session?.setDefaultAccount(account.id))
-                        reloadAccounts?()
+                        guard let session else { return }
+                        let id = account.id
+                        Task {
+                            let complaint = await Task.detached(priority: .userInitiated) {
+                                session.setDefaultAccount(id)
+                            }.value
+                            complain(complaint)
+                            reloadAccounts?()
+                        }
                     }
                     .disabled(actions.isBusy)
                 }
@@ -771,8 +791,7 @@ public struct SettingsPaneView: View {
                                 }
                                 Spacer(minLength: PostioTokens.space4)
                                 Button("Revoke") {
-                                    session?.revokeRemoteImages(grant.subject)
-                                    grants = session?.remoteImageGrants() ?? []
+                                    revokeGrant(grant.subject)
                                 }
                                 .buttonStyle(.link)
                             }
@@ -812,8 +831,58 @@ public struct SettingsPaneView: View {
             Spacer(minLength: 0)
         }
         .onAppear {
-            grants = session?.remoteImageGrants() ?? []
-            activations = session?.unsubscribeActivations() ?? []
+            refreshPrivacy()
+        }
+    }
+
+    private func refreshAccountWeights() async {
+        guard let session else {
+            accountWeights = [:]
+            return
+        }
+        let ids = accounts.map(\.id)
+        let loaded = await Task.detached(priority: .userInitiated) { () -> [Int64: String] in
+            var weights: [Int64: String] = [:]
+            for id in ids {
+                if let weight = session.weight(of: id) {
+                    weights[id] = weight
+                }
+            }
+            return weights
+        }.value
+        guard !Task.isCancelled else { return }
+        accountWeights = loaded
+    }
+
+    private func refreshPrivacy() {
+        guard let session else {
+            grants = []
+            activations = []
+            return
+        }
+        privacyGeneration += 1
+        let gen = privacyGeneration
+        Task {
+            let (loadedGrants, loadedActivations) = await Task.detached(priority: .userInitiated) {
+                (session.remoteImageGrants(), session.unsubscribeActivations())
+            }.value
+            guard gen == privacyGeneration else { return }
+            grants = loadedGrants
+            activations = loadedActivations
+        }
+    }
+
+    private func revokeGrant(_ subject: String) {
+        guard let session else { return }
+        privacyGeneration += 1
+        let gen = privacyGeneration
+        Task {
+            let loadedGrants = await Task.detached(priority: .userInitiated) {
+                session.revokeRemoteImages(subject)
+                return session.remoteImageGrants()
+            }.value
+            guard gen == privacyGeneration else { return }
+            grants = loadedGrants
         }
     }
 
@@ -910,8 +979,13 @@ public struct SettingsPaneView: View {
 
     private func refreshAgentActivity() {
         guard let session else { return }
+        agentActivityGeneration += 1
+        let gen = agentActivityGeneration
         Task {
-            let activity = await Task.detached { session.agentActivity() }.value
+            let activity = await Task.detached(priority: .userInitiated) {
+                session.agentActivity()
+            }.value
+            guard gen == agentActivityGeneration else { return }
             agentActivity = activity
         }
     }

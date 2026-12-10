@@ -2,6 +2,7 @@ import AppKit
 import PostioFFI
 import PostioKit
 import SwiftUI
+import os
 
 /// The composer's editing surface: an `NSTextView` over the engine's document (spec 015). Every
 /// input goes to `ComposeSurfaceModel`; the text changes only by the patches it writes back.
@@ -33,6 +34,7 @@ public struct NativeComposeEditor: NSViewRepresentable {
         text.onPasteHTML = { [weak coordinator] html in coordinator?.paste(html) }
         text.onPasteImage = { [weak coordinator] png in coordinator?.pasteImage(png) }
         text.image = { [weak coordinator] contentId in coordinator?.image(contentId) }
+        coordinator.textView = text
         coordinator.surface.storage = text
 
         let scroll = NSScrollView()
@@ -70,9 +72,11 @@ public struct NativeComposeEditor: NSViewRepresentable {
 
     @MainActor
     public final class Coordinator {
+        private static let log = Logger(subsystem: "dev.postio.Postio", category: "compose")
         private let session: PostioSession
         var model: ComposeModel
         let surface: ComposeSurfaceModel
+        weak var textView: NativeComposeTextView?
         private var seeded: Int64?
         private var seededRevision = 0
         private var appliedMark = 0
@@ -80,7 +84,13 @@ public struct NativeComposeEditor: NSViewRepresentable {
         private var pastedMarkdown = 0
         private var insertedSuggestion: Int
         private var keyboardGranted = 0
-        private var images: [String: NSImage] = [:]
+        private lazy var imageLoader: InlineImageLoader = InlineImageLoader(
+            resolve: { [session] draftId, contentId in
+                session.resolveDraftCid(draft: draftId, contentId: contentId)?.bytes
+            },
+            onLoaded: { [weak self] contentId, image in
+                self?.textView?.updateInlineImage(image, for: contentId)
+            })
         private var openedCodeLanguage = 0
         private lazy var codeLanguagePicker: CodeLanguagePickerModel = {
             let picker = CodeLanguagePickerModel(engine: surface)
@@ -109,6 +119,7 @@ public struct NativeComposeEditor: NSViewRepresentable {
         func seed(into text: NativeComposeTextView) {
             seeded = model.id
             seededRevision = model.bodyRevision
+            imageLoader.reset(for: model.draft.id)
             surface.load(model.bodyHtml ?? "")
             text.scrollRangeToVisible(text.selectedRange())
         }
@@ -203,17 +214,34 @@ public struct NativeComposeEditor: NSViewRepresentable {
         }
 
         func pasteImage(_ png: Data) {
-            model.insertImage(png, mimeType: "image/png", through: session)
+            guard model.marksApply else { return }
+            let snapshot = model.edited
+            let modelId = model.id
+            let session = self.session
+            Task { @MainActor [weak self] in
+                let outcome = await Task.detached(priority: .userInitiated) {
+                    Result { try session.insertImage(png, mimeType: "image/png", into: snapshot) }
+                }.value
+                guard let self, self.model.id == modelId, self.model.marksApply else { return }
+                switch outcome {
+                case let .success(inserted):
+                    if let decoded = NSImage(data: png) {
+                        self.imageLoader.seed(decoded, for: inserted.contentId, draft: inserted.draft.id)
+                    }
+                    self.model.took(inserted)
+                case let .failure(error):
+                    Self.log.error(
+                        "inline image paste failed (\(String(describing: type(of: error)), privacy: .public))"
+                    )
+                    NSSound.beep()
+                }
+            }
         }
 
-        /// From the draft's own parts only (#1571).
+        /// From the draft's own parts only (#1571). Returns a cached image synchronously and
+        /// fetches uncached parts off `@MainActor` so AppKit layout never blocks on SQLite/blobs.
         func image(_ contentId: String) -> NSImage? {
-            if let cached = images[contentId] { return cached }
-            guard let part = session.resolveDraftCid(draft: model.draft.id, contentId: contentId),
-                  let image = NSImage(data: part.bytes)
-            else { return nil }
-            images[contentId] = image
-            return image
+            imageLoader.image(contentId, draft: model.draft.id)
         }
     }
 }
@@ -284,6 +312,34 @@ public final class NativeComposeTextView: NSTextView, ComposeStorage {
         }
         storage.endEditing()
         typingAttributes = ComposeTextStyle.base
+    }
+
+    /// Replaces the attachment image for `contentId` once an async `resolveDraftCid` finishes,
+    /// without disturbing text or selection.
+    public func updateInlineImage(_ image: NSImage, for contentId: String) {
+        guard let storage = textStorage, storage.length > 0 else { return }
+        let whole = NSRange(location: 0, length: storage.length)
+        var ranges: [(NSRange, String)] = []
+        storage.enumerateAttribute(ComposeTextStyle.inlineImageContentId, in: whole) { value, range, _ in
+            guard let cid = value as? String, cid == contentId else { return }
+            let alt = storage.attribute(.toolTip, at: range.location, effectiveRange: nil) as? String ?? ""
+            ranges.append((range, alt))
+        }
+        guard !ranges.isEmpty else { return }
+        let applyUpdate = {
+            storage.beginEditing()
+            for (range, alt) in ranges {
+                var attributes = ComposeTextStyle.attachment(image, alt: alt)
+                attributes[ComposeTextStyle.inlineImageContentId] = contentId
+                storage.addAttributes(attributes, range: range)
+            }
+            storage.endEditing()
+        }
+        if let surface {
+            surface.writingNatively(applyUpdate)
+        } else {
+            applyUpdate()
+        }
     }
 
     // MARK: Input
@@ -466,6 +522,7 @@ enum ComposeTextStyle {
     static let blockGap: CGFloat = 12
     static let headingScale: [CGFloat] = [1.6, 1.35, 1.2, 1.1, 1.0, 0.9]
     static let quote = NSAttributedString.Key("PostioReplyQuote")
+    static let inlineImageContentId = NSAttributedString.Key("PostioInlineImageCid")
     static let ground = NSColor.secondaryLabelColor.withAlphaComponent(0.12)
 
     static var base: [NSAttributedString.Key: Any] {
@@ -559,7 +616,9 @@ enum ComposeTextStyle {
                     accessibilityDescription: done ? "Done" : "To do"), alt: ""),
                 range: box)
         case .image(let contentId, let alt):
-            storage.addAttributes(attachment(image?(contentId), alt: alt), range: range)
+            var attributes = attachment(image?(contentId), alt: alt)
+            attributes[inlineImageContentId] = contentId
+            storage.addAttributes(attributes, range: range)
         case .remoteImage(let href, let alt):
             var attributes = attachment(
                 NSImage(systemSymbolName: "photo", accessibilityDescription: alt), alt: alt)
@@ -588,7 +647,7 @@ enum ComposeTextStyle {
         }
     }
 
-    private static func attachment(_ image: NSImage?, alt: String) -> [NSAttributedString.Key: Any] {
+    static func attachment(_ image: NSImage?, alt: String) -> [NSAttributedString.Key: Any] {
         let attachment = NSTextAttachment()
         attachment.image = image
         if let image {
@@ -611,5 +670,69 @@ enum ComposeTextStyle {
         NSColor.separatorColor.setFill()
         NSRect(x: 0, y: rect.midY, width: rect.width, height: 1).fill()
         return true
+    }
+}
+
+/// Resolves draft inline images off `@MainActor`, caching decoded images per draft so synchronous
+/// AppKit restyling never blocks on SQLite or blob reads.
+@MainActor
+final class InlineImageLoader {
+    private let resolve: @Sendable (Int64, String) -> Data?
+    private let onLoaded: (String, NSImage) -> Void
+    private var draftId: Int64?
+    private var images: [String: NSImage] = [:]
+    private var loading: Set<String> = []
+    private var missing: Set<String> = []
+    private var generation = 0
+
+    init(
+        resolve: @escaping @Sendable (Int64, String) -> Data?,
+        onLoaded: @escaping (String, NSImage) -> Void
+    ) {
+        self.resolve = resolve
+        self.onLoaded = onLoaded
+    }
+
+    func reset(for draftId: Int64) {
+        guard self.draftId != draftId else { return }
+        self.draftId = draftId
+        generation += 1
+        images = [:]
+        loading = []
+        missing = []
+    }
+
+    func seed(_ image: NSImage, for contentId: String, draft draftId: Int64) {
+        if self.draftId != draftId {
+            // Preserve newly inserted images when an unsaved draft (`0`) acquires its store id.
+            self.draftId = draftId
+        }
+        images[contentId] = image
+        missing.remove(contentId)
+    }
+
+    func image(_ contentId: String, draft draftId: Int64) -> NSImage? {
+        if self.draftId != draftId {
+            reset(for: draftId)
+        }
+        if let cached = images[contentId] { return cached }
+        guard !loading.contains(contentId), !missing.contains(contentId) else { return nil }
+        loading.insert(contentId)
+        let gen = generation
+        let resolve = self.resolve
+        Task { @MainActor [weak self] in
+            let bytes = await Task.detached(priority: .userInitiated) {
+                resolve(draftId, contentId)
+            }.value
+            guard let self, self.generation == gen, self.draftId == draftId else { return }
+            self.loading.remove(contentId)
+            if let bytes, let image = NSImage(data: bytes) {
+                self.images[contentId] = image
+                self.onLoaded(contentId, image)
+            } else {
+                self.missing.insert(contentId)
+            }
+        }
+        return nil
     }
 }
