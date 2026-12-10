@@ -60,3 +60,19 @@ fn no_other_corpus_mail_is_an_order_but_the_shop_mail_already_in_it() {
         ]
     );
 }
+
+#[test]
+fn delivered_beats_out_for_delivery_when_both_phrases_appear() {
+    let mention = Orders::shipped()
+        .read(
+            "Delivery update for order #100482",
+            "Earlier today your parcel was out for delivery. It has been delivered to the front porch.",
+        )
+        .expect("an order");
+
+    assert_eq!(mention.status, OrderStatus::Delivered);
+    assert_eq!(
+        mention.number.map(|found| found.key).as_deref(),
+        Some("100482")
+    );
+}

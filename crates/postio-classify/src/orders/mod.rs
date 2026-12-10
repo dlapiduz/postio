@@ -100,17 +100,20 @@ impl Orders {
 struct Words {
     chars: Vec<char>,
     words: Vec<Span>,
+    lowered: Vec<String>,
 }
 
 impl Words {
     fn of(text: &str) -> Words {
         let chars: Vec<char> = text.chars().collect();
         let mut words = Vec::new();
+        let mut lowered = Vec::new();
         let mut start = None;
         for (at, c) in chars.iter().enumerate() {
             match (c.is_alphanumeric(), start) {
                 (true, None) => start = Some(at),
                 (false, Some(from)) => {
+                    lowered.push(chars[from..at].iter().collect::<String>().to_lowercase());
                     words.push(from..at);
                     start = None;
                 }
@@ -118,16 +121,18 @@ impl Words {
             }
         }
         if let Some(from) = start {
+            lowered.push(chars[from..].iter().collect::<String>().to_lowercase());
             words.push(from..chars.len());
         }
-        Words { chars, words }
+        Words {
+            chars,
+            words,
+            lowered,
+        }
     }
 
-    fn word(&self, index: usize) -> String {
-        self.chars[self.words[index].clone()]
-            .iter()
-            .collect::<String>()
-            .to_lowercase()
+    fn word(&self, index: usize) -> &str {
+        &self.lowered[index]
     }
 
     fn run_from(&self, index: usize) -> usize {
@@ -316,6 +321,20 @@ mod tests {
         assert_eq!(mention.map(|m| m.status), Some(OrderStatus::Shipped));
         let mention = read("Order cancelled: it had shipped", "").expect("an order");
         assert_eq!(mention.status, OrderStatus::Cancelled);
+    }
+
+    #[test]
+    fn delivered_wins_when_mail_also_mentions_out_for_delivery() {
+        let mention = read(
+            "Your parcel from Harbor Goods",
+            "Your parcel was out for delivery this morning and has been delivered to your door.",
+        )
+        .expect("an order");
+        assert_eq!(mention.status, OrderStatus::Delivered);
+
+        let subject_mention =
+            read("Out for delivery update: your order has been delivered", "").expect("an order");
+        assert_eq!(subject_mention.status, OrderStatus::Delivered);
     }
 
     #[test]
