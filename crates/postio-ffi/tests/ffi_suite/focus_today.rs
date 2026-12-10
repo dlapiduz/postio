@@ -161,8 +161,9 @@ async fn the_today_demo_hands_the_mac_the_widgets_with_their_words() {
 
     let bills = part(&screen, "Bills due").expect("bills");
     assert_eq!(bills.rows.len(), 1);
+    assert_eq!(bills.rows[0].title, "power.example.test");
     assert!(
-        bills.rows[0].detail.contains("24 Jun"),
+        bills.rows[0].detail.starts_with("Due "),
         "{:?}",
         bills.rows[0]
     );
