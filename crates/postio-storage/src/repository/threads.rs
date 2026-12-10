@@ -92,9 +92,6 @@ fn sort_key(cursor: ThreadCursor) -> (jiff::Timestamp, i64) {
     (cursor.last_at, cursor.id)
 }
 
-/// Three statements per batch, with an `IN` list well under the engine's parameter limit.
-const COUNT_BATCH: usize = 400;
-
 #[derive(Debug, Clone)]
 struct Partner {
     thread: Thread,
@@ -831,50 +828,83 @@ impl<'a> ThreadRepository<'a> {
         membership: Membership,
         inboxes: &[(AccountId, MailboxId)],
     ) -> Result<i64> {
-        // Every inbox conversation's key: its newest message there, the row
-        // the folder list draws it from.
-        let mut keys: HashMap<ThreadId, ThreadCursor> = HashMap::new();
-        for (_, inbox) in inboxes {
-            let rows: Vec<(i64, i64, i64)> = sql::all(
-                self.connection,
-                &format!(
-                    "SELECT sort_at, id, thread_id FROM messages
-                      WHERE mailbox_id = ?1 AND {} AND thread_id IS NOT NULL
-                      ORDER BY sort_at DESC, id DESC",
-                    membership.test("")
-                ),
-                [inbox.get()],
-                |row| Ok((row.col(0)?, row.col(1)?, row.col(2)?)),
-            )
-            .await?;
-            for (sort_at, id, thread) in rows {
-                keys.entry(ThreadId::new(thread))
-                    .or_insert_with(|| ThreadCursor {
-                        last_at: from_millis(sort_at),
-                        id,
-                    });
-            }
+        if inboxes.len() < 2 {
+            return Ok(0);
         }
-
-        let ids: Vec<ThreadId> = keys.keys().copied().collect();
-        let mut absorbed: i64 = 0;
-        for chunk in ids.chunks(COUNT_BATCH) {
-            let threads = self.threads_by_id(chunk).await?;
-            let partners = self.group_partners_for(&threads).await?;
-            for thread in &threads {
-                let own = sort_key(keys[&thread.id]);
-                let folded = partners.get(&thread.id).is_some_and(|partners| {
-                    partners.iter().any(|partner| {
-                        keys.get(&partner.id)
-                            .is_some_and(|key| sort_key(*key) > own)
-                    })
-                });
-                if folded {
-                    absorbed += 1;
-                }
-            }
-        }
-        Ok(absorbed)
+        let inbox_marks = placeholders(inboxes.len(), 1);
+        let account_marks = placeholders(inboxes.len(), inboxes.len() + 1);
+        let window_millis = postio_model::subject::COALESCING_WINDOW_DAYS * 24 * 60 * 60 * 1_000;
+        let query = format!(
+            "WITH inbox_threads AS (
+                 SELECT thread_id, sort_at, id
+                   FROM (
+                       SELECT thread_id,
+                              sort_at,
+                              id,
+                              row_number() OVER (
+                                  PARTITION BY thread_id
+                                  ORDER BY sort_at DESC, id DESC
+                              ) AS rn
+                         FROM messages
+                        WHERE mailbox_id IN ({inbox_marks})
+                          AND {membership_test}
+                          AND thread_id IS NOT NULL
+                   )
+                  WHERE rn = 1
+             ),
+             roots AS (
+                 SELECT thread_id, rfc_message_id
+                   FROM (
+                       SELECT m.thread_id,
+                              m.rfc_message_id,
+                              row_number() OVER (
+                                  PARTITION BY m.thread_id
+                                  ORDER BY m.received_at ASC, m.id ASC
+                              ) AS rn
+                         FROM messages m
+                        WHERE m.thread_id IN (SELECT thread_id FROM inbox_threads)
+                          AND m.{MEMBER}
+                   )
+                  WHERE rn = 1
+                    AND rfc_message_id IS NOT NULL
+                    AND rfc_message_id <> ''
+             )
+             SELECT count(*)
+               FROM (
+                   SELECT a.thread_id
+                     FROM inbox_threads a
+                     JOIN threads ta ON ta.id = a.thread_id
+                     JOIN threads tb ON tb.subject = ta.subject
+                                    AND tb.account_id <> ta.account_id
+                                    AND tb.message_count > 0
+                                    AND {enabled_tb}
+                                    AND abs(tb.last_at - ta.last_at) <= {window_millis}
+                     JOIN inbox_threads b ON b.thread_id = tb.id
+                    WHERE ta.subject IS NOT NULL
+                      AND ta.subject <> ''
+                      AND (b.sort_at > a.sort_at OR (b.sort_at = a.sort_at AND b.id > a.id))
+                   UNION
+                   SELECT a.thread_id
+                     FROM inbox_threads a
+                     JOIN threads ta ON ta.id = a.thread_id
+                     JOIN roots r ON r.thread_id = a.thread_id
+                     JOIN messages m ON m.rfc_message_id = r.rfc_message_id
+                                    AND m.account_id IN ({account_marks})
+                                    AND m.account_id <> ta.account_id
+                     JOIN threads tb ON tb.id = m.thread_id
+                                    AND tb.account_id <> ta.account_id
+                                    AND tb.message_count > 0
+                                    AND {enabled_tb}
+                     JOIN inbox_threads b ON b.thread_id = tb.id
+                    WHERE (b.sort_at > a.sort_at OR (b.sort_at = a.sort_at AND b.id > a.id))
+               )",
+            membership_test = membership.test(""),
+            enabled_tb = enabled_account("tb."),
+        );
+        let mut arguments: Vec<i64> = Vec::with_capacity(inboxes.len() * 2);
+        arguments.extend(inboxes.iter().map(|(_, inbox)| inbox.get()));
+        arguments.extend(inboxes.iter().map(|(account, _)| account.get()));
+        sql::one(self.connection, &query, arguments, |row| row.col(0)).await
     }
 
     /// Each inbox is asked for its own `limit` rows after the cursor; the union's first `limit` are
@@ -2258,44 +2288,52 @@ impl<'a> ThreadRepository<'a> {
             return Ok(Vec::new());
         };
         let stride = stride.max(1);
-        // One pass over the folder's index, newest first, keys only: a list row is the first
-        // message of its conversation met in that order, or a message in no conversation, so
-        // counting as they go by counts rows.
-        let mut rows = sql::statement(
+        let total = self.count_of(query).await?;
+        if total <= stride {
+            return Ok(Vec::new());
+        }
+        // Collapse each conversation to its newest message in SQL so only the stride-th boundary
+        // rows cross into Rust.
+        let mut boundaries: Vec<(u32, ThreadCursor)> = sql::all(
             self.connection,
             &format!(
-                "SELECT sort_at, id, thread_id FROM messages
-                  WHERE mailbox_id = ?1 AND {}
-                  ORDER BY sort_at DESC, id DESC",
+                "SELECT rn, sort_at, id
+                   FROM (
+                       SELECT sort_at,
+                              id,
+                              row_number() OVER (ORDER BY sort_at DESC, id DESC) AS rn
+                         FROM (
+                             SELECT sort_at,
+                                    id,
+                                    row_number() OVER (
+                                        PARTITION BY coalesce(thread_id, -id)
+                                        ORDER BY sort_at DESC, id DESC
+                                    ) AS part_rn
+                               FROM messages
+                              WHERE mailbox_id = ?1 AND {}
+                         )
+                        WHERE part_rn = 1
+                   )
+                  WHERE rn % ?2 = 0 AND rn < ?3
+                  ORDER BY rn ASC",
                 Membership::Folder.test("")
             ),
-        )
-        .await?
-        .query([mailbox.get()])
-        .await?;
-        let mut seen = std::collections::HashSet::new();
-        let mut counted = 0u32;
-        let mut boundaries = Vec::new();
-        while let Some(row) = rows.next().await? {
-            let thread: Option<i64> = row.col(2)?;
-            if thread.is_some_and(|thread| !seen.insert(thread)) {
-                continue;
-            }
-            counted += 1;
-            if counted.is_multiple_of(stride) {
-                boundaries.push((
-                    counted,
+            bind![mailbox.get(), i64::from(stride), i64::from(total)],
+            |row| {
+                Ok((
+                    row.col::<i64>(0)? as u32,
                     ThreadCursor {
-                        last_at: from_millis(row.col(0)?),
-                        id: row.col(1)?,
+                        last_at: from_millis(row.col(1)?),
+                        id: row.col(2)?,
                     },
-                ));
-            }
-        }
+                ))
+            },
+        )
+        .await?;
         // A boundary at the very end begins no page.
         if boundaries
             .last()
-            .is_some_and(|(offset, _)| *offset == counted)
+            .is_some_and(|(offset, _)| *offset == total)
         {
             boundaries.pop();
         }
