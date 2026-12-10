@@ -49,6 +49,7 @@ async fn record(
             sent_at: sent,
             kind,
             due,
+            amount: None,
             at: Found {
                 part: Part::Text,
                 span: 3..20,
@@ -87,7 +88,10 @@ async fn unpaid_bills_come_soonest_due_first_with_their_dates() {
     )
     .await;
 
-    let bills = BillRepository::new(&connection).unpaid(10).await.unwrap();
+    let bills = BillRepository::new(&connection)
+        .unpaid(jiff::civil::date(2026, 5, 1), 10)
+        .await
+        .unwrap();
 
     assert_eq!(
         bills.iter().map(|bill| bill.message).collect::<Vec<_>>(),
@@ -132,7 +136,11 @@ async fn a_later_paid_notice_from_the_same_sender_settles_its_bills_and_no_other
     )
     .await;
     assert_eq!(
-        bills.unpaid(10).await.unwrap().len(),
+        bills
+            .unpaid(jiff::civil::date(2026, 5, 1), 10)
+            .await
+            .unwrap()
+            .len(),
         2,
         "a notice from before is no payment"
     );
@@ -148,7 +156,7 @@ async fn a_later_paid_notice_from_the_same_sender_settles_its_bills_and_no_other
     .await;
     assert_eq!(
         bills
-            .unpaid(10)
+            .unpaid(jiff::civil::date(2026, 5, 1), 10)
             .await
             .unwrap()
             .iter()
@@ -175,7 +183,13 @@ async fn a_dismissed_bill_leaves_and_comes_back_and_recording_it_again_keeps_the
     let bills = BillRepository::new(&connection);
 
     bills.dismiss(message, at(4)).await.unwrap();
-    assert!(bills.unpaid(10).await.unwrap().is_empty());
+    assert!(
+        bills
+            .unpaid(jiff::civil::date(2026, 5, 1), 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     bills
         .record(&BillEvent {
@@ -185,6 +199,7 @@ async fn a_dismissed_bill_leaves_and_comes_back_and_recording_it_again_keeps_the
             sent_at: at(2),
             kind: BillKind::Due,
             due: on(21),
+            amount: None,
             at: Found {
                 part: Part::Text,
                 span: 3..20,
@@ -193,12 +208,19 @@ async fn a_dismissed_bill_leaves_and_comes_back_and_recording_it_again_keeps_the
         .await
         .unwrap();
     assert!(
-        bills.unpaid(10).await.unwrap().is_empty(),
+        bills
+            .unpaid(jiff::civil::date(2026, 5, 1), 10)
+            .await
+            .unwrap()
+            .is_empty(),
         "still dismissed"
     );
 
     bills.restore(message).await.unwrap();
-    let back = bills.unpaid(10).await.unwrap();
+    let back = bills
+        .unpaid(jiff::civil::date(2026, 5, 1), 10)
+        .await
+        .unwrap();
     assert_eq!(back.len(), 1);
     assert_eq!(
         back[0].due,
@@ -231,10 +253,54 @@ async fn deleting_the_message_takes_the_bill_off_the_list() {
 
     assert!(
         BillRepository::new(&connection)
-            .unpaid(10)
+            .unpaid(jiff::civil::date(2026, 5, 1), 10)
             .await
             .unwrap()
             .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn unpaid_since_excludes_stale_overdue_bills() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let desk = desk(&connection).await;
+    let _ancient = record(
+        &connection,
+        &desk,
+        "old.example.test",
+        BillKind::Due,
+        Some(jiff::civil::date(2026, 4, 1)),
+        at(1),
+    )
+    .await;
+    let boundary = record(
+        &connection,
+        &desk,
+        "edge.example.test",
+        BillKind::Due,
+        Some(jiff::civil::date(2026, 5, 2)),
+        at(2),
+    )
+    .await;
+    let current = record(
+        &connection,
+        &desk,
+        "power.example.test",
+        BillKind::Due,
+        on(20),
+        at(3),
+    )
+    .await;
+
+    let bills = BillRepository::new(&connection)
+        .unpaid(jiff::civil::date(2026, 5, 2), 10)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        bills.iter().map(|bill| bill.message).collect::<Vec<_>>(),
+        [boundary, current]
     );
 }
 

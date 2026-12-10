@@ -521,6 +521,8 @@ pub async fn contact_review(
     database: &Store,
     first: &[postio_model::ContactId],
 ) -> Vec<postio_model::MergeGroup> {
+    use std::collections::{HashMap, HashSet};
+
     let switches = contact_suggestions(database).await;
     // Off: no queue. Merging by hand (`contact_merge_of`) is not a suggestion.
     if !switches.is_on(postio_model::Suggestion::SuggestMerges) {
@@ -534,22 +536,46 @@ pub async fn contact_review(
     let Ok(mut pairs) = contacts.suggestion_pairs(40).await else {
         return Vec::new();
     };
-    for (a, b) in contacts.discovered_pairs(40).await.unwrap_or_default() {
-        if pairs
-            .iter()
-            .any(|(x, y, _)| (x.id, y.id) == (a, b) || (x.id, y.id) == (b, a))
-        {
+    let mut known: HashMap<ContactId, postio_model::Contact> = HashMap::new();
+    let mut seen_pairs: HashSet<(ContactId, ContactId)> = HashSet::with_capacity(pairs.len());
+    for (a, b, _) in &pairs {
+        known.entry(a.id).or_insert_with(|| a.clone());
+        known.entry(b.id).or_insert_with(|| b.clone());
+        seen_pairs.insert(canonical_pair(a.id, b.id));
+    }
+    for (a_id, b_id) in contacts.discovered_pairs(40).await.unwrap_or_default() {
+        if !seen_pairs.insert(canonical_pair(a_id, b_id)) {
             continue;
         }
-        if let (Ok(Some(a)), Ok(Some(b))) = (contacts.get(a).await, contacts.get(b).await) {
+        let a = match known.get(&a_id).cloned() {
+            Some(person) => Some(person),
+            None => match contacts.get(a_id).await {
+                Ok(Some(person)) => {
+                    known.insert(a_id, person.clone());
+                    Some(person)
+                }
+                _ => None,
+            },
+        };
+        let b = match known.get(&b_id).cloned() {
+            Some(person) => Some(person),
+            None => match contacts.get(b_id).await {
+                Ok(Some(person)) => {
+                    known.insert(b_id, person.clone());
+                    Some(person)
+                }
+                _ => None,
+            },
+        };
+        if let (Some(a), Some(b)) = (a, b) {
             pairs.push((a, b, 0));
         }
     }
+    let unique: Vec<&postio_model::Contact> = known.values().collect();
+    let cache = EvidenceCache::load(&reader, &contacts, &unique, reads).await;
     let mut scored = Vec::new();
     for (a, b, replies) in pairs {
-        if let Some((evidence, score)) =
-            evidence_of(database, &contacts, &a, &b, replies, reads).await
-        {
+        if let Some((evidence, score)) = cache.score_pair(&a, &b, replies, reads) {
             scored.push((a, b, evidence, score));
         }
     }
@@ -562,24 +588,35 @@ pub async fn contact_merge_of(
     database: &Store,
     ids: &[postio_model::ContactId],
 ) -> Option<postio_model::MergeGroup> {
+    use std::collections::HashMap;
+
     let reads = contact_suggestions(database)
         .await
         .is_on(postio_model::Suggestion::ReadSignatures);
     let reader = database.read().await.ok()?;
     let contacts = ContactRepository::new(&reader);
-    let mut people = Vec::new();
+    let mut loaded: HashMap<ContactId, postio_model::Contact> = HashMap::with_capacity(ids.len());
+    let mut people = Vec::with_capacity(ids.len());
     for id in ids {
-        people.push(contacts.get(*id).await.ok()??);
+        let person = match loaded.get(id) {
+            Some(person) => person.clone(),
+            None => {
+                let person = contacts.get(*id).await.ok()??;
+                loaded.insert(*id, person.clone());
+                person
+            }
+        };
+        people.push(person);
     }
     if people.len() < 2 {
         return None;
     }
+    let unique: Vec<&postio_model::Contact> = loaded.values().collect();
+    let cache = EvidenceCache::load(&reader, &contacts, &unique, reads).await;
     let mut lists = Vec::new();
-    for (i, a) in people.iter().enumerate() {
-        for b in &people[i + 1..] {
-            if let Some((evidence, _)) = evidence_of(database, &contacts, a, b, 0, reads).await {
-                lists.push(evidence);
-            }
+    for (i, j) in cache.candidate_pairs(&people, reads) {
+        if let Some((evidence, _)) = cache.score_pair(&people[i], &people[j], 0, reads) {
+            lists.push(evidence);
         }
     }
     people.sort_by_key(|p| {
@@ -599,68 +636,429 @@ pub async fn contact_merge_of(
     })
 }
 
-async fn evidence_of(
-    database: &Store,
-    contacts: &ContactRepository<'_>,
-    a: &postio_model::Contact,
-    b: &postio_model::Contact,
-    replies: u32,
-    read_signatures: bool,
-) -> Option<(Vec<postio_classify::duplicates::Evidence>, u32)> {
-    use postio_classify::duplicates::{Pair, Side, score};
-    let side = |person: &postio_model::Contact, signature: &postio_model::SignatureDetails| Side {
-        name: person.shown_as().into_owned(),
-        addresses: person
-            .addresses
-            .iter()
-            .map(|owned| owned.address.address.clone())
-            .collect(),
-        title: person.title.clone().or_else(|| signature.title.clone()),
-        company: person
-            .organization
-            .clone()
-            .or_else(|| signature.company.clone()),
-    };
-    // Off: no signature is parsed, and an earlier parse is not used.
-    let (sig_a, sig_b) = if read_signatures {
-        (
-            signature_of(database, contacts, a).await,
-            signature_of(database, contacts, b).await,
-        )
-    } else {
-        Default::default()
-    };
-    let took = contacts.took_over(a, b).await.ok().flatten();
-    let mut noted = contacts.pair_evidence(a, b).await.unwrap_or_default();
-    if !read_signatures {
-        noted.signature = None;
-        noted.phone = None;
+fn canonical_pair(a: ContactId, b: ContactId) -> (ContactId, ContactId) {
+    if a.get() <= b.get() { (a, b) } else { (b, a) }
+}
+
+fn folded_text(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+#[derive(Default)]
+struct ContactEvidenceSet {
+    signatures: Vec<String>,
+    cards: Vec<String>,
+    phones: Vec<String>,
+    resents: Vec<String>,
+}
+
+struct EvidenceCache {
+    signatures: std::collections::HashMap<ContactId, postio_model::SignatureDetails>,
+    evidence: std::collections::HashMap<ContactId, ContactEvidenceSet>,
+    thread_spans: std::collections::HashMap<ContactId, std::collections::HashMap<i64, (i64, i64)>>,
+}
+
+impl EvidenceCache {
+    const CHUNK: usize = 500;
+
+    async fn load(
+        reader: &postio_storage::Checkout,
+        contacts: &ContactRepository<'_>,
+        people: &[&postio_model::Contact],
+        read_signatures: bool,
+    ) -> Self {
+        use postio_storage::sql::{self, RowExt as _};
+        use std::collections::HashMap;
+
+        let mut signatures: HashMap<ContactId, postio_model::SignatureDetails> = HashMap::new();
+        if read_signatures {
+            let mut intro_messages: Vec<(ContactId, postio_model::MessageId)> = Vec::new();
+            for person in people {
+                if let Ok(Some((message, _, _))) = contacts.introduction_facts(person).await {
+                    intro_messages.push((person.id, message));
+                }
+            }
+            if !intro_messages.is_empty() {
+                let msg_ids: Vec<postio_model::MessageId> =
+                    intro_messages.iter().map(|(_, id)| *id).collect();
+                let bodies = postio_storage::repository::MessageRepository::new(reader)
+                    .bodies(&msg_ids)
+                    .await
+                    .unwrap_or_default();
+                for (contact_id, msg_id) in intro_messages {
+                    let text = bodies
+                        .get(&msg_id)
+                        .and_then(|body| body.text.as_deref())
+                        .unwrap_or("");
+                    signatures.insert(contact_id, postio_classify::signature::parse(text));
+                }
+            }
+        }
+
+        let mut evidence: HashMap<ContactId, ContactEvidenceSet> = HashMap::new();
+        let contact_ids: Vec<i64> = people.iter().map(|p| p.id.get()).collect();
+        for chunk in contact_ids.chunks(Self::CHUNK) {
+            let placeholders = std::iter::repeat_n("?", chunk.len())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let query = format!(
+                "SELECT contact_id, kind, value FROM contact_evidence
+                  WHERE contact_id IN ({placeholders})"
+            );
+            if let Ok(mut statement) = sql::statement(reader, &query).await
+                && let Ok(rows) = sql::mapped(&mut statement, chunk.to_vec(), |row| {
+                    Ok((
+                        ContactId::new(row.col::<i64>(0)?),
+                        row.col::<String>(1)?,
+                        row.col::<String>(2)?,
+                    ))
+                })
+                .await
+            {
+                for (contact_id, kind, value) in rows {
+                    let entry = evidence.entry(contact_id).or_default();
+                    let target = match kind.as_str() {
+                        "signature" if read_signatures => &mut entry.signatures,
+                        "card" => &mut entry.cards,
+                        "phone" if read_signatures => &mut entry.phones,
+                        "resent" => &mut entry.resents,
+                        _ => continue,
+                    };
+                    if !target.contains(&value) {
+                        target.push(value);
+                    }
+                }
+            }
+        }
+
+        let mut address_owners: HashMap<i64, Vec<ContactId>> = HashMap::new();
+        for person in people {
+            for owned in &person.addresses {
+                address_owners
+                    .entry(owned.id.get())
+                    .or_default()
+                    .push(person.id);
+            }
+        }
+        let mut thread_spans: HashMap<ContactId, HashMap<i64, (i64, i64)>> = HashMap::new();
+        let address_ids: Vec<i64> = address_owners.keys().copied().collect();
+        for chunk in address_ids.chunks(Self::CHUNK) {
+            let placeholders = std::iter::repeat_n("?", chunk.len())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let query = format!(
+                "SELECT r.address_id, m.thread_id, min(m.received_at), max(m.received_at)
+                   FROM recipients r JOIN messages m ON m.id = r.message_id
+                  WHERE r.kind = 'from' AND m.thread_id IS NOT NULL
+                    AND r.address_id IN ({placeholders})
+                  GROUP BY r.address_id, m.thread_id"
+            );
+            if let Ok(mut statement) = sql::statement(reader, &query).await
+                && let Ok(rows) = sql::mapped(&mut statement, chunk.to_vec(), |row| {
+                    Ok((
+                        row.col::<i64>(0)?,
+                        row.col::<i64>(1)?,
+                        row.col::<i64>(2)?,
+                        row.col::<i64>(3)?,
+                    ))
+                })
+                .await
+            {
+                for (address_id, thread_id, first_at, last_at) in rows {
+                    if let Some(owners) = address_owners.get(&address_id) {
+                        for &contact_id in owners {
+                            thread_spans
+                                .entry(contact_id)
+                                .or_default()
+                                .entry(thread_id)
+                                .and_modify(|(min_at, max_at)| {
+                                    *min_at = (*min_at).min(first_at);
+                                    *max_at = (*max_at).max(last_at);
+                                })
+                                .or_insert((first_at, last_at));
+                        }
+                    }
+                }
+            }
+        }
+
+        Self {
+            signatures,
+            evidence,
+            thread_spans,
+        }
     }
-    let pair = Pair {
-        took_over_in_threads: took.as_ref().map_or(0, |(_, _, n)| *n),
-        took_over: took.map(|(old, new, _)| (old, new)),
-        replies,
-        shared_phone: noted.phone,
-        same_card: noted.card,
-        signature: noted.signature.and_then(|key| {
-            let mut parts = key.split('|').skip(1);
-            let spelled = |folded: &str, real: [&Option<String>; 2]| {
-                real.into_iter()
-                    .flatten()
-                    .find(|text| text.to_lowercase() == folded)
-                    .cloned()
-                    .unwrap_or_else(|| words_cased(folded))
+
+    fn candidate_pairs(
+        &self,
+        people: &[postio_model::Contact],
+        read_signatures: bool,
+    ) -> std::collections::BTreeSet<(usize, usize)> {
+        use std::collections::{BTreeSet, HashMap};
+
+        let mut pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
+        let mut link = |bucket: &[usize]| {
+            for (pos, &i) in bucket.iter().enumerate() {
+                for &j in &bucket[pos + 1..] {
+                    pairs.insert(if i < j { (i, j) } else { (j, i) });
+                }
+            }
+        };
+
+        let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut by_title_company: HashMap<(String, String), Vec<usize>> = HashMap::new();
+        let mut by_ev_sig: HashMap<&str, Vec<usize>> = HashMap::new();
+        let mut by_ev_card: HashMap<&str, Vec<usize>> = HashMap::new();
+        let mut by_ev_phone: HashMap<&str, Vec<usize>> = HashMap::new();
+        let mut by_thread: HashMap<i64, Vec<usize>> = HashMap::new();
+        let mut by_address: HashMap<String, Vec<usize>> = HashMap::new();
+
+        for (index, person) in people.iter().enumerate() {
+            let shown = person.shown_as();
+            let folded_name = folded_text(shown.as_ref());
+            if !folded_name.is_empty() && !shown.contains('@') {
+                by_name.entry(folded_name).or_default().push(index);
+            }
+            let sig = self.signatures.get(&person.id);
+            let title = person
+                .title
+                .as_deref()
+                .or_else(|| sig.and_then(|s| s.title.as_deref()));
+            let company = person
+                .organization
+                .as_deref()
+                .or_else(|| sig.and_then(|s| s.company.as_deref()));
+            if let (Some(title), Some(company)) = (title, company) {
+                by_title_company
+                    .entry((folded_text(title), folded_text(company)))
+                    .or_default()
+                    .push(index);
+            }
+            if let Some(ev) = self.evidence.get(&person.id) {
+                if read_signatures {
+                    for value in &ev.signatures {
+                        by_ev_sig.entry(value.as_str()).or_default().push(index);
+                    }
+                    for value in &ev.phones {
+                        by_ev_phone.entry(value.as_str()).or_default().push(index);
+                    }
+                }
+                for value in &ev.cards {
+                    by_ev_card.entry(value.as_str()).or_default().push(index);
+                }
+            }
+            if let Some(threads) = self.thread_spans.get(&person.id) {
+                for &thread_id in threads.keys() {
+                    by_thread.entry(thread_id).or_default().push(index);
+                }
+            }
+            for owned in &person.addresses {
+                by_address
+                    .entry(owned.address.address.to_ascii_lowercase())
+                    .or_default()
+                    .push(index);
+            }
+        }
+
+        for bucket in by_name.values() {
+            link(bucket);
+        }
+        for bucket in by_title_company.values() {
+            link(bucket);
+        }
+        for bucket in by_ev_sig.values() {
+            link(bucket);
+        }
+        for bucket in by_ev_card.values() {
+            link(bucket);
+        }
+        for bucket in by_ev_phone.values() {
+            link(bucket);
+        }
+        for bucket in by_thread.values() {
+            link(bucket);
+        }
+        for (index, person) in people.iter().enumerate() {
+            if let Some(ev) = self.evidence.get(&person.id) {
+                for resent in &ev.resents {
+                    if let Some(others) = by_address.get(&resent.to_ascii_lowercase()) {
+                        for &other in others {
+                            if other != index {
+                                pairs.insert(if index < other {
+                                    (index, other)
+                                } else {
+                                    (other, index)
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        pairs
+    }
+
+    fn took_over(
+        &self,
+        a: &postio_model::Contact,
+        b: &postio_model::Contact,
+    ) -> Option<(String, String, u32)> {
+        let first = |p: &postio_model::Contact| {
+            p.addresses
+                .first()
+                .map(|x| x.address.address.clone())
+                .unwrap_or_default()
+        };
+        for (old, new) in [(a, b), (b, a)] {
+            let (Some(old_threads), Some(new_threads)) = (
+                self.thread_spans.get(&old.id),
+                self.thread_spans.get(&new.id),
+            ) else {
+                continue;
             };
-            Some((
-                spelled(parts.next()?, [&a.title, &b.title]),
-                spelled(parts.next()?, [&a.organization, &b.organization]),
-            ))
-        }),
-        forwards_from: noted.resent.as_ref().map(|(from, _)| from.clone()),
-        forwards_to: noted.resent.map(|(_, to)| to),
-    };
-    let scored = score(&side(a, &sig_a), &side(b, &sig_b), &pair)?;
-    Some((scored.evidence, scored.score))
+            let (small, large, flipped) = if old_threads.len() <= new_threads.len() {
+                (old_threads, new_threads, false)
+            } else {
+                (new_threads, old_threads, true)
+            };
+            let mut count: u32 = 0;
+            for (thread_id, &(s_min, s_max)) in small {
+                if let Some(&(l_min, l_max)) = large.get(thread_id) {
+                    let (old_last, new_first) = if flipped {
+                        (l_max, s_min)
+                    } else {
+                        (s_max, l_min)
+                    };
+                    if old_last < new_first {
+                        count = count.saturating_add(1);
+                    }
+                }
+            }
+            if count > 0 {
+                return Some((first(old), first(new), count));
+            }
+        }
+        None
+    }
+
+    fn pair_evidence(
+        &self,
+        a: &postio_model::Contact,
+        b: &postio_model::Contact,
+        read_signatures: bool,
+    ) -> postio_model::PairEvidence {
+        let ev_a = self.evidence.get(&a.id);
+        let ev_b = self.evidence.get(&b.id);
+        let shared = |pick: fn(&ContactEvidenceSet) -> &[String]| -> Option<String> {
+            let (Some(ea), Some(eb)) = (ev_a, ev_b) else {
+                return None;
+            };
+            let (sa, sb) = (pick(ea), pick(eb));
+            sa.iter().find(|v| sb.contains(v)).cloned()
+        };
+        let signature = if read_signatures {
+            shared(|e| &e.signatures)
+        } else {
+            None
+        };
+        let card = shared(|e| &e.cards);
+        let phone = if read_signatures {
+            shared(|e| &e.phones)
+        } else {
+            None
+        };
+        let mut resent = None;
+        for (sender, other) in [(a, b), (b, a)] {
+            let Some(ev) = self.evidence.get(&sender.id) else {
+                continue;
+            };
+            if let Some(from) = ev.resents.iter().find(|value| {
+                other
+                    .addresses
+                    .iter()
+                    .any(|owned| owned.address.address.eq_ignore_ascii_case(value))
+            }) {
+                let to = sender
+                    .addresses
+                    .first()
+                    .map(|owned| owned.address.address.clone())
+                    .unwrap_or_default();
+                resent = Some((from.clone(), to));
+                break;
+            }
+        }
+        postio_model::PairEvidence {
+            signature,
+            phone,
+            resent,
+            card,
+        }
+    }
+
+    fn score_pair(
+        &self,
+        a: &postio_model::Contact,
+        b: &postio_model::Contact,
+        replies: u32,
+        read_signatures: bool,
+    ) -> Option<(Vec<postio_classify::duplicates::Evidence>, u32)> {
+        use postio_classify::duplicates::{Pair, Side, score};
+
+        let side = |person: &postio_model::Contact,
+                    signature: Option<&postio_model::SignatureDetails>| Side {
+            name: person.shown_as().into_owned(),
+            addresses: person
+                .addresses
+                .iter()
+                .map(|owned| owned.address.address.clone())
+                .collect(),
+            title: person
+                .title
+                .clone()
+                .or_else(|| signature.and_then(|s| s.title.clone())),
+            company: person
+                .organization
+                .clone()
+                .or_else(|| signature.and_then(|s| s.company.clone())),
+        };
+        let sig_a = read_signatures
+            .then(|| self.signatures.get(&a.id))
+            .flatten();
+        let sig_b = read_signatures
+            .then(|| self.signatures.get(&b.id))
+            .flatten();
+        let took = self.took_over(a, b);
+        let noted = self.pair_evidence(a, b, read_signatures);
+        let pair = Pair {
+            took_over_in_threads: took.as_ref().map_or(0, |(_, _, n)| *n),
+            took_over: took.map(|(old, new, _)| (old, new)),
+            replies,
+            shared_phone: noted.phone,
+            same_card: noted.card,
+            signature: noted.signature.and_then(|key| {
+                let mut parts = key.split('|').skip(1);
+                let spelled = |folded: &str, real: [&Option<String>; 2]| {
+                    real.into_iter()
+                        .flatten()
+                        .find(|text| text.to_lowercase() == folded)
+                        .cloned()
+                        .unwrap_or_else(|| words_cased(folded))
+                };
+                Some((
+                    spelled(parts.next()?, [&a.title, &b.title]),
+                    spelled(parts.next()?, [&a.organization, &b.organization]),
+                ))
+            }),
+            forwards_from: noted.resent.as_ref().map(|(from, _)| from.clone()),
+            forwards_to: noted.resent.map(|(_, to)| to),
+        };
+        let scored = score(&side(a, sig_a), &side(b, sig_b), &pair)?;
+        Some((scored.evidence, scored.score))
+    }
 }
 
 fn words_cased(folded: &str) -> String {
@@ -675,18 +1073,6 @@ fn words_cased(folded: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-async fn signature_of(
-    database: &Store,
-    contacts: &ContactRepository<'_>,
-    person: &postio_model::Contact,
-) -> postio_model::SignatureDetails {
-    let Ok(Some((message, _, _))) = contacts.introduction_facts(person).await else {
-        return postio_model::SignatureDetails::default();
-    };
-    let body = crate::search::stored_body(database, message).await;
-    postio_classify::signature::parse(body.text.as_deref().unwrap_or(""))
 }
 
 fn groups_of(
@@ -2418,6 +2804,66 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
                 .await
                 .unwrap()
                 .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn contact_merge_of_scores_many_contacts_without_quadratic_queries() {
+        let database = test_support::memory().await;
+        let mut ids = Vec::new();
+        {
+            let connection = database.connect().await.expect("connection");
+            let contacts = ContactRepository::new(&connection);
+            for i in 0..12 {
+                let id = contacts
+                    .create(
+                        Some(&format!("Person {i}")),
+                        &[postio_model::EmailAddress::new(
+                            None::<String>,
+                            format!("p{i}@example.org"),
+                        )],
+                    )
+                    .await
+                    .expect("create");
+                ids.push(id);
+            }
+            for suffix in ["a", "b"] {
+                let id = contacts
+                    .create(
+                        Some("Ada Moreno"),
+                        &[postio_model::EmailAddress::new(
+                            None::<String>,
+                            format!("ada-{suffix}@example.org"),
+                        )],
+                    )
+                    .await
+                    .expect("create");
+                ids.push(id);
+            }
+        }
+
+        let mut merged = None;
+        let counts = postio_storage::test_support::counting::counted_async(async || {
+            merged = contact_merge_of(&database, &ids).await;
+        })
+        .await;
+        let merged = merged.expect("merge group");
+        assert_eq!(merged.people.len(), ids.len());
+        assert!(
+            merged
+                .evidence
+                .iter()
+                .any(|line| line.contains("Ada Moreno")),
+            "expected shared name evidence, got {:?}",
+            merged.evidence
+        );
+        // 14 contacts have 91 pairs; with batched evidence & inverted-index candidate lookup,
+        // statement count stays linear in contacts (not O(N^2) per-pair queries).
+        assert!(
+            counts.statements < 90,
+            "contact_merge_of ran {} statements for {} contacts",
+            counts.statements,
+            ids.len()
         );
     }
 }

@@ -21,7 +21,11 @@ pub async fn write_messages(
     let mut written = Vec::new();
     for (message, path) in messages {
         let bytes = crate::parts::raw_source(database, blobs, engine.clone(), *message).await?;
-        std::fs::write(path, &bytes).map_err(|error| error.to_string())?;
+        let target = path.clone();
+        tokio::task::spawn_blocking(move || std::fs::write(&target, &bytes))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
         written.push(path.clone());
     }
     Ok(written)

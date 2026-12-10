@@ -268,8 +268,9 @@ async fn main_loop(
     let (inputs, arriving) = async_channel::unbounded::<Input>();
     let (drafts, draft_jobs) = async_channel::unbounded::<Effect>();
     let writer = tokio::spawn(write_drafts(client.clone(), draft_jobs, inputs.clone()));
+    let mut tasks = Tasks::default();
     let ticks = inputs.clone();
-    tokio::spawn(async move {
+    tasks.spawn(async move {
         let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
         loop {
             every.tick().await;
@@ -297,9 +298,11 @@ async fn main_loop(
         &theme,
         &arriving,
         &senders,
+        &mut tasks,
         session,
     )
     .await;
+    tasks.shutdown().await;
     // Saves what was written before leaving, so quitting mid-sentence leaves the draft. Bounded, so
     // a stalled store cannot hold the terminal.
     drop(senders);
@@ -453,6 +456,56 @@ async fn resume(client: &Client, found: Option<postio_model::Draft>) -> Input {
     }
 }
 
+#[derive(Default)]
+struct Tasks {
+    set: tokio::task::JoinSet<()>,
+}
+
+impl Tasks {
+    fn reap(&mut self) {
+        while let Some(result) = self.set.try_join_next() {
+            if let Err(error) = result
+                && error.is_panic()
+            {
+                tracing::warn!(%error, "background task panicked");
+            }
+        }
+    }
+
+    fn spawn<F>(&mut self, future: F)
+    where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        self.reap();
+        self.set.spawn(future);
+    }
+
+    fn spawn_blocking<F>(&mut self, work: F)
+    where
+        F: FnOnce() + Send + 'static,
+    {
+        self.reap();
+        self.set.spawn_blocking(work);
+    }
+
+    async fn join_next(&mut self) -> Option<Result<(), tokio::task::JoinError>> {
+        self.set.join_next().await
+    }
+
+    fn is_empty(&self) -> bool {
+        self.set.is_empty()
+    }
+
+    async fn shutdown(&mut self) {
+        self.set.abort_all();
+        // Bounded so a stuck blocking task (clipboard or gsettings) cannot hang exit.
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(500), async {
+            while self.set.join_next().await.is_some() {}
+        })
+        .await;
+    }
+}
+
 struct Senders<'a> {
     inputs: async_channel::Sender<Input>,
     drafts: async_channel::Sender<Effect>,
@@ -465,13 +518,14 @@ struct Senders<'a> {
 
 fn tell(
     senders: &Senders<'_>,
+    tasks: &mut Tasks,
     mailbox: postio_model::MailboxId,
     messages: Vec<postio_model::MessageId>,
 ) {
     let attention = *senders.attention.lock().expect("never poisoned");
     let deciding = senders.host.notification(mailbox, messages, attention);
     let inputs = senders.inputs.clone();
-    tokio::spawn(async move {
+    tasks.spawn(async move {
         if let Some(notification) = deciding.await {
             let _ = inputs.send(Input::Notified(notification)).await;
         }
@@ -494,6 +548,7 @@ enum Flow {
     },
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn drive(
     client: &Client,
     app: &mut App,
@@ -501,6 +556,7 @@ async fn drive(
     theme: &Theme,
     arriving: &async_channel::Receiver<Input>,
     senders: &Senders<'_>,
+    tasks: &mut Tasks,
     session: &mut Session,
 ) -> io::Result<()> {
     let mut terminal_events = EventStream::new();
@@ -516,13 +572,21 @@ async fn drive(
     .await;
     let effects = update(app, Input::Places(contents));
     let mut paint = false;
-    if let Flow::Quit = perform(client, senders, effects, &mut paint)? {
+    if let Flow::Quit = perform(client, senders, tasks, effects, &mut paint)? {
         return Ok(());
     }
     let mut hits = draw(terminal, app, theme)?;
 
     loop {
         let first = tokio::select! {
+            done = tasks.join_next(), if !tasks.is_empty() => {
+                if let Some(Err(error)) = done
+                    && error.is_panic()
+                {
+                    tracing::warn!(%error, "background task panicked");
+                }
+                continue;
+            }
             event = terminal_events.next() => match event {
                 Some(Ok(event)) => match terminal_input(event, &hits) {
                     Some(input) => input,
@@ -553,10 +617,10 @@ async fn drive(
                 mailbox, messages, ..
             }) = &input
             {
-                tell(senders, *mailbox, messages.clone());
+                tell(senders, tasks, *mailbox, messages.clone());
             }
             let effects = update(app, input);
-            flow = perform(client, senders, effects, &mut paint)?;
+            flow = perform(client, senders, tasks, effects, &mut paint)?;
             handled += 1;
             if !matches!(flow, Flow::Go) || handled >= BATCH {
                 break;
@@ -653,7 +717,7 @@ async fn drive(
                 terminal.clear()?;
                 let inputs = senders.inputs.clone();
                 let client = client.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let saved = match edited {
                         Ok(text) => client
                             .save_signature(account, signature, name, text)
@@ -726,6 +790,7 @@ fn backend<W: io::Write>(out: W) -> CrosstermBackend<io::BufWriter<W>> {
 fn perform(
     client: &Client,
     senders: &Senders<'_>,
+    tasks: &mut Tasks,
     effects: Vec<Effect>,
     paint: &mut bool,
 ) -> io::Result<Flow> {
@@ -772,7 +837,7 @@ fn perform(
             } => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let saved = client
                         .save_signature(account, signature, name, text)
                         .await
@@ -783,7 +848,7 @@ fn perform(
             Effect::DeleteSignature(signature) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let deleted = client
                         .delete_signature(signature)
                         .await
@@ -794,7 +859,7 @@ fn perform(
             Effect::Account(op) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     // Done needs no word: every list of places hears of the change.
                     if let Err(error) = client.account(op).await {
                         let _ = inputs
@@ -810,7 +875,7 @@ fn perform(
             Effect::ReplySource { kind, message } => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let found = client
                         .reply_source(message)
                         .await
@@ -823,7 +888,7 @@ fn perform(
             Effect::Unsubscribe(message) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let answer = client
                         .unsubscribe(message)
                         .await
@@ -834,7 +899,7 @@ fn perform(
             Effect::ReadListMail { message, name } => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let found = client
                         .list_mail(message)
                         .await
@@ -851,7 +916,7 @@ fn perform(
             Effect::Describe { attachment, name } => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let found = client
                         .describe_image(attachment)
                         .await
@@ -862,7 +927,7 @@ fn perform(
             Effect::Summarise { attachment, name } => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let found = client
                         .attachment_summary(attachment)
                         .await
@@ -877,7 +942,7 @@ fn perform(
             } => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let open = to.is_none();
                     let written = match to {
                         Some(to) => client.save_part(message, attachment, to).await,
@@ -890,7 +955,7 @@ fn perform(
             Effect::Discover(address) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let found = client
                         .discover(address)
                         .await
@@ -901,7 +966,7 @@ fn perform(
             Effect::BeginOAuth(submission) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let consent = client
                         .begin_oauth(*submission)
                         .await
@@ -912,7 +977,7 @@ fn perform(
             Effect::FinishOAuth(address) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let added = client
                         .finish_oauth(address)
                         .await
@@ -922,7 +987,7 @@ fn perform(
             }
             Effect::CancelOAuth(address) => {
                 let client = client.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let _ = client.cancel_oauth(address).await;
                 });
             }
@@ -930,7 +995,7 @@ fn perform(
             Effect::AddAccount(submission) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let added = client
                         .add_account(*submission)
                         .await
@@ -939,7 +1004,7 @@ fn perform(
                 });
             }
             Effect::SaveSyncWindow(window) => {
-                tokio::task::spawn_blocking(move || {
+                tasks.spawn_blocking(move || {
                     // The account is already saved; a failed write costs the
                     // depth picked, not the account (as on the desktop).
                     if let Err(error) = postio_ui::onboarding::write_sync_window(window) {
@@ -1012,7 +1077,7 @@ fn perform(
             Effect::ImportKeys(message) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let imported = client
                         .import_keys(postio_client::protocol::ImportFrom::Message(message))
                         .await
@@ -1023,7 +1088,7 @@ fn perform(
             Effect::ReadSource(message) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let view = client
                         .source_view(message, false)
                         .await
@@ -1033,7 +1098,7 @@ fn perform(
             }
             Effect::Settle { generation, after } => {
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     tokio::time::sleep(after).await;
                     let _ = inputs.send(Input::Settled { generation }).await;
                 });
@@ -1044,7 +1109,7 @@ fn perform(
                 after,
             } => {
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     tokio::time::sleep(after).await;
                     let _ = inputs
                         .send(Input::DwellDue {
@@ -1056,7 +1121,7 @@ fn perform(
             }
             Effect::ExpireNotice { generation, after } => {
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     tokio::time::sleep(after).await;
                     let _ = inputs.send(Input::NoticeDue { generation }).await;
                 });
@@ -1068,7 +1133,7 @@ fn perform(
             }
             Effect::ReadClipboardImage => {
                 let inputs = inputs.clone();
-                tokio::task::spawn_blocking(move || {
+                tasks.spawn_blocking(move || {
                     let read = crate::clipboard::read(&mut crate::clipboard::system());
                     let _ = inputs.send_blocking(Input::ClipboardImage(read));
                 });
@@ -1076,7 +1141,7 @@ fn perform(
             Effect::InlineImage { bytes, mime_type } => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let stored = client.inline_image(bytes, mime_type).await.ok().flatten();
                     let _ = inputs.send(Input::InlineStored(stored)).await;
                 });
@@ -1090,7 +1155,7 @@ fn perform(
             } => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let outcome = client
                         .attach_remote_image(draft, href.clone())
                         .await
@@ -1111,7 +1176,7 @@ fn perform(
             Effect::Attach(path) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let attached = client.attach(path.clone()).await.ok().flatten();
                     let _ = inputs.send(Input::Attached { path, attached }).await;
                 });
@@ -1132,7 +1197,7 @@ fn perform(
             Effect::Recipients { account, prefix } => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let found = client
                         .recipients(account, prefix.clone())
                         .await
@@ -1143,7 +1208,7 @@ fn perform(
             Effect::Resume(message) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let found = client.draft_behind(message).await.ok().flatten();
                     let _ = inputs.send(resume(&client, found).await).await;
                 });
@@ -1151,7 +1216,7 @@ fn perform(
             Effect::ResumeDraft(draft) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let found = client.draft_by_id(draft).await.ok().flatten();
                     let _ = inputs.send(resume(&client, found).await).await;
                 });
@@ -1159,7 +1224,7 @@ fn perform(
             Effect::ReadNewer(messages) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     use postio_model::listing::MailStore as _;
                     let rows = client.message_rows(messages).await.unwrap_or_default();
                     let _ = inputs.send(Input::Newer(rows)).await;
@@ -1168,7 +1233,7 @@ fn perform(
             Effect::ReadBody(message) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     if let Ok(watched) = client.watched(message).await {
                         let _ = inputs
                             .send(Input::Watched {
@@ -1210,7 +1275,7 @@ fn perform(
             Effect::Ask(ask) => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let answer = ask.perform(&client).await;
                     let _ = inputs.send(Input::Answer(answer)).await;
                 });
@@ -1218,7 +1283,7 @@ fn perform(
             Effect::ReadEmbedding => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     if let Ok(progress) = client.embedding_progress().await {
                         let _ = inputs
                             .send(Input::Embedding(Some((progress.embedded, progress.total))))
@@ -1229,7 +1294,7 @@ fn perform(
             Effect::ReadPrivacy => {
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let log = client.privacy_log().await;
                     let connections = client.egress_log(postio_ui::privacy::CONNECTION_ROWS).await;
                     match (log, connections) {
@@ -1251,14 +1316,14 @@ fn perform(
                     .and_then(|path| crate::config_file::read_at(&path))
                     .unwrap_or_else(|| config.clone())
                     .with_contacts(senders.host.wiring().focus.config());
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let contents = places_contents(&client, read).await;
                     let _ = inputs.send(Input::Places(contents)).await;
                 });
             }
             Effect::Send(command) => {
                 let client = client.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     if let Err(error) = client.send(command).await {
                         tracing::warn!(%error, "a command was not taken: {error}");
                     }
@@ -1283,14 +1348,14 @@ fn perform(
                 }
                 let client = client.clone();
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     let reply = postio_focus::perform(&client, request).await;
                     let _ = inputs.send(Input::FocusReply(ticket, reply)).await;
                 });
             }
             Effect::FocusTimer { token, after } => {
                 let inputs = inputs.clone();
-                tokio::spawn(async move {
+                tasks.spawn(async move {
                     tokio::time::sleep(after).await;
                     let _ = inputs.send(Input::FocusTimer(token)).await;
                 });
@@ -1451,6 +1516,44 @@ mod tests {
             base64(b"https://example.com/a?b"),
             "aHR0cHM6Ly9leGFtcGxlLmNvbS9hP2I="
         );
+    }
+
+    #[tokio::test]
+    async fn completed_tasks_are_reaped_before_spawning_more() {
+        let mut tasks = Tasks::default();
+        for _ in 0..8 {
+            tasks.spawn(async {});
+        }
+        tokio::task::yield_now().await;
+        tasks.reap();
+        assert!(tasks.is_empty(), "completed tasks stay out of the set");
+    }
+
+    #[tokio::test]
+    async fn shutdown_aborts_in_flight_tasks() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        struct MarkOnDrop(Arc<AtomicBool>);
+        impl Drop for MarkOnDrop {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+
+        let dropped = Arc::new(AtomicBool::new(false));
+        let started = Arc::new(tokio::sync::Notify::new());
+        let mut tasks = Tasks::default();
+        let guard = MarkOnDrop(Arc::clone(&dropped));
+        let notify = Arc::clone(&started);
+        tasks.spawn(async move {
+            let _guard = guard;
+            notify.notify_one();
+            std::future::pending::<()>().await;
+        });
+        started.notified().await;
+        tasks.shutdown().await;
+        assert!(dropped.load(Ordering::SeqCst), "in-flight task was aborted");
+        assert!(tasks.is_empty());
     }
 }
 

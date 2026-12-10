@@ -233,11 +233,15 @@ impl BlobStore {
         budget: u64,
     ) -> Result<EvictionReport> {
         let mut report = EvictionReport::default();
-        let mut occupied: u64 = self
-            .stored_blobs()?
-            .iter()
-            .map(|(_, path)| std::fs::metadata(path).map(|m| m.len()).unwrap_or(0))
-            .sum();
+        let store = self.clone();
+        let mut occupied: u64 = run_blocking(move || {
+            Ok(store
+                .stored_blobs()?
+                .iter()
+                .map(|(_, path)| std::fs::metadata(path).map(|m| m.len()).unwrap_or(0))
+                .sum())
+        })
+        .await?;
         report.bytes_remaining = occupied;
         if occupied <= budget {
             return Ok(report);
@@ -250,14 +254,17 @@ impl BlobStore {
             let Ok(path) = self.path_of(&candidate.blob) else {
                 continue;
             };
-            let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-            match std::fs::remove_file(&path) {
-                Ok(()) => {}
-                // Already gone (concurrent collection or a manual tidy): carry on and clear the
-                // row.
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(source) => return Err(Error::Io { path, source }),
-            }
+            let size = run_blocking(move || {
+                let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                match std::fs::remove_file(&path) {
+                    Ok(()) => Ok(size),
+                    // Already gone (concurrent collection or a manual tidy): carry on and clear
+                    // the row.
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(size),
+                    Err(source) => Err(Error::Io { path, source }),
+                }
+            })
+            .await?;
             candidate.forget(connection).await?;
             occupied = occupied.saturating_sub(size);
             report.removed += 1;
@@ -278,29 +285,33 @@ impl BlobStore {
         options: GarbageCollection,
     ) -> Result<GarbageReport> {
         let referenced = referenced_blobs(connection).await?;
-        let mut report = GarbageReport::default();
+        let store = self.clone();
+        run_blocking(move || {
+            let mut report = GarbageReport::default();
 
-        for (id, path) in self.stored_blobs()? {
-            report.scanned += 1;
-            if referenced.contains(id.as_str()) {
-                continue;
-            }
-            if !is_older_than(&path, options.min_age) {
-                report.skipped_too_young += 1;
-                continue;
-            }
-            let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-            match std::fs::remove_file(&path) {
-                Ok(()) => {
-                    report.removed += 1;
-                    report.bytes_reclaimed += size;
+            for (id, path) in store.stored_blobs()? {
+                report.scanned += 1;
+                if referenced.contains(id.as_str()) {
+                    continue;
                 }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(source) => return Err(Error::Io { path, source }),
+                if !is_older_than(&path, options.min_age) {
+                    report.skipped_too_young += 1;
+                    continue;
+                }
+                let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                match std::fs::remove_file(&path) {
+                    Ok(()) => {
+                        report.removed += 1;
+                        report.bytes_reclaimed += size;
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(source) => return Err(Error::Io { path, source }),
+                }
             }
-        }
 
-        Ok(report)
+            Ok(report)
+        })
+        .await
     }
 
     pub(crate) fn stored_blobs(&self) -> Result<Vec<(BlobId, PathBuf)>> {
@@ -850,6 +861,21 @@ fn shard_name(path: &Path) -> Option<&str> {
 
 fn create_dir_all(path: &Path) -> Result<()> {
     crate::perm::ensure_private_dir(path)
+}
+
+async fn run_blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) => handle
+            .spawn_blocking(work)
+            .await
+            .map_err(|source| Error::Io {
+                path: PathBuf::new(),
+                source: io::Error::other(source),
+            })?,
+        Err(_) => work(),
+    }
 }
 
 fn read_dir(path: &Path) -> Result<Vec<std::fs::DirEntry>> {

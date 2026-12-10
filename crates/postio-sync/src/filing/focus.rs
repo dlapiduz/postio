@@ -680,6 +680,7 @@ async fn record_orders(
                 status: mention.status,
                 status_at: mention.status_at,
                 number: mention.number,
+                arrival: mention.arrival,
             })
             .await?;
     }

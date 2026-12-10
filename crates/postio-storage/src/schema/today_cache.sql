@@ -13,3 +13,13 @@ CREATE TABLE order_reading (
     items      TEXT    NOT NULL,
     PRIMARY KEY (order_id, message_id, model)
 );
+CREATE TABLE today_coming (
+    message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    model      TEXT    NOT NULL,
+    kind       TEXT,
+    title      TEXT,
+    start_at   INTEGER,
+    place      TEXT,
+    detail     TEXT,
+    PRIMARY KEY (message_id, model)
+);

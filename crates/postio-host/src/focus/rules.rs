@@ -509,8 +509,18 @@ pub(crate) async fn today_why(
         .as_ref()
         .and_then(|config| model_name(config, postio_config::ModelFeature::TodayWhy));
     let (Some(name), Some(config), Some(models)) = (named, config, models) else {
-        let writer = inner.wiring.database.connect().await?;
-        TodayWhyRepository::new(&writer).clear().await?;
+        let has_any = {
+            let reader = inner.wiring.database.read().await?;
+            TodayWhyRepository::new(&reader).any().await?
+        };
+        if has_any {
+            let writer = inner.wiring.database.connect_background().await?;
+            let _permit = writer
+                .write_gate()
+                .acquire(postio_storage::WritePriority::Background)
+                .await;
+            TodayWhyRepository::new(&writer).clear().await?;
+        }
         return Ok(Vec::new());
     };
     let missing = {
@@ -556,11 +566,29 @@ pub(crate) async fn today_why(
                     })
             })
             .await;
-            if let Ok(Ok(Some(line))) = asked {
-                let writer = inner.wiring.database.connect().await?;
-                TodayWhyRepository::new(&writer)
-                    .record(message, &name, &line)
-                    .await?;
+            match asked {
+                Ok(Ok(Some(line))) => {
+                    let writer = inner.wiring.database.connect_background().await?;
+                    let _permit = writer
+                        .write_gate()
+                        .acquire(postio_storage::WritePriority::Background)
+                        .await;
+                    TodayWhyRepository::new(&writer)
+                        .record(message, &name, &line)
+                        .await?;
+                }
+                Ok(Ok(None))
+                | Ok(Err(postio_ai::AiError::Malformed(_) | postio_ai::AiError::Declined)) => {
+                    let writer = inner.wiring.database.connect_background().await?;
+                    let _permit = writer
+                        .write_gate()
+                        .acquire(postio_storage::WritePriority::Background)
+                        .await;
+                    TodayWhyRepository::new(&writer)
+                        .record_none(message, &name)
+                        .await?;
+                }
+                Ok(Err(postio_ai::AiError::Down | postio_ai::AiError::Status(_))) | Err(_) => {}
             }
         }
     }
@@ -599,8 +627,18 @@ pub(crate) async fn today_order(
         .as_ref()
         .and_then(|config| model_name(config, feature));
     let (Some(name), Some(config), Some(models)) = (name, config, models) else {
-        let writer = inner.wiring.database.connect().await?;
-        TodayCacheRepository::new(&writer).forget_rankings().await?;
+        let has_any = {
+            let reader = inner.wiring.database.read().await?;
+            TodayCacheRepository::new(&reader).any_rankings().await?
+        };
+        if has_any {
+            let writer = inner.wiring.database.connect_background().await?;
+            let _permit = writer
+                .write_gate()
+                .acquire(postio_storage::WritePriority::Background)
+                .await;
+            TodayCacheRepository::new(&writer).forget_rankings().await?;
+        }
         return Ok(Vec::new());
     };
     let kept = {
@@ -659,7 +697,11 @@ pub(crate) async fn today_order(
         return Ok(Vec::new());
     };
     let ordered: Vec<MessageId> = order.into_iter().map(|at| messages[at]).collect();
-    let writer = inner.wiring.database.connect().await?;
+    let writer = inner.wiring.database.connect_background().await?;
+    let _permit = writer
+        .write_gate()
+        .acquire(postio_storage::WritePriority::Background)
+        .await;
     TodayCacheRepository::new(&writer)
         .record_ranking(&name, &ordered)
         .await?;
@@ -684,8 +726,18 @@ pub(crate) async fn order_reading(
         .as_ref()
         .and_then(|config| model_name(config, feature));
     let (Some(name), Some(config), Some(models)) = (name, config, models) else {
-        let writer = inner.wiring.database.connect().await?;
-        TodayCacheRepository::new(&writer).forget_readings().await?;
+        let has_any = {
+            let reader = inner.wiring.database.read().await?;
+            TodayCacheRepository::new(&reader).any_readings().await?
+        };
+        if has_any {
+            let writer = inner.wiring.database.connect_background().await?;
+            let _permit = writer
+                .write_gate()
+                .acquire(postio_storage::WritePriority::Background)
+                .await;
+            TodayCacheRepository::new(&writer).forget_readings().await?;
+        }
         return Ok(Vec::new());
     };
     let kept = {
@@ -734,7 +786,11 @@ pub(crate) async fn order_reading(
                 arrival: said(reading.arrival),
                 items: said(reading.items),
             };
-            let writer = inner.wiring.database.connect().await?;
+            let writer = inner.wiring.database.connect_background().await?;
+            let _permit = writer
+                .write_gate()
+                .acquire(postio_storage::WritePriority::Background)
+                .await;
             TodayCacheRepository::new(&writer)
                 .record_reading(order, message, &name, &words)
                 .await?;

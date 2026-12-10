@@ -1990,14 +1990,13 @@ impl Composer {
 
     #[doc(hidden)]
     pub fn remote_row_notes(&self) -> Vec<String> {
-        self.test_remote_rows()
+        self.remote_rows()
             .into_iter()
             .map(|(_, words)| words)
             .collect()
     }
 
-    #[doc(hidden)]
-    pub fn test_remote_rows(&self) -> Vec<(String, String)> {
+    fn remote_rows(&self) -> Vec<(String, String)> {
         let imp = self.imp();
         let states = imp.remote_state.borrow();
         self.document()
@@ -2014,12 +2013,20 @@ impl Composer {
             .collect()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn test_remote_rows(&self) -> Vec<(String, String)> {
+        self.remote_rows()
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_remote_warning(&self) -> Option<String> {
         let label = &self.imp().remote_warning;
         label.is_visible().then(|| label.label().to_string())
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_unlink_remote(&self, nth: usize) {
         if let Some((href, _)) = self.document().remote_images().get(nth) {
@@ -3446,6 +3453,7 @@ impl Composer {
         note.set_visible(line.is_some());
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn test_draft_note(&self) -> Option<String> {
         let note = &self.imp().draft_note;
         note.is_visible().then(|| note.text().to_string())
@@ -3632,24 +3640,29 @@ impl Composer {
         imp.escape.set_visible(escape.is_some());
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_set_subject(&self, text: &str) {
         self.imp().subject.set_text(text);
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_subject_suggestion(&self) -> Option<String> {
         self.imp().subject_suggestion.borrow().clone()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn test_subject_hint(&self) -> String {
         self.imp().subject_keys.text().to_string()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn test_subject(&self) -> String {
         self.imp().subject.text().to_string()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_focus_field(&self, field: Field) -> bool {
         self.widget_for(field).grab_focus()
@@ -3666,62 +3679,74 @@ impl Composer {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_schedule_send_button(&self) -> gtk::MenuButton {
         self.imp().schedule_send.clone()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_set_body(&self, text: &str) {
         self.imp().body.test_type(text);
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_paste_image_bytes(&self, bytes: Vec<u8>) {
         self.add_inline_image(bytes, "image/png");
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_source_text(&self) -> Option<String> {
         self.source_text()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_source_caret(&self) -> usize {
         self.imp().source.selection().end
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_source_select(&self, from: usize, to: usize) {
         self.imp().source.select(from..to);
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_source_key(&self, key: gdk::Key) {
         self.imp().source.test_key(key);
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_source_undo(&self) {
         self.imp().source.undo();
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_source_paste(&self, text: &str) {
         self.imp().source.paste(text);
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_source_set(&self, text: &str) {
         self.imp().source.set_text(text);
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_source_strip(&self) -> Option<String> {
         let source = &self.imp().source;
         source.is_shown().then(|| source.strip())
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_source_notice(&self) -> Option<String> {
         let imp = self.imp();
@@ -3730,21 +3755,25 @@ impl Composer {
             .then(|| imp.source_notice_label.label().to_string())
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_press_source_notice_undo(&self) {
         self.imp().source_notice_undo.emit_clicked();
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_caret(&self) -> Option<postio_body::markdown::DocPosition> {
         self.imp().body.test_caret()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_can_undo(&self) -> bool {
         self.imp().body.can_undo()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_undo(&self) {
         self.undo_edit();
@@ -3787,11 +3816,13 @@ impl Composer {
             .collect()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_body_widget(&self) -> gtk::Widget {
         self.imp().body.widget()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_caret_to_end(&self) {
         if let Some(view) = self.imp().body.widget().downcast_ref::<gtk::TextView>() {
@@ -3800,22 +3831,26 @@ impl Composer {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_select_body(&self, nth: u32, from: u32, to: u32) {
         self.imp().body.test_select(nth, from, to);
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_reply_draft(&self, source: &Message) -> Option<Draft> {
         let account = Account::new("Test", EmailAddress::new(None::<String>, "you@example.net"));
         reply_draft(CommandId::Reply, source, &account)
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_set_to(&self, text: &str) {
         self.imp().to.set_text(text);
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_recipient_popover_visible(&self) -> bool {
         self.imp()
@@ -3825,6 +3860,7 @@ impl Composer {
             .is_some_and(|completion| completion.popover.is_visible())
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_accept_recipient_suggestion(&self) -> bool {
         let imp = self.imp();
@@ -3834,6 +3870,7 @@ impl Composer {
         completion.accept(&imp.to)
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_click_recipient_suggestion(&self, index: usize) -> bool {
         let Some(completion) = self.imp().to_completion.borrow().clone() else {
@@ -3847,6 +3884,7 @@ impl Composer {
         true
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_press_recipient_key(&self, key: gdk::Key) -> bool {
         let imp = self.imp();
@@ -3856,6 +3894,7 @@ impl Composer {
         completion.handle_key(&imp.to, key) == glib::Propagation::Stop
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_recipient_suggestion_count(&self) -> usize {
         self.imp()
@@ -3865,32 +3904,38 @@ impl Composer {
             .map_or(0, |completion| completion.candidates.borrow().len())
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_attach_path(&self, path: &std::path::Path) {
         self.add_file(&gio::File::for_path(path));
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_attachment_count(&self) -> usize {
         self.imp().draft.borrow().attachments.len()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_attachments_visible(&self) -> bool {
         self.imp().attachments_box.is_visible()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_copy_fields_visible(&self) -> bool {
         let imp = self.imp();
         imp.cc_row.is_visible() && imp.bcc_row.is_visible()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_more_button_visible(&self) -> bool {
         self.imp().more.is_visible()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_drop_targets(&self) -> Vec<(&'static str, String)> {
         let mut found = Vec::new();
@@ -3910,16 +3955,19 @@ impl Composer {
         found
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_paste(&self) -> bool {
         self.paste_image()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_insert_image_file(&self, path: &std::path::Path) {
         self.insert_image_file(&gio::File::for_path(path));
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_set_cc(&self, text: &str) {
         self.imp().cc.set_text(text);
@@ -3947,6 +3995,7 @@ impl Composer {
         notes
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_remove_attachment(&self, index: usize) {
         self.remove_attachment(index);

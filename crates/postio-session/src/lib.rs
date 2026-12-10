@@ -1025,7 +1025,7 @@ pub async fn index_local_headers(database: &Store) -> Result<usize, Box<dyn std:
         if taken < INDEX_HEADERS_BATCH as usize {
             break;
         }
-        std::thread::sleep(INDEX_HEADERS_BREATHER);
+        tokio::time::sleep(INDEX_HEADERS_BREATHER).await;
     }
     if indexed > 0 {
         // A count only: header values carry `Received` chains with addresses and hostnames.
@@ -1134,7 +1134,7 @@ pub async fn reindex_account(
         if taken < REINDEX_ACCOUNT_BATCH as usize {
             break;
         }
-        std::thread::sleep(REINDEX_ACCOUNT_BREATHER);
+        tokio::time::sleep(REINDEX_ACCOUNT_BREATHER).await;
     }
 
     let mut last_batch: Vec<i64> = Vec::new();
@@ -1195,7 +1195,7 @@ pub async fn reindex_account(
         if taken < REINDEX_ACCOUNT_BATCH as usize {
             break;
         }
-        std::thread::sleep(REINDEX_ACCOUNT_BREATHER);
+        tokio::time::sleep(REINDEX_ACCOUNT_BREATHER).await;
     }
 
     // `total` is an estimate, so the final call must say done rather than "94 of 100"; skipped when

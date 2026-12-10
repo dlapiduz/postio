@@ -121,4 +121,107 @@ import Testing
         #expect((heading?.pointSize ?? 0) > ComposeTextStyle.size)
         #expect(bold.map { NSFontManager.shared.traits(of: $0).contains(.boldFontMask) } == true)
     }
+
+    private func samplePng() -> Data {
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0)!
+        return rep.representation(using: .png, properties: [:])!
+    }
+
+    @Test func inlineImageLoaderResolvesOffMainActorAndUpdatesAttachmentInPlace() async {
+        let png = samplePng()
+        let (text, surface) = view("<p>hi</p>")
+        let cid = "pic-1@postio.invalid"
+
+        final class Probe: @unchecked Sendable {
+            let lock = NSLock()
+            var calls = 0
+            var ranOffMain = false
+
+            func record(offMain: Bool) {
+                lock.withLock {
+                    calls += 1
+                    ranOffMain = offMain
+                }
+            }
+
+            func snapshot() -> (calls: Int, ranOffMain: Bool) {
+                lock.withLock { (calls, ranOffMain) }
+            }
+        }
+        let probe = Probe()
+
+        var loadedSignal: CheckedContinuation<Void, Never>?
+        let loader = InlineImageLoader(
+            resolve: { _, _ in
+                probe.record(offMain: !Thread.isMainThread)
+                return png
+            },
+            onLoaded: { loadedCid, image in
+                text.updateInlineImage(image, for: loadedCid)
+                loadedSignal?.resume()
+                loadedSignal = nil
+            })
+
+        text.image = { loader.image($0, draft: 4) }
+        surface.insertImage(contentId: cid, alt: "Chart")
+        let textBefore = text.string
+        let selectionBefore = text.selectedRange()
+
+        // Duplicate request while in flight must not trigger a second FFI call.
+        #expect(loader.image(cid, draft: 4) == nil)
+
+        await withCheckedContinuation { continuation in
+            if loader.image(cid, draft: 4) != nil {
+                continuation.resume()
+            } else {
+                loadedSignal = continuation
+            }
+        }
+
+        let (calls, ranOffMain) = probe.snapshot()
+        #expect(calls == 1)
+        #expect(ranOffMain)
+        #expect(loader.image(cid, draft: 4) != nil)
+        #expect(text.string == textBefore)
+        #expect(text.selectedRange() == selectionBefore)
+
+        let storage = text.textStorage!
+        var foundAttachmentImage = false
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) {
+            value, _, _ in
+            if let attachment = value as? NSTextAttachment, attachment.image != nil {
+                foundAttachmentImage = true
+            }
+        }
+        #expect(foundAttachmentImage)
+    }
+
+    @Test func inlineImageLoaderDiscardsStaleResolutionAfterDraftReset() async {
+        let png = samplePng()
+        let gate = DispatchSemaphore(value: 0)
+        var delivered: [String] = []
+
+        let loader = InlineImageLoader(
+            resolve: { draftId, _ in
+                if draftId == 1 {
+                    gate.wait()
+                    return png
+                }
+                return nil
+            },
+            onLoaded: { cid, _ in
+                delivered.append(cid)
+            })
+
+        #expect(loader.image("old@postio.invalid", draft: 1) == nil)
+        loader.reset(for: 2)
+        gate.signal()
+        try? await Task.sleep(nanoseconds: 50_000_000)
+
+        #expect(delivered.isEmpty)
+        #expect(loader.image("old@postio.invalid", draft: 2) == nil)
+    }
 }
