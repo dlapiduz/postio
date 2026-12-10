@@ -7,7 +7,9 @@
 use postio_model::{AccountId, EmailAddress, MailboxId, MailboxRole, MessageId, ThreadId};
 use postio_storage::Connection;
 use postio_storage::actions::{self, Relocation};
-use postio_storage::repository::{IdentityRepository, MailboxRepository, ThreadRepository};
+use postio_storage::repository::{
+    IdentityRepository, MailboxRepository, MessageRepository, ThreadRepository,
+};
 use postio_sync::{FiledMessage, SyncError};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -51,10 +53,7 @@ async fn try_archive<'a>(
         .iter()
         .map(EmailAddress::normalized)
         .collect();
-    let mut archives: BTreeMap<AccountId, Option<MailboxId>> = BTreeMap::new();
-    let mut leaving: BTreeMap<(AccountId, MailboxId), BTreeMap<MailboxId, Vec<MessageId>>> =
-        BTreeMap::new();
-    let mut counted: BTreeMap<ThreadId, u32> = BTreeMap::new();
+    let mut candidates = Vec::new();
     let mut rest = Vec::with_capacity(filed.len());
     for message in filed {
         let thread = message.thread.filter(|thread| muted.contains_key(thread));
@@ -66,6 +65,22 @@ async fn try_archive<'a>(
             rest.push(*message);
             continue;
         }
+        candidates.push((message, thread));
+    }
+    let states = MessageRepository::new(transaction)
+        .validation_filing_states(
+            &candidates
+                .iter()
+                .map(|(message, _)| message.message.id)
+                .collect::<Vec<_>>(),
+        )
+        .await?;
+    let mut archives: BTreeMap<AccountId, Option<MailboxId>> = BTreeMap::new();
+    let mut leaving: BTreeMap<(AccountId, MailboxId), BTreeMap<MailboxId, Vec<MessageId>>> =
+        BTreeMap::new();
+    let mut counted: BTreeMap<ThreadId, u32> = BTreeMap::new();
+    let mut deferred = Vec::new();
+    for (message, thread) in candidates {
         let account = message.message.account_id;
         let archive = match archives.get(&account) {
             Some(archive) => *archive,
@@ -82,6 +97,16 @@ async fn try_archive<'a>(
             rest.push(*message);
             continue;
         };
+        let state = states.get(&message.message.id);
+        if state.is_some_and(|state| state.validation_code.is_some()) {
+            rest.push(*message);
+            continue;
+        }
+        if !state.is_some_and(|state| state.checked_at.is_some()) {
+            deferred.push(message.message.id);
+            rest.push(*message);
+            continue;
+        }
         leaving
             .entry((account, archive))
             .or_default()
@@ -91,6 +116,10 @@ async fn try_archive<'a>(
         *counted.entry(thread).or_insert(0) += 1;
     }
     let now = jiff::Timestamp::now();
+    let messages = MessageRepository::new(transaction);
+    for id in deferred {
+        messages.set_auto_filing_pending(id, true).await?;
+    }
     for ((account, archive), by_source) in &leaving {
         actions::relocate(
             transaction,
@@ -111,6 +140,109 @@ async fn try_archive<'a>(
         "replies in muted threads were archived"
     );
     Ok(rest)
+}
+
+pub(crate) async fn resume_deferred_muted<'a>(
+    transaction: &Connection,
+    filed: &[FiledMessage<'a>],
+) -> Result<(Vec<FiledMessage<'a>>, postio_sync::FilingEffects), SyncError> {
+    let mut threads: Vec<ThreadId> = filed
+        .iter()
+        .filter(|message| message.role == MailboxRole::Inbox)
+        .filter_map(|message| message.thread)
+        .collect();
+    if threads.is_empty() {
+        return Ok((filed.to_vec(), postio_sync::FilingEffects::default()));
+    }
+    threads.sort_unstable();
+    threads.dedup();
+    let repository = ThreadRepository::new(transaction);
+    let muted = repository.muted(&threads).await?;
+    if muted.is_empty() {
+        return Ok((filed.to_vec(), postio_sync::FilingEffects::default()));
+    }
+    let messages = MessageRepository::new(transaction);
+    let states = messages
+        .validation_filing_states(
+            &filed
+                .iter()
+                .map(|message| message.message.id)
+                .collect::<Vec<_>>(),
+        )
+        .await?;
+    let mut archives: BTreeMap<AccountId, Option<MailboxId>> = BTreeMap::new();
+    let mut leaving: BTreeMap<(AccountId, MailboxId), BTreeMap<MailboxId, Vec<MessageId>>> =
+        BTreeMap::new();
+    let mut counted: BTreeMap<ThreadId, u32> = BTreeMap::new();
+    let mut rest = Vec::with_capacity(filed.len());
+    let mut settle = Vec::new();
+    for message in filed {
+        let Some(state) = states.get(&message.message.id) else {
+            rest.push(*message);
+            continue;
+        };
+        if !state.auto_filing_pending || state.checked_at.is_none() {
+            rest.push(*message);
+            continue;
+        }
+        settle.push(message.message.id);
+        let thread = message.thread.filter(|thread| muted.contains_key(thread));
+        let (Some(thread), MailboxRole::Inbox) = (thread, message.role) else {
+            rest.push(*message);
+            continue;
+        };
+        if state.validation_code.is_some() || !state.in_inbox {
+            rest.push(*message);
+            continue;
+        }
+        let account = message.message.account_id;
+        let archive = match archives.get(&account) {
+            Some(archive) => *archive,
+            None => {
+                let archive = MailboxRepository::new(transaction)
+                    .by_role(account, MailboxRole::Archive)
+                    .await?
+                    .map(|mailbox| mailbox.id);
+                archives.insert(account, archive);
+                archive
+            }
+        };
+        let Some(archive) = archive.filter(|archive| *archive != state.mailbox_id) else {
+            rest.push(*message);
+            continue;
+        };
+        leaving
+            .entry((account, archive))
+            .or_default()
+            .entry(state.mailbox_id)
+            .or_default()
+            .push(message.message.id);
+        *counted.entry(thread).or_insert(0) += 1;
+    }
+    let now = jiff::Timestamp::now();
+    for ((account, archive), by_source) in &leaving {
+        actions::relocate(
+            transaction,
+            *account,
+            by_source,
+            *archive,
+            Relocation::Move,
+            now,
+        )
+        .await?;
+    }
+    for (thread, replies) in &counted {
+        repository.note_muted_replies(*thread, *replies).await?;
+    }
+    for id in settle {
+        messages.set_auto_filing_pending(id, false).await?;
+    }
+    let accounts = leaving.keys().map(|(account, _)| *account).collect();
+    let effects = postio_sync::FilingEffects {
+        accounts,
+        ..postio_sync::FilingEffects::default()
+    };
+    Ok((rest, effects))
 }
 
 fn addressed_to_you_alone(message: &postio_model::Message, own: &BTreeSet<String>) -> bool {
@@ -239,6 +371,14 @@ mod tests {
         }
 
         async fn files(&self, message: &Message, thread: ThreadId, role: MailboxRole) {
+            MessageRepository::new(&self.connection)
+                .set_validation_code(message.id, None, jiff::Timestamp::now())
+                .await
+                .expect("checked");
+            self.files_unchecked(message, thread, role).await;
+        }
+
+        async fn files_unchecked(&self, message: &Message, thread: ThreadId, role: MailboxRole) {
             let filed = [FiledMessage {
                 message,
                 thread: Some(thread),
@@ -266,6 +406,18 @@ mod tests {
                 .expect("a read")
                 .get(&self.thread)
                 .copied()
+        }
+
+        async fn user_moved(&self, message: &Message) -> bool {
+            postio_storage::sql::one(
+                &self.connection,
+                "SELECT validation_user_moved FROM messages WHERE id = ?1",
+                [message.id.get()],
+                |row| postio_storage::sql::RowExt::col::<i64>(row, 0),
+            )
+            .await
+            .expect("the marker")
+                != 0
         }
 
         fn handed_on(&self, message: &Message) -> bool {
@@ -337,6 +489,10 @@ mod tests {
             )
             .await;
 
+        MessageRepository::new(&scene.connection)
+            .set_validation_code(reply.id, None, jiff::Timestamp::now())
+            .await
+            .expect("checked");
         crate::FocusSetup::default()
             .file_stored(&scene._database, reply.id, thread)
             .await
@@ -348,6 +504,115 @@ mod tests {
             "a muted thread's reply is archived"
         );
         assert_eq!(scene.replies_since().await, Some(1));
+    }
+
+    #[tokio::test]
+    async fn an_unchecked_muted_reply_waits_in_the_inbox_and_resumes_into_the_archive() {
+        let scene = a_muted_thread(true).await;
+        let (reply, thread) = scene
+            .arrival(
+                "m2",
+                &["m1"],
+                &["ada@example.com", "ben@example.com"],
+                &[],
+                2,
+            )
+            .await;
+
+        scene
+            .files_unchecked(&reply, thread, MailboxRole::Inbox)
+            .await;
+
+        assert_eq!(
+            scene.mailbox_of(&reply).await,
+            scene.inbox,
+            "an unchecked body is not archived"
+        );
+        assert_eq!(scene.replies_since().await, Some(0), "not counted yet");
+        let pending = MessageRepository::new(&scene.connection)
+            .validation_filing_states(&[reply.id])
+            .await
+            .expect("a read");
+        assert!(
+            pending[&reply.id].auto_filing_pending,
+            "the deferral is recorded for the resume pass"
+        );
+
+        MessageRepository::new(&scene.connection)
+            .set_validation_code(reply.id, None, jiff::Timestamp::now())
+            .await
+            .expect("checked");
+        let filed = [FiledMessage {
+            message: &reply,
+            thread: Some(thread),
+            role: MailboxRole::Inbox,
+        }];
+        scene
+            .pass
+            .resume_deferred(&scene.connection, &filed)
+            .await
+            .expect("resumed");
+
+        assert_eq!(
+            scene.mailbox_of(&reply).await,
+            scene.archive.expect("an archive"),
+            "the checked non-code reply is archived"
+        );
+        assert_eq!(scene.replies_since().await, Some(1), "counted once");
+        let state = MessageRepository::new(&scene.connection)
+            .validation_filing_states(&[reply.id])
+            .await
+            .expect("a read");
+        assert!(!state[&reply.id].auto_filing_pending, "pending cleared");
+        assert!(
+            !scene.user_moved(&reply).await,
+            "a muted resume is automatic, not the person moving the reply"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_muted_reply_with_a_code_stays_in_the_inbox() {
+        let scene = a_muted_thread(true).await;
+        let (reply, thread) = scene
+            .arrival(
+                "m2",
+                &["m1"],
+                &["ada@example.com", "ben@example.com"],
+                &[],
+                2,
+            )
+            .await;
+        MessageRepository::new(&scene.connection)
+            .set_validation_code(reply.id, Some("483920"), jiff::Timestamp::now())
+            .await
+            .expect("checked");
+
+        scene
+            .files_unchecked(&reply, thread, MailboxRole::Inbox)
+            .await;
+
+        assert_eq!(
+            scene.mailbox_of(&reply).await,
+            scene.inbox,
+            "a code reply is never archived as muted"
+        );
+        assert_eq!(scene.replies_since().await, Some(0), "not counted");
+        assert!(
+            scene.handed_on(&reply),
+            "the automatic filing pass sees it and may defer nothing"
+        );
+        let state = MessageRepository::new(&scene.connection)
+            .validation_filing_states(&[reply.id])
+            .await
+            .expect("a read");
+        assert!(
+            !state[&reply.id].auto_filing_pending,
+            "no mute deferral for a code"
+        );
+        assert!(
+            !scene.user_moved(&reply).await,
+            "leaving a code in the inbox is not a user move"
+        );
     }
 
     #[tokio::test]
@@ -449,6 +714,13 @@ mod tests {
             .arrival("m3", &["m1"], &["ben@example.com"], &[], 3)
             .await;
         let (stranger, other) = scene.arrival("x1", &[], &["ben@example.com"], &[], 4).await;
+        let messages = MessageRepository::new(&scene.connection);
+        for id in [one.id, two.id, stranger.id] {
+            messages
+                .set_validation_code(id, None, jiff::Timestamp::now())
+                .await
+                .expect("checked");
+        }
         let batch = [
             FiledMessage {
                 message: &one,
@@ -476,10 +748,8 @@ mod tests {
         })
         .await;
 
-        // One mute lookup, the own addresses and Archive once each, and the `replies_since` key;
-        // the moves and the count are writes, which `counting` does not see.
         assert_eq!(scene.replies_since().await, Some(2), "both counted");
-        assert_eq!(counts.statements, 4, "{counts:?}");
+        assert_eq!(counts.statements, 5, "{counts:?}");
 
         let sent = [FiledMessage {
             message: &stranger,

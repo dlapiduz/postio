@@ -88,6 +88,10 @@ public struct MessageHeaderWords: Equatable {
     public let card: Card?
     public let attachments: [FocusAttachmentFfi]
     public let signed: SignedMarkFfi?
+    /// The one-time code shown beside its Copy action; nil for non-code mail.
+    public let code: String?
+    public let copyCodeLabel: String
+    public let codeLabel: String
     public let warning: ThreadBannerFfi?
 
     public init(
@@ -113,6 +117,9 @@ public struct MessageHeaderWords: Equatable {
         }
         attachments = view.attachments
         signed = view.signed
+        code = view.validationCode
+        copyCodeLabel = view.copyCodeLabel
+        codeLabel = view.codeLabel
     }
 }
 
@@ -148,6 +155,7 @@ public struct MessageContentView<BodyView: View>: View {
     let leave: () -> Void
     let clear: (Bool?) -> Void
     let openAttachment: (Int64) -> Void
+    let copyCode: (String) -> Void
     let earlier: EarlierFfi?
     let openEarlier: (EarlierRowFfi) -> Void
     let bodyView: (FocusReaderDocumentFfi, MessageHeaderWords.Card?) -> BodyView
@@ -162,6 +170,7 @@ public struct MessageContentView<BodyView: View>: View {
         leave: @escaping () -> Void = {},
         clear: @escaping (Bool?) -> Void = { _ in },
         openAttachment: @escaping (Int64) -> Void = { _ in },
+        copyCode: @escaping (String) -> Void = { _ in },
         earlier: EarlierFfi? = nil,
         openEarlier: @escaping (EarlierRowFfi) -> Void = { _ in },
         @ViewBuilder body: @escaping (FocusReaderDocumentFfi, MessageHeaderWords.Card?) -> BodyView
@@ -175,6 +184,7 @@ public struct MessageContentView<BodyView: View>: View {
         self.leave = leave
         self.clear = clear
         self.openAttachment = openAttachment
+        self.copyCode = copyCode
         self.earlier = earlier
         self.openEarlier = openEarlier
         bodyView = body
@@ -252,6 +262,12 @@ public struct MessageContentView<BodyView: View>: View {
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+        case let .code(code):
+            MessageCodeLine(
+                code: code, label: words.codeLabel, action: words.copyCodeLabel,
+                labelWidth: words.thread.replyTo == nil
+                    ? MessageRhythm.senderLabelColumn : MessageRhythm.senderLabelColumnReplying,
+                copy: { copyCode(code) })
         case let .warning(banner):
             ThreadBannerView(banner: banner, warns: true) { run(Self.dismissWarning) }
         case let .card(card):
@@ -292,6 +308,7 @@ public enum MessageBlock: Equatable, Identifiable {
     case subject(String)
     case labels
     case sender
+    case code(String)
     case senderWarning(String)
     case warning(ThreadBannerFfi)
     case card(MessageHeaderWords.Card)
@@ -313,6 +330,7 @@ public enum MessageBlock: Equatable, Identifiable {
         case .subject: "subject"
         case .labels: "labels"
         case .sender: "sender"
+        case .code: "code"
         case .senderWarning: "senderWarning"
         case .warning: "warning"
         case .card: "card"
@@ -346,6 +364,7 @@ public enum MessageBlock: Equatable, Identifiable {
         blocks += [.subject(words.subject), .labels]
         if let warning = words.warning { blocks.append(.warning(warning)) }
         blocks.append(.sender)
+        if let code = words.code { blocks.append(.code(code)) }
         if let warning = document?.senderWarning { blocks.append(.senderWarning(warning)) }
         if let card = words.card { blocks.append(.card(card)) }
         if let offer = words.thread.offer { blocks.append(.offer(offer)) }
@@ -376,6 +395,8 @@ public enum MessageBlock: Equatable, Identifiable {
             }
         case .labels: MessageRhythm.subjectToLabels
         case .sender: MessageRhythm.labelsToSender
+        case .code:
+            MessageRhythm.senderToCard
         case .senderWarning: MessageRhythm.senderToCard
         case .warning: MessageRhythm.labelsToSender
         case .card: MessageRhythm.senderToCard
@@ -510,6 +531,39 @@ struct MessageSenderBlock: View {
             line = line + Text(" " + more).font(.system(size: 13.5)).foregroundColor(.secondary)
         }
         return line.lineLimit(2).textSelection(.enabled)
+    }
+}
+
+struct MessageCodeLine: View {
+    let code: String
+    let label: String
+    let action: String
+    let labelWidth: CGFloat
+    let copy: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text(label)
+                .font(.system(size: 13))
+                .foregroundStyle(.tertiary)
+                .frame(width: labelWidth, alignment: .leading)
+            Text(code)
+                .font(.system(size: 13.5, design: .monospaced))
+                .foregroundStyle(.primary)
+                .textSelection(.enabled)
+            Button(action: copy) {
+                Text(action).font(.system(size: 13, weight: .medium))
+            }
+            .buttonStyle(ChromeButtonStyle())
+            .padding(.leading, 10)
+            .accessibilityLabel(action)
+            Spacer(minLength: 12)
+        }
+        .frame(minHeight: MessageRhythm.senderRow)
+        .padding(.vertical, MessageRhythm.senderPadding)
+        .overlay(alignment: .top) { Rectangle().fill(.separator).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
+        .accessibilityElement(children: .contain)
     }
 }
 

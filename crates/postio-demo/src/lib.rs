@@ -36,10 +36,11 @@ pub enum Seed {
     FirstSync,
     LeftInFlagged,
     Watched,
+    ValidationCode,
 }
 
 impl Seed {
-    pub const ALL: [Seed; 18] = [
+    pub const ALL: [Seed; 19] = [
         Seed::Small,
         Seed::Empty,
         Seed::LongNewsletter,
@@ -58,6 +59,7 @@ impl Seed {
         Seed::FirstSync,
         Seed::LeftInFlagged,
         Seed::Watched,
+        Seed::ValidationCode,
     ];
 
     pub fn id(self) -> &'static str {
@@ -80,6 +82,7 @@ impl Seed {
             Seed::FirstSync => "first-sync",
             Seed::LeftInFlagged => "left-in-flagged",
             Seed::Watched => "watched",
+            Seed::ValidationCode => "validation-code",
         }
     }
 
@@ -123,10 +126,12 @@ pub async fn seeded(seed: Seed) -> (Store, AccountId) {
         | Seed::Signed
         | Seed::Proposal
         | Seed::LeftInFlagged
-        | Seed::Watched => {
+        | Seed::Watched
+        | Seed::ValidationCode => {
             let (database, account) = demo().await;
             match seed {
                 Seed::Watched => watched_demo(&database, account).await,
+                Seed::ValidationCode => validation_code_demo(&database, account).await,
                 Seed::LeftInFlagged => {
                     let connection = database.connect().await.expect("a connection");
                     let place = postio_model::LastPlace::Scope(postio_model::ListScope::Focus(
@@ -1456,6 +1461,25 @@ async fn watched_demo(database: &Store, account: AccountId) {
             .await
             .expect("a gist");
     }
+}
+
+pub async fn validation_code_demo(database: &Store, account: AccountId) {
+    const VALIDATION_CODE: &[u8] = b"From: Northgate Security <no-reply@northgate.example>\r\n\
+To: You <you@example.test>\r\n\
+Subject: Your sign-in verification code\r\n\
+Message-ID: <validation-code@northgate.example>\r\n\
+Content-Type: text/plain; charset=utf-8\r\n\r\n\
+Use verification code 483920 to finish signing in to Northgate.\r\n\r\n\
+This code expires in 10 minutes. If you did not request this sign-in, you can ignore this email.\r\n";
+
+    let Some(message) = source_demo(database, account, VALIDATION_CODE).await else {
+        return;
+    };
+    let connection = database.connect().await.expect("a connection");
+    MessageRepository::new(&connection)
+        .set_validation_code(message, Some("483920"), today())
+        .await
+        .expect("the validation code");
 }
 
 pub async fn signed_demo(database: &Store, account: AccountId) {

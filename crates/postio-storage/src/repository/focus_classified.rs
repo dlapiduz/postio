@@ -140,6 +140,34 @@ impl<'a> FocusClassifiedRepository<'a> {
         .await
     }
 
+    /// The [`validation_unchecked`](Self::validation_unchecked) statement, for plan checks.
+    pub fn explain_validation_unchecked() -> &'static str {
+        "SELECT m.id FROM messages m
+          WHERE m.mailbox_id = ?1 AND m.sort_at >= ?2 AND m.deleted_locally = 0
+            AND m.body_state IN ('partial', 'full')
+            AND m.validation_checked_at IS NULL
+          ORDER BY m.sort_at DESC, m.id DESC
+          LIMIT ?3"
+    }
+
+    /// Inbox rows with a body whose validation code was never checked, newest first. This is the
+    /// catch-up for bodies stored before the feature or missed by sync, which the classifier-version
+    /// record cannot express. One statement.
+    pub async fn validation_unchecked(
+        &self,
+        inbox: MailboxId,
+        since: jiff::Timestamp,
+        limit: u32,
+    ) -> Result<Vec<MessageId>> {
+        sql::all(
+            self.connection,
+            Self::explain_validation_unchecked(),
+            bind![inbox.get(), to_millis(since), i64::from(limit)],
+            |row| Ok(MessageId::new(row.col(0)?)),
+        )
+        .await
+    }
+
     pub async fn record(
         &self,
         messages: &[MessageId],

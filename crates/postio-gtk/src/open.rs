@@ -596,6 +596,11 @@ impl OpenMessage {
                 }
             }
         });
+        page.header_card.connect_copy_code(|code| {
+            if let Some(display) = gtk::gdk::Display::default() {
+                display.clipboard().set_text(&code);
+            }
+        });
         for (button, command) in [(up, CommandId::PrevMessage), (down, CommandId::NextMessage)] {
             let weak = weak.clone();
             button.connect_clicked(move |_| {
@@ -1129,6 +1134,8 @@ impl OpenMessage {
 
         self.present(parent.upcast_ref());
         self.show_message(message);
+        self.header_card
+            .set_validation_code(summary.representative.validation_code.as_deref());
     }
 
     /// `j` and `k` are the controller's: a hit's step is to the next hit.
@@ -1144,7 +1151,7 @@ impl OpenMessage {
         self.begin_hit(message, subject);
         self.present(parent.upcast_ref());
         self.show_message(message);
-        self.read_hit_thread(message);
+        self.read_opened_row(message, true);
     }
 
     /// Titled by the message itself, as no row of the list stands for it.
@@ -1167,6 +1174,7 @@ impl OpenMessage {
 
     pub fn show_in_place(&self, message: MessageId) {
         self.show_message(message);
+        self.read_opened_row(message, false);
     }
 
     fn begin_hit(&self, message: MessageId, subject: &str) {
@@ -1182,7 +1190,7 @@ impl OpenMessage {
         self.set_send_state(None);
     }
 
-    fn read_hit_thread(&self, message: MessageId) {
+    fn read_opened_row(&self, message: MessageId, thread_details: bool) {
         use postio_model::listing::MailStore as _;
         let client = self.client.clone();
         let generation = Rc::clone(&self.generation);
@@ -1200,6 +1208,11 @@ impl OpenMessage {
                 return;
             }
             let Some(page) = weak.upgrade() else { return };
+            page.header_card
+                .set_validation_code(row.validation_code.as_deref());
+            if !thread_details {
+                return;
+            }
             // The results view's rows are no list's, so a result opened from there is titled by the
             // message itself.
             if page.subject.text().is_empty()
@@ -1226,6 +1239,7 @@ impl OpenMessage {
         self.dress_translate_button();
         self.show_marker_card(message);
         self.header_card.clear();
+        self.header_card.set_validation_code(None);
         self.account_said.replace(None);
         self.draw_place_line();
         self.fold_line.set_visible(false);

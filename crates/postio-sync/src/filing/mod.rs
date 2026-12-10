@@ -7,8 +7,9 @@
 mod facts;
 mod focus;
 
-use postio_model::{MailboxId, MessageId};
+use postio_model::{AccountId, MailboxId, MessageId};
 use postio_storage::Connection;
+use std::collections::BTreeSet;
 
 use crate::drain::SyncError;
 
@@ -21,6 +22,11 @@ pub struct FilingEffects {
     pub filtered: Vec<MessageId>,
     pub held: Vec<MessageId>,
     pub blocked: Vec<MessageId>,
+    pub deferred: Vec<MessageId>,
+    /// Deferred arrivals that stayed in the inbox after their body check: the arrival's
+    /// announcement was held with the filing decision, so the host emits it now.
+    pub stayed_in_inbox: Vec<(AccountId, MailboxId, MessageId)>,
+    pub accounts: BTreeSet<AccountId>,
 }
 
 /// Called inside the pass's write transaction, once per write unit that filed something new.
@@ -33,6 +39,14 @@ pub trait FilingPass: Send + Sync + std::fmt::Debug {
         transaction: &Connection,
         filed: &[FiledMessage<'_>],
     ) -> Result<FilingEffects, SyncError>;
+
+    async fn resume_deferred(
+        &self,
+        _transaction: &Connection,
+        _filed: &[FiledMessage<'_>],
+    ) -> Result<FilingEffects, SyncError> {
+        Ok(FilingEffects::default())
+    }
 }
 
 /// Runs `pass` in a scope of its own inside `transaction`. Errors never lose mail (ADR 0008 Q6,

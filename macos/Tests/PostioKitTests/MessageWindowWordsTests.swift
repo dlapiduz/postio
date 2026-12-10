@@ -45,7 +45,15 @@ struct MessageWindowWordsTests {
             dismiss: FocusRowActionFfi(command: "dismiss_marker", label: "Dismiss"), warning: nil,
             actions: actions, more: more,
             attachments: [FocusAttachmentFfi(id: 3, name: "draft-v3.pdf", size: "47 KB", saveName: "draft-v3.pdf")],
-            signed: signed)
+            signed: signed, validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
+    }
+
+    @Test func theCodeWordsArriveWithTheOpenMessage() {
+        let view = Self.view()
+        let words = MessageHeaderWords(view: view, binding: Self.binding)
+        #expect(words.code == nil)
+        #expect(words.codeLabel == "Code")
+        #expect(words.copyCodeLabel == "Copy code")
     }
 
     @Test func theTitleAreaIsTheSubjectThePositionAndOneKJCap() {

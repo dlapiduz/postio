@@ -107,7 +107,7 @@ pub use watching::{Watch, WatchRepository};
 pub use messages::{
     BackfillCandidate, ColumnFlag, DEFAULT_PAGE_SIZE, FlagSource, ListCursor, ListQuery, ListScope,
     MessageListRow, MessageRepository, MessageSet, StorageFootprint, StoredBody, StoredServerState,
-    UpsertReport,
+    UpsertReport, ValidationFilingState,
 };
 
 use crate::error::{Error, Result};

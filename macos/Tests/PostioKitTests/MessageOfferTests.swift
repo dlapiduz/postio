@@ -39,7 +39,7 @@ struct MessageOfferTests {
         let view = FocusMessageViewFfi(
             message: 7, subject: "The crane", position: "", labels: [], addLabel: action, fields: [],
             date: "", marker: nil, dismiss: action, warning: nil, actions: [], more: nil, attachments: [],
-            signed: nil)
+            signed: nil, validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
         let words = MessageHeaderWords(view: view, thread: thread, binding: { _ in nil })
         let blocks = MessageBlock.blocks(words: words, document: nil, unsubscribe: .offered)
         let ids = blocks.map(\.id)

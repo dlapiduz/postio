@@ -59,6 +59,7 @@ impl Rows for List {
         Some(FocusRow::conversation(ThreadSummary {
             id: Some(thread),
             representative: MessageSummary {
+                validation_code: None,
                 id,
                 thread: Some(thread),
                 from: Some(EmailAddress::new(Some("Ada"), "ada@example.com")),

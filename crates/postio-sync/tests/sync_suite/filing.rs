@@ -406,6 +406,69 @@ async fn modseq_less_server_with_messages(count: u32) -> MockBackend {
     backend
 }
 
+#[derive(Debug, Default)]
+struct Defers {
+    calls: Mutex<Vec<Vec<MessageId>>>,
+}
+
+#[async_trait::async_trait]
+impl FilingPass for Defers {
+    async fn file(
+        &self,
+        _transaction: &Connection,
+        filed: &[FiledMessage<'_>],
+    ) -> Result<FilingEffects, SyncError> {
+        let ids: Vec<MessageId> = filed.iter().map(|filed| filed.message.id).collect();
+        self.calls.lock().expect("not poisoned").push(ids.clone());
+        Ok(FilingEffects {
+            deferred: ids,
+            ..FilingEffects::default()
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_modseq_less_full_pass_does_not_announce_a_deferred_arrival() {
+    let backend = modseq_less_server_with_messages(2).await;
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let inbox = local(&connection).await;
+    sync_mailbox(&connection, &backend, &inbox, &CancelToken::new(), |_| {})
+        .await
+        .expect("the first sync");
+    backend
+        .append(INBOX, &AppendMessage::new(note(3)))
+        .await
+        .expect("deliver");
+
+    let filing = Defers::default();
+    let outcome = resync_mailbox_filing(
+        &connection,
+        &backend,
+        &inbox,
+        Some(&filing),
+        &CancelToken::new(),
+        |_| {},
+    )
+    .await
+    .expect("a modseq-less pass");
+    let Outcome::Full {
+        reason: postio_model::FullResyncReason::NoModSeq,
+        report,
+    } = outcome
+    else {
+        panic!("expected a modseq-less full pass, got {outcome:?}");
+    };
+    assert_eq!(report.arrived.len(), 1, "the arrival is in the report");
+    assert_eq!(
+        report.filed_away, report.arrived,
+        "a deferred arrival is not announced as new mail"
+    );
+    let calls = filing.calls.lock().expect("not poisoned");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0], report.arrived);
+}
+
 #[tokio::test]
 async fn a_backend_without_modseq_hands_the_filing_pass_what_arrived() {
     let backend = modseq_less_server_with_messages(2).await;

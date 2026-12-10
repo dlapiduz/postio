@@ -4170,3 +4170,146 @@ async fn the_first_message_cannot_be_split_off_and_nothing_is_recorded() {
     );
     assert_eq!(world.actions.peek_description(), None);
 }
+
+async fn user_moved(world: &World, id: MessageId) -> bool {
+    let connection = world.database.connect().await.expect("a connection");
+    postio_storage::sql::one(
+        &connection,
+        "SELECT validation_user_moved FROM messages WHERE id = ?1",
+        [id.get()],
+        |row| postio_storage::sql::RowExt::col::<i64>(row, 0),
+    )
+    .await
+    .expect("the marker")
+        != 0
+}
+
+async fn coded(world: &World, mailbox: MailboxId) -> MessageId {
+    let id = world.message(mailbox, &[]).await;
+    let connection = world.database.connect().await.expect("a connection");
+    MessageRepository::new(&connection)
+        .set_validation_code(id, Some("483920"), Timestamp::now())
+        .await
+        .expect("a code");
+    id
+}
+
+#[tokio::test]
+async fn a_users_archive_marks_the_move_and_moving_back_to_the_inbox_clears_it() {
+    let world = world().await;
+    let message = coded(&world, world.inbox).await;
+    world.looking_at(world.inbox, &[], Some(message)).await;
+
+    world
+        .run(Command::Archive {
+            target: MessageTarget::Selection,
+        })
+        .await
+        .expect("archive");
+    assert!(user_moved(&world, message).await);
+
+    world.looking_at(world.archive, &[], Some(message)).await;
+    world
+        .run(Command::Move {
+            target: MessageTarget::Selection,
+            to: Some(world.inbox),
+        })
+        .await
+        .expect("back to the inbox");
+    assert!(!user_moved(&world, message).await);
+}
+
+#[tokio::test]
+async fn a_users_move_marks_the_choice_but_a_delete_to_trash_does_not() {
+    let world = world().await;
+    let moved = coded(&world, world.inbox).await;
+    let deleted = coded(&world, world.inbox).await;
+    world.looking_at(world.inbox, &[moved], Some(moved)).await;
+    world
+        .run(Command::Move {
+            target: MessageTarget::Selection,
+            to: Some(world.archive),
+        })
+        .await
+        .expect("move");
+    world
+        .looking_at(world.inbox, &[deleted], Some(deleted))
+        .await;
+    world
+        .run(Command::Delete {
+            target: MessageTarget::Selection,
+        })
+        .await
+        .expect("delete");
+
+    assert!(user_moved(&world, moved).await);
+    assert!(!user_moved(&world, deleted).await);
+}
+
+#[tokio::test]
+async fn a_cross_account_move_to_the_inbox_clears_the_marker_and_keeps_the_code() {
+    let world = world().await;
+    let elsewhere = world.second_account().await;
+    let message = coded(&world, world.inbox).await;
+    world
+        .looking_at(world.inbox, &[message], Some(message))
+        .await;
+
+    world
+        .run(Command::Move {
+            target: MessageTarget::Messages(vec![message]),
+            to: Some(elsewhere.inbox),
+        })
+        .await
+        .expect("the move starts");
+
+    let connection = world.database.connect().await.expect("a connection");
+    let copy = postio_storage::sql::one(
+        &connection,
+        "SELECT id FROM messages WHERE account_id = ?1 AND mailbox_id = ?2",
+        [elsewhere.account.id.get(), elsewhere.inbox.get()],
+        |row| postio_storage::sql::RowExt::col::<i64>(row, 0),
+    )
+    .await
+    .expect("the copy");
+    let copy = MessageId::new(copy);
+    let state = MessageRepository::new(&connection)
+        .validation_filing_states(&[copy])
+        .await
+        .expect("state");
+    assert_eq!(
+        state.get(&copy).and_then(|s| s.validation_code.as_deref()),
+        Some("483920"),
+        "the occurrence the person reads keeps the code"
+    );
+    assert!(!user_moved(&world, copy).await, "the target is an inbox");
+}
+
+#[tokio::test]
+async fn a_cross_account_move_to_a_folder_marks_the_copy_as_the_persons_choice() {
+    let world = world().await;
+    let elsewhere = world.second_account().await;
+    let message = coded(&world, world.inbox).await;
+    world
+        .looking_at(world.inbox, &[message], Some(message))
+        .await;
+
+    world
+        .run(Command::Move {
+            target: MessageTarget::Messages(vec![message]),
+            to: Some(elsewhere.archive),
+        })
+        .await
+        .expect("the move starts");
+
+    let connection = world.database.connect().await.expect("a connection");
+    let copy = postio_storage::sql::one(
+        &connection,
+        "SELECT id FROM messages WHERE account_id = ?1 AND mailbox_id = ?2",
+        [elsewhere.account.id.get(), elsewhere.archive.get()],
+        |row| postio_storage::sql::RowExt::col::<i64>(row, 0),
+    )
+    .await
+    .expect("the copy");
+    assert!(user_moved(&world, MessageId::new(copy)).await);
+}

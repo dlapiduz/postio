@@ -2358,9 +2358,9 @@ impl<'a> ThreadRepository<'a> {
             [id.get()],
             |row| {
                 let listed = read_list_row(row)?;
-                let own_line: Option<String> = row.col(17)?;
-                let rfc: Option<String> = row.col(18)?;
-                let parent: Option<String> = row.col(19)?;
+                let own_line: Option<String> = row.col(18)?;
+                let rfc: Option<String> = row.col(19)?;
+                let parent: Option<String> = row.col(20)?;
                 let line = match own_line {
                     Some(line) if line.is_empty() => Line::Quoted,
                     Some(line) => Line::Own(line),
@@ -2371,13 +2371,13 @@ impl<'a> ThreadRepository<'a> {
                 let member = ThreadMember {
                     id: listed.id,
                     from: listed.from,
-                    own: row.col(21)?,
+                    own: row.col(22)?,
                     at: listed.received_at,
                     seen: listed.seen,
                     has_attachments: listed.has_attachments,
                     line,
                     answers: None,
-                    marker: row.col(20)?,
+                    marker: row.col(21)?,
                 };
                 Ok((member, rfc, parent))
             },
