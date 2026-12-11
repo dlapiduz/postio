@@ -223,6 +223,8 @@ public final class PostioSession {
 
     public func focusSearchPerson(_ position: UInt64) -> PersonRowFfi? { inner.focusSearchPerson(position: position) }
 
+    public func focusSearchEvent(_ position: UInt64) -> EventRowFfi? { inner.focusSearchEvent(position: position) }
+
     /// The copy handed to Quick Look or the save panel can go once it is gone.
     public func focusSearchFileDone() { inner.focusSearchFileDone() }
 

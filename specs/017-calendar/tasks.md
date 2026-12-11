@@ -512,7 +512,8 @@ first; T062, T071's dialog and T090 keep their lines above.
 - [ ] T098 [US3] The editor's missing fields (D5): calendar, all-day, repeat, reminders and the time zone when it is not the person's, in `crates/postio-ui/src/calendar/editor.rs` and every frontend. The repeating-event picker answers to `1`, `2`, `3` and writes each option's sentence under it (T072, screen 09)
 - [x] T099 [US6] Mac: the pointer. A click on a Month day opens its popover, a click on a Month line or an all-day chip opens the event, a double click on empty time starts quick add there, and an event has a context menu of its verbs
   - Built: a click on a Month day opens its popover and a click on one of its lines opens Day on that event; a double click opens an all-day chip; a secondary click on an event offers its verbs, each run on the event clicked; a double click on empty time is `Input::QuickAddAt`, which opens quick add with the slot written in its line. Not built: drag to move or resize, which no frontend has.
-- [ ] T100 [US1] Mac: events among the search results (`results_events`, D9)
+- [x] T100 [US1] Mac: events among the search results (`results_events`, D9)
+  - Built: the capability that asks the words of the events (`caps.calendar`) is on for the Mac, so the bar counts events, a search from Calendar lands on Events, and the results have the tab; `focus_search_event` and `EventsListView` draw it. `results_events` was in no list the controller answers from, so its key did nothing there even once offered.
 - [ ] T101 [US2] A guest's own changes (T060's leftover): reminders and `events.private_note`, kept in Postio and never sent, on `mod+e` for a guest (screen 10)
 - [ ] T102 [US8] `calendar.work_hours` as a setting (T064's leftover): 9 to 18 is written into `quick_add.rs` and `slots.rs`
 - [ ] T103 [P] `storyboards/calendar/pop-out.toml` on `mod+2` and `mod+1` (T056's leftover)

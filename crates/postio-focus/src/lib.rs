@@ -128,7 +128,7 @@ impl Policy {
                 reading_pane: linux,
                 stacking: linux,
                 contacts_view: true,
-                calendar: linux,
+                calendar: true,
                 calendar_grids: true,
                 today: true,
                 rules_list: !linux,
