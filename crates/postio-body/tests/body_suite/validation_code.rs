@@ -152,3 +152,15 @@ fn codes_are_bounded_in_length() {
         Some("ABCD1234".to_owned())
     );
 }
+
+#[test]
+fn multibyte_whitespace_around_tokens_never_panics() {
+    assert_eq!(code(None, "Event starts at 5:30\u{202f}PM tomorrow."), None);
+    assert_eq!(
+        code(
+            None,
+            "Your verification code is\u{00a0}483920\u{202f}today."
+        ),
+        Some("483920".to_owned())
+    );
+}
