@@ -331,6 +331,7 @@ impl FocusController {
                     ));
                     calendar.when_open = Some(WhenOpen::KnowGuests);
                     let mut steps = self.calendar_open_at(entry.cursor());
+                    steps.extend(self.calendars_known());
                     steps.extend(self.draw_calendar());
                     Some(steps)
                 }
@@ -352,6 +353,7 @@ impl FocusController {
                 if let Some(calendar) = self.calendar.as_mut() {
                     calendar.editor = Some(mover);
                 }
+                steps.extend(self.calendars_known());
                 steps.extend(self.draw_calendar());
                 Some(steps)
             }
@@ -772,7 +774,9 @@ impl FocusController {
                 crate::event_editor::Editor::deleting(entry, self.policy.caps.scope_step);
             picker.knowing(&role);
             calendar.editor = Some(picker);
-            return self.draw_calendar();
+            let mut steps = self.calendars_known();
+            steps.extend(self.draw_calendar());
+            return steps;
         }
         calendar.open = None;
         calendar.undo_follows = Some(entry.start);

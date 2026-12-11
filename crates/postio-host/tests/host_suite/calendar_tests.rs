@@ -1073,7 +1073,7 @@ fn an_account_with_no_identity_rows_answers_as_its_own_address() {
 }
 
 #[test]
-fn a_scheduling_server_is_told_to_stay_quiet_only_when_the_switch_is_off() {
+fn a_scheduling_server_keeps_its_guests_whatever_the_switch_says() {
     let world = World::new();
     crate::verbs_tests::sending(&world);
     let (client, events) = world.frontend(ClientKind::Focus);
@@ -1144,12 +1144,12 @@ fn a_scheduling_server_is_told_to_stay_quiet_only_when_the_switch_is_off() {
             tell_guests: false,
         },
     );
-    let quiet = object_of(&agenda(&world)[0]);
-    assert_eq!(
-        quiet.matches("SCHEDULE-AGENT=CLIENT").count(),
-        3,
-        "the server leaves every guest alone: {quiet}"
+    let unsaid = object_of(&agenda(&world)[0]);
+    assert!(
+        !unsaid.contains("SCHEDULE-AGENT"),
+        "a guest taken from the server's care is sent a cancellation (RFC 6638 3.2.1.2): {unsaid}"
     );
+    assert!(told(&world).is_empty(), "the server sends the update");
 
     answer(&world, &client, &events, Command::Undo);
     answer(
@@ -1163,11 +1163,9 @@ fn a_scheduling_server_is_told_to_stay_quiet_only_when_the_switch_is_off() {
             tell_guests: true,
         },
     );
-    let loud = object_of(&agenda(&world)[0]);
-    assert!(
-        !loud.contains("SCHEDULE-AGENT"),
-        "with the switch on the server does its job: {loud}"
-    );
+    let said = object_of(&agenda(&world)[0]);
+    assert!(!said.contains("SCHEDULE-AGENT"), "{said}");
+    assert!(told(&world).is_empty(), "and Postio sends none of its own");
 }
 
 #[test]

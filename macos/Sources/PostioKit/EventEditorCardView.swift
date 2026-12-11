@@ -45,6 +45,7 @@ public struct EventEditorCardView: View {
                     isOn: Binding(get: { guests.on }, set: { model.editorTellGuests($0) })
                 )
                 .toggleStyle(.switch)
+                .disabled(guests.fixed)
                 .font(.system(size: 11.5))
             }
             if !view.suggestions.isEmpty {
