@@ -16,13 +16,13 @@ public protocol CalendarsSettingsEngine: AnyObject {
 extension PostioSession: CalendarsSettingsEngine {}
 
 /// Every word and decision is `postio_ui::calendar::settings`'s, read fresh on open and redrawn as
-/// `FocusCalendarsSettings` after. Turning on an off account opens a dialog this build does not
-/// have yet, so the pane leaves it unstarted rather than wire a button to nothing.
+/// `FocusCalendarsSettings` after. Turning on an off account opens `accounts`' sheet on it.
 @MainActor
 @Observable
 public final class CalendarsSettingsModel {
     public private(set) var view: CalendarsSettingsFfi?
     public private(set) var turningOff: (account: Int64, question: CalendarsTurnOffQuestionFfi)?
+    public var accounts: CalendarAccountsModel?
 
     @ObservationIgnored private let engine: CalendarsSettingsEngine
 
@@ -44,6 +44,10 @@ public final class CalendarsSettingsModel {
         guard case let .focusCalendarsSettings(said) = event else { return false }
         view = said
         return true
+    }
+
+    public func turnOn(_ account: Int64) {
+        accounts?.open(account, from: .settings)
     }
 
     public func syncNow() {

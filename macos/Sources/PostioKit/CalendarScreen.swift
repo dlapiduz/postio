@@ -36,7 +36,9 @@ public struct CalendarScreen: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Calendar, \(screen.title)")
             .overlay {
-                if model.editor != nil || model.quickAdd != nil || screen.conflict != nil {
+                if let accounts = model.accounts, accounts.shown(in: .calendar) != nil {
+                    CardBackdrop { accounts.close() }
+                } else if model.editor != nil || model.quickAdd != nil || screen.conflict != nil {
                     CardBackdrop { model.run("back") }
                 } else if screen.popover != nil || screen.invitation != nil {
                     Color.clear.contentShape(Rectangle()).onTapGesture { model.run("back") }
@@ -45,13 +47,18 @@ public struct CalendarScreen: View {
             }
             .overlay(alignment: .topTrailing) {
                 if let popover = screen.popover {
-                    CalendarsPopoverCard(popover: popover, setShown: model.setShown, run: model.run)
+                    CalendarsPopoverCard(
+                        popover: popover, setShown: model.setShown, run: model.run,
+                        present: { model.present?($0) })
                         .padding(.top, CalendarScreen.barHeight - 4)
                         .padding(.trailing, 12)
                 }
             }
             .overlay(alignment: .top) {
-                if let editor = model.editor {
+                if let accounts = model.accounts, let adding = accounts.shown(in: .calendar) {
+                    AddCalendarAccountCard(model: accounts, view: adding)
+                        .padding(.top, 40)
+                } else if let editor = model.editor {
                     EventEditorCardView(model: model, view: editor)
                         .padding(.top, 40)
                 } else if let conflict = screen.conflict {

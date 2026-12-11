@@ -278,9 +278,13 @@ struct CalendarInvitationCard: View {
 
 /// Under "Calendars N of M": show or hide each calendar (screen 07).
 struct CalendarsPopoverCard: View {
+    /// Screen 07's two buttons: each opens a window of the app's.
+    static let windows = ["add_account", "settings"]
+
     let popover: CalendarsPopoverFfi
     let setShown: (Int64, Bool) -> Void
     let run: (String) -> Void
+    let present: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -314,6 +318,13 @@ struct CalendarsPopoverCard: View {
                 }
             }
             Divider()
+            HStack(spacing: 8) {
+                ForEach(Self.windows, id: \.self) { command in
+                    if let spec = PostioRegistry.commands.first(where: { $0.id == command }) {
+                        Button(spec.title) { present(command) }.controlSize(.small)
+                    }
+                }
+            }
             HStack(spacing: 12) {
                 ForEach(Array(popover.keys.enumerated()), id: \.offset) { _, hint in
                     HintButton(hint, run: run)

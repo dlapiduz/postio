@@ -394,6 +394,26 @@ public final class PostioSession {
 
     public func focusCalendarsTurnOff(_ account: Int64) { inner.focusCalendarsTurnOff(account: account) }
 
+    public func focusCalendarAccountsOpened(_ account: Int64?) {
+        inner.focusCalendarAccountsOpened(account: account)
+    }
+
+    public func focusCalendarAccountsClosed() { inner.focusCalendarAccountsClosed() }
+
+    public func focusCalendarAccountPicked(_ index: UInt32) {
+        inner.focusCalendarAccountPicked(index: index)
+    }
+
+    public func focusCalendarAccountTyped(_ field: OfferFieldFfi, _ text: String) {
+        inner.focusCalendarAccountTyped(field: field, text: text)
+    }
+
+    public func focusCalendarAccountConnect() { inner.focusCalendarAccountConnect() }
+
+    public func focusCalendarAccountAction(_ action: OfferActionFfi) {
+        inner.focusCalendarAccountAction(action: action)
+    }
+
     public func focusCalendarSetShown(_ calendar: Int64, _ shown: Bool) {
         inner.focusCalendarSetShown(calendar: calendar, shown: shown)
     }

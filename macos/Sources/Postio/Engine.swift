@@ -131,6 +131,11 @@ final class Engine {
             rulesList = RulesListModel(engine: session)
             sectionsChanged?()
             calendarsSettings = CalendarsSettingsModel(engine: session)
+            let adding = CalendarAccountsModel(engine: session)
+            calendarAccounts = adding
+            calendarsSettings?.accounts = adding
+            calendar?.accounts = adding
+            calendar?.present = { [weak self] command in _ = self?.run(command) }
             contactsSettings = ContactsSettingsModel(
                 engine: session,
                 makeBook: {
@@ -828,6 +833,9 @@ final class Engine {
 
     @ObservationIgnored private(set) var contactsSettings: ContactsSettingsModel?
     @ObservationIgnored private(set) var calendarsSettings: CalendarsSettingsModel?
+    @ObservationIgnored private(set) var calendarAccounts: CalendarAccountsModel?
+    /// The calendar account that needs the person, said in the toolbar until it is fixed.
+    private(set) var calendarTrouble: String?
 
     let settingsSection = SettingsSectionRequest()
 
@@ -862,6 +870,11 @@ final class Engine {
     @ObservationIgnored var sectionsChanged: (() -> Void)?
     @ObservationIgnored var syncLabelChanged: (() -> Void)?
     @ObservationIgnored private var calendarWindow: CalendarWindowController?
+
+    func openCalendarsSettings() {
+        settingsSection.ask("calendars")
+        settingsWindow.raise()
+    }
 
     private func calendarWindow(_ open: Bool, _ model: CalendarModel) {
         guard open else {
@@ -1513,6 +1526,17 @@ final class Engine {
         }
         if contactsSettings?.apply(event) == true { return }
         if calendarsSettings?.apply(event) == true { return }
+        if calendarAccounts?.apply(event) == true { return }
+        if case let .focusCalendarTrouble(line) = event {
+            calendarTrouble = line
+            syncLabelChanged?()
+            return
+        }
+        if case .focusAddMailAccount = event {
+            settingsWindow.raise()
+            settingsAccounts.ask(.add)
+            return
+        }
         if rulesList?.apply(event) == true { return }
         if case let .focusPresentWindow(window) = event {
             switch window {
@@ -2037,6 +2061,8 @@ final class Engine {
             settingsWindow.raise()
         // Aim at the row the settings keyboard is on. A missing cursor is a real answer: falling
         // back to the first account would remove somebody's mail on a keystroke aimed at nothing.
+        case Intercepted.addAccount where keyWindow.current == .main && calendar?.shownInMain == true:
+            calendarAccounts?.open(nil, from: .calendar)
         case Intercepted.addAccount:
             settingsWindow.raise()
             settingsAccounts.ask(.add)

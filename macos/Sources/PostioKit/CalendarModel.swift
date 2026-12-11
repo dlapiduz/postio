@@ -26,6 +26,10 @@ public final class CalendarModel {
     public private(set) var sections: [SectionTabFfi]
     public private(set) var quickAdd: QuickAddFfi?
     public private(set) var editor: EventEditorFfi?
+    public var accounts: CalendarAccountsModel?
+    /// A command the app presents a window for (Settings, Add account), which the session alone
+    /// would not answer.
+    public var present: ((String) -> Void)?
 
     @ObservationIgnored private let engine: CalendarEngine
     @ObservationIgnored private var width: Double?
@@ -129,6 +133,7 @@ public final class CalendarModel {
     /// Which of Calendar's key contexts holds the keyboard: the conflict's and the popover's keys
     /// are their own.
     public var keyContext: UiContext {
+        if accounts?.shown(in: .calendar) != nil { return .calendar }
         if screen?.conflict != nil { return .calendarConflict }
         if screen?.popover != nil { return .calendarsPopover }
         return .calendar

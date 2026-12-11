@@ -588,6 +588,10 @@ pub enum UiEvent {
         view: Option<crate::focus_calendar_accounts::AddCalendarAccountFfi>,
     },
     FocusAddMailAccount,
+    /// The toolbar's orange line for a calendar account that needs the person; `None` clears it.
+    FocusCalendarTrouble {
+        line: Option<String>,
+    },
     FocusOpenSettings {
         key: String,
     },
