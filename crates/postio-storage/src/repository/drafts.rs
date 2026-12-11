@@ -352,7 +352,7 @@ impl<'a> DraftRepository<'a> {
             sql::execute(
                 &transaction,
                 "UPDATE messages
-                        SET send_state = 'failed'
+                        SET send_state = 'failed', send_at = NULL
                       WHERE account_id = ?1
                         AND send_state = 'queued'
                         AND id IN (SELECT message_id FROM drafts
@@ -626,22 +626,32 @@ impl<'a> DraftRepository<'a> {
                     id: id.get(),
                 });
             }
-            // Same transaction, so the list row never disagrees with its draft; this moves a
-            // message between the Outbox and Drafts.
-            sql::execute(
+            mirror_state(&transaction, id, state).await
+        })
+        .await
+    }
+
+    /// ADR 0021's first mark as a compare-and-set: `false`, with nothing written, unless the draft
+    /// is still `Queued` under the `Message-ID` the caller built its message from. A cancel, an
+    /// edit or a re-queue that committed first has made that message somebody else's.
+    pub async fn start_sending(
+        &self,
+        id: DraftId,
+        reserved: Option<&RfcMessageId>,
+    ) -> Result<bool> {
+        sql::in_scope(self.connection, |transaction| async move {
+            let claimed = sql::execute(
                 &transaction,
-                "UPDATE messages
-                    SET send_state = ?2,
-                        -- Cleared unless it is still merely waiting: once the
-                        -- drainer has it, or it has failed, the time somebody
-                        -- chose is history rather than a plan.
-                        send_at = CASE WHEN ?2 = 'queued' THEN send_at ELSE NULL END
-                  WHERE id IN (SELECT message_id FROM drafts
-                                WHERE id = ?1 AND message_id IS NOT NULL)",
-                bind![id.get(), state.as_str()],
+                "UPDATE drafts SET state = 'sending'
+                  WHERE id = ?1 AND state = 'queued' AND coalesce(rfc_message_id, '') = ?2",
+                bind![id.get(), reserved.map_or("", RfcMessageId::as_str)],
             )
             .await?;
-            Ok(())
+            if claimed == 0 {
+                return Ok(false);
+            }
+            mirror_state(&transaction, id, DraftState::Sending).await?;
+            Ok(true)
         })
         .await
     }
@@ -819,6 +829,25 @@ async fn list_row(connection: &Connection, draft: &Draft) -> Result<()> {
     // Written here, not on `Message`: send state is a fact about a draft, and every other message
     // would carry `None`.
     set_send_state(connection, id, draft.state).await?;
+    Ok(())
+}
+
+async fn mirror_state(connection: &Connection, id: DraftId, state: DraftState) -> Result<()> {
+    // Same transaction, so the list row never disagrees with its draft; this moves a message
+    // between the Outbox and Drafts.
+    sql::execute(
+        connection,
+        "UPDATE messages
+            SET send_state = ?2,
+                -- Cleared unless it is still merely waiting: once the
+                -- drainer has it, or it has failed, the time somebody
+                -- chose is history rather than a plan.
+                send_at = CASE WHEN ?2 = 'queued' THEN send_at ELSE NULL END
+          WHERE id IN (SELECT message_id FROM drafts
+                        WHERE id = ?1 AND message_id IS NOT NULL)",
+        bind![id.get(), state.as_str()],
+    )
+    .await?;
     Ok(())
 }
 

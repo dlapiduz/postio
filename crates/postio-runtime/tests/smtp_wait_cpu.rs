@@ -9,10 +9,9 @@ use std::time::{Duration, Instant};
 use postio_account::backend::{MockBackend, MockMailbox};
 use postio_account::secret::SecretStore;
 use postio_core::bridge::event_channel;
-use postio_model::operation::{Operation, OperationTarget};
 use postio_runtime::engine::{Engine, EngineParts, NetworkSource, SystemClock};
 use postio_smtp::transport::{SmtpConnector, SmtpStream, TransportError};
-use postio_storage::repository::{DraftRepository, OperationQueueRepository};
+use postio_storage::repository::DraftRepository;
 use postio_storage::seed::seed_small;
 use postio_storage::{BlobStore, test_support};
 use postio_test_support::cpu::{assert_the_clock_can_see_a_burn, cpu_time};
@@ -137,19 +136,10 @@ async fn measure_a_waiting_send(network: NetworkSource) {
         )];
         draft.subject = "Analytical engine".to_owned();
         draft.body.text = Some("Notes on the difference engine.".to_owned());
-        let draft_id = DraftRepository::new(&connection)
-            .save(&mut draft)
+        DraftRepository::new(&connection)
+            .queue_send(&mut draft, jiff::Timestamp::now())
             .await
-            .expect("save the draft");
-        OperationQueueRepository::new(&connection)
-            .enqueue(
-                account.id,
-                OperationTarget::Draft(draft_id),
-                &Operation::Send { draft: draft_id },
-                jiff::Timestamp::now(),
-            )
-            .await
-            .expect("enqueue the send");
+            .expect("queue the send");
     }
 
     // A password the send can authenticate with; without one it fails before the transport.

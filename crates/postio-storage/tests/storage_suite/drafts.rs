@@ -2074,6 +2074,67 @@ async fn a_send_whose_operation_is_gone_stops_claiming_to_be_on_its_way() {
     );
 }
 
+#[tokio::test]
+async fn the_sending_mark_takes_only_the_queued_draft_the_message_was_built_from() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let account = test_support::account(&connection).await;
+    let drafts = DraftRepository::new(&connection);
+    let another = postio_model::RfcMessageId::new("<another@example.com>");
+
+    use DraftState::{Editing, Failed, Queued, Sending, Unconfirmed};
+    for (what, state, built_under_another, taken) in [
+        ("the queued draft it was built from", Queued, false, true),
+        ("queued again under another id", Queued, true, false),
+        ("cancelled, so being edited", Editing, false, false),
+        ("already given up on", Failed, false, false),
+        ("already on the wire", Sending, false, false),
+        ("left unconfirmed", Unconfirmed, false, false),
+    ] {
+        let mut draft = a_draft(account.id);
+        drafts
+            .queue_send(&mut draft, at(1))
+            .await
+            .expect("queue the send");
+        let reserved = draft.rfc_message_id.clone();
+        if state != Queued {
+            drafts.set_state(draft.id, state).await.expect("move it on");
+        }
+        let built_under = if built_under_another {
+            Some(&another)
+        } else {
+            reserved.as_ref()
+        };
+
+        assert_eq!(
+            drafts
+                .start_sending(draft.id, built_under)
+                .await
+                .expect("mark"),
+            taken,
+            "{what}"
+        );
+        assert_eq!(
+            drafts
+                .get(draft.id)
+                .await
+                .expect("get")
+                .expect("still here")
+                .state,
+            if taken { Sending } else { state },
+            "{what}: a refused mark writes nothing"
+        );
+    }
+
+    assert!(
+        !drafts
+            .start_sending(postio_model::DraftId::new(9_999), None)
+            .await
+            .expect("mark"),
+        "a draft discarded under the send is not there to take"
+    );
+}
+
 /// `upsert_batch` refuses the server's copy of a draft this client wrote, so Drafts stays one row
 /// short of `EXISTS`; without a count of what is deliberately absent, sync re-enumerated it every
 /// pass.
