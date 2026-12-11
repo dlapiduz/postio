@@ -7,9 +7,20 @@
 # number. The subject is read before the text, and within one the first entry
 # that matches wins, so a more final status comes first.
 #
+# A phrase that begins with `^` is read only where the subject or the text
+# begins: "Shipped: your lamp", never "what we shipped".
+#
+# strip: a progress strip names every stage and says none of them, so a
+# status is never read from inside one of these runs of words.
+#
 # [number]: each `after` phrase ends with `#`; the number is the run of
 # letters, digits and hyphens after it, `min` to `max` characters long, with
 # at least one digit.
+
+strip = [
+  "shipped out for delivery delivered",
+  "in transit out for delivery delivered",
+]
 
 [[status]]
 name = "cancelled"
@@ -25,12 +36,18 @@ subject = [
   "order canceled",
   "order cancellation",
   "cancellation of your order",
+  "item cancelled",
+  "item canceled",
+  "items cancelled",
+  "items canceled",
 ]
 text = [
   "we have cancelled your order",
   "we have canceled your order",
   "your order has been cancelled",
   "your order has been canceled",
+  "your order was cancelled",
+  "your order was canceled",
 ]
 
 [[status]]
@@ -64,6 +81,7 @@ subject = [
   "delivered your parcel",
   "delivered your package",
   "delivery confirmation",
+  "^ delivered",
 ]
 text = [
   "has been delivered",
@@ -90,6 +108,7 @@ subject = [
   "your package is on its way",
   "shipping confirmation",
   "shipment confirmation",
+  "^ shipped",
 ]
 text = [
   "order has shipped",
@@ -106,6 +125,7 @@ subject = [
   "order received",
   "thanks for your order",
   "thank you for your order",
+  "^ ordered",
 ]
 text = [
   "thanks for your order",

@@ -64,6 +64,7 @@ impl Orders {
             (Part::Text, Words::of(text)),
         ];
         let (status, status_at) = parts.iter().find_map(|(part, words)| {
+            let strip = words.in_a_strip(&self.table.strips, &self.table.number);
             self.table.statuses.iter().find_map(|entry| {
                 let phrases = match part {
                     Part::Subject => &entry.subject,
@@ -71,7 +72,7 @@ impl Orders {
                 };
                 let span = phrases
                     .iter()
-                    .find_map(|phrase| words.find(phrase, &self.table.number))?;
+                    .find_map(|phrase| words.find(phrase, &self.table.number, &strip))?;
                 let status = OrderStatus::from_name(&entry.status)
                     .expect("table::parse accepts only the vocabulary's spellings");
                 Some((status, Found { part: *part, span }))
@@ -192,8 +193,25 @@ impl Words {
             .any(|c| matches!(c, '!' | '?' | ';'))
     }
 
-    fn find(&self, phrase: &[String], number: &table::Number) -> Option<Span> {
-        (0..self.words.len())
+    fn in_a_strip(&self, strips: &[table::Phrase], number: &table::Number) -> Vec<bool> {
+        let mut inside = vec![false; self.words.len()];
+        for strip in strips {
+            for start in 0..self.words.len() {
+                if self.matches(start, strip, number).is_some() {
+                    inside[start..start + strip.len()].fill(true);
+                }
+            }
+        }
+        inside
+    }
+
+    fn find(&self, phrase: &[String], number: &table::Number, strip: &[bool]) -> Option<Span> {
+        let (starts, phrase) = match phrase.split_first() {
+            Some((mark, rest)) if mark == "^" => (0..self.words.len().min(1), rest),
+            _ => (0..self.words.len(), phrase),
+        };
+        starts
+            .filter(|start| !strip[*start])
             .find_map(|start| self.matches(start, phrase, number).map(|(span, _)| span))
     }
 
@@ -378,6 +396,44 @@ mod tests {
     }
 
     #[test]
+    fn a_progress_strip_names_every_stage_and_says_none() {
+        let strip = "Ordered Shipped Out for delivery Delivered\nArriving Monday";
+        let said = format!("Your parcel is out for delivery.\n{strip}");
+        for (subject, text, status) in [
+            ("Shipped 1 item: Lamps", strip, Some(OrderStatus::Shipped)),
+            ("Ordered 2 items: Lamps", strip, Some(OrderStatus::Ordered)),
+            ("Delivered: 1 item", strip, Some(OrderStatus::Delivered)),
+            ("Your parcel from Harbor Goods", strip, None),
+            (
+                "Your parcel",
+                said.as_str(),
+                Some(OrderStatus::OutForDelivery),
+            ),
+            ("What you ordered in May", "", None),
+            (
+                "Item cancelled successfully: Lamps",
+                "",
+                Some(OrderStatus::Cancelled),
+            ),
+            (
+                "About your items",
+                "Your order was canceled.",
+                Some(OrderStatus::Cancelled),
+            ),
+        ] {
+            let mention = read(subject, text);
+            assert_eq!(
+                mention.as_ref().map(|found| found.status),
+                status,
+                "{subject}"
+            );
+            if status.is_some() && text == strip {
+                assert_eq!(mention.unwrap().arrival.as_deref(), Some("Arriving Monday"));
+            }
+        }
+    }
+
+    #[test]
     fn spans_count_characters_not_bytes() {
         let subject = "Commande é à — order confirmation #A1-777";
         let mention = read(subject, "").expect("an order");
@@ -436,6 +492,16 @@ max = 32
                 "no number section",
                 "[[status]]\nname = \"a\"\nstatus = \"shipped\"\nsubject = [\"has shipped\"]\n"
                     .to_owned(),
+            ),
+            (
+                "a start mark after the first word",
+                format!(
+                    "[[status]]\nname = \"a\"\nstatus = \"shipped\"\nsubject = [\"has ^ shipped\"]\n{number}"
+                ),
+            ),
+            (
+                "a number in a strip",
+                format!("strip = [\"shipped # delivered\"]\n{number}"),
             ),
             (
                 "a number phrase without the mark",

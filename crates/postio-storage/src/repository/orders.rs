@@ -20,7 +20,16 @@ const ON_THE_WAY: &str = "SELECT o.id, o.account_id, o.domain, o.number, o.dismi
   WHERE o.dismissed_at IS NULL
     AND o.latest_sent_at > ?3
     AND o.latest_status NOT IN ('cancelled', 'returned')
-    AND (o.latest_status != 'delivered' OR o.latest_sent_at > ?1)
+    AND (o.latest_status NOT IN ('delivered', 'out-for-delivery') OR o.latest_sent_at > ?1)
+    AND (o.latest_status != 'ordered' OR o.latest_arrival IS NOT NULL)
+    AND (o.number IS NOT NULL OR NOT EXISTS (
+            SELECT 1 FROM orders later
+             WHERE later.account_id = o.account_id AND later.domain = o.domain
+               AND later.number IS NULL AND later.latest_sent_at > o.latest_sent_at
+               AND CASE later.latest_status WHEN 'shipped' THEN 1 WHEN 'out-for-delivery' THEN 2
+                        WHEN 'delivered' THEN 3 WHEN 'cancelled' THEN 3 ELSE 0 END
+                 > CASE o.latest_status WHEN 'ordered' THEN 0 WHEN 'shipped' THEN 1
+                        WHEN 'out-for-delivery' THEN 2 ELSE 3 END))
   ORDER BY o.latest_sent_at DESC, o.id DESC LIMIT ?2";
 
 #[derive(Debug)]
@@ -158,9 +167,9 @@ impl<'a> OrderRepository<'a> {
         ON_THE_WAY
     }
 
-    /// Newest first. An order is gone a day after its delivery message was sent, at once when
-    /// cancelled or returned, while dismissed, and 30 days after its latest news; none of them
-    /// touches its mail.
+    /// Newest first, and only what spec 020 D5 keeps on the way: a day after delivery, 30 days
+    /// after its latest news, a bare confirmation or a superseded unnumbered order is gone. None
+    /// of them touches its mail.
     pub async fn on_the_way(&self, now: jiff::Timestamp, limit: u32) -> Result<Vec<Order>> {
         sql::all(
             self.connection,

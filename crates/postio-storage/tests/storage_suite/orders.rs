@@ -79,7 +79,7 @@ fn event(
                 span: 20..26,
             },
         }),
-        arrival: None,
+        arrival: Some("Arriving Monday".to_owned()),
     }
 }
 
@@ -97,6 +97,18 @@ async fn record(
         .await
         .expect("recorded");
     (order, id)
+}
+
+async fn listed(connection: &Connection, now: jiff::Timestamp) -> Vec<OrderId> {
+    let mut ids: Vec<OrderId> = OrderRepository::new(connection)
+        .on_the_way(now, 10)
+        .await
+        .expect("a read")
+        .into_iter()
+        .map(|order| order.id)
+        .collect();
+    ids.sort();
+    ids
 }
 
 #[tokio::test]
@@ -424,27 +436,153 @@ async fn the_spans_an_event_was_read_from_come_back_as_they_went_in() {
 }
 
 #[tokio::test]
-async fn an_order_leaves_a_day_after_delivery() {
+async fn an_order_leaves_a_day_after_it_is_delivered_or_out_for_delivery() {
+    for status in [OrderStatus::Delivered, OrderStatus::OutForDelivery] {
+        let database = test_support::memory().await;
+        let connection = database.connect().await.expect("checkout");
+        let shop = shop(&connection).await;
+        record(
+            &connection,
+            &shop,
+            "harbor.example.test",
+            Some("100482"),
+            status,
+            at(11, 14),
+        )
+        .await;
+        let orders = OrderRepository::new(&connection);
+
+        assert_eq!(orders.on_the_way(at(12, 13), 10).await.unwrap().len(), 1);
+        assert!(
+            orders.on_the_way(at(12, 14), 10).await.unwrap().is_empty(),
+            "{status:?}: a day to the minute is gone"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_confirmation_that_says_nothing_of_arrival_is_a_receipt_and_not_on_the_way() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
     let shop = shop(&connection).await;
-    record(
+    let orders = OrderRepository::new(&connection);
+    let mut expected = Vec::new();
+    for (number, arrival, then_ships, shown) in [
+        ("100001", None, false, false),
+        ("100002", Some("Arriving Monday"), false, true),
+        ("100003", None, true, true),
+    ] {
+        let id = message(&connection, &shop, at(8, 9), None).await;
+        let confirmed = OrderEvent {
+            arrival: arrival.map(str::to_owned),
+            ..event(
+                &shop,
+                id,
+                "harbor.example.test",
+                Some(number),
+                OrderStatus::Ordered,
+                at(8, 9),
+            )
+        };
+        let order = orders.record(&confirmed).await.expect("recorded");
+        if then_ships {
+            let id = message(&connection, &shop, at(8, 10), None).await;
+            let shipped = OrderEvent {
+                arrival: None,
+                ..event(
+                    &shop,
+                    id,
+                    "harbor.example.test",
+                    Some(number),
+                    OrderStatus::Shipped,
+                    at(8, 10),
+                )
+            };
+            orders.record(&shipped).await.expect("recorded");
+        }
+        if shown {
+            expected.push(order);
+        }
+    }
+
+    assert_eq!(listed(&connection, at(8, 12)).await, expected);
+}
+
+#[tokio::test]
+async fn a_sender_s_later_unnumbered_notice_closes_its_earlier_unnumbered_order() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let shop = shop(&connection).await;
+    let harbor = "harbor.example.test";
+    let (shipped, _) = record(
         &connection,
         &shop,
-        "harbor.example.test",
+        harbor,
+        None,
+        OrderStatus::Shipped,
+        at(8, 9),
+    )
+    .await;
+    let (numbered, _) = record(
+        &connection,
+        &shop,
+        harbor,
         Some("100482"),
-        OrderStatus::Delivered,
-        at(11, 14),
+        OrderStatus::Shipped,
+        at(8, 9),
+    )
+    .await;
+    let (elsewhere, _) = record(
+        &connection,
+        &shop,
+        "lamps.example.test",
+        None,
+        OrderStatus::Shipped,
+        at(8, 9),
     )
     .await;
     let orders = OrderRepository::new(&connection);
 
-    assert_eq!(orders.on_the_way(at(11, 20), 10).await.unwrap().len(), 1);
-    assert_eq!(orders.on_the_way(at(12, 13), 10).await.unwrap().len(), 1);
-    assert!(
-        orders.on_the_way(at(12, 14), 10).await.unwrap().is_empty(),
-        "a day to the minute is gone"
+    let (again, _) = record(
+        &connection,
+        &shop,
+        harbor,
+        None,
+        OrderStatus::Shipped,
+        at(9, 9),
+    )
+    .await;
+    let (returning, _) = record(
+        &connection,
+        &shop,
+        harbor,
+        None,
+        OrderStatus::Returned,
+        at(9, 9),
+    )
+    .await;
+    assert_eq!(
+        listed(&connection, at(9, 10)).await,
+        [shipped, numbered, elsewhere, again],
+        "a notice no further along, or of a return, closes nothing"
     );
+    let _ = returning;
+
+    let (delivered, _) = record(
+        &connection,
+        &shop,
+        harbor,
+        None,
+        OrderStatus::Delivered,
+        at(9, 12),
+    )
+    .await;
+    assert_eq!(
+        listed(&connection, at(9, 13)).await,
+        [numbered, elsewhere, delivered],
+        "the sender's delivery closes what it had shipped without a number"
+    );
+    assert_eq!(orders.events(shipped).await.unwrap().len(), 1);
 }
 
 #[tokio::test]
