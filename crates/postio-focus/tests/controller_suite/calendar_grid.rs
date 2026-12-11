@@ -580,6 +580,55 @@ fn editor_of(effects: &[Effect]) -> Option<postio_ui::calendar::editor::EditorVi
         .flatten()
 }
 
+#[test]
+fn a_related_mail_row_of_day_s_panel_opens_that_mail_and_nothing_else_does() {
+    use postio_model::ids::MessageId;
+    let mut focus = gtk();
+    let asked = run(&mut focus, CommandId::CalendarDay);
+    let [(ticket, Request::EventDetail { stamp, .. }), ..] = asks(&asked)
+        .into_iter()
+        .filter(|(_, request)| matches!(request, Request::EventDetail { .. }))
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("Day reads the ringed event for its panel: {asked:?}");
+    };
+    let mut detail = detail_as(postio_model::calendar::EventRole::Alone);
+    detail.related = vec![postio_model::calendar::RelatedMail {
+        message: MessageId::new(41),
+        subject: "Agenda for our 1:1".to_owned(),
+        from: "Ada Moreno".to_owned(),
+        at: local(9, 27, 16, 0),
+    }];
+    let shown = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::EventDetail {
+                stamp,
+                answer: Ok(Some(Box::new(detail))),
+            },
+        ),
+        &NoRows,
+    );
+    assert!(
+        drawn(&shown)
+            .and_then(|screen| screen.detail)
+            .is_some_and(|panel| panel.related.len() == 1)
+    );
+
+    let stray = focus.handle_on(Input::CalendarOpenMail(MessageId::new(7)), &NoRows);
+    assert!(asks(&stray).is_empty(), "not a row of this panel");
+    assert_eq!(focus.section(), Section::Calendar);
+
+    let opened = focus.handle_on(Input::CalendarOpenMail(MessageId::new(41)), &NoRows);
+    assert!(
+        asks(&opened).iter().any(
+            |(_, request)| matches!(request, Request::FindMessage(id) if *id == MessageId::new(41))
+        ),
+        "{opened:?}"
+    );
+    assert_eq!(focus.section(), Section::Mail, "the mail opens in Mail");
+}
+
 fn organises() -> postio_model::calendar::EventRole {
     postio_model::calendar::EventRole::Organiser { guests: 6 }
 }

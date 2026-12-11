@@ -117,7 +117,13 @@ pub fn fill_banner(slot: &gtk::Box, panel: Option<&DetailPanel>) {
     }
 }
 
-pub fn fill_panel(head: &gtk::Box, body: &gtk::Box, panel: Option<&DetailPanel>, act: &Act) {
+pub fn fill_panel(
+    head: &gtk::Box,
+    body: &gtk::Box,
+    panel: Option<&DetailPanel>,
+    act: &Act,
+    open_mail: &(impl Fn(postio_model::ids::MessageId) + Clone + 'static),
+) {
     clear(head);
     clear(body);
     let Some(panel) = panel else {
@@ -159,7 +165,15 @@ pub fn fill_panel(head: &gtk::Box, body: &gtk::Box, panel: Option<&DetailPanel>,
     if let Some(related) = &panel.related_heading {
         body.append(&heading(related));
         for row in &panel.related {
-            body.append(&mail(row));
+            let shown = mail(row);
+            let (open, message) = (open_mail.clone(), row.message);
+            let click = gtk::GestureClick::new();
+            click.connect_released(move |_, _, _, _| open(message));
+            shown.add_controller(click);
+            shown.set_cursor_from_name(Some("pointer"));
+            shown.set_accessible_role(gtk::AccessibleRole::Button);
+            shown.update_property(&[gtk::accessible::Property::Label(&row.subject)]);
+            body.append(&shown);
         }
     }
     head.update_property(&[gtk::accessible::Property::Label(&format!(

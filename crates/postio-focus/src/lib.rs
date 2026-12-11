@@ -306,6 +306,8 @@ pub enum Input {
     CalendarWidth(f32),
     CalendarPick(String),
     CalendarPickDay(i32),
+    /// A related-mail row of Day's panel was chosen.
+    CalendarOpenMail(postio_model::ids::MessageId),
     ConflictPick(usize, postio_model::calendar::ConflictSide),
     WindowFocused(Window),
     QuickAddTyped(String),

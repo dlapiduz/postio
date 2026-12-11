@@ -519,6 +519,26 @@ impl FocusController {
         self.grid_moved()
     }
 
+    /// Only a row the panel shows: the mail the ringed event came by, or one of its related.
+    pub(crate) fn grid_open_mail(&mut self, message: postio_model::ids::MessageId) -> Vec<Step> {
+        let shown = self.grid_shown()
+            && self
+                .grids
+                .state
+                .as_ref()
+                .and_then(Grid::detail_of_ring)
+                .is_some_and(|detail| {
+                    detail.invitation == Some(message)
+                        || detail.related.iter().any(|mail| mail.message == message)
+                });
+        if !shown {
+            return Vec::new();
+        }
+        let mut steps = self.close_calendar();
+        steps.push(Step::Ask(Request::FindMessage(message)));
+        steps
+    }
+
     fn grid_moved(&mut self) -> Vec<Step> {
         let mut steps = self.grid_read(false);
         steps.extend(self.draw_grid());

@@ -655,6 +655,10 @@ impl FocusController {
                 let steps = self.grid_pick_day(day);
                 self.effects(steps)
             }
+            Input::CalendarOpenMail(message) => {
+                let steps = self.grid_open_mail(message);
+                self.effects(steps)
+            }
             Input::ConflictPick(row, side) => {
                 let steps = self.conflict_pick(row, side);
                 self.effects(steps)

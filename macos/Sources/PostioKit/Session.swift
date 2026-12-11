@@ -309,6 +309,8 @@ public final class PostioSession {
 
     public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
 
+    public func focusCalendarOpenMail(_ message: Int64) { inner.focusCalendarOpenMail(message: message) }
+
     public func focusConflictPick(_ row: UInt32, _ side: ConflictSideFfi) {
         inner.focusConflictPick(row: row, side: side)
     }
