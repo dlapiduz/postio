@@ -36,13 +36,26 @@ public struct CalendarScreen: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Calendar, \(screen.title)")
             .overlay {
-                if model.editor != nil || model.quickAdd != nil {
+                if model.editor != nil || model.quickAdd != nil || screen.conflict != nil {
                     CardBackdrop { model.run("back") }
+                } else if screen.popover != nil || screen.invitation != nil {
+                    Color.clear.contentShape(Rectangle()).onTapGesture { model.run("back") }
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if let popover = screen.popover {
+                    CalendarsPopoverCard(popover: popover, setShown: model.setShown, run: model.run)
+                        .padding(.top, CalendarScreen.barHeight - 4)
+                        .padding(.trailing, 12)
                 }
             }
             .overlay(alignment: .top) {
                 if let editor = model.editor {
                     EventEditorCardView(model: model, view: editor)
+                        .padding(.top, 40)
+                } else if let conflict = screen.conflict {
+                    CalendarConflictCard(table: conflict, pick: model.conflictPick, run: model.run)
                         .padding(.top, 40)
                 } else if let quickAdd = model.quickAdd {
                     QuickAddCardView(model: model, view: quickAdd)
@@ -110,6 +123,23 @@ struct CalendarBar: View {
             }
             .padding(2)
             .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary))
+            if let calendars = screen.calendars {
+                Button { run(screen.calendarsCommand) } label: {
+                    HStack(spacing: 6) {
+                        Text(calendars).font(.system(size: 12.5, weight: .medium))
+                        if let cap = KeyCapSpelling.cap(screen.calendarsKey) { KeyCap(cap) }
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 24)
+                    .background(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator, lineWidth: 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(calendars)
+            }
         }
         .padding(.horizontal, 16)
         .frame(height: CalendarScreen.barHeight)
@@ -146,9 +176,16 @@ struct CalendarTimeGrid: View {
             }
             if screen.panelWidth > 0 {
                 Divider()
-                Color(nsColor: .windowBackgroundColor)
-                    .frame(width: CGFloat(screen.panelWidth))
-                    .accessibilityHidden(true)
+                Group {
+                    if let detail = screen.detail {
+                        CalendarDetailPanel(detail: detail, run: model.run)
+                    } else {
+                        Color.clear.accessibilityHidden(true)
+                    }
+                }
+                .frame(width: CGFloat(screen.panelWidth))
+                .frame(maxHeight: .infinity)
+                .background(Color(nsColor: .windowBackgroundColor))
             }
         }
         .overlay {
@@ -233,6 +270,7 @@ struct CalendarTimeGrid: View {
                         .offset(x: CGFloat(column.x))
                     }
                     nowLine
+                    invitation
                 }
                 .background(alignment: .topLeading) {
                     VStack(spacing: 0) {
@@ -251,6 +289,20 @@ struct CalendarTimeGrid: View {
             .onAppear { scroll(reader) }
             .onChange(of: screen.scrollMinute) { _, _ in scroll(reader) }
             .onChange(of: screen.view) { _, _ in scroll(reader) }
+        }
+    }
+
+    /// Beside its hatched card: to the right while there is room, else to the left.
+    @ViewBuilder private var invitation: some View {
+        if let invitation = screen.invitation,
+           let column = screen.columns.first(where: { $0.cards.contains { $0.id == invitation.event } }),
+           let card = column.cards.first(where: { $0.id == invitation.event })
+        {
+            let left = CGFloat(column.x + card.x)
+            let right = left + CGFloat(card.w)
+            let end = CGFloat((screen.columns.last?.x ?? 0) + (screen.columns.last?.w ?? 0))
+            CalendarInvitationCard(invitation: invitation, run: model.run)
+                .offset(x: right + 388 <= end ? right + 8 : max(left - 388, gutter), y: CGFloat(card.y))
         }
     }
 

@@ -30,6 +30,10 @@ struct CalendarModelTests {
         func focusEventEditorScope(_ scope: EditScopeFfi) { editorScopes.append(scope) }
         func focusEventEditorTellGuests(_ on: Bool) { editorGuests.append(on) }
         func focusEventEditorNextOffer() { editorNextOfferCount += 1 }
+        var conflictPicks: [(row: UInt32, side: ConflictSideFfi)] = []
+        var shownSet: [(calendar: Int64, shown: Bool)] = []
+        func focusConflictPick(_ row: UInt32, _ side: ConflictSideFfi) { conflictPicks.append((row, side)) }
+        func focusCalendarSetShown(_ calendar: Int64, _ shown: Bool) { shownSet.append((calendar, shown)) }
         func focusSections() -> [SectionTabFfi] {
             asked += 1
             return [
@@ -75,6 +79,49 @@ struct CalendarModelTests {
             month: nil, dayPopover: nil,
             footer: [FocusHintFfi(key: "h/l", label: "day"), FocusHintFfi(key: "1–4", label: "view")],
             summary: "This week: 2h 45m meetings", empty: nil, loaded: true)
+    }
+
+    nonisolated static func conflict() -> ConflictTableFfi {
+        ConflictTableFfi(
+            title: "Lunch with Ana changed in two places", line: "Pick a side for each field that differs.",
+            mineHeading: "On this computer", theirsHeading: "Work",
+            rows: [
+                ConflictRowFfi(
+                    label: "Time", mine: "12:30", theirs: "13:00", differs: true, chosen: .mine, here: true)
+            ],
+            foot: "", buttons: [FocusHintFfi(key: "Return", label: "save the mix", command: "save_mix")],
+            keys: [])
+    }
+
+    @Test func aClickInTheConflictOrThePopoverGoesDownOnlyWhileItIsShown() {
+        let engine = Engine()
+        let model = CalendarModel(engine: engine)
+        var screen = Self.screen()
+        #expect(model.apply(.focusCalendar(screen: screen)))
+        #expect(model.keyContext == .calendar)
+        model.conflictPick(0, .theirs)
+        model.setShown(3, false)
+        #expect(engine.conflictPicks.isEmpty && engine.shownSet.isEmpty, "nothing is shown to click")
+
+        screen.popover = CalendarsPopoverFfi(
+            title: "Calendars 1 of 1",
+            groups: [
+                CalendarsGroupFfi(
+                    heading: "On this computer",
+                    rows: [CalendarsRowFfi(id: 3, key: "1", name: "On this computer", colour: "", shown: true, note: "")])
+            ],
+            keys: [])
+        #expect(model.apply(.focusCalendar(screen: screen)))
+        #expect(model.keyContext == .calendarsPopover, "the digits are the popover's while it is open")
+        model.setShown(3, false)
+        #expect(engine.shownSet.map(\.calendar) == [3] && engine.shownSet.map(\.shown) == [false])
+
+        screen.popover = nil
+        screen.conflict = Self.conflict()
+        #expect(model.apply(.focusCalendar(screen: screen)))
+        #expect(model.keyContext == .calendarConflict, "h, l, 1 and 2 are the conflict's")
+        model.conflictPick(0, .theirs)
+        #expect(engine.conflictPicks.map(\.row) == [0] && engine.conflictPicks.map(\.side) == [.theirs])
     }
 
     @Test func theScreenOpensRedrawsAndClosesOnTheControllersWord() {

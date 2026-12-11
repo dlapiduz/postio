@@ -11,6 +11,8 @@ public protocol CalendarEngine: AnyObject {
     func focusEventEditorScope(_ scope: EditScopeFfi)
     func focusEventEditorTellGuests(_ on: Bool)
     func focusEventEditorNextOffer()
+    func focusConflictPick(_ row: UInt32, _ side: ConflictSideFfi)
+    func focusCalendarSetShown(_ calendar: Int64, _ shown: Bool)
     func focusSections() -> [SectionTabFfi]
     func invoke(_ id: String)
 }
@@ -112,6 +114,24 @@ public final class CalendarModel {
     public func editorNextOffer() {
         guard editor != nil else { return }
         engine.focusEventEditorNextOffer()
+    }
+
+    public func conflictPick(_ row: UInt32, _ side: ConflictSideFfi) {
+        guard screen?.conflict != nil else { return }
+        engine.focusConflictPick(row, side)
+    }
+
+    public func setShown(_ calendar: Int64, _ shown: Bool) {
+        guard screen?.popover != nil else { return }
+        engine.focusCalendarSetShown(calendar, shown)
+    }
+
+    /// Which of Calendar's key contexts holds the keyboard: the conflict's and the popover's keys
+    /// are their own.
+    public var keyContext: UiContext {
+        if screen?.conflict != nil { return .calendarConflict }
+        if screen?.popover != nil { return .calendarsPopover }
+        return .calendar
     }
 
     public func run(_ command: String) {

@@ -398,7 +398,7 @@ final class Engine {
 
     var mainContext: UiContext {
         if commandBar?.isOpen == true { return .search }
-        if calendar?.shownInMain == true { return .calendar }
+        if let calendar, calendar.shownInMain { return calendar.keyContext }
         if results?.isOpen == true { return .results }
         if contactPopover?.isOpen == true { return .contactPopover }
         if contactsView?.isOpen == true { return .contacts }
@@ -1533,6 +1533,12 @@ final class Engine {
         if today?.apply(event) == true { return }
         if case let .focusPassage(message, quote) = event {
             messageWindow?.showPassage(quote, in: message)
+            return
+        }
+        if case let .focusOpenInBrowser(link) = event {
+            // POSTIO-CONSENT: runs only when the person asked to join this event's call
+            // (`join_call`), one link at a time; nothing opens on draw or on arrival.
+            if let url = URL(string: link), url.scheme == "https" { NSWorkspace.shared.open(url) }
             return
         }
         let calendarShown = calendar?.shownInMain

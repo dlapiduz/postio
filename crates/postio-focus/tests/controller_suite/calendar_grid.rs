@@ -274,6 +274,29 @@ fn return_on_an_event_opens_day_on_it_and_escape_goes_back() {
 }
 
 #[test]
+fn every_command_of_calendar_s_own_contexts_is_answered_by_the_controller_on_the_mac() {
+    use postio_core::{ActionId, Context, registry};
+    let (focus, _) = opened();
+    let own = [
+        Context::Calendar.as_set().with(Context::CalendarWindow),
+        Context::CalendarsPopover.as_set(),
+        Context::CalendarConflict.as_set(),
+    ];
+    let unanswered: Vec<String> = registry::all()
+        .filter(|spec| own.contains(&spec.contexts))
+        .filter(|spec| registry::offered_on(ActionId::Builtin(spec.id), Platform::Apple))
+        .filter(|spec| spec.id != CommandId::PopIn)
+        .filter(|spec| !focus.answers(spec.id))
+        .map(|spec| spec.id.to_string())
+        .collect();
+    assert_eq!(
+        unanswered,
+        Vec::<String>::new(),
+        "the Mac asks `answers` before it hands a key to the controller: these keys do nothing"
+    );
+}
+
+#[test]
 fn month_s_cursor_is_a_day_that_j_moves_a_week() {
     let (mut focus, _) = opened();
     let asked = focus.handle_on(Input::Command(CommandId::CalendarMonth), &NoRows);
