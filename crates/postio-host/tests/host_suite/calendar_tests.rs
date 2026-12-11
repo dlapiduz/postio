@@ -1478,3 +1478,28 @@ fn an_event_moves_whole_to_another_calendar_and_undo_brings_it_back() {
     let reason = refused(&world, &client, &events, moved(&offsite, edit));
     assert_eq!(reason, "An event with guests stays on its calendar");
 }
+
+#[test]
+fn work_hours_are_nine_to_six_until_set_and_kept_once_they_are() {
+    let world = World::new();
+    let (client, _events) = world.frontend(ClientKind::Focus);
+    let read = || world.rt.block_on(client.work_hours()).expect("a read");
+
+    assert_eq!(read(), (9, 18));
+    assert_eq!(
+        world
+            .rt
+            .block_on(client.set_work_hours(7, 15))
+            .expect("a write"),
+        (7, 15)
+    );
+    assert_eq!(read(), (7, 15));
+    assert_eq!(
+        world
+            .rt
+            .block_on(client.set_work_hours(18, 9))
+            .expect("an answer"),
+        (7, 15),
+        "hours that end before they start are not kept"
+    );
+}

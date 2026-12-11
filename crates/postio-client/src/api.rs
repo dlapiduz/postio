@@ -343,6 +343,10 @@ impl Client {
 
     rpc_read!(turn_on_calendars(asked: postio_model::calendar::TurnOn) -> Result<usize, postio_model::calendar::TurnOnRefusal> => (Req::TurnOnCalendars(asked), "turning on an account's calendars", Resp::TurnedOn));
 
+    rpc_read!(work_hours() -> (i8, i8) => (Req::WorkHours, "the work hours", Resp::WorkHours));
+
+    rpc_read!(set_work_hours(from: i8, to: i8) -> (i8, i8) => (Req::SetWorkHours { from, to }, "setting the work hours", Resp::WorkHours));
+
     rpc_read!(set_calendar_default(calendar: postio_model::ids::CalendarId, default_for: Option<postio_model::calendar::CalendarDefault>) -> Vec<postio_model::calendar::Calendar> => (Req::SetCalendarDefault { calendar, default_for, }, "choosing a default calendar", Resp::Calendars));
 
     rpc_read!(occurrences_in(from: jiff::Timestamp, to: jiff::Timestamp) -> Vec<postio_model::calendar::RangeOccurrence> => (Req::OccurrencesIn { from, to }, "what falls in a range", Resp::OccurrencesIn));

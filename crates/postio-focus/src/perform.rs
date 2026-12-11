@@ -708,6 +708,15 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
             },
         },
+        Request::WorkHours => {
+            Reply::WorkHours(client.work_hours().await.map_err(|error| error.to_string()))
+        }
+        Request::SetWorkHours { from, to } => Reply::WorkHours(
+            client
+                .set_work_hours(from, to)
+                .await
+                .map_err(|error| error.to_string()),
+        ),
         Request::CalendarSync { stamp } => Reply::CalendarSync {
             stamp,
             answer: client

@@ -519,7 +519,8 @@ first; T062, T071's dialog and T090 keep their lines above.
 - [x] T100 [US1] Mac: events among the search results (`results_events`, D9)
   - Built: the capability that asks the words of the events (`caps.calendar`) is on for the Mac, so the bar counts events, a search from Calendar lands on Events, and the results have the tab; `focus_search_event` and `EventsListView` draw it. `results_events` was in no list the controller answers from, so its key did nothing there even once offered.
 - [ ] T101 [US2] A guest's own changes (T060's leftover): reminders and `events.private_note`, kept in Postio and never sent, on `mod+e` for a guest (screen 10)
-- [ ] T102 [US8] `calendar.work_hours` as a setting (T064's leftover): 9 to 18 is written into `quick_add.rs` and `slots.rs`
+- [x] T102 [US8] `calendar.work_hours` as a setting (T064's leftover): 9 to 18 is written into `quick_add.rs` and `slots.rs`
+  - Built: a row in the store's settings, 9 to 18 until set, read with the calendars and typed in Settings ▸ Calendars on GTK and the Mac (`9-18`, `8 to 17`); the terminal shows it. It moves which calendar a new event is offered, what the default's note says and where Reschedule looks for a free time. GTK takes the field on Return; its pane has no case of its own here.
 - [ ] T103 [P] `storyboards/calendar/pop-out.toml` on `mod+2` and `mod+1` (T056's leftover)
 
 Still held, and why: T058 needs a test iCloud account; Phase 14 (Google)

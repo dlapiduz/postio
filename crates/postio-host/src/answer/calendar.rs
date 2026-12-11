@@ -99,6 +99,16 @@ impl Inner {
                 self.calendars.sync_now();
                 self.calendar_sync().await
             }
+            Req::WorkHours => match calendar::work_hours(&self.wiring.database).await {
+                Ok(hours) => Resp::WorkHours(hours),
+                Err(error) => Resp::Failed(error),
+            },
+            Req::SetWorkHours { from, to } => {
+                match calendar::set_work_hours(&self.wiring.database, (from, to)).await {
+                    Ok(hours) => Resp::WorkHours(hours),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
             Req::SetCalendarDefault {
                 calendar,
                 default_for,

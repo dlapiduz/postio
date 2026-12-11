@@ -63,6 +63,7 @@ postio-tui Input::CalendarOpenMail # the terminal has no Day panel and no pointe
 postio-tui Input::CalendarPick # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Input::CalendarPickDay # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Input::CalendarReminderSet # the terminal's Calendars pane reads; showing and defaults are set in the window (specs/017 T036)
+postio-tui Input::CalendarWorkHoursSet # the terminal's Calendars pane reads; work hours are set in the window (specs/017 T102)
 postio-tui Input::CalendarShownSet # the terminal's Calendars pane reads; showing and defaults are set in the window (specs/017 T036)
 postio-tui Input::CalendarWidth # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Input::CalendarsTurnOff # the terminal has no Calendars pane (specs/017 T036)

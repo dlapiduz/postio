@@ -609,6 +609,10 @@ impl crate::window::FocusWindow {
                             })
                         }
                     }),
+                    work_hours: Rc::new({
+                        let feed = feed.clone();
+                        move |typed| feed(postio_focus::Input::CalendarWorkHoursSet(typed))
+                    }),
                 });
             if let Some(path) = self.config_path() {
                 settings.panel().load(&path);

@@ -321,6 +321,11 @@ pub enum Request {
         calendar: postio_model::ids::CalendarId,
         minutes: Option<u32>,
     },
+    WorkHours,
+    SetWorkHours {
+        from: i8,
+        to: i8,
+    },
     SnoozeReminder {
         event: postio_model::ids::EventId,
         starts: jiff::Timestamp,
@@ -685,6 +690,7 @@ pub enum Reply {
         stamp: u64,
         answer: Result<Vec<postio_ui::calendar::quick_add::Invited>, String>,
     },
+    WorkHours(Result<(i8, i8), String>),
     Calendars {
         stamp: u64,
         answer: Result<

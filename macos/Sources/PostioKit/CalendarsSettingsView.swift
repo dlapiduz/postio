@@ -6,12 +6,37 @@ public struct CalendarsSettingsView: View {
     let onUpdatePassword: (Int64) -> Void
 
     @State private var revealed: Set<Int> = []
+    @State private var hoursTyped = ""
+    @FocusState private var hoursFocused: Bool
 
     /// `onUpdatePassword` hands the account id up rather than duplicating Settings ▸ Accounts' own
     /// credential flow.
     public init(model: CalendarsSettingsModel, onUpdatePassword: @escaping (Int64) -> Void) {
         self.model = model
         self.onUpdatePassword = onUpdatePassword
+    }
+
+    private func workHours(_ row: WorkHoursRowFfi) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(row.label).font(.system(size: 13, weight: .medium))
+                TextField(row.placeholder, text: $hoursTyped)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 90)
+                    .focused($hoursFocused)
+                    .onSubmit { model.setWorkHours(hoursTyped) }
+                    .accessibilityLabel(row.label)
+            }
+            Text(row.error ?? row.note).font(.system(size: 11.5))
+                .foregroundStyle(row.error == nil ? Color.secondary : Color.red)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear { hoursTyped = row.text }
+        .onChange(of: row.text) { _, text in hoursTyped = text }
+        // Leaving the field is saying it, as Return is: nothing typed is dropped unread.
+        .onChange(of: hoursFocused) { _, focused in
+            if !focused, hoursTyped != row.text { model.setWorkHours(hoursTyped) }
+        }
     }
 
     public var body: some View {
@@ -65,6 +90,7 @@ public struct CalendarsSettingsView: View {
                             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
                         }
                     }
+                    workHours(view.workHours)
                     Text(view.footer).font(.system(size: 11.5)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(calendarsRemindersNote()).font(.system(size: 11.5)).foregroundStyle(.secondary)
