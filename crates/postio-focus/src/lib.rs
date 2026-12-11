@@ -309,6 +309,11 @@ pub enum Input {
     ConflictPick(usize, postio_model::calendar::ConflictSide),
     WindowFocused(Window),
     QuickAddTyped(String),
+    /// A double click on empty time: quick add, starting at that day and minute of the day.
+    QuickAddAt {
+        day: i32,
+        minute: u16,
+    },
     QuickAddNextCalendar,
     EventEditorTyped {
         field: postio_ui::calendar::editor::EditorField,

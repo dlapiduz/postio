@@ -125,3 +125,20 @@ fn new_is_an_event_in_calendar_and_a_message_in_mail() {
         assert_eq!((new.id.as_str(), new.title.as_str()), (id, title));
     }
 }
+
+#[test]
+fn a_command_is_called_what_its_surface_calls_it() {
+    use postio_ffi::UiContext;
+    for (id, context, title) in [
+        ("delete", UiContext::Calendar, Some("Delete event")),
+        ("open_message", UiContext::Calendar, Some("Open event")),
+        ("delete", UiContext::List, Some("Delete")),
+        ("no_such_command", UiContext::List, None),
+    ] {
+        assert_eq!(
+            postio_ffi::command_title(id.to_owned(), context).as_deref(),
+            title,
+            "{id}"
+        );
+    }
+}

@@ -5,12 +5,15 @@ public protocol CalendarEngine: AnyObject {
     func focusCalendarWidth(_ width: Double)
     func focusCalendarPick(_ id: String)
     func focusCalendarPickDay(_ day: Int32)
+    func focusQuickAddAt(_ day: Int32, _ minute: UInt16)
     func focusQuickAddTyped(_ text: String)
     func focusQuickAddNextCalendar()
     func focusEventEditorTyped(_ field: EditorFieldFfi, _ text: String)
     func focusEventEditorScope(_ scope: EditScopeFfi)
     func focusEventEditorTellGuests(_ on: Bool)
     func focusEventEditorNextOffer()
+    func focusConflictPick(_ row: UInt32, _ side: ConflictSideFfi)
+    func focusCalendarSetShown(_ calendar: Int64, _ shown: Bool)
     func focusSections() -> [SectionTabFfi]
     func invoke(_ id: String)
 }
@@ -24,6 +27,10 @@ public final class CalendarModel {
     public private(set) var sections: [SectionTabFfi]
     public private(set) var quickAdd: QuickAddFfi?
     public private(set) var editor: EventEditorFfi?
+    public var accounts: CalendarAccountsModel?
+    /// A command the app presents a window for (Settings, Add account), which the session alone
+    /// would not answer.
+    public var present: ((String) -> Void)?
 
     @ObservationIgnored private let engine: CalendarEngine
     @ObservationIgnored private var width: Double?
@@ -84,6 +91,34 @@ public final class CalendarModel {
         engine.focusCalendarPickDay(day)
     }
 
+    /// A click on a Month day: its popover, as `Return` on it.
+    public func open(day: Int32) {
+        guard screen != nil else { return }
+        engine.focusCalendarPickDay(day)
+        engine.invoke("open_message")
+    }
+
+    /// A click on a line of the day's popover: Day, with that event under the cursor.
+    public func open(line id: String) {
+        guard screen?.dayPopover != nil else { return }
+        engine.invoke("open_message")
+        engine.focusCalendarPick(id)
+    }
+
+    /// A verb chosen from an event's menu acts on that event, wherever the cursor was.
+    public func run(_ command: String, on id: String) {
+        guard screen != nil else { return }
+        engine.focusCalendarPick(id)
+        engine.invoke(command)
+    }
+
+    /// A double click on empty time: the half hour it fell in.
+    public func quickAdd(day: Int32, y: Double) {
+        guard let screen, quickAdd == nil, editor == nil, screen.hourHeight > 0 else { return }
+        let minute = Int(max(y, 0) / Double(screen.hourHeight) * 60) / 30 * 30
+        engine.focusQuickAddAt(day, UInt16(min(minute, 23 * 60 + 30)))
+    }
+
     public func quickAddTyped(_ text: String) {
         guard quickAdd != nil else { return }
         engine.focusQuickAddTyped(text)
@@ -112,6 +147,25 @@ public final class CalendarModel {
     public func editorNextOffer() {
         guard editor != nil else { return }
         engine.focusEventEditorNextOffer()
+    }
+
+    public func conflictPick(_ row: UInt32, _ side: ConflictSideFfi) {
+        guard screen?.conflict != nil else { return }
+        engine.focusConflictPick(row, side)
+    }
+
+    public func setShown(_ calendar: Int64, _ shown: Bool) {
+        guard screen?.popover != nil else { return }
+        engine.focusCalendarSetShown(calendar, shown)
+    }
+
+    /// Which of Calendar's key contexts holds the keyboard: the conflict's and the popover's keys
+    /// are their own.
+    public var keyContext: UiContext {
+        if accounts?.shown(in: .calendar) != nil { return .calendar }
+        if screen?.conflict != nil { return .calendarConflict }
+        if screen?.popover != nil { return .calendarsPopover }
+        return .calendar
     }
 
     public func run(_ command: String) {

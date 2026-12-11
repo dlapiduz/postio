@@ -392,9 +392,11 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         }
         engine.syncLabelChanged = { [weak self] in
             guard let self else { return }
-            self.syncText.show(self.engine.states.syncLabel)
+            self.syncText.show(self.engine.states.syncLabel, trouble: self.engine.calendarTrouble)
         }
-        syncText.show(engine.states.syncLabel)
+        syncText.show(engine.states.syncLabel, trouble: engine.calendarTrouble)
+        syncText.field.addGestureRecognizer(
+            NSClickGestureRecognizer(target: self, action: #selector(openTrouble)))
         layoutSearch()
         NotificationCenter.default.addObserver(
             forName: NSWindow.didResizeNotification, object: window, queue: .main
@@ -532,6 +534,11 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         default:
             return nil
         }
+    }
+
+    @objc private func openTrouble() {
+        guard engine.calendarTrouble != nil else { return }
+        engine.openCalendarsSettings()
     }
 
     @objc private func compose() {

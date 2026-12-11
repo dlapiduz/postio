@@ -154,6 +154,12 @@ impl Session {
             .input(postio_focus::Input::EventEditorNextOffer);
     }
 
+    /// A double click on empty time in a day's column.
+    pub fn focus_quick_add_at(&self, day: i32, minute: u16) {
+        self.focus_driver()
+            .input(postio_focus::Input::QuickAddAt { day, minute });
+    }
+
     pub fn focus_quick_add_typed(&self, text: String) {
         self.focus_driver()
             .input(postio_focus::Input::QuickAddTyped(text));

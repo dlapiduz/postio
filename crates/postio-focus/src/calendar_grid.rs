@@ -406,7 +406,7 @@ impl FocusController {
         })
     }
 
-    fn grid_shown(&self) -> bool {
+    pub(crate) fn grid_shown(&self) -> bool {
         self.policy.caps.calendar_grids && self.calendar.is_some() && self.grids.state.is_some()
     }
 
