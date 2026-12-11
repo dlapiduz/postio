@@ -258,6 +258,29 @@ struct CalendarModelTests {
             error: nil, keys: [], suggestions: suggestions)
     }
 
+    @Test func whileTheEditorAsksWhichOnesTheKeysAreThePickers() {
+        let model = CalendarModel(engine: Engine())
+        let choice = { (scope: EditScopeFfi, key: String?) in
+            ScopeChoiceFfi(
+                scope: scope, sentence: "Only Tuesday 29 September changes.",
+                key: key.map { FocusHintFfi(key: $0, label: "Only this one", command: "scope_this") })
+        }
+        let editing = EventEditorFfi(
+            heading: "Edit event", fields: [EditorFieldValueFfi(field: .title, text: "Standup")],
+            when: "Today, 10:00", whenIsError: false, scope: .this, scopes: [choice(.this, nil)],
+            guests: nil, error: nil, keys: [], suggestions: [])
+        _ = model.apply(.focusCalendarSheets(editor: editing, quickAdd: nil))
+        #expect(model.keyContext == .calendar, "a card with fields takes the typing itself")
+
+        let asking = EventEditorFfi(
+            heading: "Change a repeating event", fields: [], when: "Today, 10:00",
+            whenIsError: false, scope: .this, scopes: [choice(.this, "1")], guests: nil,
+            error: nil, keys: [], suggestions: [])
+        _ = model.apply(.focusCalendarSheets(editor: asking, quickAdd: nil))
+        #expect(asking.asksWhichOnes)
+        #expect(model.keyContext == .eventScope)
+    }
+
     @Test func theEditorArrivesWithTheSheetsEventAndClearsOnAnEmptyOne() {
         let model = CalendarModel(engine: Engine())
         #expect(model.editor == nil)

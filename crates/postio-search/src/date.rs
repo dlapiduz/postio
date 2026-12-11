@@ -409,6 +409,40 @@ pub fn parse_end(text: &str, start: ZonedDateTime) -> Option<ZonedDateTime> {
     (end > start).then_some(end)
 }
 
+/// The day a start names when it names no time of day, so `today` is today at any hour.
+pub fn parse_day(text: &str, now: ZonedDateTime) -> Option<Date> {
+    if names_a_time(text)? {
+        return None;
+    }
+    let midnight = resolve_local(now.time_zone(), now.date().to_datetime(Time::MIN), &now)?;
+    parse_when(text, midnight).map(|at| at.date())
+}
+
+/// The day after the last of an all-day event starting on `first`: `3 days` counts them,
+/// `until fri` names the last, and hours round up to whole days.
+pub fn parse_days_end(text: &str, first: Date, now: ZonedDateTime) -> Option<Date> {
+    const DAY: i64 = 24 * 60 * 60;
+    let pieces = pieces(text)?;
+    let last = match pieces.first() {
+        Some(Piece::Word(word)) if matches!(word.as_str(), "until" | "till" | "to") => {
+            let from = first.to_zoned_datetime(now.time_zone().clone()).ok()?;
+            parse_day(&words(&pieces[1..]), from)?
+        }
+        _ => {
+            let days = (length(&pieces)?.as_secs() + DAY - 1) / DAY;
+            first
+                .checked_add(Span::new().try_days(days - 1).ok()?)
+                .ok()?
+        }
+    };
+    (last >= first).then(|| last.tomorrow().ok()).flatten()
+}
+
+/// `90m`, `1 hour`, `2 days`: an amount of time with no start to count from.
+pub fn parse_length(text: &str) -> Option<SignedDuration> {
+    length(&pieces(text)?)
+}
+
 fn length(pieces: &[Piece]) -> Option<SignedDuration> {
     let mut total = SignedDuration::ZERO;
     let mut rest = pieces;
@@ -996,5 +1030,70 @@ mod move_tests {
         assert_eq!(moved("thu 3pm").as_deref(), Some("Thu 26 Nov 15:00"));
         assert_eq!(moved("in 2h").as_deref(), Some("Tue 24 Nov 17:00"));
         assert_eq!(moved("whenever"), None);
+    }
+}
+
+#[cfg(test)]
+mod day_tests {
+    use jiff::SignedDuration;
+    use jiff::civil::date;
+    use jiff::tz::TimeZone;
+
+    use super::{parse_day, parse_days_end, parse_length};
+
+    fn now() -> jiff::ZonedDateTime {
+        jiff::civil::datetime(2026, 11, 24, 15, 0, 0, 0)
+            .to_zoned_datetime(TimeZone::UTC)
+            .expect("a real time")
+    }
+
+    #[test]
+    fn a_start_that_names_no_time_names_a_day_and_today_is_today_at_any_hour() {
+        for (typed, day) in [
+            ("today", Some(date(2026, 11, 24))),
+            ("tue", Some(date(2026, 11, 24))),
+            ("thu", Some(date(2026, 11, 26))),
+            ("3 dec", Some(date(2026, 12, 3))),
+            ("thu 3pm", None),
+            ("tomorrow morning", None),
+            ("soonish", None),
+        ] {
+            assert_eq!(parse_day(typed, now()), day, "{typed}");
+        }
+    }
+
+    #[test]
+    fn whole_days_end_the_day_after_their_last() {
+        let first = date(2026, 11, 24);
+        for (typed, end) in [
+            ("1 day", Some(date(2026, 11, 25))),
+            ("3 days", Some(date(2026, 11, 27))),
+            ("2d", Some(date(2026, 11, 26))),
+            ("1h", Some(date(2026, 11, 25))),
+            ("36h", Some(date(2026, 11, 26))),
+            ("until thu", Some(date(2026, 11, 27))),
+            ("until 24 nov", Some(date(2026, 11, 25))),
+            ("whenever", None),
+        ] {
+            assert_eq!(parse_days_end(typed, first, now()), end, "{typed}");
+        }
+    }
+
+    #[test]
+    fn an_amount_of_time_reads_with_no_start() {
+        for (typed, minutes) in [
+            ("10m", Some(10)),
+            ("10 minutes", Some(10)),
+            ("1 hour", Some(60)),
+            ("1h30", Some(90)),
+            ("2 days", Some(2880)),
+            ("a while", None),
+        ] {
+            assert_eq!(
+                parse_length(typed),
+                minutes.map(SignedDuration::from_mins),
+                "{typed}"
+            );
+        }
     }
 }

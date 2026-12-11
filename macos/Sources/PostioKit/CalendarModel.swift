@@ -171,6 +171,7 @@ public final class CalendarModel {
     public var keyContext: UiContext {
         if accounts?.shown(in: .calendar) != nil { return .calendar }
         if screen?.conflict != nil { return .calendarConflict }
+        if editor?.asksWhichOnes == true { return .eventScope }
         if screen?.popover != nil { return .calendarsPopover }
         return .calendar
     }
