@@ -1379,7 +1379,7 @@ impl FocusDriver {
                 key: section.key().to_string(),
             }),
             Intent::CalendarScreen(screen) => self.say(UiEvent::FocusCalendar {
-                screen: (*screen).into(),
+                screen: Box::new((*screen).into()),
             }),
             Intent::ThreadSummary(view) => self.say(UiEvent::FocusThreadSummary {
                 view: view.map(|view| (*view).into()),

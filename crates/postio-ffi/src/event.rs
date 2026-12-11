@@ -562,7 +562,7 @@ pub enum UiEvent {
     /// repaint the badge. Boundary-local.
     NoticesChanged,
     FocusCalendar {
-        screen: crate::focus_calendar::CalendarScreenFfi,
+        screen: Box<crate::focus_calendar::CalendarScreenFfi>,
     },
     FocusThreadSummary {
         view: Option<crate::focus_summary::ThreadSummaryFfi>,

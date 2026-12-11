@@ -79,7 +79,7 @@ async fn mod_2_draws_plan_across_the_boundary_in_points_minutes_and_strings() {
                 false
             }
             UiEvent::FocusCalendar { screen } if screen.loaded => {
-                drawn = Some(screen.clone());
+                drawn = Some((**screen).clone());
                 true
             }
             _ => false,
@@ -236,7 +236,7 @@ async fn drawn_after(
     let mut seen = None;
     heard(session, 20, |event| match event {
         UiEvent::FocusCalendar { screen } if screen.loaded && wanted(screen) => {
-            seen = Some(screen.clone());
+            seen = Some((**screen).clone());
             true
         }
         _ => false,
