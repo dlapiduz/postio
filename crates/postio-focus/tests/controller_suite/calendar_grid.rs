@@ -809,7 +809,7 @@ fn a_week_back_rings_the_week_s_first_event_not_the_first_after_the_weekday() {
     );
 }
 
-fn calendars_asked(effects: &[Effect]) -> Option<(Ticket, u64)> {
+pub(crate) fn calendars_asked(effects: &[Effect]) -> Option<(Ticket, u64)> {
     asks(effects)
         .into_iter()
         .find_map(|(ticket, request)| match request {
@@ -818,7 +818,7 @@ fn calendars_asked(effects: &[Effect]) -> Option<(Ticket, u64)> {
         })
 }
 
-fn calendar_list() -> Vec<postio_model::calendar::Calendar> {
+pub(crate) fn calendar_list() -> Vec<postio_model::calendar::Calendar> {
     [(1, "On this computer"), (2, "Work"), (3, "Personal")]
         .into_iter()
         .map(|(id, name)| postio_model::calendar::Calendar {

@@ -365,7 +365,7 @@ fn plural(n: i64, unit: &str) -> String {
     format!("{n} {unit}{} before", if n == 1 { "" } else { "s" })
 }
 
-const WEEKDAYS: [Weekday; 5] = [
+pub(crate) const WEEKDAYS: [Weekday; 5] = [
     jiff::civil::Weekday::Monday,
     jiff::civil::Weekday::Tuesday,
     jiff::civil::Weekday::Wednesday,
@@ -405,7 +405,7 @@ pub fn repeat_words(repeat: &Repeat) -> String {
     words
 }
 
-fn weekday_name(day: &Weekday) -> String {
+pub(crate) fn weekday_name(day: &Weekday) -> String {
     match day {
         jiff::civil::Weekday::Monday => "Monday",
         jiff::civil::Weekday::Tuesday => "Tuesday",

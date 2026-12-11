@@ -10,8 +10,11 @@ ffi_enum! {
         Title,
         Starts,
         Ends,
+        Repeat,
         Location,
+        Calendar,
         People,
+        Remind,
         Notes,
     }
 }

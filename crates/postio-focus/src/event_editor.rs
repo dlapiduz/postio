@@ -1,8 +1,10 @@
 use postio_core::{Command, CommandId};
 use postio_model::calendar::{
-    AgendaEntry, EditScope, EventDetail, EventFields, EventRole, EventTarget,
+    AgendaEntry, Change, EditScope, EventDetail, EventFields, EventRole, EventTarget,
 };
+use postio_model::ids::CalendarId;
 use postio_ui::calendar::editor::{self as words, EditorField, EditorView};
+use postio_ui::calendar::quick_add::Choice;
 use std::collections::HashMap;
 
 use crate::FocusController;
@@ -24,12 +26,44 @@ pub(crate) struct Editor {
     target: Option<EventTarget>,
     recurs: bool,
     texts: HashMap<EditorField, String>,
-    opened: Option<(String, jiff::Timestamp, String, jiff::Timestamp)>,
+    opened: Option<Opened>,
     scope: EditScope,
     guests: Option<Guests>,
     offered: Vec<(String, jiff::Timestamp)>,
     proposing: Option<String>,
     error: Option<String>,
+}
+
+/// A field still reading as it opened keeps what the event has: its instants are not parsed
+/// again from a text that names no year, and a rule Postio cannot spell is not rewritten.
+#[derive(Debug)]
+struct Opened {
+    texts: HashMap<EditorField, String>,
+    start: jiff::Timestamp,
+    end: jiff::Timestamp,
+    all_day: bool,
+    far_zone: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Span {
+    start: jiff::Timestamp,
+    end: jiff::Timestamp,
+    all_day: bool,
+}
+
+fn midnight(day: jiff::civil::Date) -> Option<jiff::Timestamp> {
+    day.to_zoned_datetime(jiff::tz::TimeZone::system())
+        .ok()
+        .map(|at| at.timestamp())
+}
+
+fn day_of(at: jiff::Timestamp) -> jiff::civil::Date {
+    at.to_zoned_datetime(jiff::tz::TimeZone::system()).date()
+}
+
+fn days_between(start: jiff::Timestamp, end: jiff::Timestamp) -> i64 {
+    i64::from((day_of(end) - day_of(start)).get_days()).max(1)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -73,8 +107,18 @@ impl Editor {
 
     pub(crate) fn of(detail: &EventDetail) -> Self {
         let entry = &detail.entry;
-        let starts = words::start_text(entry.start, &jiff::tz::TimeZone::system());
-        let ends = words::length_text(entry.end.duration_since(entry.start));
+        let zone = jiff::tz::TimeZone::system();
+        let (starts, ends) = if entry.all_day {
+            (
+                words::day_text(day_of(entry.start)),
+                words::days_text(days_between(entry.start, entry.end)),
+            )
+        } else {
+            (
+                words::start_text(entry.start, &zone),
+                words::length_text(entry.end.duration_since(entry.start)),
+            )
+        };
         let people = detail
             .attendees
             .iter()
@@ -83,10 +127,23 @@ impl Editor {
             .join(", ");
         let texts = HashMap::from([
             (EditorField::Title, entry.title.clone()),
-            (EditorField::Starts, starts.clone()),
-            (EditorField::Ends, ends.clone()),
+            (EditorField::Starts, starts),
+            (EditorField::Ends, ends),
+            (
+                EditorField::Repeat,
+                detail
+                    .repeat
+                    .as_ref()
+                    .map(postio_ui::calendar::repeat_words)
+                    .unwrap_or_default(),
+            ),
             (EditorField::Location, entry.location.clone()),
+            (EditorField::Calendar, entry.calendar_name.clone()),
             (EditorField::People, people),
+            (
+                EditorField::Remind,
+                words::reminders_text(&detail.minutes_before),
+            ),
             (EditorField::Notes, detail.notes.clone()),
         ]);
         Editor {
@@ -96,8 +153,17 @@ impl Editor {
                 recurrence_id: entry.recurrence_id.clone(),
             }),
             recurs: detail.repeat.is_some() || entry.recurrence_id.is_some(),
+            opened: Some(Opened {
+                texts: texts.clone(),
+                start: entry.start,
+                end: entry.end,
+                all_day: entry.all_day,
+                far_zone: detail
+                    .zone
+                    .clone()
+                    .filter(|kept| zone.iana_name() != Some(kept.as_str())),
+            }),
             texts,
-            opened: Some((starts, entry.start, ends, entry.end)),
             scope: EditScope::This,
             guests: None,
             offered: Vec::new(),
@@ -208,7 +274,7 @@ impl Editor {
         now: jiff::ZonedDateTime,
     ) -> Result<(jiff::Timestamp, jiff::Timestamp), String> {
         let Mode::Move { keep, length } = self.mode else {
-            return self.when(now);
+            return self.when(now).map(|span| (span.start, span.end));
         };
         let typed = self.text(EditorField::Starts);
         if typed.trim().is_empty() {
@@ -227,43 +293,119 @@ impl Editor {
         self.texts.get(&field).map_or("", String::as_str)
     }
 
-    fn when(&self, now: jiff::ZonedDateTime) -> Result<(jiff::Timestamp, jiff::Timestamp), String> {
+    fn untouched(&self, field: EditorField) -> bool {
+        match &self.opened {
+            Some(opened) => opened.texts.get(&field).map_or("", String::as_str) == self.text(field),
+            None => self.text(field).trim().is_empty(),
+        }
+    }
+
+    fn when(&self, now: jiff::ZonedDateTime) -> Result<Span, String> {
         let (starts, ends) = (self.text(EditorField::Starts), self.text(EditorField::Ends));
         let opened = self.opened.as_ref();
-        let start = match opened {
-            Some((text, start, ..)) if text == starts => *start,
-            _ => postio_search::date::parse_when(starts, now)
-                .map(|at| at.clone().timestamp())
-                .ok_or_else(|| words::unread_start(starts))?,
+        let kept = |field| opened.filter(|_| self.untouched(field));
+        let (start, all_day) = match kept(EditorField::Starts) {
+            Some(opened) => (opened.start, opened.all_day),
+            None => match postio_search::date::parse_day(starts, now.clone()) {
+                Some(day) => (
+                    midnight(day).ok_or_else(|| words::unread_start(starts))?,
+                    true,
+                ),
+                None => (
+                    postio_search::date::parse_when(starts, now.clone())
+                        .map(|at| at.timestamp())
+                        .ok_or_else(|| words::unread_start(starts))?,
+                    false,
+                ),
+            },
         };
-        let end = match opened {
-            Some((_, from, text, end)) if text == ends => start + (*end - *from),
-            _ => postio_search::date::parse_end(
+        let unread = || words::unread_end(ends);
+        let end = match kept(EditorField::Ends).filter(|opened| opened.all_day == all_day) {
+            Some(opened) if all_day => day_of(start)
+                .checked_add(jiff::Span::new().days(days_between(opened.start, opened.end)))
+                .ok()
+                .and_then(midnight)
+                .ok_or_else(unread)?,
+            Some(opened) => start + (opened.end - opened.start),
+            None if all_day => postio_search::date::parse_days_end(ends, day_of(start), now)
+                .and_then(midnight)
+                .ok_or_else(unread)?,
+            None => postio_search::date::parse_end(
                 ends,
                 start.to_zoned_datetime(jiff::tz::TimeZone::system()),
             )
-            .map(|at| at.clone().timestamp())
-            .ok_or_else(|| words::unread_end(ends))?,
+            .map(|at| at.timestamp())
+            .ok_or_else(unread)?,
         };
-        Ok((start, end))
+        Ok(Span {
+            start,
+            end,
+            all_day,
+        })
     }
 
-    fn fields(&self, now: jiff::ZonedDateTime) -> Result<EventFields, String> {
+    fn when_said(&self, span: Span) -> String {
+        if span.all_day {
+            let last = day_of(span.end).yesterday().unwrap_or(day_of(span.start));
+            return words::days_line(day_of(span.start), last.max(day_of(span.start)));
+        }
+        let line = words::when_line(span.start, span.end, &jiff::tz::TimeZone::system());
+        let there = self
+            .opened
+            .as_ref()
+            .and_then(|opened| opened.far_zone.as_deref())
+            .and_then(|zone| words::zone_said(span.start, zone));
+        match there {
+            Some(there) => format!("{line} \u{b7} {there}"),
+            None => line,
+        }
+    }
+
+    fn fields(
+        &self,
+        now: jiff::ZonedDateTime,
+        choices: &[Choice],
+    ) -> Result<(EventFields, Option<CalendarId>), String> {
         let title = self.text(EditorField::Title).trim();
         if title.is_empty() {
             return Err(words::NO_TITLE.to_owned());
         }
-        let (start, end) = self.when(now)?;
-        Ok(EventFields {
-            title: title.to_owned(),
-            start,
-            end,
-            all_day: false,
-            location: self.text(EditorField::Location).trim().to_owned(),
-            notes: self.text(EditorField::Notes).to_owned(),
-            attendees: postio_model::address::parse_list(self.text(EditorField::People)),
-            minutes_before: None,
-        })
+        let span = self.when(now.clone())?;
+        let repeat = if self.untouched(EditorField::Repeat) {
+            Change::Keep
+        } else {
+            Change::To(words::read_repeat(self.text(EditorField::Repeat), now)?)
+        };
+        if self.recurs && self.scope == EditScope::This && repeat != Change::Keep {
+            return Err(words::ONE_KEEPS_ITS_RULE.to_owned());
+        }
+        let reminders = if self.untouched(EditorField::Remind) {
+            Change::Keep
+        } else {
+            Change::To(words::read_reminders(self.text(EditorField::Remind))?)
+        };
+        let calendar = if self.untouched(EditorField::Calendar) {
+            None
+        } else {
+            Some(words::read_calendar(
+                self.text(EditorField::Calendar),
+                choices,
+            )?)
+        };
+        Ok((
+            EventFields {
+                title: title.to_owned(),
+                start: span.start,
+                end: span.end,
+                all_day: span.all_day,
+                location: self.text(EditorField::Location).trim().to_owned(),
+                notes: self.text(EditorField::Notes).to_owned(),
+                attendees: postio_model::address::parse_list(self.text(EditorField::People)),
+                reminders,
+                repeat,
+            },
+            calendar,
+        ))
     }
 
     fn inviting(&self) -> bool {
@@ -272,6 +414,21 @@ impl Editor {
 }
 
 impl FocusController {
+    /// Every calendar an event can be written to, hidden ones too.
+    fn kept_on(&self) -> Vec<Choice> {
+        self.grids
+            .calendars
+            .list
+            .iter()
+            .filter(|calendar| calendar.writable)
+            .map(|calendar| Choice {
+                id: calendar.id,
+                name: calendar.name.clone(),
+                address: None,
+            })
+            .collect()
+    }
+
     pub(crate) fn editor_view(&self) -> Option<EditorView> {
         let editor = self.calendar.as_ref()?.editor.as_ref()?;
         let now = self.now();
@@ -324,6 +481,7 @@ impl FocusController {
                         &jiff::tz::TimeZone::system(),
                     ))
                 }
+                (Mode::Edit, _) => editor.when(now.clone()).map(|span| editor.when_said(span)),
                 _ => editor.moved_to(now.clone()).map(|(start, end)| {
                     words::when_line(start, end, &jiff::tz::TimeZone::system())
                 }),
@@ -411,6 +569,7 @@ impl FocusController {
 
     pub(crate) fn editor_command(&mut self, id: CommandId) -> Option<Vec<Step>> {
         let now = self.now();
+        let choices = self.kept_on();
         let calendar = self.calendar.as_mut()?;
         let editor = calendar.editor.as_mut()?;
         if editor.mode != Mode::Edit {
@@ -479,7 +638,7 @@ impl FocusController {
             CommandId::CheatSheet => return None,
             _ => return Some(Vec::new()),
         };
-        let fields = match editor.fields(now) {
+        let (fields, kept_on) = match editor.fields(now, &choices) {
             Ok(fields) => fields,
             Err(error) => {
                 editor.error = Some(error);
@@ -494,14 +653,14 @@ impl FocusController {
         let command = if send {
             Command::SaveAndSendEvent {
                 event,
-                calendar: None,
+                calendar: kept_on,
                 fields: Some(fields),
                 scope,
             }
         } else {
             Command::SaveEvent {
                 event,
-                calendar: None,
+                calendar: kept_on,
                 fields: Some(fields),
                 scope,
             }

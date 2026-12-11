@@ -221,6 +221,18 @@ pub async fn search_events(
 
 const RELATED_AT_MOST: u32 = 4;
 
+pub(crate) fn minutes_before(event: &postio_calendar::Event) -> Vec<i64> {
+    event
+        .alarms
+        .iter()
+        .filter(|alarm| alarm.action != postio_calendar::AlarmAction::Email)
+        .filter_map(|alarm| match alarm.trigger {
+            postio_calendar::Trigger::SecondsBeforeStart(seconds) => Some(seconds / 60),
+            _ => None,
+        })
+        .collect()
+}
+
 pub async fn event_detail(
     database: &Store,
     cursor: AgendaCursor,
@@ -258,15 +270,7 @@ pub async fn event_detail(
             .collect(),
         zone: event.zone.clone(),
         repeat: master.and_then(|master| master.repeat.clone()),
-        minutes_before: event
-            .alarms
-            .iter()
-            .filter(|alarm| alarm.action != postio_calendar::AlarmAction::Email)
-            .filter_map(|alarm| match alarm.trigger {
-                postio_calendar::Trigger::SecondsBeforeStart(seconds) => Some(seconds / 60),
-                _ => None,
-            })
-            .collect(),
+        minutes_before: minutes_before(event),
         writable: held.writable,
         call: event.call(),
         related: calendars

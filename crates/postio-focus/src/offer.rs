@@ -57,7 +57,8 @@ fn fields_of(proposal: &EventProposal) -> Option<EventFields> {
         location: proposal.location.clone(),
         notes: String::new(),
         attendees: Vec::new(),
-        minutes_before: None,
+        reminders: postio_model::calendar::Change::Keep,
+        repeat: postio_model::calendar::Change::Keep,
     })
 }
 
