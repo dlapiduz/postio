@@ -1732,7 +1732,11 @@ fn inline_with_the_text(message: &postio_model::Message, cap: Option<u64>) -> Ve
     message
         .attachments
         .iter()
-        .filter(|part| part.is_inline() && !part.is_downloaded() && part.size <= cap)
+        .filter(|part| {
+            (part.is_inline() || part.content_id.is_some())
+                && !part.is_downloaded()
+                && part.size <= cap
+        })
         .filter_map(|part| part.part_id.clone())
         .collect()
 }

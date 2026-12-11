@@ -659,6 +659,7 @@ final class Engine {
             MessageBodyView(
                 message: message,
                 document: document,
+                revision: model?.bodyRevision ?? 0,
                 sentence: card?.sentence,
                 find: model?.find.request,
                 onFound: { model?.found($0) },

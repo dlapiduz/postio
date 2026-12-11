@@ -14,6 +14,7 @@ import WebKit
 public struct MessageBodyView: View {
     let message: Int64
     let document: FocusReaderDocumentFfi
+    let revision: UInt64
     let sentence: String?
     let find: FindInMessage.Request?
     let onFound: (Bool) -> Void
@@ -31,6 +32,7 @@ public struct MessageBodyView: View {
     public init(
         message: Int64,
         document: FocusReaderDocumentFfi,
+        revision: UInt64 = 0,
         sentence: String?,
         find: FindInMessage.Request?,
         onFound: @escaping (Bool) -> Void,
@@ -39,6 +41,7 @@ public struct MessageBodyView: View {
     ) {
         self.message = message
         self.document = document
+        self.revision = revision
         self.sentence = sentence
         self.find = find
         self.onFound = onFound
@@ -50,7 +53,7 @@ public struct MessageBodyView: View {
 
     public var body: some View {
         let web = MessageWebView(
-            message: message, document: document, sentence: sentence, find: find,
+            message: message, document: document, revision: revision, sentence: sentence, find: find,
             onFound: onFound, resolveCid: resolveCid, resolveFont: resolveFont,
             onHeight: { height = $0 },
             onDrawn: {
@@ -228,6 +231,7 @@ public enum MessageBodyMeasure {
 struct MessageWebView: NSViewRepresentable {
     let message: Int64
     let document: FocusReaderDocumentFfi
+    let revision: UInt64
     let sentence: String?
     let find: FindInMessage.Request?
     let onFound: (Bool) -> Void
@@ -260,13 +264,15 @@ struct MessageWebView: NSViewRepresentable {
         view.setAccessibilityRoleDescription("article")
         view.setAccessibilityLabel("Message")
         coordinator.show(
-            document, of: message, sentence: sentence, in: view, onHeight: onHeight, onDrawn: onDrawn)
+            document, of: message, revision: revision, sentence: sentence, in: view,
+            onHeight: onHeight, onDrawn: onDrawn)
         return view
     }
 
     func updateNSView(_ view: WKWebView, context: Context) {
         context.coordinator.show(
-            document, of: message, sentence: sentence, in: view, onHeight: onHeight, onDrawn: onDrawn)
+            document, of: message, revision: revision, sentence: sentence, in: view,
+            onHeight: onHeight, onDrawn: onDrawn)
         context.coordinator.finder.perform(find, in: view, onFound: onFound)
     }
 
@@ -279,7 +285,7 @@ struct MessageWebView: NSViewRepresentable {
         lazy var folds = FoldWatcher { [weak self] in self?.foldToggled() }
         weak var surface: WKWebView?
         let policy: ReaderNavigationPolicy
-        private var showing: (message: Int64, html: String)?
+        private var showing: (message: Int64, html: String, revision: UInt64)?
         private var rulesInstalled = false
         private var task: Task<Void, Never>?
         private var fit: (paper: Bool, column: CGFloat, floor: Double, onHeight: (CGFloat) -> Void)?
@@ -296,12 +302,17 @@ struct MessageWebView: NSViewRepresentable {
         }
 
         func show(
-            _ document: FocusReaderDocumentFfi, of message: Int64, sentence: String?,
+            _ document: FocusReaderDocumentFfi, of message: Int64, revision: UInt64,
+            sentence: String?,
             in view: WKWebView, onHeight: @escaping (CGFloat) -> Void, onDrawn: @escaping () -> Void
         ) {
             surface = view
-            guard showing?.message != message || showing?.html != document.html else { return }
-            showing = (message, document.html)
+            guard
+                showing?.message != message
+                    || showing?.html != document.html
+                    || showing?.revision != revision
+            else { return }
+            showing = (message, document.html, revision)
             fit = nil
             refit?.cancel()
             cid.message = message

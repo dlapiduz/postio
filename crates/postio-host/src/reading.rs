@@ -179,6 +179,7 @@ const ASKED_RETRY: std::time::Duration = std::time::Duration::from_millis(200);
 #[derive(Default)]
 pub(crate) struct AskedBodies {
     asked: std::sync::Mutex<std::collections::HashMap<MessageId, Asked>>,
+    inline_asked: std::sync::Mutex<std::collections::HashMap<MessageId, Asked>>,
 }
 
 struct Asked {
@@ -189,22 +190,26 @@ struct Asked {
 impl AskedBodies {
     /// Returns the messages to read again, so their panes ask the new engine (#1986).
     pub(crate) fn forget_account(&self, account: AccountId) -> Vec<MessageId> {
-        let mut asked = self.asked.lock().expect("never poisoned");
         let mut forgotten = Vec::new();
-        asked.retain(|message, ask| {
-            let theirs = ask.account == Some(account);
-            if theirs {
-                forgotten.push(*message);
-            }
-            !theirs
-        });
+        for map in [&self.asked, &self.inline_asked] {
+            let mut asked = map.lock().expect("never poisoned");
+            asked.retain(|message, ask| {
+                let theirs = ask.account == Some(account);
+                if theirs && !forgotten.contains(message) {
+                    forgotten.push(*message);
+                }
+                !theirs
+            });
+        }
         forgotten
     }
 
     pub(crate) fn failed(&self, message: MessageId, now: std::time::Instant) {
-        let mut asked = self.asked.lock().expect("never poisoned");
-        if let Some(ask) = asked.get_mut(&message) {
-            ask.when = now.checked_sub(ASKED_PATIENCE - ASKED_RETRY).unwrap_or(now);
+        for map in [&self.asked, &self.inline_asked] {
+            let mut asked = map.lock().expect("never poisoned");
+            if let Some(ask) = asked.get_mut(&message) {
+                ask.when = now.checked_sub(ASKED_PATIENCE - ASKED_RETRY).unwrap_or(now);
+            }
         }
     }
 
@@ -235,6 +240,48 @@ impl AskedBodies {
             }
         }
         ask
+    }
+
+    /// Undownloaded inline `cid:` image parts on messages the person just opened (for example,
+    /// inline images larger than the eager text-backfill cap).
+    pub(crate) fn missing_inline_parts(
+        &self,
+        readings: &[Reading],
+        now: std::time::Instant,
+    ) -> Vec<(MessageId, Vec<String>)> {
+        let mut asked = self.inline_asked.lock().expect("never poisoned");
+        asked.retain(|_, ask| now.saturating_duration_since(ask.when) < ASKED_PATIENCE);
+        let mut out = Vec::new();
+        for reading in readings {
+            if !matches!(reading.body, Body::Ready { .. }) {
+                continue;
+            }
+            let Some(row) = reading.row.as_deref() else {
+                continue;
+            };
+            let parts: Vec<String> = row
+                .attachments
+                .iter()
+                .filter(|part| {
+                    !part.is_downloaded()
+                        && (part.is_inline() || part.content_id.is_some())
+                        && part.mime_type.to_ascii_lowercase().starts_with("image/")
+                })
+                .filter_map(|part| part.part_id.clone())
+                .collect();
+            if parts.is_empty() {
+                asked.remove(&reading.message);
+                continue;
+            }
+            if let std::collections::hash_map::Entry::Vacant(first) = asked.entry(reading.message) {
+                first.insert(Asked {
+                    when: now,
+                    account: Some(row.account_id),
+                });
+                out.push((reading.message, parts));
+            }
+        }
+        out
     }
 }
 
@@ -335,5 +382,37 @@ mod asked_tests {
             vec![MessageId::new(5), MessageId::new(6)],
             "opening a message the server once refused asks again"
         );
+    }
+
+    #[test]
+    fn missing_inline_images_on_an_open_message_are_asked_once_until_downloaded() {
+        let asked = AskedBodies::default();
+        let now = std::time::Instant::now();
+        let mut row = row_of(AccountId::new(1));
+        let mut img = postio_model::Attachment::new(MessageId::new(9), "image/png", 3_350_638);
+        img.disposition = postio_model::Disposition::Inline;
+        img.content_id = Some("img1@example.com".to_owned());
+        img.part_id = Some("2".to_owned());
+        row.attachments.push(img);
+        let ready = |row: &postio_model::Message| {
+            vec![Reading {
+                message: MessageId::new(9),
+                body: Body::Ready {
+                    body: postio_model::MessageBody::default(),
+                    encoding_problems: false,
+                },
+                row: Some(Box::new(row.clone())),
+                send_state: None,
+                authenticity: Default::default(),
+            }]
+        };
+        assert_eq!(
+            asked.missing_inline_parts(&ready(&row), now),
+            vec![(MessageId::new(9), vec!["2".to_owned()])]
+        );
+        assert!(asked.missing_inline_parts(&ready(&row), now).is_empty());
+
+        row.attachments[0].blob_id = Some(postio_model::BlobId::new("a".repeat(64)));
+        assert!(asked.missing_inline_parts(&ready(&row), now).is_empty());
     }
 }
