@@ -60,6 +60,7 @@ public struct MessageBodyView: View {
                 drawn = true
                 sayDrawn()
             })
+            .id(revision)
             .frame(height: height)
         Group {
             if paper {
