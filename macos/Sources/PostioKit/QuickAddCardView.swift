@@ -56,7 +56,7 @@ public struct QuickAddCardView: View {
             }
         }
         .padding(16)
-        .frame(width: 420)
+        .frame(width: 560)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .windowBackgroundColor)))
         .shadow(radius: 12, y: 4)
         .onAppear { focused = true }

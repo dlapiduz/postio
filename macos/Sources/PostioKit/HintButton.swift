@@ -43,6 +43,8 @@ public struct HintButton: View {
                     .foregroundStyle(style == .primary ? Color.white : Color.primary)
                 if let cap = KeyCapSpelling.cap(hint.key) { KeyCap(cap) }
             }
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 10)
             .frame(height: 26)
             .background(

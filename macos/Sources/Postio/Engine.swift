@@ -1792,6 +1792,10 @@ final class Engine {
     private func replayIntoField(_ key: KeyEvent.Reduced) -> Bool {
         let plain = !key.modifiers.command && !key.modifiers.control && !key.modifiers.option
         guard plain else { return false }
+        if let calendar, let quick = calendar.quickAdd, key.name == nil, let typed = key.character {
+            calendar.quickAddTyped(quick.text + typed)
+            return true
+        }
         if let picker, picker.isOpen, let popover = pickerPopover {
             switch key.name {
             case "down": picker.move(by: 1)

@@ -836,6 +836,76 @@ fn c_on_gtk_s_grid_opens_quick_add_and_return_saves_what_was_typed_to_its_calend
     assert_eq!(quick_shown(&saved), Some(None), "the card closes");
 }
 
+fn invitees_asked(effects: &[Effect]) -> Option<(Ticket, Vec<String>, u64)> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::Invitees { names, stamp } => Some((ticket, names, stamp)),
+            _ => None,
+        })
+}
+
+#[test]
+fn a_name_after_with_is_asked_of_contacts_once_and_mod_return_creates_and_invites() {
+    let mut focus = gtk();
+    let _ = quick_opened(&mut focus);
+    let empty = focus.handle_on(Input::Command(CommandId::SaveAndSendEvent), &NoRows);
+    assert!(posted(&empty).is_empty(), "nobody to invite, nothing sent");
+
+    let typed = focus.handle_on(
+        Input::QuickAddTyped("Lunch with Ana tomorrow 12:30".to_owned()),
+        &NoRows,
+    );
+    let (ticket, names, stamp) = invitees_asked(&typed).expect("Contacts is asked who Ana is");
+    assert_eq!(names, ["ana"]);
+    let more = focus.handle_on(
+        Input::QuickAddTyped("Lunch with Ana tomorrow 12:30 at Harbor".to_owned()),
+        &NoRows,
+    );
+    assert!(invitees_asked(&more).is_none(), "a name is asked for once");
+
+    let found = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Invitees {
+                stamp,
+                answer: Ok(vec![postio_ui::calendar::quick_add::Invited {
+                    typed: "ana".to_owned(),
+                    name: "Ana Ruiz".to_owned(),
+                    address: "ana@example.net".to_owned(),
+                }]),
+            },
+        ),
+        &NoRows,
+    );
+    let view = quick_shown(&found)
+        .flatten()
+        .expect("redrawn with who was found");
+    assert!(
+        view.rows
+            .iter()
+            .any(|row| row.label == "Invite" && row.value.contains("ana@example.net")),
+        "{:?}",
+        view.rows
+    );
+
+    let sent = focus.handle_on(Input::Command(CommandId::SaveAndSendEvent), &NoRows);
+    let [
+        postio_core::Command::SaveAndSendEvent {
+            event: None,
+            calendar: Some(_),
+            fields: Some(fields),
+            scope: None,
+        },
+    ] = &posted(&sent)[..]
+    else {
+        panic!("one new event, sent, got {:?}", posted(&sent));
+    };
+    assert_eq!(fields.attendees.len(), 1);
+    assert_eq!(fields.attendees[0].address, "ana@example.net");
+    assert_eq!(quick_shown(&sent), Some(None), "the card closes");
+}
+
 #[test]
 fn escape_closes_quick_add_and_writes_nothing() {
     let mut focus = gtk();
