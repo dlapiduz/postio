@@ -268,6 +268,12 @@ fn calendars(pane: &mut Vec<Line>, app: &App, columns: usize, theme: &Theme) {
         }
         pane.push(Line::default());
     }
+    pane.push(row(
+        &view.work_hours.label,
+        &view.work_hours.text,
+        Role::Text,
+    ));
+    pane.push(Line::default());
     pane.push(Line::styled(
         fit(
             "Enter syncs now · calendars are turned on, shown and hidden in Postio's window",

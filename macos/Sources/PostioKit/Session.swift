@@ -434,6 +434,10 @@ public final class PostioSession {
         inner.focusCalendarSetDefaultFor(calendar: calendar, defaultFor: defaultFor)
     }
 
+    public func focusCalendarSetWorkHours(_ typed: String) {
+        inner.focusCalendarSetWorkHours(typed: typed)
+    }
+
     public func focusContactEdit() -> ContactEditViewFfi? { inner.focusContactEdit() }
 
     public func focusContactEditChange(_ change: EditChangeFfi) {

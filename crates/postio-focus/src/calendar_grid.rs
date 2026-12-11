@@ -1123,6 +1123,7 @@ impl FocusController {
             postio_ui::calendar::popover::popover(
                 &calendars.list,
                 &calendars.addresses,
+                calendars.hours(),
                 self.bar.keymap(),
             )
         });
@@ -1193,7 +1194,10 @@ impl FocusController {
         };
         let (read_from, read_to) = (first_instant_of(first_day), first_instant_of(past_the_end));
         let length = entry.end.duration_since(entry.start);
-        let marks = postio_ui::calendar::quick_add::Marks::of(&self.grids.calendars.list);
+        let marks = postio_ui::calendar::quick_add::Marks::of(
+            &self.grids.calendars.list,
+            self.grids.calendars.hours(),
+        );
         let slots = postio_ui::calendar::slots::free_slots(
             &busy,
             length,

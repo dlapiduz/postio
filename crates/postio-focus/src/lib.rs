@@ -336,6 +336,8 @@ pub enum Input {
     ContactsSuggestion(u32),
     CalendarsSettingsOpened,
     CalendarsSettingsClosed,
+    /// The work hours as typed in Settings, handed over when the field is left or confirmed.
+    CalendarWorkHoursSet(String),
     CalendarsSyncNow,
     CalendarShownSet {
         calendar: postio_model::ids::CalendarId,

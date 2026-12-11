@@ -56,7 +56,7 @@ pub struct Marks {
 }
 
 impl Marks {
-    pub fn of(calendars: &[Calendar]) -> Marks {
+    pub fn of(calendars: &[Calendar], work_hours: (i8, i8)) -> Marks {
         let marked = |wanted| {
             calendars
                 .iter()
@@ -66,7 +66,7 @@ impl Marks {
         Marks {
             work: marked(CalendarDefault::WorkHours),
             outside: marked(CalendarDefault::OutsideWorkHours),
-            ..Marks::default()
+            work_hours,
         }
     }
 

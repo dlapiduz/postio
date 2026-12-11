@@ -30,6 +30,15 @@ pub(crate) struct Calendars {
     sync_stamp: u64,
     trouble: Option<String>,
     stamp: u64,
+    work_hours: Option<(i8, i8)>,
+    hours_unread: Option<(String, String)>,
+}
+
+impl Calendars {
+    /// 9 to 18 until the store has answered.
+    pub(crate) fn hours(&self) -> (i8, i8) {
+        self.work_hours.unwrap_or((9, 18))
+    }
 }
 
 impl FocusController {
@@ -43,7 +52,50 @@ impl FocusController {
             Step::Ask(Request::CalendarSync {
                 stamp: self.next_sync_stamp(),
             }),
+            Step::Ask(Request::WorkHours),
         ]
+    }
+
+    fn settings_redrawn(&self) -> Vec<Step> {
+        if !self.grids.calendars.settings_open {
+            return Vec::new();
+        }
+        vec![Step::Show(Intent::CalendarsSettings(Box::new(
+            self.calendars_settings_view(),
+        )))]
+    }
+
+    pub(crate) fn work_hours_typed(&mut self, typed: String) -> Vec<Step> {
+        let calendars = &mut self.grids.calendars;
+        match postio_ui::calendar::settings::read_work_hours(&typed) {
+            Ok(hours) => {
+                calendars.hours_unread = None;
+                if hours == calendars.hours() {
+                    return self.settings_redrawn();
+                }
+                vec![Step::Ask(Request::SetWorkHours {
+                    from: hours.0,
+                    to: hours.1,
+                })]
+            }
+            Err(why) => {
+                calendars.hours_unread = Some((typed, why));
+                self.settings_redrawn()
+            }
+        }
+    }
+
+    pub(crate) fn work_hours_read(&mut self, answer: Result<(i8, i8), String>) -> Vec<Step> {
+        match answer {
+            Ok(hours) => self.grids.calendars.work_hours = Some(hours),
+            Err(error) => {
+                tracing::warn!(%error, "the work hours were not read");
+                return Vec::new();
+            }
+        }
+        let mut steps = self.draw_calendar();
+        steps.extend(self.settings_redrawn());
+        steps
     }
 
     pub(crate) fn next_sync_stamp(&mut self) -> u64 {
@@ -155,12 +207,18 @@ impl FocusController {
 
     pub fn calendars_settings_view(&self) -> CalendarsSettings {
         let calendars = &self.grids.calendars;
-        settings(
+        let mut view = settings(
             &calendars.list,
             &calendars.addresses,
             sync_rows(&calendars.sync, &calendars.addresses, &self.now()),
             off_rows(&calendars.offers),
-        )
+            calendars.hours(),
+        );
+        if let Some((typed, why)) = &calendars.hours_unread {
+            view.work_hours.text.clone_from(typed);
+            view.work_hours.error = Some(why.clone());
+        }
+        view
     }
 
     fn choices(&self) -> Vec<Choice> {
@@ -372,7 +430,7 @@ impl FocusController {
                 viewing,
             },
             &self.choices(),
-            &Marks::of(&self.grids.calendars.list),
+            &Marks::of(&self.grids.calendars.list, self.grids.calendars.hours()),
             quick.chosen,
             &quick.people,
             self.bar.keymap(),
