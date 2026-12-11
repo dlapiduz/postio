@@ -46,6 +46,168 @@ const fn stamp(hex: u32) -> i64 {
 /// When non-empty, the last step's `to` is [`FINGERPRINT`]; a test holds it there.
 pub const MIGRATIONS: &[Migration] = &[
     Migration {
+        from: stamp(0xc716_7eb1),
+        to: stamp(0xe72d_e6b4),
+        statements: r#"
+CREATE TABLE filter_decisions_rows AS SELECT * FROM filter_decisions;
+DROP TABLE filter_decisions;
+CREATE TABLE filter_decisions (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    reason      TEXT    NOT NULL
+                        CHECK (reason IN ('spam', 'promotion', 'notification',
+                                          'receipt', 'shipping', 'social', 'chosen')),
+    source      TEXT,
+    layer       TEXT    NOT NULL
+                        CHECK (layer IN ('header', 'senders', 'server', 'model',
+                                         'contact')),
+    decided_at  INTEGER NOT NULL,
+    restored_at INTEGER
+);
+INSERT INTO filter_decisions SELECT * FROM filter_decisions_rows;
+DROP TABLE filter_decisions_rows;
+CREATE INDEX idx_filter_decisions_decided ON filter_decisions (decided_at);
+CREATE INDEX idx_filter_decisions_reason
+    ON filter_decisions (reason, restored_at, decided_at DESC);
+CREATE INDEX idx_filter_decisions_standing
+    ON filter_decisions (restored_at, decided_at DESC);
+"#,
+    },
+    Migration {
+        from: stamp(0xe72d_e6b4),
+        to: stamp(0xabc1_c795),
+        statements: "
+CREATE TABLE filing_waits (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    due_at      INTEGER NOT NULL
+);
+CREATE INDEX idx_filing_waits_due ON filing_waits (due_at);
+",
+    },
+    Migration {
+        from: stamp(0xabc1_c795),
+        to: stamp(0xce57_7a68),
+        statements: "
+CREATE TABLE orders (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id    INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    domain        TEXT    NOT NULL,
+    number        TEXT,
+    dismissed_at  INTEGER
+);
+CREATE INDEX idx_orders_number ON orders (account_id, domain, number);
+CREATE TABLE order_events (
+    message_id    INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    order_id      INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    status        TEXT    NOT NULL
+                          CHECK (status IN ('ordered', 'shipped', 'out-for-delivery',
+                                            'delivered', 'cancelled', 'returned')),
+    sent_at       INTEGER NOT NULL,
+    status_part   TEXT    NOT NULL CHECK (status_part IN ('subject', 'text')),
+    status_start  INTEGER NOT NULL,
+    status_end    INTEGER NOT NULL,
+    number_part   TEXT    CHECK (number_part IN ('subject', 'text')),
+    number_start  INTEGER,
+    number_end    INTEGER
+);
+CREATE INDEX idx_order_events_latest ON order_events (order_id, sent_at DESC, message_id DESC);
+",
+    },
+    Migration {
+        from: stamp(0xce57_7a68),
+        to: stamp(0xd2ca_3758),
+        statements: "
+CREATE TABLE message_embeddings (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    model       TEXT NOT NULL,
+    embedding   BLOB NOT NULL
+);
+",
+    },
+    Migration {
+        from: stamp(0xd2ca_3758),
+        to: stamp(0x396e_70f0),
+        statements: "
+CREATE TABLE filing_model_queue (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    queued_at   INTEGER NOT NULL
+);
+CREATE INDEX idx_filing_model_queue_at ON filing_model_queue (queued_at);
+",
+    },
+    Migration {
+        from: stamp(0x396e_70f0),
+        to: stamp(0xd1f6_2709),
+        statements: "
+CREATE TABLE thread_summaries (
+    thread_id         INTEGER PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+    newest_message_id INTEGER NOT NULL,
+    model             TEXT    NOT NULL,
+    statements        TEXT    NOT NULL,
+    written_at        INTEGER NOT NULL
+);
+",
+    },
+    Migration {
+        from: stamp(0xd1f6_2709),
+        to: stamp(0xdca6_27a9),
+        statements: "
+CREATE TABLE IF NOT EXISTS today_why (
+    message_id   INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    model        TEXT    NOT NULL,
+    why          TEXT    NOT NULL,
+    quote        TEXT    NOT NULL,
+    PRIMARY KEY (message_id, model)
+);
+CREATE TABLE IF NOT EXISTS today_order (
+    model     TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    ranking   TEXT NOT NULL,
+    PRIMARY KEY (model, signature)
+);
+CREATE TABLE IF NOT EXISTS order_reading (
+    order_id   INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    message_id INTEGER NOT NULL,
+    model      TEXT    NOT NULL,
+    arrival    TEXT    NOT NULL,
+    items      TEXT    NOT NULL,
+    PRIMARY KEY (order_id, message_id, model)
+);
+CREATE TABLE IF NOT EXISTS bill_events (
+    message_id   INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    account_id   INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    domain       TEXT    NOT NULL,
+    kind         TEXT    NOT NULL CHECK (kind IN ('due', 'paid')),
+    sent_at      INTEGER NOT NULL,
+    due_on       TEXT,
+    at_part      TEXT    NOT NULL CHECK (at_part IN ('subject', 'text')),
+    at_start     INTEGER NOT NULL,
+    at_end       INTEGER NOT NULL,
+    dismissed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_bill_events_sender ON bill_events (account_id, domain, kind, sent_at DESC);
+CREATE INDEX IF NOT EXISTS idx_bill_events_open ON bill_events (due_on, message_id)
+    WHERE kind = 'due' AND dismissed_at IS NULL;
+CREATE TABLE watch_checked (
+    message_id  INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    watch       TEXT    NOT NULL CHECK (watch IN ('follow_up', 'scam', 'gist')),
+    checked_at  INTEGER NOT NULL,
+    PRIMARY KEY (message_id, watch)
+);
+CREATE TABLE message_warnings (
+    message_id    INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    quote         TEXT    NOT NULL,
+    warned_at     INTEGER NOT NULL,
+    dismissed_at  INTEGER
+);
+CREATE TABLE message_gists (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    gist        TEXT    NOT NULL,
+    quote       TEXT    NOT NULL,
+    made_at     INTEGER NOT NULL
+);
+",
+    },
+    Migration {
         from: stamp(0xdca6_27a9),
         to: stamp(0xa283_1532),
         statements: r#"

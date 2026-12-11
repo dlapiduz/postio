@@ -100,8 +100,10 @@ fn hyphenated(text: &str, start: usize, end: usize) -> bool {
 
 fn in_url_or_address(text: &str, start: usize, end: usize) -> bool {
     let word_start = text[..start]
-        .rfind(char::is_whitespace)
-        .map_or(0, |at| at + 1);
+        .char_indices()
+        .rev()
+        .find(|(_, ch)| ch.is_whitespace())
+        .map_or(0, |(at, ch)| at + ch.len_utf8());
     let word_end = text[end..]
         .find(char::is_whitespace)
         .map_or(text.len(), |at| end + at);

@@ -364,6 +364,7 @@ public struct MessageWindowView<BodyView: View>: View {
                         copyCode: copyCode,
                         earlier: front ? model.earlier : nil,
                         openEarlier: { model.openEarlier($0) },
+                        bodyRevision: front ? model.bodyRevision : 0,
                         body: { document, card in bodyView(layer.message, document, card) })
                         .environment(\.messageBodyDrawn) { model.bodyDrawn(layer.message) }
                         .environment(\.imageDescriptions, front ? model.descriptions : [:])

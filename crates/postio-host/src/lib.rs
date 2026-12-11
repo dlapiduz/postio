@@ -1100,11 +1100,12 @@ impl Inner {
 
     /// The pane is a person opening the message (#1788).
     async fn opened(&self, readings: Vec<postio_client::protocol::Reading>) -> Resp {
-        for message in self
-            .asked_bodies
-            .to_ask(&readings, std::time::Instant::now())
-        {
+        let now = std::time::Instant::now();
+        for message in self.asked_bodies.to_ask(&readings, now) {
             self.fetch_body(message).await;
+        }
+        for (message, parts) in self.asked_bodies.missing_inline_parts(&readings, now) {
+            self.fetch_inline_parts(message, parts).await;
         }
         Resp::Readings(readings)
     }
@@ -1207,6 +1208,21 @@ impl Inner {
             let _guard = guard;
             if let Err(error) = engine.request_body(message).await {
                 tracing::warn!(message = message.get(), %error, "cannot fetch that body");
+            }
+        });
+    }
+
+    async fn fetch_inline_parts(&self, message: postio_model::MessageId, parts: Vec<String>) {
+        let Some(engine) = self.engine_for_message(message).await else {
+            return;
+        };
+        self.runtime().spawn(async move {
+            if let Err(error) = engine.request_payloads(message, parts).await {
+                tracing::warn!(
+                    message = message.get(),
+                    %error,
+                    "cannot fetch inline parts for open message"
+                );
             }
         });
     }

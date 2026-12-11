@@ -158,6 +158,7 @@ public struct MessageContentView<BodyView: View>: View {
     let copyCode: (String) -> Void
     let earlier: EarlierFfi?
     let openEarlier: (EarlierRowFfi) -> Void
+    let bodyRevision: UInt64
     let bodyView: (FocusReaderDocumentFfi, MessageHeaderWords.Card?) -> BodyView
 
     public init(
@@ -173,6 +174,7 @@ public struct MessageContentView<BodyView: View>: View {
         copyCode: @escaping (String) -> Void = { _ in },
         earlier: EarlierFfi? = nil,
         openEarlier: @escaping (EarlierRowFfi) -> Void = { _ in },
+        bodyRevision: UInt64 = 0,
         @ViewBuilder body: @escaping (FocusReaderDocumentFfi, MessageHeaderWords.Card?) -> BodyView
     ) {
         self.words = words
@@ -187,6 +189,7 @@ public struct MessageContentView<BodyView: View>: View {
         self.copyCode = copyCode
         self.earlier = earlier
         self.openEarlier = openEarlier
+        self.bodyRevision = bodyRevision
         bodyView = body
     }
 
