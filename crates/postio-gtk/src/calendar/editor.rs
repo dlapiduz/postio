@@ -352,6 +352,7 @@ impl EventEditor {
         if let Some(switch) = &view.guests {
             self.guests_said.set_text(&switch.said);
             self.guests.set_active(switch.on);
+            self.guests.set_sensitive(!switch.fixed);
         }
         self.offering.set(!view.suggestions.is_empty());
         self.free.set_visible(!view.suggestions.is_empty());

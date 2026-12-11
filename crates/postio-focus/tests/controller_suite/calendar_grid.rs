@@ -662,6 +662,7 @@ fn deleting_an_event_the_person_organises_asks_whether_to_tell_the_guests() {
     assert_eq!(
         picker.guests,
         Some(postio_ui::calendar::editor::GuestSwitch {
+            fixed: false,
             said: "You organise this event, so the 6 guests are told it is cancelled. \
                    Turn off to delete it without telling them."
                 .to_owned(),
@@ -682,6 +683,56 @@ fn deleting_an_event_the_person_organises_asks_whether_to_tell_the_guests() {
         panic!("one delete: {:?}", posted(&effects));
     };
     assert!(!tell_guests, "the switch was turned off");
+}
+
+#[test]
+fn a_calendar_whose_server_emails_the_guests_offers_no_way_to_keep_it_from_them() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::Command(CommandId::MoveEvent), &NoRows);
+    let (ticket, stamp) =
+        calendars_asked(&opened).expect("the card asks whether the calendar's server schedules");
+    let mut calendars = calendar_list();
+    calendars[0].schedules = true;
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((calendars, Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    let known = read_as(&mut focus, &opened, organises());
+    let switch = editor_of(&known)
+        .and_then(|card| card.guests)
+        .expect("the guests are named");
+    assert!(switch.on && switch.fixed, "{switch:?}");
+    assert_eq!(
+        switch.said,
+        "You organise this event on a calendar whose server emails the 6 guests an update \
+         itself. Postio cannot change it without telling them."
+    );
+
+    let off = focus.handle_on(Input::EventEditorTellGuests(false), &NoRows);
+    assert!(
+        editor_of(&off)
+            .and_then(|card| card.guests)
+            .is_none_or(|switch| switch.on),
+        "a switch that cannot be honoured does not turn"
+    );
+    let _ = focus.handle_on(
+        Input::EventEditorTyped {
+            field: postio_ui::calendar::editor::EditorField::Starts,
+            text: "next week".to_owned(),
+        },
+        &NoRows,
+    );
+    let effects = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let [postio_core::Command::MoveEventTo { tell_guests, .. }] = &posted(&effects)[..] else {
+        panic!("one move: {:?}", posted(&effects));
+    };
+    assert!(tell_guests);
 }
 
 #[test]

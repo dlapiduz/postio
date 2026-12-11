@@ -81,6 +81,28 @@ pub struct EditorView {
 pub struct GuestSwitch {
     pub said: String,
     pub on: bool,
+    /// The calendar's server emails the guests whatever Postio writes, so the switch cannot turn.
+    pub fixed: bool,
+}
+
+/// What the switch says where it cannot be honoured: a server that schedules tells every guest of
+/// a change, and of a cancellation if a guest is taken out of its care (RFC 6638 3.2.1.2).
+pub fn server_tells_sentence(guests: usize, deleting: bool) -> String {
+    let who = match guests {
+        1 => "the guest".to_owned(),
+        n => format!("the {n} guests"),
+    };
+    if deleting {
+        format!(
+            "You organise this event on a calendar whose server tells {who} it is cancelled \
+             itself. Postio cannot delete it without telling them."
+        )
+    } else {
+        format!(
+            "You organise this event on a calendar whose server emails {who} an update itself. \
+             Postio cannot change it without telling them."
+        )
+    }
 }
 
 pub fn guests_sentence(guests: usize, deleting: bool) -> String {
@@ -622,6 +644,15 @@ mod tests {
             Some("15:00 Europe/Berlin time")
         );
         assert_eq!(zone_said(start, "Mars/Olympus"), None);
+    }
+
+    #[test]
+    fn a_server_that_tells_the_guests_is_named_as_the_one_telling() {
+        assert_eq!(
+            server_tells_sentence(1, true),
+            "You organise this event on a calendar whose server tells the guest it is cancelled \
+             itself. Postio cannot delete it without telling them."
+        );
     }
 
     #[test]
