@@ -32,6 +32,12 @@ pub(crate) struct Editor {
     offered: Vec<(String, jiff::Timestamp)>,
     proposing: Option<String>,
     error: Option<String>,
+    asking: Option<Asking>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Asking {
+    send: bool,
 }
 
 /// A field still reading as it opened keeps what the event has: its instants are not parsed
@@ -102,6 +108,7 @@ impl Editor {
             offered: Vec::new(),
             proposing: None,
             error: None,
+            asking: None,
         }
     }
 
@@ -169,6 +176,7 @@ impl Editor {
             offered: Vec::new(),
             proposing: None,
             error: None,
+            asking: None,
         }
     }
 
@@ -187,6 +195,7 @@ impl Editor {
             offered: Vec::new(),
             proposing: None,
             error: None,
+            asking: None,
         }
     }
 
@@ -223,8 +232,18 @@ impl Editor {
         prompt
     }
 
-    pub(crate) fn deleting(entry: &AgendaEntry) -> Self {
-        Editor::on(entry, Mode::Delete)
+    /// `asked_alone` where which occurrences is a step of its own: a delete has nothing else
+    /// to type, so it opens on the question.
+    pub(crate) fn deleting(entry: &AgendaEntry, asked_alone: bool) -> Self {
+        let mut editor = Editor::on(entry, Mode::Delete);
+        if asked_alone && editor.recurs {
+            editor.asking = Some(Asking { send: false });
+        }
+        editor
+    }
+
+    pub(crate) fn is_asking(&self) -> bool {
+        self.asking.is_some()
     }
 
     pub(crate) fn is_moving(&self) -> bool {
@@ -414,6 +433,13 @@ impl Editor {
 }
 
 impl FocusController {
+    pub(crate) fn scope_asked(&self) -> bool {
+        self.calendar
+            .as_ref()
+            .and_then(|calendar| calendar.editor.as_ref())
+            .is_some_and(Editor::is_asking)
+    }
+
     /// Every calendar an event can be written to, hidden ones too.
     fn kept_on(&self) -> Vec<Choice> {
         self.grids
@@ -433,7 +459,21 @@ impl FocusController {
         let editor = self.calendar.as_ref()?.editor.as_ref()?;
         let now = self.now();
         let keymap = self.bar.keymap();
+        let asks = self.policy.caps.scope_step && editor.recurs && editor.proposing.is_none();
         let (heading, fields, keys): (String, Vec<EditorField>, _) = match editor.mode {
+            _ if editor.asking.is_some() => {
+                let (doing, verb) = match (editor.mode, editor.asking) {
+                    (Mode::Move { .. }, _) => ("Move", "move"),
+                    (Mode::Delete, _) => ("Delete", "delete"),
+                    (Mode::Edit, Some(Asking { send: true })) => ("Change", "save and invite"),
+                    (Mode::Edit, _) => ("Change", "save"),
+                };
+                (
+                    words::asking_heading(doing),
+                    Vec::new(),
+                    words::verb_keys(keymap, CommandId::ScopeApply, verb),
+                )
+            }
             Mode::Edit => (
                 words::heading(editor.target.is_some()).to_owned(),
                 EditorField::ALL.to_vec(),
@@ -482,13 +522,24 @@ impl FocusController {
                     ))
                 }
                 (Mode::Edit, _) => editor.when(now.clone()).map(|span| editor.when_said(span)),
+                (Mode::Delete, Some(target)) => Ok(target
+                    .occurrence
+                    .start
+                    .to_zoned_datetime(jiff::tz::TimeZone::system())
+                    .strftime("%A %-d %B")
+                    .to_string()),
                 _ => editor.moved_to(now.clone()).map(|(start, end)| {
                     words::when_line(start, end, &jiff::tz::TimeZone::system())
                 }),
             },
-            scope: editor.recurs.then_some(editor.scope),
-            scope_sentences: if editor.recurs {
+            scope: (editor.recurs && (!asks || editor.asking.is_some())).then_some(editor.scope),
+            scope_sentences: if editor.recurs && (!asks || editor.asking.is_some()) {
                 editor.scope_sentences(now)
+            } else {
+                Vec::new()
+            },
+            scope_keys: if editor.asking.is_some() {
+                words::scope_keys(keymap)
             } else {
                 Vec::new()
             },
@@ -570,8 +621,70 @@ impl FocusController {
     pub(crate) fn editor_command(&mut self, id: CommandId) -> Option<Vec<Step>> {
         let now = self.now();
         let choices = self.kept_on();
+        let asks = self.policy.caps.scope_step;
         let calendar = self.calendar.as_mut()?;
         let editor = calendar.editor.as_mut()?;
+        let asks = asks && editor.recurs && editor.proposing.is_none();
+        let id = match (editor.asking, id) {
+            (Some(_), CommandId::Back) if editor.mode != Mode::Delete => {
+                editor.asking = None;
+                editor.error = None;
+                return Some(self.draw_calendar());
+            }
+            (Some(_), id) => {
+                if let Some((scope, _)) = words::SCOPES.iter().find(|(_, key)| *key == id) {
+                    editor.scope = *scope;
+                    editor.error = None;
+                    return Some(self.draw_calendar());
+                }
+                match (id, editor.mode, editor.asking) {
+                    (CommandId::ScopeApply, Mode::Delete, _) => CommandId::Delete,
+                    (CommandId::ScopeApply, Mode::Move { .. }, _) => CommandId::OpenMessage,
+                    (CommandId::ScopeApply, Mode::Edit, Some(Asking { send: true })) => {
+                        CommandId::SaveAndSendEvent
+                    }
+                    (CommandId::ScopeApply, Mode::Edit, _) => CommandId::SaveEvent,
+                    (id, ..) => id,
+                }
+            }
+            (None, id) => id,
+        };
+        let confirming = matches!(
+            id,
+            CommandId::SaveEvent
+                | CommandId::SaveAndSendEvent
+                | CommandId::OpenMessage
+                | CommandId::Delete
+        );
+        if asks && editor.asking.is_none() && confirming {
+            let ready = match editor.mode {
+                Mode::Edit if id == CommandId::OpenMessage => return Some(Vec::new()),
+                Mode::Edit if id == CommandId::SaveAndSendEvent && !editor.inviting() => {
+                    return Some(Vec::new());
+                }
+                Mode::Edit => editor.fields(now.clone(), &choices).map(|_| ()),
+                Mode::Move { .. } => editor.moved_to(now.clone()).map(|_| ()),
+                Mode::Delete => Ok(()),
+            };
+            // One occurrence cannot take a rule; that is the picker's to say once it is chosen.
+            let ready = ready.or_else(|error| {
+                if error == words::ONE_KEEPS_ITS_RULE {
+                    Ok(())
+                } else {
+                    Err(error)
+                }
+            });
+            match ready {
+                Ok(()) => {
+                    editor.asking = Some(Asking {
+                        send: id == CommandId::SaveAndSendEvent,
+                    });
+                    editor.error = None;
+                }
+                Err(error) => editor.error = Some(error),
+            }
+            return Some(self.draw_calendar());
+        }
         if editor.mode != Mode::Edit {
             let confirm = matches!(
                 id,

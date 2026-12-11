@@ -961,7 +961,7 @@ fn what_the_editor_cannot_read_is_said_and_nothing_is_saved() {
     typed(&mut focus, EditorField::Repeat, "daily");
     assert_eq!(
         refused(&mut focus),
-        "Choose \u{201c}This and following\u{201d} or \u{201c}All events\u{201d} to change how it repeats"
+        "One occurrence cannot change how the series repeats: choose the ones after it too, or every one"
     );
     typed(&mut focus, EditorField::Repeat, "now and then");
     assert_eq!(

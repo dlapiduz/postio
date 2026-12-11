@@ -69,6 +69,8 @@ pub struct EditorView {
     pub when: Result<String, String>,
     pub scope: Option<EditScope>,
     pub scope_sentences: Vec<(EditScope, String)>,
+    /// One per sentence where the question is a step of its own that answers to keys.
+    pub scope_keys: Vec<Hint>,
     pub guests: Option<GuestSwitch>,
     pub suggestions: Vec<String>,
     pub error: Option<String>,
@@ -154,6 +156,26 @@ pub fn scope_sentence(change: &ScopeChange, scope: EditScope) -> String {
         ),
         (ScopeChange::Changes { .. }, EditScope::All) => "Every one changes.".to_owned(),
     }
+}
+
+pub const SCOPES: [(EditScope, CommandId); 3] = [
+    (EditScope::This, CommandId::ScopeThis),
+    (EditScope::ThisAndFollowing, CommandId::ScopeFollowing),
+    (EditScope::All, CommandId::ScopeAll),
+];
+
+pub fn scope_keys(keymap: &Keymap) -> Vec<Hint> {
+    SCOPES
+        .iter()
+        .filter_map(|(_, command)| {
+            hint(keymap, *command, postio_core::registry::get(*command).title)
+        })
+        .collect()
+}
+
+/// The heading of the step that asks which occurrences, named for what is being done to them.
+pub fn asking_heading(doing: &str) -> String {
+    format!("{doing} a repeating event")
 }
 
 pub fn heading(editing: bool) -> &'static str {
@@ -400,7 +422,7 @@ pub fn unread_end(typed: &str) -> String {
 
 pub const NO_TITLE: &str = "Give the event a title";
 
-pub const ONE_KEEPS_ITS_RULE: &str = "Choose \u{201c}This and following\u{201d} or \u{201c}All events\u{201d} to change how it repeats";
+pub const ONE_KEEPS_ITS_RULE: &str = "One occurrence cannot change how the series repeats: choose the ones after it too, or every one";
 
 pub const NO_MOVE_TIME: &str = "Type when to move it to";
 

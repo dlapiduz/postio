@@ -118,6 +118,10 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::KeepMine
         | C::KeepTheirs
         | C::SaveMix
+        | C::ScopeThis
+        | C::ScopeFollowing
+        | C::ScopeAll
+        | C::ScopeApply
         | C::AcceptProposal
         | C::DismissProposal
         | C::NextProposal
@@ -429,6 +433,7 @@ mod tests {
                 spec.contexts != crate::Context::Contacts.as_set()
                     && spec.contexts != crate::Context::CalendarsPopover.as_set()
                     && spec.contexts != crate::Context::CalendarConflict.as_set()
+                    && spec.contexts != crate::Context::EventScope.as_set()
                     && spec.contexts != crate::Context::Proposal.as_set()
             })
         };

@@ -874,6 +874,10 @@ static SPECS: &[CommandSpec] = &[
     cmd!(KeepMine, "Keep mine", "1", Context::CalendarConflict.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
     cmd!(KeepTheirs, "Keep theirs", "2", Context::CalendarConflict.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
     cmd!(SaveMix, "Save the mix", "Return", Context::CalendarConflict.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ScopeThis, "Only this one", "1", Context::EventScope.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ScopeFollowing, "This and the ones after", "2", Context::EventScope.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ScopeAll, "Every one", "3", Context::EventScope.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ScopeApply, "Apply to the ones chosen", "Return", Context::EventScope.as_set(), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
     cmd!(GoToProposals, "Go to cleanup proposals", "g p", ctx(GO_SURFACES), requires: FOCUS_MAIL),
     cmd!(AcceptProposal, "Accept the cleanup", "#", Context::Proposal.as_set(), alternate_bindings: &["Delete"], destructive: true, recovery: Recovery::Undo, requires: FOCUS_MAIL),
     cmd!(DismissProposal, "Dismiss the cleanup", "-", Context::Proposal.as_set(), requires: FOCUS_MAIL),
@@ -1000,6 +1004,11 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
             // the contrast floor (#1705).
             | (ActionId::Builtin(C::DarkenMessage), Platform::Apple)
             | (ActionId::Builtin(C::ContactsSync), Platform::Freedesktop)
+            // GTK and the terminal still ask which occurrences inside the card they edit in.
+            | (
+                ActionId::Builtin(C::ScopeThis | C::ScopeFollowing | C::ScopeAll | C::ScopeApply),
+                Platform::Freedesktop
+            )
             // AppKit's own Close takes ⌘W.
             | (ActionId::Builtin(C::CloseWindow), Platform::Apple
             )
@@ -1081,7 +1090,13 @@ mod tests {
         CommandId::CloseWindow,
     ];
 
-    const NOT_ON_LINUX: [CommandId; 1] = [CommandId::ContactsSync];
+    const NOT_ON_LINUX: [CommandId; 5] = [
+        CommandId::ContactsSync,
+        CommandId::ScopeThis,
+        CommandId::ScopeFollowing,
+        CommandId::ScopeAll,
+        CommandId::ScopeApply,
+    ];
 
     #[test]
     fn every_command_is_offered_on_freedesktop() {

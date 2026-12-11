@@ -208,7 +208,8 @@ impl FocusController {
         let contexts = postio_core::registry::get(id).contexts;
         let own = contexts == Context::Calendar.as_set().with(Context::CalendarWindow)
             || contexts == Context::CalendarsPopover.as_set()
-            || contexts == Context::CalendarConflict.as_set();
+            || contexts == Context::CalendarConflict.as_set()
+            || contexts == Context::EventScope.as_set();
         (own && id != CommandId::PopIn)
             || matches!(
                 id,
@@ -324,7 +325,10 @@ impl FocusController {
             (CommandId::Delete, Some(entry)) => match known {
                 Some(role) => Some(self.delete_knowing(&entry, role)),
                 None if entry.recurrence_id.is_some() => {
-                    calendar.editor = Some(crate::event_editor::Editor::deleting(&entry));
+                    calendar.editor = Some(crate::event_editor::Editor::deleting(
+                        &entry,
+                        self.policy.caps.scope_step,
+                    ));
                     calendar.when_open = Some(WhenOpen::KnowGuests);
                     let mut steps = self.calendar_open_at(entry.cursor());
                     steps.extend(self.draw_calendar());
@@ -764,7 +768,8 @@ impl FocusController {
         }
         let guests = matches!(role, EventRole::Organiser { .. });
         if entry.recurrence_id.is_some() || guests {
-            let mut picker = crate::event_editor::Editor::deleting(entry);
+            let mut picker =
+                crate::event_editor::Editor::deleting(entry, self.policy.caps.scope_step);
             picker.knowing(&role);
             calendar.editor = Some(picker);
             return self.draw_calendar();

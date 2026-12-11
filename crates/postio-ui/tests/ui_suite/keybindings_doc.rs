@@ -50,6 +50,7 @@ fn where_available(contexts: ContextSet) -> String {
             Context::ComposerWindow => "composer window",
             Context::CalendarsPopover => "the Calendars popover",
             Context::CalendarConflict => "the conflict dialog",
+            Context::EventScope => "the repeating-event picker",
             Context::Proposal => "a cleanup proposal",
             Context::TablePicker => "table picker",
         })
