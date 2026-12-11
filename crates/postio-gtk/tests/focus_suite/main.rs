@@ -228,6 +228,10 @@ const CASES: &[(&str, fn())] = &[
         calendar::c_types_a_line_into_quick_add_and_return_puts_it_on_the_grid as fn(),
     ),
     (
+        "calendar::mod_return_in_quick_add_creates_the_event_and_invites_who_contacts_found",
+        calendar::mod_return_in_quick_add_creates_the_event_and_invites_who_contacts_found as fn(),
+    ),
+    (
         "calendar::tab_in_quick_add_changes_its_calendar",
         calendar::tab_in_quick_add_changes_its_calendar as fn(),
     ),

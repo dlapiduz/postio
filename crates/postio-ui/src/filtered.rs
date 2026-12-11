@@ -103,6 +103,7 @@ pub fn footer(keymap: &Keymap, rows: bool) -> Vec<Hint> {
         said.push(Hint {
             key: format!("{first}\u{2013}{last}"),
             label: "reason tabs".to_owned(),
+            command: None,
         });
     }
     if rows {

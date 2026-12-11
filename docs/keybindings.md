@@ -341,7 +341,7 @@ command from inside a text field.
 | `ctrl+shift+o` | Open in its own window | Composer, calendar (not the terminal) |  | `pop_out` |
 | `ctrl+shift+o` | Back into the main window | Calendar window, composer window (not the terminal) |  | `pop_in` |
 | `ctrl+w` | Close window | Everywhere (not the terminal) |  | `close_window` |
-| `c` | New event | Calendar, calendar window | Undoable | `new_event` |
+| `c` or `ctrl+n` | New event | Calendar, calendar window | Undoable | `new_event` |
 | `ctrl+e` | Edit event | Calendar, calendar window | Undoable | `edit_event` |
 | `v` | Move to… | Calendar, calendar window | Undoable | `move_event` |
 | `ctrl+shift+d` or `alt+D` | Duplicate | Calendar, calendar window | Undoable | `duplicate_event` |

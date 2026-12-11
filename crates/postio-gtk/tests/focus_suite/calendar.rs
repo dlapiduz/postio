@@ -304,6 +304,53 @@ pub fn c_types_a_line_into_quick_add_and_return_puts_it_on_the_grid() {
     });
 }
 
+pub fn mod_return_in_quick_add_creates_the_event_and_invites_who_contacts_found() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+
+        support::keys(&window, &["c"]);
+        assert!(crate::settle_until(async || view.quick().is_open()).await);
+        view.quick()
+            .entry()
+            .set_text("Review with Ada tomorrow 3pm");
+        let invited = || {
+            view.quick()
+                .rows_said()
+                .into_iter()
+                .find(|(label, _)| label == "Invite")
+                .map(|(_, value)| value)
+        };
+        assert!(
+            crate::settle_until(
+                async || invited().is_some_and(|who| who.contains("ada@example.test"))
+            )
+            .await,
+            "Contacts says who Ada is: {:?}",
+            invited()
+        );
+
+        support::press(&window, "Return", gtk::gdk::ModifierType::CONTROL_MASK);
+        assert!(
+            crate::settle_until(async || !view.quick().is_open()).await,
+            "mod+Return creates it and closes the card"
+        );
+        assert!(
+            crate::settle_until(async || window
+                .toast_showing()
+                .is_some_and(|said| said.contains("to send invitations from")))
+            .await,
+            "it is the sending verb: this store has no account to send from, and says so: {:?}",
+            window.toast_showing()
+        );
+    });
+}
+
 pub fn tab_in_quick_add_changes_its_calendar() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;

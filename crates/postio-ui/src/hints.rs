@@ -9,6 +9,8 @@ use postio_core::{CommandId, Keymap};
 pub struct Hint {
     pub key: String,
     pub label: String,
+    /// The one command the key runs, for a frontend that draws the hint as a control.
+    pub command: Option<CommandId>,
 }
 
 /// `None` when the binding is cleared or lost to a collision; the caller draws nothing.
@@ -16,6 +18,7 @@ pub fn hint(keymap: &Keymap, command: CommandId, label: &str) -> Option<Hint> {
     keymap.binding(command).map(|key| Hint {
         key: key.to_owned(),
         label: label.to_owned(),
+        command: Some(command),
     })
 }
 
@@ -99,6 +102,7 @@ pub fn pair(keymap: &Keymap, first: CommandId, second: CommandId, label: &str) -
     Some(Hint {
         key,
         label: label.to_owned(),
+        command: None,
     })
 }
 
@@ -119,6 +123,7 @@ pub fn run(keymap: &Keymap, commands: &[CommandId], label: &str) -> Option<Hint>
         Some(modifier) if in_order => Some(Hint {
             key: format!("{modifier}1\u{2013}{}", commands.len()),
             label: label.to_owned(),
+            command: None,
         }),
         _ => pair(keymap, *first, *last, label),
     }
@@ -131,6 +136,7 @@ pub fn fixed(key: &str, label: &str, because: &'static str) -> Hint {
     Hint {
         key: key.to_owned(),
         label: label.to_owned(),
+        command: None,
     }
 }
 
@@ -210,7 +216,8 @@ mod tests {
             hint,
             Some(Hint {
                 key: "c".into(),
-                label: "Compose".into()
+                label: "Compose".into(),
+                command: Some(CommandId::Compose),
             })
         );
     }

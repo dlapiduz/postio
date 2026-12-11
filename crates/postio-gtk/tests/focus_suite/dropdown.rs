@@ -117,6 +117,7 @@ fn words_view() -> DropdownView {
         hints: vec![Hint {
             key: "Return".to_owned(),
             label: "show all".to_owned(),
+            command: None,
         }],
         count: Some("48 matches \u{b7} 38 ms".to_owned()),
     }
@@ -256,6 +257,7 @@ pub fn a_ghost_drawn_before_the_bar_is_laid_out_shows_once_it_is() {
             ghost_hint: Some(Hint {
                 key: "Tab".to_owned(),
                 label: "completes".to_owned(),
+                command: None,
             }),
             sections: vec![],
             highlight: None,

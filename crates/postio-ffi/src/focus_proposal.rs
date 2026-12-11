@@ -91,6 +91,7 @@ mod tests {
             footer: vec![Hint {
                 key: "Return".to_owned(),
                 label: "delete".to_owned(),
+                command: None,
             }],
         };
 

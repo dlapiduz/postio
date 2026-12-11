@@ -218,7 +218,17 @@ fn each_view_s_footer_names_its_keys_and_the_period_s_load() {
     };
     assert_eq!(
         keys(GridView::Plan),
-        ["h/l day", "j/k item", "Return open", "1\u{2013}4 view"]
+        [
+            "h/l day",
+            "j/k item",
+            "Return open",
+            "c new event",
+            "1\u{2013}4 view"
+        ]
+    );
+    assert_eq!(
+        keys(GridView::Day),
+        ["h/l day", "j/k item", "c new event", "1\u{2013}4 view"]
     );
     assert_eq!(
         keys(GridView::Month),
@@ -226,6 +236,7 @@ fn each_view_s_footer_names_its_keys_and_the_period_s_load() {
             "h/l day",
             "j/k week",
             "Return open day",
+            "c new event",
             "[/] month",
             "1\u{2013}4 view"
         ]

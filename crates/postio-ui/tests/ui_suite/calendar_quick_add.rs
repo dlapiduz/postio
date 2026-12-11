@@ -2,7 +2,7 @@ use jiff::ZonedDateTime;
 use jiff::civil::date;
 use postio_model::calendar::{AgendaEntry, EventStatus};
 use postio_model::ids::{CalendarId, EventId};
-use postio_ui::calendar::quick_add::{Choice, Marks, Nearby, default_calendar, quick_add};
+use postio_ui::calendar::quick_add::{Choice, Invited, Marks, Nearby, default_calendar, quick_add};
 
 fn at(month: i8, day: i8, hour: i8, minute: i8) -> ZonedDateTime {
     date(2026, month, day)
@@ -93,6 +93,7 @@ fn each_row_says_what_it_came_from_and_the_calendar_says_why() {
         &choices(),
         &marked(),
         None,
+        &[],
         &keymap,
     );
     assert_eq!(row(&view, "What").0, "Lunch with Ana");
@@ -121,6 +122,7 @@ fn a_chosen_calendar_overrides_the_default_and_says_so() {
         &choices(),
         &marked(),
         Some(CalendarId::new(1)),
+        &[],
         &keymap,
     );
     let (name, why) = row(&view, "Calendar");
@@ -162,6 +164,7 @@ fn the_strip_names_a_clash_and_otherwise_says_how_long_is_free() {
             &choices(),
             &marked(),
             None,
+            &[],
             &keymap,
         )
         .0
@@ -185,6 +188,7 @@ fn the_strip_names_a_clash_and_otherwise_says_how_long_is_free() {
         &choices(),
         &marked(),
         None,
+        &[],
         &keymap,
     )
     .0
@@ -207,6 +211,7 @@ fn an_empty_line_makes_nothing_and_a_line_with_no_time_starts_at_the_next_hour_o
         &choices(),
         &marked(),
         None,
+        &[],
         &keymap,
     );
     assert!(made.is_none());
@@ -221,6 +226,7 @@ fn an_empty_line_makes_nothing_and_a_line_with_no_time_starts_at_the_next_hour_o
         &choices(),
         &marked(),
         None,
+        &[],
         &keymap,
     );
     assert_eq!(row(&view, "When").0, "Wed 30 Sep, 12:00\u{2013}13:00");
@@ -240,6 +246,7 @@ fn its_keys_are_return_tab_and_escape() {
         &choices(),
         &marked(),
         None,
+        &[],
         &keymap,
     );
     let said: Vec<String> = view
@@ -248,4 +255,91 @@ fn its_keys_are_return_tab_and_escape() {
         .map(|hint| format!("{} {}", hint.key, hint.label))
         .collect();
     assert_eq!(said, ["Return create", "Tab calendar", "Escape cancel"]);
+}
+
+fn linux() -> postio_core::Keymap {
+    postio_core::Keymap::resolve_on(
+        &postio_config::KeyBindings::default(),
+        postio_config::paths::Platform::Freedesktop,
+    )
+}
+
+#[test]
+fn a_name_found_in_contacts_is_invited_and_one_that_is_not_says_so() {
+    let known = [Invited {
+        typed: "ana".to_owned(),
+        name: "Ana Ruiz".to_owned(),
+        address: "ana@example.net".to_owned(),
+    }];
+    let (view, made) = quick_add(
+        "Lunch with Ana and Bo thursday 12:30",
+        &at(9, 28, 11, 20),
+        nothing(),
+        &choices(),
+        &marked(),
+        None,
+        &known,
+        &linux(),
+    );
+    let invited: Vec<(&str, &str)> = view
+        .rows
+        .iter()
+        .filter(|row| row.label == "Invite")
+        .map(|row| (row.value.as_str(), row.from.as_str()))
+        .collect();
+    assert_eq!(
+        invited,
+        [
+            ("Ana Ruiz \u{b7} ana@example.net", "from Contacts"),
+            ("Bo", "not in Contacts: type an address to invite"),
+        ]
+    );
+    assert_eq!(
+        row(&view, "Calendar"),
+        (
+            "Personal".to_owned(),
+            "shares example.net with who you invite".to_owned()
+        ),
+        "D14 reads the address Contacts gave"
+    );
+    let (fields, _) = made.expect("an event");
+    let attendees: Vec<(Option<&str>, &str)> = fields
+        .attendees
+        .iter()
+        .map(|who| (who.name.as_deref(), who.address.as_str()))
+        .collect();
+    assert_eq!(attendees, [(Some("Ana Ruiz"), "ana@example.net")]);
+    let said: Vec<String> = view
+        .keys
+        .iter()
+        .map(|hint| format!("{} {}", hint.key, hint.label))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "Return create",
+            "ctrl+Return create and invite Ana Ruiz",
+            "Tab calendar",
+            "Escape cancel"
+        ]
+    );
+}
+
+#[test]
+fn an_address_typed_after_with_is_invited_as_typed() {
+    let (view, made) = quick_add(
+        "Review with quinn@example.com tomorrow 10am",
+        &at(9, 28, 11, 20),
+        nothing(),
+        &choices(),
+        &marked(),
+        None,
+        &[],
+        &linux(),
+    );
+    assert_eq!(row(&view, "Invite").0, "quinn@example.com");
+    let (fields, calendar) = made.expect("an event");
+    assert_eq!(fields.attendees.len(), 1);
+    assert_eq!(fields.attendees[0].address, "quinn@example.com");
+    assert_eq!(calendar, CalendarId::new(2), "Work shares example.com");
 }

@@ -596,23 +596,27 @@ fn footer(view: GridView, keymap: &Keymap) -> Vec<Hint> {
         "view",
     );
     let days = hints::pair(keymap, C::CalendarPreviousDay, C::CalendarNextDay, "day");
+    let new = hints::hint(keymap, C::NewEvent, "new event");
     let hints = match view {
         GridView::Month => vec![
             days,
             hints::pair(keymap, C::NextMessage, C::PrevMessage, "week"),
             hints::hint(keymap, C::OpenMessage, "open day"),
+            new,
             hints::pair(keymap, C::CalendarPrevious, C::CalendarNext, "month"),
             views,
         ],
         GridView::Day => vec![
             days,
             hints::pair(keymap, C::NextMessage, C::PrevMessage, "item"),
+            new,
             views,
         ],
         GridView::Plan | GridView::Week => vec![
             days,
             hints::pair(keymap, C::NextMessage, C::PrevMessage, "item"),
             hints::hint(keymap, C::OpenMessage, "open"),
+            new,
             views,
         ],
     };

@@ -171,3 +171,58 @@ async fn calendar_popped_out_at_quit_opens_popped_out_at_the_next_start() {
     assert!(!state.popped, "popping in is remembered");
     after.shutdown();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quick_add_on_the_mac_offers_create_and_invite_as_a_key_that_can_be_pressed() {
+    let session = with_tomorrow().await;
+    let s = session.clone();
+    tokio::task::spawn_blocking(move || s.focus_calendar_width(1440.0))
+        .await
+        .expect("the width");
+    invoke(&session, "go_to_calendar").await;
+    assert!(
+        heard(&session, 20, |event| matches!(
+            event,
+            UiEvent::FocusCalendar { screen } if screen.loaded
+                && screen.footer.iter().any(|hint| hint.command.as_deref() == Some("new_event"))
+        ))
+        .await,
+        "the footer's new-event hint says which command it runs"
+    );
+    invoke(&session, "new_event").await;
+    let s = session.clone();
+    tokio::task::spawn_blocking(move || {
+        s.focus_quick_add_typed("Review with quinn@example.com tomorrow 3pm".to_owned())
+    })
+    .await
+    .expect("typed");
+
+    let mut keys = Vec::new();
+    assert!(
+        heard(&session, 20, |event| match event {
+            UiEvent::FocusCalendarSheets {
+                quick_add: Some(view),
+                ..
+            } => {
+                keys = view
+                    .keys
+                    .iter()
+                    .map(|hint| (hint.key.clone(), hint.command.clone()))
+                    .collect();
+                keys.iter()
+                    .any(|(_, command)| command.as_deref() == Some("save_and_send_event"))
+            }
+            _ => false,
+        })
+        .await,
+        "an address after \"with\" offers create and invite: {keys:?}"
+    );
+    assert!(
+        keys.contains(&(
+            "cmd+Return".to_owned(),
+            Some("save_and_send_event".to_owned())
+        )),
+        "{keys:?}"
+    );
+    session.shutdown();
+}

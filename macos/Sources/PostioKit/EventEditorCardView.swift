@@ -49,12 +49,10 @@ public struct EventEditorCardView: View {
                 Text(error).font(.system(size: 11.5)).foregroundStyle(.red)
             }
             if !view.keys.isEmpty {
-                HStack(spacing: 10) {
-                    ForEach(Array(view.keys.enumerated()), id: \.offset) { _, hint in
-                        HStack(spacing: 5) {
-                            if let cap = KeyCapSpelling.cap(hint.key) { KeyCap(cap) }
-                            Text(hint.label).font(.system(size: 11)).foregroundStyle(.tertiary)
-                        }
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    ForEach(Array(view.keys.enumerated().reversed()), id: \.offset) { index, hint in
+                        HintButton(hint, style: index == 0 ? .primary : .card, run: model.run)
                     }
                 }
             }

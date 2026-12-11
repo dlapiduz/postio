@@ -13,6 +13,8 @@ use crate::{FocusController, Intent, Reply, Request};
 pub(crate) struct Quick {
     text: String,
     chosen: Option<CalendarId>,
+    people: Vec<words::Invited>,
+    asked: Vec<String>,
 }
 
 #[derive(Debug, Default)]
@@ -200,6 +202,60 @@ impl FocusController {
             return Vec::new();
         };
         quick.text = text;
+        let mut steps = self.invitees_asked();
+        steps.extend(self.draw_calendar());
+        steps
+    }
+
+    fn invitees_asked(&mut self) -> Vec<Step> {
+        let now = self.now();
+        let choices = self.choices();
+        let Some(quick) = self
+            .calendar
+            .as_mut()
+            .and_then(|calendar| calendar.quick.as_mut())
+        else {
+            return Vec::new();
+        };
+        let names: Vec<String> = words::names_to_find(&quick.text, &now, &choices)
+            .into_iter()
+            .filter(|name| !quick.asked.contains(name))
+            .collect();
+        if names.is_empty() {
+            return Vec::new();
+        }
+        quick.asked.extend(names.iter().cloned());
+        self.grids.calendars.stamp += 1;
+        vec![Step::Ask(Request::Invitees {
+            names,
+            stamp: self.grids.calendars.stamp,
+        })]
+    }
+
+    pub(crate) fn invitees_read(
+        &mut self,
+        _stamp: u64,
+        answer: Result<Vec<words::Invited>, String>,
+    ) -> Vec<Step> {
+        let Some(quick) = self
+            .calendar
+            .as_mut()
+            .and_then(|calendar| calendar.quick.as_mut())
+        else {
+            return Vec::new();
+        };
+        match answer {
+            Ok(found) => {
+                for who in found {
+                    if quick.asked.contains(&who.typed)
+                        && !quick.people.iter().any(|known| known.typed == who.typed)
+                    {
+                        quick.people.push(who);
+                    }
+                }
+            }
+            Err(error) => tracing::warn!(%error, "Contacts did not answer who is invited"),
+        }
         self.draw_calendar()
     }
 
@@ -236,20 +292,35 @@ impl FocusController {
                 }
                 self.draw_calendar()
             }
-            CommandId::SaveEvent => {
+            CommandId::SaveEvent | CommandId::SaveAndSendEvent => {
                 let now = self.now();
                 let Some((_, Some((fields, calendar_id)))) = self.quick_words(&now) else {
                     return Some(self.draw_calendar());
                 };
+                let send = id == CommandId::SaveAndSendEvent;
+                if send && fields.attendees.is_empty() {
+                    return Some(self.draw_calendar());
+                }
                 if let Some(calendar) = self.calendar.as_mut() {
                     calendar.quick = None;
                     calendar.follow = Some(fields.start);
                 }
-                let mut steps = self.verbs.post(postio_core::Command::SaveEvent {
-                    event: None,
-                    calendar: Some(calendar_id),
-                    fields: Some(fields),
-                    scope: None,
+                let (event, calendar, fields, scope) =
+                    (None, Some(calendar_id), Some(fields), None);
+                let mut steps = self.verbs.post(if send {
+                    postio_core::Command::SaveAndSendEvent {
+                        event,
+                        calendar,
+                        fields,
+                        scope,
+                    }
+                } else {
+                    postio_core::Command::SaveEvent {
+                        event,
+                        calendar,
+                        fields,
+                        scope,
+                    }
                 });
                 steps.extend(self.draw_calendar());
                 steps
@@ -279,6 +350,7 @@ impl FocusController {
             &self.choices(),
             &Marks::of(&self.grids.calendars.list),
             quick.chosen,
+            &quick.people,
             self.bar.keymap(),
         ))
     }

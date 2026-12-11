@@ -1535,9 +1535,14 @@ final class Engine {
             messageWindow?.showPassage(quote, in: message)
             return
         }
+        let calendarShown = calendar?.shownInMain
         if let calendar, calendar.apply(event) {
-            if case .focusSection = event { sectionsChanged?() }
             if case let .focusCalendarWindow(open) = event { calendarWindow(open, calendar) }
+            if case .focusSection = event {
+                sectionsChanged?()
+            } else if calendar.shownInMain != calendarShown {
+                sectionsChanged?()
+            }
             return
         }
         if contactsView?.apply(event) != nil { return }
@@ -1787,6 +1792,10 @@ final class Engine {
     private func replayIntoField(_ key: KeyEvent.Reduced) -> Bool {
         let plain = !key.modifiers.command && !key.modifiers.control && !key.modifiers.option
         guard plain else { return false }
+        if let calendar, let quick = calendar.quickAdd, key.name == nil, let typed = key.character {
+            calendar.quickAddTyped(quick.text + typed)
+            return true
+        }
         if let picker, picker.isOpen, let popover = pickerPopover {
             switch key.name {
             case "down": picker.move(by: 1)
