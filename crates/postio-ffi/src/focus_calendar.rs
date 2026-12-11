@@ -414,6 +414,14 @@ impl Session {
             .input(postio_focus::Input::CalendarPick(id));
     }
 
+    /// A related-mail row of Day's panel was chosen: it opens in Mail.
+    pub fn focus_calendar_open_mail(&self, message: i64) {
+        self.focus_driver()
+            .input(postio_focus::Input::CalendarOpenMail(
+                postio_model::ids::MessageId::new(message),
+            ));
+    }
+
     /// A click on one side of a conflict's row chooses it for the mix.
     pub fn focus_conflict_pick(&self, row: u32, side: ConflictSideFfi) {
         self.focus_driver()

@@ -18,6 +18,7 @@ struct FilesGridTests {
             reads.append(position)
             return FilesGridTests.card(position)
         }
+        func focusSearchEvent(_ position: UInt64) -> EventRowFfi? { nil }
         func focusSearchPerson(_ position: UInt64) -> PersonRowFfi? { nil }
         func focusSearchPoint(_ position: UInt64) { pointed.append(position) }
         func focusSearchOpen(_ position: UInt64) { opened.append(position) }

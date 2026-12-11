@@ -12,6 +12,7 @@ public protocol CalendarEngine: AnyObject {
     func focusEventEditorScope(_ scope: EditScopeFfi)
     func focusEventEditorTellGuests(_ on: Bool)
     func focusEventEditorNextOffer()
+    func focusCalendarOpenMail(_ message: Int64)
     func focusConflictPick(_ row: UInt32, _ side: ConflictSideFfi)
     func focusCalendarSetShown(_ calendar: Int64, _ shown: Bool)
     func focusSections() -> [SectionTabFfi]
@@ -147,6 +148,12 @@ public final class CalendarModel {
     public func editorNextOffer() {
         guard editor != nil else { return }
         engine.focusEventEditorNextOffer()
+    }
+
+    /// A related-mail row of Day's panel: the controller opens it in Mail.
+    public func openMail(_ message: Int64) {
+        guard screen?.detail != nil else { return }
+        engine.focusCalendarOpenMail(message)
     }
 
     public func conflictPick(_ row: UInt32, _ side: ConflictSideFfi) {

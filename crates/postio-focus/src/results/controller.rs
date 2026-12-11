@@ -45,7 +45,7 @@ pub(crate) fn show(view: ResultsView) -> Step {
     Step::Show(Intent::ShowResults(Box::new(view)))
 }
 
-const RESULTS_KEYS: [CommandId; 33] = [
+const RESULTS_KEYS: [CommandId; 34] = [
     CommandId::NextMessage,
     CommandId::PrevMessage,
     CommandId::FirstMessage,
@@ -59,6 +59,7 @@ const RESULTS_KEYS: [CommandId; 33] = [
     CommandId::ResultsConversations,
     CommandId::ResultsFiles,
     CommandId::ResultsPeople,
+    CommandId::ResultsEvents,
     CommandId::FilterFrom,
     CommandId::FilterTo,
     CommandId::FilterDate,

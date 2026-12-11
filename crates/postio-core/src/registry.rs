@@ -1000,8 +1000,8 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
             // the contrast floor (#1705).
             | (ActionId::Builtin(C::DarkenMessage), Platform::Apple)
             | (ActionId::Builtin(C::ContactsSync), Platform::Freedesktop)
-            // AppKit's own Close takes ⌘W; the Mac's results have no events tab yet.
-            | (ActionId::Builtin(C::CloseWindow | C::ResultsEvents), Platform::Apple
+            // AppKit's own Close takes ⌘W.
+            | (ActionId::Builtin(C::CloseWindow), Platform::Apple
             )
     )
 }
@@ -1075,9 +1075,8 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 4] = [
+    const NOT_ON_THE_MAC: [CommandId; 3] = [
         CommandId::DarkenMessage,
-        CommandId::ResultsEvents,
         CommandId::NextScope,
         CommandId::CloseWindow,
     ];

@@ -216,6 +216,8 @@ private struct ResultsPane: View {
                 FilesGridRepresentable(grid: grid)
             } else if results.isPeople, none == nil {
                 PeopleListView(model: results)
+            } else if results.isEvents, none == nil {
+                EventsListView(model: results)
             } else {
                 ResultsTableRepresentable(table: table)
                     .overlay {

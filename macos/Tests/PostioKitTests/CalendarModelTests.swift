@@ -32,6 +32,8 @@ struct CalendarModelTests {
         func focusEventEditorScope(_ scope: EditScopeFfi) { editorScopes.append(scope) }
         func focusEventEditorTellGuests(_ on: Bool) { editorGuests.append(on) }
         func focusEventEditorNextOffer() { editorNextOfferCount += 1 }
+        var mailOpened: [Int64] = []
+        func focusCalendarOpenMail(_ message: Int64) { mailOpened.append(message) }
         var conflictPicks: [(row: UInt32, side: ConflictSideFfi)] = []
         var shownSet: [(calendar: Int64, shown: Bool)] = []
         func focusConflictPick(_ row: UInt32, _ side: ConflictSideFfi) { conflictPicks.append((row, side)) }

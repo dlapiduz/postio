@@ -185,7 +185,7 @@ struct CalendarTimeGrid: View {
                 Divider()
                 Group {
                     if let detail = screen.detail {
-                        CalendarDetailPanel(detail: detail, run: model.run)
+                        CalendarDetailPanel(detail: detail, run: model.run, openMail: model.openMail)
                     } else {
                         Color.clear.accessibilityHidden(true)
                     }

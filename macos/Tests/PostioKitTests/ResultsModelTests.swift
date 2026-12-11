@@ -27,6 +27,16 @@ struct ResultsModelTests {
             return position < 2 ? ResultsModelTests.person(position) : nil
         }
         var personReads: [UInt64] = []
+        func focusSearchEvent(_ position: UInt64) -> EventRowFfi? {
+            eventReads.append(position)
+            return position < 2
+                ? EventRowFfi(
+                    when: "Thu 1 Oct, 12:30", title: position == 0 ? "Lunch with Ana" : "Offsite prep",
+                    location: "Harbor Café", calendarName: "Personal", colour: "#c8742a", focused: position == 0,
+                    accessible: "Lunch with Ana, Thu 1 Oct, 12:30, Personal")
+                : nil
+        }
+        var eventReads: [UInt64] = []
         func focusSearchPoint(_ position: UInt64) { pointed.append(position) }
         func focusSearchOpen(_ position: UInt64) { opened.append(position) }
         func focusSearchTab(_ tab: ResultsTabFfi) {}
@@ -98,6 +108,39 @@ struct ResultsModelTests {
                 order: .bestMatch, sortable: true, countLine: "26 threads", subLine: "2 people", months: [],
                 timelineHint: "", timelineStep: nil, groups: [], rows: 2, cursor: cursor, footerHints: [],
                 footerRight: "", selected: 0, bulk: [], selectAll: nil, files: nil))
+    }
+
+    static func events() -> UiEvent {
+        .focusResults(
+            view: ResultsViewFfi(
+                tabs: [
+                    TabFfi(tab: .conversations, label: "Threads", count: "26", selected: false, key: "cmd+1"),
+                    TabFfi(tab: .events, label: "Events", count: "2", selected: true, key: "cmd+alt+4"),
+                ],
+                order: .bestMatch, sortable: true, countLine: "26 threads", subLine: "2 events", months: [],
+                timelineHint: "", timelineStep: nil, groups: [], rows: 2, cursor: 0, footerHints: [],
+                footerRight: "", selected: 0, bulk: [], selectAll: nil, files: nil))
+    }
+
+    @Test func theEventsTabIsAListOfEventsThatOpenInCalendar() {
+        let engine = Engine()
+        let model = ResultsModel(engine: engine)
+        model.apply(Self.results())
+        #expect(!model.isEvents)
+        #expect(model.apply(Self.events()) == .redraw)
+        #expect(model.isEvents && !model.isPeople && !model.isFiles)
+        #expect(model.count == 0, "the table draws nothing under the list")
+        #expect(model.eventCount == 2)
+        #expect(model.event(at: 1)?.title == "Offsite prep")
+        #expect(model.event(at: 1)?.title == "Offsite prep")
+        #expect(engine.eventReads == [1], "read once, then remembered")
+        #expect(model.event(at: 2) == nil)
+        model.point(event: 1)
+        #expect(engine.pointed == [1])
+        model.open(event: 0)
+        #expect(engine.opened == [0], "↩ opens the event's day")
+        model.apply(Self.results())
+        #expect(!model.isEvents && model.eventCount == 0)
     }
 
     @Test func thePeopleTabIsAListOfPeopleNotTableRows() {

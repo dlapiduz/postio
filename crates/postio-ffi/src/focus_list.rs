@@ -848,6 +848,13 @@ impl FocusDriver {
             .result_person(position)
     }
 
+    pub(crate) fn result_event(&self, position: u64) -> Option<postio_focus::EventRow> {
+        self.focus
+            .lock()
+            .expect("focus lock")
+            .result_event(position)
+    }
+
     /// The Files tab's card at `position`; `None` past the last.
     pub(crate) fn result_file(&self, position: u64) -> Option<postio_focus::FileCard> {
         self.focus.lock().expect("focus lock").result_file(position)
