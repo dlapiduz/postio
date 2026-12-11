@@ -1396,6 +1396,27 @@ impl<'a> MessageRepository<'a> {
         Ok(count.max(0) as u32)
     }
 
+    /// The row in `mailbox_id` this client filed itself under `rfc_message_id` and the server has
+    /// not named yet (#942). Binary on the folded key such a row is stored under, so the index
+    /// seeks.
+    pub async fn awaiting_identity(
+        &self,
+        account_id: AccountId,
+        mailbox_id: MailboxId,
+        rfc_message_id: &RfcMessageId,
+    ) -> Result<Option<MessageId>> {
+        sql::first(
+            self.connection,
+            "SELECT id FROM messages
+              WHERE account_id = ?1 AND rfc_message_id = ?2 AND mailbox_id = ?3
+                AND remote_id IS NULL AND uid IS NULL AND deleted_locally = 0
+              ORDER BY id LIMIT 1",
+            bind![account_id.get(), rfc_message_id.folded(), mailbox_id.get()],
+            |row| Ok(MessageId::new(row.col(0)?)),
+        )
+        .await
+    }
+
     /// A list: `Message-ID` is not unique in the wild.
     pub async fn ids_by_rfc_message_id(
         &self,

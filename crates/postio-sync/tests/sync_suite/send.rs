@@ -12,8 +12,8 @@ use postio_storage::repository::{
     OperationQueueRepository,
 };
 use postio_storage::test_support;
-use postio_sync::Drainer;
 use postio_sync::send::SmtpContext;
+use postio_sync::{Drainer, RetryPolicy};
 
 fn at(hour: u32) -> jiff::Timestamp {
     jiff::civil::datetime(2026, 3, 1, hour as i8, 0, 0, 0)
@@ -111,6 +111,14 @@ fn script_replying_to_rcpt(reply: &str) -> SmtpScript {
         .on("QUIT", "221 bye")
 }
 
+async fn queue_the_send(connection: &Connection, draft: &mut Draft) -> DraftId {
+    DraftRepository::new(connection)
+        .queue_send(draft, at(9))
+        .await
+        .expect("queue the send");
+    draft.id
+}
+
 async fn drain_one(
     connection: &Connection,
     backend: &MockBackend,
@@ -131,19 +139,7 @@ async fn sending_a_draft_delivers_it_and_files_a_sent_copy() {
     let (account, sent_mailbox) = account_with_sent(&connection).await;
 
     let mut draft = a_draft(&account, "grace@example.net");
-    let draft_id = DraftRepository::new(&connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    let draft_id = queue_the_send(&connection, &mut draft).await;
 
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent"))
@@ -246,19 +242,7 @@ async fn an_xoauth2_account_sends_with_xoauth2_not_a_password_login() {
         .expect("store the mechanism");
 
     let mut draft = a_draft(&account, "grace@example.net");
-    let draft_id = DraftRepository::new(&connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    queue_the_send(&connection, &mut draft).await;
 
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent"))
@@ -307,19 +291,7 @@ async fn a_permanent_rejection_fails_without_filing_anything() {
     let (account, sent_mailbox) = account_with_sent(&connection).await;
 
     let mut draft = a_draft(&account, "grace@example.net");
-    let draft_id = DraftRepository::new(&connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    let draft_id = queue_the_send(&connection, &mut draft).await;
 
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent"))
@@ -384,19 +356,7 @@ async fn a_transient_rejection_is_deferred_rather_than_failed() {
     let (account, _sent_mailbox) = account_with_sent(&connection).await;
 
     let mut draft = a_draft(&account, "grace@example.net");
-    let draft_id = DraftRepository::new(&connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    let draft_id = queue_the_send(&connection, &mut draft).await;
 
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent"))
@@ -440,19 +400,7 @@ async fn bcc_recipients_reach_the_envelope_but_never_the_wire_content() {
 
     let mut draft = a_draft(&account, "grace@example.net");
     draft.bcc = vec![EmailAddress::new(None::<String>, "quiet@example.com")];
-    let draft_id = DraftRepository::new(&connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    queue_the_send(&connection, &mut draft).await;
 
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent"))
@@ -499,20 +447,11 @@ async fn sending_a_draft_takes_its_copy_out_of_the_drafts_mailbox() {
     test_support::mailbox(&connection, &account, "Drafts").await;
 
     let mut draft = a_draft(&account, "grace@example.net");
-    let draft_id = DraftRepository::new(&connection)
+    DraftRepository::new(&connection)
         .save_and_sync(&mut draft, at(8))
         .await
-        .map(|_| draft.id)
         .expect("save and queue the draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue the send");
+    queue_the_send(&connection, &mut draft).await;
 
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent"))
@@ -609,19 +548,7 @@ async fn send_with(
     let (account, _sent) = account_with_sent(&connection).await;
 
     let mut draft = a_draft(&account, "grace@example.net");
-    let draft_id = DraftRepository::new(&connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    queue_the_send(&connection, &mut draft).await;
 
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent"))
@@ -949,19 +876,7 @@ async fn drain_a_send_over(
     let (account, _sent_mailbox) = account_with_sent(connection).await;
 
     let mut draft = a_draft(&account, "grace@example.net");
-    let draft_id = DraftRepository::new(connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    let draft_id = queue_the_send(connection, &mut draft).await;
 
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent"))
@@ -1072,12 +987,7 @@ async fn an_unconfirmed_send_resolves_when_its_message_turns_up() {
         .await
         .expect("the state an interrupted submission leaves");
 
-    let mut message = postio_model::Message::new(account.id, sent, at(10));
-    message.rfc_message_id = Some(reserved.clone());
-    let message_id = MessageRepository::new(&connection)
-        .create(&mut message)
-        .await
-        .expect("the synced copy");
+    let message_id = a_synced_copy(&connection, &account, sent, &reserved, None).await;
 
     let resolved = postio_sync::send::confirm_unconfirmed(&connection, account.id)
         .await
@@ -1109,82 +1019,241 @@ async fn an_unconfirmed_send_resolves_when_its_message_turns_up() {
     );
 }
 
-#[tokio::test]
-async fn an_unconfirmed_send_is_not_resolved_by_a_different_message() {
-    let database = test_support::memory().await;
-    let connection = database.connect().await.expect("checkout");
-    let (account, sent) = account_with_sent(&connection).await;
-    let drafts = DraftRepository::new(&connection);
-
-    let mut draft = a_draft(&account, "grace@example.net");
-    drafts.save(&mut draft).await.expect("save draft");
-    drafts
-        .queue_send(&mut draft, at(9))
+async fn a_synced_copy(
+    connection: &Connection,
+    account: &Account,
+    mailbox: MailboxId,
+    id: &postio_model::RfcMessageId,
+    flag: Option<postio_model::Flag>,
+) -> postio_model::MessageId {
+    let mut message = postio_model::Message::new(account.id, mailbox, at(10));
+    message.rfc_message_id = Some(id.clone());
+    message.server.uid = Some(Uid::new(7));
+    message.server.uid_validity = Some(postio_model::UidValidity::new(1));
+    message.server.remote_id = Some(postio_model::RemoteId::new("1:7"));
+    message.flags.extend(flag);
+    MessageRepository::new(connection)
+        .create(&mut message)
         .await
-        .expect("queue the send");
-    drafts
-        .set_state(draft.id, postio_model::DraftState::Unconfirmed)
-        .await
-        .expect("the state an interrupted submission leaves");
-
-    let mut other = postio_model::Message::new(account.id, sent, at(10));
-    other.rfc_message_id = Some(postio_model::RfcMessageId::new(
-        "<someone-else@example.com>",
-    ));
-    MessageRepository::new(&connection)
-        .create(&mut other)
-        .await
-        .expect("an unrelated message");
-
-    let resolved = postio_sync::send::confirm_unconfirmed(&connection, account.id)
-        .await
-        .expect("confirm");
-
-    assert!(
-        resolved.is_empty(),
-        "only the reserved id is evidence: {resolved:?}"
-    );
-    assert_eq!(
-        drafts
-            .get(draft.id)
-            .await
-            .expect("read")
-            .expect("still there")
-            .state,
-        postio_model::DraftState::Unconfirmed,
-        "the question is still open, and saying otherwise would be a lie the \
-         user acts on"
-    );
+        .expect("the synced copy")
 }
 
 #[tokio::test]
-async fn a_send_that_never_reaches_the_server_is_already_in_sent() {
+async fn an_unconfirmed_send_is_resolved_by_nothing_but_the_servers_copy_of_it() {
+    let someone_elses = postio_model::RfcMessageId::new("<someone-else@example.com>");
+    let draft_flag = Some(postio_model::Flag::Draft);
+    for (what, id, flag) in [
+        (
+            "only the reserved id is evidence",
+            Some(&someone_elses),
+            None,
+        ),
+        (
+            "a draft the server holds was written, not sent",
+            None,
+            draft_flag,
+        ),
+    ] {
+        let database = test_support::memory().await;
+        let connection = database.connect().await.expect("checkout");
+        let (account, sent) = account_with_sent(&connection).await;
+        let drafts = DraftRepository::new(&connection);
+
+        let mut draft = a_draft(&account, "grace@example.net");
+        queue_the_send(&connection, &mut draft).await;
+        let reserved = draft.rfc_message_id.clone().expect("a reservation");
+        drafts
+            .set_state(draft.id, postio_model::DraftState::Unconfirmed)
+            .await
+            .expect("the state an interrupted submission leaves");
+        a_synced_copy(&connection, &account, sent, id.unwrap_or(&reserved), flag).await;
+
+        let resolved = postio_sync::send::confirm_unconfirmed(&connection, account.id)
+            .await
+            .expect("confirm");
+
+        assert!(resolved.is_empty(), "{what}: {resolved:?}");
+        assert_eq!(
+            drafts
+                .get(draft.id)
+                .await
+                .expect("read")
+                .expect("still there")
+                .state,
+            postio_model::DraftState::Unconfirmed,
+            "{what}: the question is still open, and saying otherwise would be a lie the user \
+             acts on"
+        );
+    }
+}
+
+async fn rows_in_sent(connection: &Connection, sent: MailboxId) -> Vec<postio_model::Message> {
+    let messages = MessageRepository::new(connection);
+    let page = messages
+        .page(&postio_storage::repository::ListQuery {
+            scope: postio_storage::repository::ListScope::Mailbox(sent),
+            limit: 10,
+            after: None,
+        })
+        .await
+        .expect("a page of Sent");
+    let mut rows = Vec::new();
+    for row in page {
+        rows.push(messages.get(row.id).await.expect("get").expect("the row"));
+    }
+    rows
+}
+
+async fn state_of(connection: &Connection, draft: DraftId) -> Option<postio_model::DraftState> {
+    DraftRepository::new(connection)
+        .get(draft)
+        .await
+        .expect("read")
+        .map(|draft| draft.state)
+}
+
+#[tokio::test]
+async fn sent_shows_a_message_only_once_it_may_have_gone() {
+    use postio_model::DraftState::{Failed, Queued, Unconfirmed};
+    let patient = RetryPolicy::default();
+    let once = RetryPolicy {
+        max_attempts: 1,
+        ..patient
+    };
+    let accepting = || ScriptedConnector::new(accepting_script());
+    let put_off = ScriptedConnector::new(script_replying_to_rcpt("451 try again later"));
+    let lost_at_hello = || accepting().vanishing_at("EHLO");
+    let lost_mid_payload = accepting().vanishing_after_the_payload();
+    for (what, connector, policy, in_sent, state) in [
+        (
+            "lost before any command",
+            lost_at_hello(),
+            patient,
+            0,
+            Some(Queued),
+        ),
+        (
+            "given up on before any command",
+            lost_at_hello(),
+            once,
+            0,
+            Some(Failed),
+        ),
+        ("put off by the server", put_off, patient, 0, Some(Queued)),
+        (
+            "lost mid-payload",
+            lost_mid_payload,
+            patient,
+            1,
+            Some(Unconfirmed),
+        ),
+        ("accepted", accepting(), patient, 1, None),
+    ] {
+        let database = test_support::memory().await;
+        let connection = database.connect().await.expect("checkout");
+        let (account, sent_mailbox) = account_with_sent(&connection).await;
+        let mut draft = a_draft(&account, "grace@example.net");
+        let draft_id = queue_the_send(&connection, &mut draft).await;
+        let backend = MockBackend::builder()
+            .mailbox(MockMailbox::new("Sent"))
+            .build();
+        backend.connect().await.expect("connect");
+        let tokens = a_password_source(&account).await;
+        let blobs = TempBlobs::new();
+
+        Drainer::with_policy(&backend, policy)
+            .with_smtp(SmtpContext {
+                connector: &connector,
+                tokens: &tokens,
+                blobs: &blobs.store,
+            })
+            .drain(&connection, account.id, at(10))
+            .await
+            .expect("drain");
+
+        let rows = rows_in_sent(&connection, sent_mailbox).await;
+        assert_eq!(
+            rows.len(),
+            in_sent,
+            "{what}: Sent is for mail that may have gone, and the Outbox for mail still waiting"
+        );
+        assert!(
+            rows.iter()
+                .all(|row| row.subject.as_deref() == Some("Analytical engine")),
+            "{what}: the Sent row is not the draft that was sent"
+        );
+        assert_eq!(state_of(&connection, draft_id).await, state, "{what}");
+    }
+}
+
+#[tokio::test]
+async fn a_retried_unconfirmed_send_keeps_to_the_row_its_first_attempt_left() {
+    let refusing = script_replying_to_rcpt("550 no such user");
+    for (what, script, named) in [
+        ("the retry went through", accepting_script(), true),
+        (
+            "the retry was refused; the first may have arrived",
+            refusing,
+            false,
+        ),
+    ] {
+        let database = test_support::memory().await;
+        let connection = database.connect().await.expect("checkout");
+        let (account, sent_mailbox) = account_with_sent(&connection).await;
+        let drafts = DraftRepository::new(&connection);
+        let mut draft = a_draft(&account, "grace@example.net");
+        let draft_id = queue_the_send(&connection, &mut draft).await;
+        let backend = MockBackend::builder()
+            .mailbox(MockMailbox::new("Sent"))
+            .build();
+        backend.connect().await.expect("connect");
+        let tokens = a_password_source(&account).await;
+        let blobs = TempBlobs::new();
+
+        let lost = ScriptedConnector::new(accepting_script()).vanishing_after_the_payload();
+        let retried = ScriptedConnector::new(script);
+        for connector in [&lost, &retried] {
+            drain_one(
+                &connection,
+                &backend,
+                SmtpContext {
+                    connector,
+                    tokens: &tokens,
+                    blobs: &blobs.store,
+                },
+                account.id,
+            )
+            .await;
+            if let Some(mut stopped) = drafts.get(draft_id).await.expect("read") {
+                queue_the_send(&connection, &mut stopped).await;
+            }
+        }
+
+        let rows = rows_in_sent(&connection, sent_mailbox).await;
+        assert_eq!(rows.len(), 1, "{what}: one message is one row in Sent");
+        assert_eq!(rows[0].server.uid.is_some(), named, "{what}");
+    }
+}
+
+#[tokio::test]
+async fn a_send_row_left_under_a_draft_being_edited_sends_nothing() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
-    let (account, sent_mailbox) = account_with_sent(&connection).await;
+    let (account, _) = account_with_sent(&connection).await;
 
     let mut draft = a_draft(&account, "grace@example.net");
     let draft_id = DraftRepository::new(&connection)
         .save(&mut draft)
         .await
         .expect("save draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    enqueue_send(&connection, account.id, draft_id).await;
 
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent"))
         .build();
     backend.connect().await.expect("connect");
-
     let tokens = a_password_source(&account).await;
-    let connector = ScriptedConnector::new(accepting_script()).vanishing_at("EHLO");
+    let connector = ScriptedConnector::new(accepting_script());
     let blobs = TempBlobs::new();
 
     let report = drain_one(
@@ -1199,53 +1268,15 @@ async fn a_send_that_never_reaches_the_server_is_already_in_sent() {
     )
     .await;
 
-    assert_eq!(report.applied, 0, "nothing was delivered");
+    assert_eq!(report.obsolete, 1, "{report:?}");
+    let log = connector.log();
     assert!(
-        report.failed.is_empty(),
-        "a connection lost before any mail command is retryable, not a \
-         failure: {:?}",
-        report.failed
+        log.tcp.is_empty() && log.tls.is_empty(),
+        "a draft the person is editing is not the drainer's to send: {log:?}"
     );
-
-    let status = backend.status("Sent").await.expect("status");
-    assert_eq!(status.exists, 0, "nothing was appended to the server");
-
-    let local_sent = MailboxRepository::new(&connection)
-        .get(sent_mailbox)
-        .await
-        .expect("get")
-        .expect("the sent mailbox");
     assert_eq!(
-        local_sent.counts.total, 1,
-        "the message is not in Sent while it is on its way, which is the \
-         'into the ether' this fixes"
-    );
-
-    let page = MessageRepository::new(&connection)
-        .page(&postio_storage::repository::ListQuery {
-            scope: postio_storage::repository::ListScope::Mailbox(sent_mailbox),
-            limit: 10,
-            after: None,
-        })
-        .await
-        .expect("a page of Sent");
-    assert_eq!(page.len(), 1);
-    assert!(
-        page[0]
-            .subject
-            .as_deref()
-            .is_some_and(|subject| subject.contains("Analytical engine")),
-        "the Sent row is not the draft that was sent: {:?}",
-        page[0].subject
-    );
-
-    assert!(
-        DraftRepository::new(&connection)
-            .get(draft_id)
-            .await
-            .expect("get")
-            .is_some(),
-        "a send still in flight keeps its draft"
+        state_of(&connection, draft_id).await,
+        Some(postio_model::DraftState::Editing)
     );
 }
 
@@ -1270,19 +1301,7 @@ async fn the_sent_copy_lands_in_the_folder_the_server_actually_has() {
     );
 
     let mut draft = a_draft(&account, "grace@example.net");
-    let draft_id = DraftRepository::new(&connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    queue_the_send(&connection, &mut draft).await;
 
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent Items"))
@@ -1352,19 +1371,7 @@ async fn a_reply_joins_its_conversation_locally_before_the_server_is_told() {
     let mut draft = a_draft(&account, "grace@example.net");
     draft.in_reply_to = Some(parent_id);
     draft.thread_id = Some(conversation);
-    let draft_id = DraftRepository::new(&connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    queue_the_send(&connection, &mut draft).await;
 
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent"))
@@ -1622,20 +1629,7 @@ async fn queue_a_forward(
     let mut draft =
         postio_model::reply::forward(source, account, postio_model::reply::plain_forward(source));
     draft.to = vec![EmailAddress::new(None::<String>, "quinn@example.org")];
-    let draft_id = DraftRepository::new(connection)
-        .save(&mut draft)
-        .await
-        .expect("save the forward");
-    OperationQueueRepository::new(connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
-    draft_id
+    queue_the_send(connection, &mut draft).await
 }
 
 #[tokio::test]
@@ -1793,19 +1787,7 @@ async fn send_one(
     mut draft: Draft,
     script: SmtpScript,
 ) -> postio_sync::DrainReport {
-    let draft_id = DraftRepository::new(connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    queue_the_send(connection, &mut draft).await;
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent"))
         .build();
@@ -1989,19 +1971,7 @@ async fn labels_chosen_before_sending_are_carried_by_the_conversation() {
         .mailbox(MockMailbox::new("Sent"))
         .build();
     backend.connect().await.expect("connect");
-    let draft_id = DraftRepository::new(&connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    queue_the_send(&connection, &mut draft).await;
     let tokens = a_password_source(&account).await;
     let connector = ScriptedConnector::new(accepting_script());
     let blobs = TempBlobs::new();
@@ -2104,19 +2074,7 @@ async fn a_draft_s_remind_if_no_reply_becomes_a_reminder_on_its_conversation() {
         .mailbox(MockMailbox::new("Sent"))
         .build();
     backend.connect().await.expect("connect");
-    let draft_id = DraftRepository::new(&connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    queue_the_send(&connection, &mut draft).await;
     let tokens = a_password_source(&account).await;
     let connector = ScriptedConnector::new(accepting_script());
     let blobs = TempBlobs::new();
@@ -2170,19 +2128,7 @@ async fn a_draft_with_no_remind_if_no_reply_sets_no_reminder() {
         .mailbox(MockMailbox::new("Sent"))
         .build();
     backend.connect().await.expect("connect");
-    let draft_id = DraftRepository::new(&connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    queue_the_send(&connection, &mut draft).await;
     let tokens = a_password_source(&account).await;
     let connector = ScriptedConnector::new(accepting_script());
     let blobs = TempBlobs::new();
@@ -2251,19 +2197,7 @@ async fn reply_to_a_parent(
         .mailbox(MockMailbox::new("Sent"))
         .build();
     backend.connect().await.expect("connect");
-    let draft_id = DraftRepository::new(&connection)
-        .save(&mut draft)
-        .await
-        .expect("save draft");
-    OperationQueueRepository::new(&connection)
-        .enqueue(
-            account.id,
-            OperationTarget::Draft(draft_id),
-            &Operation::Send { draft: draft_id },
-            at(9),
-        )
-        .await
-        .expect("enqueue");
+    queue_the_send(&connection, &mut draft).await;
     let tokens = a_password_source(&account).await;
     let connector = ScriptedConnector::new(script);
     let blobs = TempBlobs::new();
@@ -2325,4 +2259,231 @@ async fn a_refused_reply_leaves_what_it_answers_unmarked() {
         "nothing was delivered, so nothing was answered"
     );
     assert!(!tells_the_server_it_was_answered(&queued, &parent));
+}
+
+#[tokio::test]
+async fn an_unconfirmed_send_is_not_confirmed_by_the_copy_postio_filed_itself() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, sent_mailbox) = account_with_sent(&connection).await;
+
+    let mut draft = a_draft(&account, "grace@example.net");
+    let draft_id = queue_the_send(&connection, &mut draft).await;
+
+    let backend = MockBackend::builder()
+        .mailbox(MockMailbox::new("Sent"))
+        .build();
+    backend.connect().await.expect("connect");
+    let tokens = a_password_source(&account).await;
+    let blobs = TempBlobs::new();
+    let connector = ScriptedConnector::new(accepting_script()).vanishing_after_the_payload();
+    let report = drain_one(
+        &connection,
+        &backend,
+        SmtpContext {
+            connector: &connector,
+            tokens: &tokens,
+            blobs: &blobs.store,
+        },
+        account.id,
+    )
+    .await;
+    assert_eq!(report.uncertain.len(), 1, "{report:?}");
+    assert_eq!(
+        rows_in_sent(&connection, sent_mailbox).await.len(),
+        1,
+        "the fixture is wrong if Sent does not show the message that may have gone"
+    );
+
+    let resolved = postio_sync::send::confirm_unconfirmed(&connection, account.id)
+        .await
+        .expect("confirm");
+
+    assert!(
+        resolved.is_empty(),
+        "the Sent row Postio wrote itself is its hope, not the server's word that the message \
+         arrived: {resolved:?}"
+    );
+    assert_eq!(
+        state_of(&connection, draft_id).await,
+        Some(postio_model::DraftState::Unconfirmed)
+    );
+}
+
+struct CancellingWhileItConnects<'a> {
+    inner: ScriptedConnector,
+    store: &'a postio_storage::Store,
+    draft: DraftId,
+    queues_it_again: bool,
+    outcome: std::sync::Mutex<Option<postio_storage::repository::CancelSendOutcome>>,
+}
+
+impl std::fmt::Debug for CancellingWhileItConnects<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CancellingWhileItConnects")
+    }
+}
+
+impl CancellingWhileItConnects<'_> {
+    async fn cancel(&self) {
+        if self.outcome.lock().expect("lock").is_some() {
+            return;
+        }
+        let connection = self.store.connect().await.expect("a second connection");
+        let drafts = DraftRepository::new(&connection);
+        let outcome = drafts
+            .cancel_send(self.draft, at(10))
+            .await
+            .expect("cancel");
+        if self.queues_it_again {
+            let mut draft = drafts
+                .get(self.draft)
+                .await
+                .expect("read")
+                .expect("the cancelled draft");
+            queue_the_send(&connection, &mut draft).await;
+        }
+        *self.outcome.lock().expect("lock") = Some(outcome);
+    }
+}
+
+#[async_trait::async_trait]
+impl postio_smtp::transport::SmtpConnector for CancellingWhileItConnects<'_> {
+    async fn connect_tcp(
+        &self,
+        host: &str,
+        port: u16,
+    ) -> Result<Box<dyn postio_smtp::transport::SmtpStream>, postio_smtp::transport::TransportError>
+    {
+        self.cancel().await;
+        self.inner.connect_tcp(host, port).await
+    }
+
+    async fn connect_tls(
+        &self,
+        host: &str,
+        port: u16,
+    ) -> Result<Box<dyn postio_smtp::transport::SmtpStream>, postio_smtp::transport::TransportError>
+    {
+        self.cancel().await;
+        self.inner.connect_tls(host, port).await
+    }
+}
+
+#[tokio::test]
+async fn a_send_cancelled_while_the_drainer_connects_does_not_go_out() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, sent_mailbox) = account_with_sent(&connection).await;
+
+    let mut draft = a_draft(&account, "grace@example.net");
+    let draft_id = queue_the_send(&connection, &mut draft).await;
+
+    let backend = MockBackend::builder()
+        .mailbox(MockMailbox::new("Sent"))
+        .build();
+    backend.connect().await.expect("connect");
+    let tokens = a_password_source(&account).await;
+    let blobs = TempBlobs::new();
+    let connector = CancellingWhileItConnects {
+        inner: ScriptedConnector::new(accepting_script()),
+        store: &database,
+        draft: draft_id,
+        queues_it_again: false,
+        outcome: std::sync::Mutex::new(None),
+    };
+
+    let report = drain_one(
+        &connection,
+        &backend,
+        SmtpContext {
+            connector: &connector,
+            tokens: &tokens,
+            blobs: &blobs.store,
+        },
+        account.id,
+    )
+    .await;
+
+    assert_eq!(
+        connector.outcome.lock().expect("lock").take(),
+        Some(postio_storage::repository::CancelSendOutcome::Cancelled),
+        "the fixture is wrong unless the cancel landed while the socket was opening"
+    );
+    assert!(
+        !connector
+            .inner
+            .log()
+            .written
+            .windows(5)
+            .any(|bytes| bytes == b"\r\n.\r\n"),
+        "the person was told the send was cancelled, and it went out anyway"
+    );
+    assert_eq!(report.obsolete, 1, "{report:?}");
+    assert_eq!(
+        state_of(&connection, draft_id).await,
+        Some(postio_model::DraftState::Editing),
+        "a cancelled draft is the person's to edit, not the drainer's to mark or delete"
+    );
+    assert!(
+        rows_in_sent(&connection, sent_mailbox).await.is_empty(),
+        "and Sent does not show a message that was taken back"
+    );
+}
+
+#[tokio::test]
+async fn a_send_queued_again_under_an_attempt_that_gives_up_still_goes_out() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, _) = account_with_sent(&connection).await;
+
+    let mut draft = a_draft(&account, "grace@example.net");
+    let draft_id = queue_the_send(&connection, &mut draft).await;
+
+    let backend = MockBackend::builder()
+        .mailbox(MockMailbox::new("Sent"))
+        .build();
+    backend.connect().await.expect("connect");
+    let tokens = a_password_source(&account).await;
+    let blobs = TempBlobs::new();
+    let unreachable = CancellingWhileItConnects {
+        inner: ScriptedConnector::new(accepting_script()).vanishing_at("EHLO"),
+        store: &database,
+        draft: draft_id,
+        queues_it_again: true,
+        outcome: std::sync::Mutex::new(None),
+    };
+    let once = RetryPolicy {
+        max_attempts: 1,
+        ..RetryPolicy::default()
+    };
+
+    Drainer::with_policy(&backend, once)
+        .with_smtp(SmtpContext {
+            connector: &unreachable,
+            tokens: &tokens,
+            blobs: &blobs.store,
+        })
+        .drain(&connection, account.id, at(10))
+        .await
+        .expect("a row cancelled under the pass is not there to settle, and the pass goes on");
+    assert_eq!(
+        state_of(&connection, draft_id).await,
+        Some(postio_model::DraftState::Queued),
+        "the attempt that gave up was the cancelled one; the send queued since is still waiting"
+    );
+
+    let connector = ScriptedConnector::new(accepting_script());
+    let report = drain_one(
+        &connection,
+        &backend,
+        SmtpContext {
+            connector: &connector,
+            tokens: &tokens,
+            blobs: &blobs.store,
+        },
+        account.id,
+    )
+    .await;
+    assert_eq!(report.applied, 1, "{report:?}");
 }

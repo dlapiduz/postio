@@ -235,7 +235,7 @@ impl<'a> Drainer<'a> {
             drop(_entered);
             let applied = matches!(outcome, Outcome::Applied);
             let failed_before = report.failed.len();
-            self.settle(connection, step, outcome, now, &mut report)
+            self.settle(connection, account, step, outcome, now, &mut report)
                 .await?;
             if let Operation::DeleteMailbox { mailbox } = step.operation
                 && (applied || report.failed.len() > failed_before)
@@ -803,6 +803,7 @@ impl<'a> Drainer<'a> {
     async fn settle(
         &self,
         connection: &Connection,
+        account: AccountId,
         step: &Step,
         outcome: Outcome,
         now: jiff::Timestamp,
@@ -814,15 +815,15 @@ impl<'a> Drainer<'a> {
         match outcome {
             Outcome::Applied => {
                 for id in &step.rows {
-                    queue.mark_done(*id, now).await?;
+                    if_still_queued(queue.mark_done(*id, now).await)?;
                 }
                 report.applied += rows;
             }
             Outcome::Obsolete { reason } => {
                 // Settled, not failed; the reason is recorded for bug reports.
                 for id in &step.rows {
-                    queue.mark_done(*id, now).await?;
-                    queue.note(*id, &reason).await?;
+                    if_still_queued(queue.mark_done(*id, now).await)?;
+                    if_still_queued(queue.note(*id, &reason).await)?;
                 }
                 report.obsolete += rows;
             }
@@ -830,18 +831,18 @@ impl<'a> Drainer<'a> {
                 let attempts = self.attempts(connection, step).await? + 1;
                 if self.policy.is_exhausted(attempts) {
                     let reason = format!("{reason} (gave up after {attempts} attempts)");
-                    self.fail(connection, &queue, step, &reason, now, report)
+                    self.fail(connection, account, step, &reason, now, report)
                         .await?;
                 } else {
                     let retry_at = self.policy.next_attempt_at(now, attempts, after);
                     for id in &step.rows {
-                        queue.defer(*id, retry_at, &reason).await?;
+                        if_still_queued(queue.defer(*id, retry_at, &reason).await)?;
                     }
                     report.deferred += rows;
                 }
             }
             Outcome::Failed { reason } => {
-                self.fail(connection, &queue, step, &reason, now, report)
+                self.fail(connection, account, step, &reason, now, report)
                     .await?;
             }
             Outcome::Uncertain { reason } => {
@@ -849,8 +850,8 @@ impl<'a> Drainer<'a> {
                 // recalled. `mark_done` because the unresolved thing is the message, which the
                 // draft's state carries.
                 for id in &step.rows {
-                    queue.mark_done(*id, now).await?;
-                    queue.note(*id, &reason).await?;
+                    if_still_queued(queue.mark_done(*id, now).await)?;
+                    if_still_queued(queue.note(*id, &reason).await)?;
                 }
                 report.uncertain.push(FailedOperation {
                     rows: step.rows.clone(),
@@ -866,22 +867,22 @@ impl<'a> Drainer<'a> {
     async fn fail(
         &self,
         connection: &Connection,
-        queue: &OperationQueueRepository<'_>,
+        account: AccountId,
         step: &Step,
         reason: &str,
         now: jiff::Timestamp,
         report: &mut DrainReport,
     ) -> Result<()> {
+        let queue = OperationQueueRepository::new(connection);
         for id in &step.rows {
-            queue.mark_failed(*id, now, reason).await?;
+            if_still_queued(queue.mark_failed(*id, now, reason).await)?;
         }
-        // A give-up must be written on the draft too, or it sits `Queued` in the Outbox for ever
-        // once `prune_settled` removes the operation.
-        // Best-effort and safe: only reached where a refusal was witnessed (`Uncertain` never comes
-        // here), and a failed write leaves the draft as it was.
-        if let postio_model::Operation::Send { draft } = step.operation
+        // A give-up must be written on the draft too, or it sits `Queued` in the Outbox for ever.
+        // Through the heal, never a plain write: it asks for `Queued` with no send left to carry
+        // it, so a draft cancelled or queued again under this attempt stays as the person left it.
+        if matches!(step.operation, postio_model::Operation::Send { .. })
             && let Err(error) = postio_storage::repository::DraftRepository::new(connection)
-                .set_state(draft, postio_model::DraftState::Failed)
+                .fail_orphaned_sends(account)
                 .await
         {
             tracing::warn!(%error, "a send gave up but the draft could not be marked");
@@ -1021,6 +1022,18 @@ impl Outcome {
             };
         }
         Self::Failed { reason }
+    }
+}
+
+/// A row undone or cancelled while its operation was on the wire is not there to settle, and the
+/// rest of the pass still is.
+fn if_still_queued(written: postio_storage::Result<()>) -> postio_storage::Result<()> {
+    match written {
+        Err(postio_storage::Error::NotFound {
+            entity: "operation",
+            ..
+        }) => Ok(()),
+        written => written,
     }
 }
 

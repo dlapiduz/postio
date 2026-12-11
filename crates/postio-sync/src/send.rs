@@ -12,7 +12,7 @@ use postio_account::secret::AccountKey;
 use postio_model::ids::{AccountId, DraftId, LabelId, MessageId};
 use postio_model::{
     Attachment, DraftState, Flag, FlagSet, MailboxId, MailboxRole, Message, Operation,
-    OperationTarget, OutgoingAttachment, mime, outgoing,
+    OperationTarget, OutgoingAttachment, RfcMessageId, mime, outgoing,
 };
 use postio_smtp::cancel::CancelToken;
 use postio_smtp::session::SmtpSession;
@@ -44,6 +44,9 @@ pub struct SmtpContext<'a> {
 #[derive(Debug, Clone)]
 pub(crate) struct SendJob {
     draft: DraftId,
+    /// What the message was built under; the `Sending` mark is refused once the draft reserves
+    /// another, or none.
+    reserved: Option<RfcMessageId>,
     account: AccountId,
     account_address: String,
     outgoing: ConnectionSettings,
@@ -95,6 +98,13 @@ pub(crate) async fn resolve(
     if draft.state == DraftState::Sent {
         return Ok(ResolvedSend::Obsolete(
             "the submission server already accepted this message".to_owned(),
+        ));
+    }
+    // A row that outlived its send (a process that died between two writes): the draft is the
+    // person's again, and building from it would send what they are editing.
+    if matches!(draft.state, DraftState::Editing | DraftState::Failed) {
+        return Ok(ResolvedSend::Obsolete(
+            "the draft is no longer waiting to be sent".to_owned(),
         ));
     }
     // The transaction was open when the process stopped: whether the payload arrived is unknowable,
@@ -220,6 +230,7 @@ pub(crate) async fn resolve(
 
     Ok(ResolvedSend::Ready(Box::new(SendJob {
         draft: draft_id,
+        reserved: draft.rfc_message_id.clone(),
         account: account.id,
         account_address: account.address.address.clone(),
         // `.with_auth`, or the stored mechanism dies here as it did in the IMAP engine (#533).
@@ -241,8 +252,8 @@ pub(crate) async fn resolve(
     })))
 }
 
-/// Sends `job` over SMTP, then files the local Sent copy. After the SMTP transaction accepts this
-/// always returns `Applied`; `resync` only flags Sent for reconciliation.
+/// Sends `job` over SMTP and files the Sent copy. After the SMTP transaction accepts this always
+/// returns `Applied`; `resync` only flags Sent for reconciliation.
 pub(crate) async fn send(
     connection: &Connection,
     backend: &dyn MailBackend,
@@ -251,37 +262,160 @@ pub(crate) async fn send(
     threaded: &mut crate::threaded::ThreadArrivals,
     job: &SendJob,
 ) -> Outcome {
-    // Local-first (#942): the Sent row is written before the socket opens, so the message is
-    // visible while on its way.
-    let filed = file_sent_locally(connection, smtp, job).await;
-    let outcome = submit(
-        connection,
-        backend,
-        smtp,
-        resync,
-        threaded,
-        job,
-        filed.clone(),
+    let mut session = match open(smtp, job).await {
+        Ok(session) => session,
+        Err(outcome) => return outcome,
+    };
+
+    // ADR 0021's first mark, taken here: connect and auth are retryable and leave `Queued`, while
+    // everything past this may put a payload on the wire.
+    let copy = match claim(connection, smtp, job).await {
+        Ok(Some(copy)) => copy,
+        // A cancel or an edit committed while the socket was opening: the draft is the person's
+        // again, and nothing has been said to the server about it.
+        Ok(None) => {
+            return Outcome::Obsolete {
+                reason: "the draft stopped waiting to be sent before the send started".to_owned(),
+            };
+        }
+        // Nothing submitted yet, so safe to retry; it must be a refusal, since sending without the
+        // mark reopens the crash window.
+        Err(error) => {
+            return Outcome::Retry {
+                reason: format!("could not record that the send had started: {error}"),
+                after: None,
+            };
+        }
+    };
+
+    let cancel = CancelToken::new();
+    if let Err(error) = session
+        .send_message(&job.from, &job.recipients, &job.raw, &cancel)
+        .await
+    {
+        if error.submission_is_indeterminate() {
+            // The server went silent once the payload was going out: leave the mark where it is,
+            // since "try again" and "you already sent it" are indistinguishable.
+            // The draft says so durably (`Unconfirmed`); a failed write is recorded, never a reason
+            // to retry the send.
+            if let Err(error) = mark(connection, job, DraftState::Unconfirmed).await {
+                tracing::error!(
+                    %error,
+                    "could not record that a send was left unconfirmed; the \
+                     draft stays in Sending, which still refuses to resend it: \
+                     {error}"
+                );
+            }
+            // It may have gone, so Sent keeps the row (#674).
+            copy.arrived_in(threaded);
+            return Outcome::Uncertain {
+                reason: INDETERMINATE.to_owned(),
+            };
+        }
+        // The server refused, so nothing was accepted: the mark comes off or `resolve` would refuse
+        // the backoff's retry.
+        release(connection, job, &copy).await;
+        return outcome_from_smtp_error(error);
+    }
+
+    // Delivered; the second mark is the next thing, ahead of `QUIT`, the `APPEND` and the local
+    // row, so a crash window is one local commit (ADR 0021).
+    // A failure here can only become `Applied`: the message has gone.
+    let _ = mark(connection, job, DraftState::Sent).await;
+
+    let _ = session.quit().await;
+    copy.arrived_in(threaded);
+    if let Some(row) = &copy.row {
+        save_who_was_written_to(connection, job.account, row).await;
+    }
+    confirm_sent_copy(connection, backend, smtp, resync, threaded, job, copy.row).await;
+    mark_answered(connection, job).await;
+    Outcome::Applied
+}
+
+async fn open(smtp: &SmtpContext<'_>, job: &SendJob) -> std::result::Result<SmtpSession, Outcome> {
+    let key = AccountKey::new(&job.account_address);
+    // The IMAP pool's invalidate-and-retry-once (ADR 0006 Q5): an access token that expired since
+    // the last IMAP command is the ordinary case.
+    let opened = with_credential(
+        smtp.tokens,
+        &key,
+        postio_smtp::error::SmtpError::is_authentication_failure,
+        |credential| async move {
+            // Exactly one `to_owned`: `SecretString::from` reallocates when capacity exceeds length
+            // and frees the password buffer unwiped; `str::to_owned` allocates exactly `len`
+            // (#144).
+            let password = SecretString::from(credential.expose().to_owned());
+            SmtpSession::open(&job.outgoing, &password, smtp.connector).await
+        },
     )
     .await;
-    // `Failed` is the one outcome ADR 0021 lets say "nothing was delivered"; `Retry` is in progress
-    // and `Uncertain` may have gone, so Sent keeps the row for both.
-    if matches!(outcome, Outcome::Failed { .. }) {
-        unfile_sent_copy(connection, filed.as_ref()).await;
-    } else if let Some(sent) = &filed
-        && let Some(thread) = sent.thread_id
+
+    match opened {
+        Ok(Ok(session)) => Ok(session),
+        Ok(Err(error)) => Err(outcome_from_smtp_error(error)),
+        Err(error) => Err(Outcome::Failed {
+            reason: format!(
+                "could not read the credential for {}: {error}",
+                job.account_address
+            ),
+        }),
+    }
+}
+
+struct SentCopy {
+    row: Option<Message>,
+    // A row an earlier unconfirmed attempt left may be mail that arrived, so a refusal takes back
+    // only what this attempt wrote.
+    ours: bool,
+}
+
+impl SentCopy {
+    fn arrived_in(&self, threaded: &mut crate::threaded::ThreadArrivals) {
+        if let Some(row) = &self.row
+            && let Some(thread) = row.thread_id
+        {
+            threaded.add(thread, row.id);
+        }
+    }
+}
+
+/// Takes the draft for sending and makes it visible in Sent (#942). `None`, with nothing written,
+/// when the draft is no longer the `Queued` one the job was built from.
+/// The row follows the mark so that Sent only ever shows a message that may have gone: `Queued` can
+/// still be cancelled, and a row written then outlived the cancel.
+async fn claim(
+    connection: &Connection,
+    smtp: &SmtpContext<'_>,
+    job: &SendJob,
+) -> postio_storage::Result<Option<SentCopy>> {
+    if !DraftRepository::new(connection)
+        .start_sending(job.draft, job.reserved.as_ref())
+        .await?
     {
-        threaded.add(thread, sent.id);
+        return Ok(None);
     }
-    if matches!(outcome, Outcome::Applied)
-        && let Some(copy) = filed.as_ref()
-    {
-        save_who_was_written_to(connection, job.account, copy).await;
+    // A retry of an unconfirmed send finds the row its first attempt left: one message, one row.
+    if let Some(row) = earlier_copy(connection, job).await {
+        return Ok(Some(SentCopy {
+            row: Some(row),
+            ours: false,
+        }));
     }
-    if matches!(outcome, Outcome::Applied) {
-        mark_answered(connection, job).await;
-    }
-    outcome
+    let row = file_sent_locally(connection, smtp, job).await;
+    Ok(Some(SentCopy {
+        ours: row.is_some(),
+        row,
+    }))
+}
+
+async fn earlier_copy(connection: &Connection, job: &SendJob) -> Option<Message> {
+    let messages = MessageRepository::new(connection);
+    let id = messages
+        .awaiting_identity(job.account, job.sent_mailbox, job.reserved.as_ref()?)
+        .await
+        .ok()??;
+    messages.get(id).await.ok()?
 }
 
 async fn mark_answered(connection: &Connection, job: &SendJob) {
@@ -323,94 +457,6 @@ async fn answer(
     Ok(())
 }
 
-async fn submit(
-    connection: &Connection,
-    backend: &dyn MailBackend,
-    smtp: &SmtpContext<'_>,
-    resync: &mut BTreeSet<i64>,
-    threaded: &mut crate::threaded::ThreadArrivals,
-    job: &SendJob,
-    filed: Option<Message>,
-) -> Outcome {
-    let key = AccountKey::new(&job.account_address);
-    // The IMAP pool's invalidate-and-retry-once (ADR 0006 Q5): an access token that expired since
-    // the last IMAP command is the ordinary case.
-    let opened = with_credential(
-        smtp.tokens,
-        &key,
-        postio_smtp::error::SmtpError::is_authentication_failure,
-        |credential| async move {
-            // Exactly one `to_owned`: `SecretString::from` reallocates when capacity exceeds length
-            // and frees the password buffer unwiped; `str::to_owned` allocates exactly `len`
-            // (#144).
-            let password = SecretString::from(credential.expose().to_owned());
-            SmtpSession::open(&job.outgoing, &password, smtp.connector).await
-        },
-    )
-    .await;
-
-    let mut session = match opened {
-        Ok(Ok(session)) => session,
-        Ok(Err(error)) => return outcome_from_smtp_error(error),
-        Err(error) => {
-            return Outcome::Failed {
-                reason: format!(
-                    "could not read the credential for {}: {error}",
-                    job.account_address
-                ),
-            };
-        }
-    };
-
-    // ADR 0021's first mark, taken here: connect and auth are retryable and leave `Queued`, while
-    // everything past this may put a payload on the wire.
-    if let Err(error) = mark(connection, job, DraftState::Sending).await {
-        // Nothing submitted yet, so safe to retry; it must be a refusal, since sending without the
-        // mark reopens the crash window.
-        return Outcome::Retry {
-            reason: format!("could not record that the send had started: {error}"),
-            after: None,
-        };
-    }
-
-    let cancel = CancelToken::new();
-    if let Err(error) = session
-        .send_message(&job.from, &job.recipients, &job.raw, &cancel)
-        .await
-    {
-        if error.submission_is_indeterminate() {
-            // The server went silent once the payload was going out: leave the mark where it is,
-            // since "try again" and "you already sent it" are indistinguishable.
-            // The draft says so durably (`Unconfirmed`); a failed write is recorded, never a reason
-            // to retry the send.
-            if let Err(error) = mark(connection, job, DraftState::Unconfirmed).await {
-                tracing::error!(
-                    %error,
-                    "could not record that a send was left unconfirmed; the \
-                     draft stays in Sending, which still refuses to resend it: \
-                     {error}"
-                );
-            }
-            return Outcome::Uncertain {
-                reason: INDETERMINATE.to_owned(),
-            };
-        }
-        // The server refused, so nothing was accepted: the mark comes off or `resolve` would refuse
-        // the backoff's retry.
-        release(connection, job).await;
-        return outcome_from_smtp_error(error);
-    }
-
-    // Delivered; the second mark is the next thing, ahead of `QUIT`, the `APPEND` and the local
-    // row, so a crash window is one local commit (ADR 0021).
-    // A failure here can only become `Applied`: the message has gone.
-    let _ = mark(connection, job, DraftState::Sent).await;
-
-    let _ = session.quit().await;
-    confirm_sent_copy(connection, backend, smtp, resync, threaded, job, filed).await;
-    Outcome::Applied
-}
-
 /// Shown for a send nobody can determine, by `send` and by `resolve` on a dead mark, so the two
 /// cannot describe it differently. Leaves the question open: it is not a failure.
 pub(crate) const INDETERMINATE: &str = "this send was interrupted while it was being submitted, \
@@ -430,14 +476,19 @@ async fn mark(
 
 /// Best-effort and safe: a failed release leaves `Sending`, which `resolve` refuses rather than
 /// resends.
-async fn release(connection: &Connection, job: &SendJob) {
+/// The row goes before the mark comes off: dying in between leaves a `Sending` draft that asks, not
+/// a `Queued` one whose cancel would leave unsent mail in Sent.
+async fn release(connection: &Connection, job: &SendJob, copy: &SentCopy) {
+    if copy.ours {
+        unfile_sent_copy(connection, copy.row.as_ref()).await;
+    }
     if let Err(error) = mark(connection, job, DraftState::Queued).await {
         tracing::warn!(%error, "could not return an unsent draft to the queue");
     }
 }
 
-/// Writes the Sent row before anything touches the network (#942): send used to write it after SMTP
-/// and `APPEND`, so Sent was empty in between.
+/// Writes the Sent row before the payload goes out (#942): send used to write it after SMTP and
+/// `APPEND`, so Sent was empty in between.
 /// The row has no server identity until `confirm_sent_copy` attaches one; the storage identity
 /// fallback lets a Sent resync adopt it.
 /// Best-effort: on failure `confirm_sent_copy` writes the row at the end.
@@ -458,8 +509,8 @@ async fn file_sent_locally(
     if messages.create(&mut message).await.is_err() {
         return None;
     }
-    // Counted as written to now, before the network (spec 007, T075); `unfile_sent_copy` takes it
-    // back on failure.
+    // Counted as written to now, before the payload (spec 007, T075); `unfile_sent_copy` takes it
+    // back on a refusal.
     record_correspondents(connection, job.account, message.id).await;
     // The thread id must come back onto the struct (#1488): `confirm_sent_copy` later calls
     // `update` from it, and a copy captured before threading would un-thread the reply.
@@ -616,8 +667,8 @@ async fn save_who_was_written_to(connection: &Connection, account: AccountId, co
     }
 }
 
-/// Takes back the Sent row after a failed send. Only for `Outcome::Failed` (ADR 0021): `Retry`
-/// keeps it, and `Uncertain` keeps it because it may have gone (#674).
+/// Takes back the Sent row of a send the server refused. Never for `Uncertain`: that one may have
+/// gone (#674).
 async fn unfile_sent_copy(connection: &Connection, filed: Option<&Message>) {
     let Some(message) = filed else {
         return;
@@ -628,7 +679,7 @@ async fn unfile_sent_copy(connection: &Connection, filed: Option<&Message>) {
     {
         tracing::warn!(
             %error,
-            "could not take back who a failed send was counted as written to"
+            "could not take back who a refused send was counted as written to"
         );
     }
     if let Err(error) = MessageRepository::new(connection)
@@ -637,14 +688,14 @@ async fn unfile_sent_copy(connection: &Connection, filed: Option<&Message>) {
     {
         tracing::warn!(
             %error,
-            "could not remove the Sent copy of a send that failed; it will \
-             show as sent until the folder is resynced"
+            "could not remove the Sent copy of a send the server refused; it \
+             will show as sent until the folder is resynced"
         );
     }
 }
 
-/// Attaches the server's identity from the `APPEND` to the row `file_sent_locally` wrote, or writes
-/// the row if the early write failed.
+/// Attaches the server's identity from the `APPEND` to the row `claim` found or wrote, or writes
+/// the row if there is none.
 async fn confirm_sent_copy(
     connection: &Connection,
     backend: &dyn MailBackend,
@@ -762,7 +813,7 @@ fn outcome_from_smtp_error(error: postio_smtp::error::SmtpError) -> Outcome {
 }
 
 /// Resolves every `Unconfirmed` draft whose message has since turned up (ADR 0021 Decision 3,
-/// #674): the message carries the `Message-ID` the draft reserved (#461).
+/// #674): a copy the server named, carrying the `Message-ID` the draft reserved (#461).
 /// Run after any pass, since the server chooses where a copy is filed; the cost is one indexed read
 /// per unconfirmed draft.
 /// Returns the drafts resolved. A draft with no reserved id is left alone: guessing from subject
@@ -784,12 +835,16 @@ pub async fn confirm_unconfirmed(
         };
         // Scoped to the account: the same `Message-ID` in another account is not evidence this
         // submission succeeded.
-        let Some(message) = messages
-            .ids_by_rfc_message_id(account, reserved)
-            .await?
-            .into_iter()
-            .next()
-        else {
+        let mut arrived = None;
+        for id in messages.ids_by_rfc_message_id(account, reserved).await? {
+            if let Some(copy) = messages.get(id).await?
+                && is_evidence(&copy)
+            {
+                arrived = Some(id);
+                break;
+            }
+        }
+        let Some(message) = arrived else {
             continue;
         };
         drafts.set_state(draft.id, DraftState::Sent).await?;
@@ -801,4 +856,11 @@ pub async fn confirm_unconfirmed(
         resolved.push((draft.id, message));
     }
     Ok(resolved)
+}
+
+/// Only the server's word says a submission arrived: the row `claim` files is Postio's own hope,
+/// and a copy still flagged a draft says the message was written, not sent.
+fn is_evidence(copy: &Message) -> bool {
+    let named = copy.server.uid.is_some() || copy.server.remote_id.is_some();
+    named && !copy.flags.contains(&Flag::Draft)
 }
