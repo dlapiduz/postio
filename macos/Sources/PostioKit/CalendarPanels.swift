@@ -414,3 +414,25 @@ struct CalendarConflictCard: View {
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
+
+/// An event's verbs under the secondary click; each acts on the event clicked.
+struct CalendarEventMenu: View {
+    static let verbs = [
+        "open_message", "edit_event", "move_event", "reschedule_event", "duplicate_event",
+        "email_attendees", "join_call", "delete",
+    ]
+
+    let id: String
+    let model: CalendarModel
+
+    var body: some View {
+        ForEach(Self.verbs, id: \.self) { command in
+            if let spec = PostioRegistry.commands.first(where: { $0.id == command }) {
+                if command == "delete" { Divider() }
+                Button(commandTitle(id: command, context: .calendar) ?? spec.title) {
+                    model.run(command, on: id)
+                }
+            }
+        }
+    }
+}

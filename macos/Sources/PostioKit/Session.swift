@@ -312,6 +312,10 @@ public final class PostioSession {
     }
     public func focusTodayPoint(_ index: UInt32) { inner.focusTodayPoint(index: index) }
 
+    public func focusQuickAddAt(_ day: Int32, _ minute: UInt16) {
+        inner.focusQuickAddAt(day: day, minute: minute)
+    }
+
     public func focusQuickAddTyped(_ text: String) { inner.focusQuickAddTyped(text: text) }
 
     public func focusQuickAddNextCalendar() { inner.focusQuickAddNextCalendar() }

@@ -930,6 +930,48 @@ fn a_name_after_with_is_asked_of_contacts_once_and_mod_return_creates_and_invite
 }
 
 #[test]
+fn a_double_click_on_empty_time_starts_quick_add_at_that_time() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(
+        Input::QuickAddAt {
+            day: day_number(date(9, 30)),
+            minute: 14 * 60 + 30,
+        },
+        &NoRows,
+    );
+    let (ticket, stamp) = calendars_asked(&opened).expect("quick add reads the calendars");
+    let shown = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((calendar_list(), Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    let view = quick_shown(&shown).flatten().expect("the card, open");
+    let typed = focus.handle_on(
+        Input::QuickAddTyped(format!("{}Dentist", view.text)),
+        &NoRows,
+    );
+    let view = quick_shown(&typed).flatten().expect("still open");
+    let said = |label: &str| {
+        view.rows
+            .iter()
+            .find(|row| row.label == label)
+            .map(|row| row.value.clone())
+    };
+    assert_eq!(said("What").as_deref(), Some("Dentist"));
+    assert_eq!(
+        said("When").as_deref(),
+        Some("Wed 30 Sep, 14:30\u{2013}15:30"),
+        "the line it opens with reads back as the slot that was clicked: {:?}",
+        view.text
+    );
+}
+
+#[test]
 fn escape_closes_quick_add_and_writes_nothing() {
     let mut focus = gtk();
     let _ = quick_opened(&mut focus);

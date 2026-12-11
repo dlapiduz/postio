@@ -237,7 +237,10 @@ struct CalendarTimeGrid: View {
                                 RoundedRectangle(cornerRadius: 4)
                                     .strokeBorder(Color.accentColor, lineWidth: chip.cursor ? 2 : 0)
                             )
+                            .contentShape(Rectangle())
+                            .onTapGesture(count: 2) { model.open(chip.id) }
                             .onTapGesture { model.pick(chip.id) }
+                            .contextMenu { CalendarEventMenu(id: chip.id, model: model) }
                             .accessibilityElement()
                             .accessibilityLabel(chip.accessible)
                             .accessibilityAddTraits(chip.cursor ? [.isButton, .isSelected] : .isButton)
@@ -264,6 +267,11 @@ struct CalendarTimeGrid: View {
                         ZStack(alignment: .topLeading) {
                             Rectangle()
                                 .fill(column.wide ? Color.primary.opacity(0.025) : .clear)
+                                .contentShape(Rectangle())
+                                .gesture(
+                                    SpatialTapGesture(count: 2).onEnded { tap in
+                                        model.quickAdd(day: column.day, y: tap.location.y)
+                                    })
                             ForEach(column.cards, id: \.id) { card in
                                 CalendarCard(card: card, model: model)
                                     .frame(width: CGFloat(card.w), height: CGFloat(card.h))
@@ -460,6 +468,7 @@ struct CalendarCard: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { model.open(card.id) }
         .onTapGesture { model.pick(card.id) }
+        .contextMenu { CalendarEventMenu(id: card.id, model: model) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.accessible)
         .accessibilityAddTraits(card.cursor ? [.isButton, .isSelected] : .isButton)
@@ -541,7 +550,9 @@ struct CalendarMonthView: View {
                         let x = column < 4 ? CGFloat(column + 1) * width + 8 : CGFloat(column) * width - 368
                         let lower = row * 2 >= rows
                         let room = lower ? CGFloat(row + 1) * height : proxy.size.height - CGFloat(row) * height
-                        CalendarDayPopoverView(popover: popover, tallest: room - 8, run: model.run)
+                        CalendarDayPopoverView(
+                            popover: popover, tallest: room - 8, run: model.run,
+                            open: { model.open(line: $0) })
                             .frame(width: 360)
                             .frame(height: room, alignment: lower ? .bottom : .top)
                             .offset(x: x, y: lower ? 0 : CGFloat(row) * height)
@@ -597,7 +608,7 @@ struct CalendarMonthCell: View {
             Rectangle().strokeBorder(Color.accentColor, lineWidth: cell.cursor ? 2 : 0)
         )
         .contentShape(Rectangle())
-        .onTapGesture { model.pick(day: cell.day) }
+        .onTapGesture { model.open(day: cell.day) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(cell.accessible)
         .accessibilityAddTraits(cell.cursor ? [.isButton, .isSelected] : .isButton)
@@ -608,6 +619,7 @@ struct CalendarDayPopoverView: View {
     let popover: CalendarDayPopoverFfi
     let tallest: CGFloat
     let run: (String) -> Void
+    let open: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -633,6 +645,7 @@ struct CalendarDayPopoverView: View {
 
     private var lines: some View {
         ForEach(Array(popover.lines.enumerated()), id: \.offset) { _, line in
+            Button { open(line.id) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(CalendarColour.of(line.colour))
@@ -643,9 +656,13 @@ struct CalendarDayPopoverView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
+                    Spacer(minLength: 0)
                 }
-                .accessibilityElement(children: .combine)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+        }
     }
 
     private var keys: some View {

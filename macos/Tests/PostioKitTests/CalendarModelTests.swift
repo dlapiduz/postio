@@ -22,6 +22,8 @@ struct CalendarModelTests {
         func focusCalendarWidth(_ width: Double) { widths.append(width) }
         func focusCalendarPick(_ id: String) { picks.append(id) }
         func focusCalendarPickDay(_ day: Int32) { days.append(day) }
+        var quickAddAt: [(day: Int32, minute: UInt16)] = []
+        func focusQuickAddAt(_ day: Int32, _ minute: UInt16) { quickAddAt.append((day, minute)) }
         func focusQuickAddTyped(_ text: String) { quickAddTyped.append(text) }
         func focusQuickAddNextCalendar() { quickAddNextCalendarCount += 1 }
         func focusEventEditorTyped(_ field: EditorFieldFfi, _ text: String) {
@@ -91,6 +93,21 @@ struct CalendarModelTests {
             ],
             foot: "", buttons: [FocusHintFfi(key: "Return", label: "save the mix", command: "save_mix")],
             keys: [])
+    }
+
+    @Test func thePointerOpensADayAnEventsMenuAndASlot() {
+        let engine = Engine()
+        let model = CalendarModel(engine: engine)
+        #expect(model.apply(.focusCalendar(screen: Self.screen())))
+
+        model.open(day: 20730)
+        #expect(engine.days == [20730] && engine.invoked == ["open_message"], "a click on a day is Return on it")
+        model.run("duplicate_event", on: "7@1")
+        #expect(engine.picks == ["7@1"] && engine.invoked.last == "duplicate_event")
+
+        model.quickAdd(day: 20724, y: 62 * 14.75)
+        #expect(engine.quickAddAt.map(\.day) == [20724])
+        #expect(engine.quickAddAt.map(\.minute) == [14 * 60 + 30], "14:45 falls in the half hour from 14:30")
     }
 
     @Test func aClickInTheConflictOrThePopoverGoesDownOnlyWhileItIsShown() {

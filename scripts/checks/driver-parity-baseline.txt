@@ -26,6 +26,7 @@ postio-gtk Input::DraftSaved
 postio-gtk Input::EditRule
 postio-gtk Input::OpenLink
 postio-gtk Input::PickerToggle
+postio-gtk Input::QuickAddAt # GTK's grid takes no click on empty time yet; the Mac's pointer is specs/017 T099
 postio-gtk Input::RuleCreate
 postio-gtk Input::RuleLikeThis
 postio-gtk Input::RuleMatchInstead
@@ -88,6 +89,7 @@ postio-tui Input::PopoverDone
 postio-tui Input::PopoverFilter
 postio-tui Input::PopoverToggle
 postio-tui Input::Post
+postio-tui Input::QuickAddAt # the terminal has no pointer
 postio-tui Input::QuickAddNextCalendar # the terminal keeps the editor for c (specs/017 D5)
 postio-tui Input::QuickAddTyped # the terminal keeps the editor for c (specs/017 D5)
 postio-tui Input::ReminderOpened # a terminal's desktop notification carries no buttons, so it says the reminder only

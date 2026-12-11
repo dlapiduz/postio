@@ -607,6 +607,10 @@ impl FocusController {
                 let steps = self.contacts_filter_typed(text);
                 self.effects(steps)
             }
+            Input::QuickAddAt { day, minute } => {
+                let steps = self.quick_open_at(day, minute);
+                self.effects(steps)
+            }
             Input::QuickAddTyped(text) => {
                 let steps = self.quick_typed(text);
                 self.effects(steps)
