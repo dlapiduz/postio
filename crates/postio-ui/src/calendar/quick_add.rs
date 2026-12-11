@@ -198,15 +198,16 @@ fn strip(start: &ZonedDateTime, end: &ZonedDateTime, nearby: Nearby<'_>) -> Stri
 }
 
 fn keys(keymap: &Keymap) -> Vec<Hint> {
-    let fixed = |key: &str, label: &str| Hint {
+    let fixed = |key: &str, label: &str, command| Hint {
         key: key.to_owned(),
         label: label.to_owned(),
+        command,
     };
     vec![
-        fixed("Return", "create"),
-        fixed("Tab", "calendar"),
+        fixed("Return", "create", Some(CommandId::SaveEvent)),
+        fixed("Tab", "calendar", None),
         crate::hints::hint(keymap, CommandId::Back, "cancel")
-            .unwrap_or_else(|| fixed("Escape", "cancel")),
+            .unwrap_or_else(|| fixed("Escape", "cancel", Some(CommandId::Back))),
     ]
 }
 

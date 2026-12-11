@@ -844,7 +844,7 @@ static SPECS: &[CommandSpec] = &[
     cmd!(PopOut, "Open in its own window", "mod+shift+o", ctx(&[Context::Calendar, Context::Composer]), requires: FOCUS_GRAPHICAL_MAIL),
     cmd!(PopIn, "Back into the main window", "mod+shift+o", ctx(&[Context::CalendarWindow, Context::ComposerWindow]), requires: FOCUS_GRAPHICAL_MAIL),
     cmd!(CloseWindow, "Close window", "mod+w", ContextSet::ANY, requires: needs(&[Requirement::Graphical])),
-    cmd!(NewEvent, "New event", "c", ctx(CALENDAR), recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(NewEvent, "New event", "c", ctx(CALENDAR), alternate_bindings: &["mod+n"], recovery: Recovery::Undo, requires: FOCUS_MAIL),
     cmd!(EditEvent, "Edit event", "mod+e", ctx(CALENDAR), recovery: Recovery::Undo, requires: FOCUS_MAIL),
     cmd!(MoveEvent, "Move to…", "v", ctx(CALENDAR), recovery: Recovery::Undo, requires: FOCUS_MAIL),
     // Not `mod+d`, which discards a draft in the composer.
@@ -887,6 +887,15 @@ pub fn all() -> impl Iterator<Item = &'static CommandSpec> {
 
 pub fn for_context(context: Context) -> impl Iterator<Item = &'static CommandSpec> {
     SPECS.iter().filter(move |spec| spec.available_in(context))
+}
+
+/// What the New control makes on a surface: `c` there, for a pointer.
+pub fn new_in(context: Context) -> CommandId {
+    if CALENDAR.contains(&context) {
+        CommandId::NewEvent
+    } else {
+        CommandId::Compose
+    }
 }
 
 pub fn title_in(id: CommandId, context: Context) -> &'static str {

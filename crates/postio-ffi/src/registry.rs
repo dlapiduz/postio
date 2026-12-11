@@ -56,6 +56,7 @@ ffi_enum! {
         View,
         Go,
         Message,
+        Event,
         Format,
         Help,
     }
@@ -128,6 +129,12 @@ impl From<&'static postio_core::registry::CommandSpec> for CommandSpecFfi {
             menu: postio_core::menu::section_on(spec.id, crate::PLATFORM).map(MenuSectionFfi::from),
         }
     }
+}
+
+/// What the toolbar's New runs on a surface, with the title its tip says.
+#[uniffi::export]
+pub fn new_command(context: UiContext) -> CommandSpecFfi {
+    postio_core::registry::get(postio_core::registry::new_in(context.into())).into()
 }
 
 /// The commands the Swift frontend presents a surface for rather than dispatching. Held here and in

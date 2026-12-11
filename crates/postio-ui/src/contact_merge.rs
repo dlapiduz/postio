@@ -191,6 +191,7 @@ pub fn view(
     let undo = Hint {
         key: undo_key(keymap),
         label: "Undo with".to_owned(),
+        command: None,
     };
     let foot_rest = "Merged records can be split again from the card.".to_owned();
     MergeSheetView {

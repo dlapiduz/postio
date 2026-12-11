@@ -76,6 +76,7 @@ impl From<postio_focus::ThreadSummaryView> for ThreadSummaryFfi {
                 .map(|(label, key)| FocusHintFfi {
                     key,
                     label: label.to_owned(),
+                    command: None,
                 })
                 .collect(),
             reference: view.reference.map(|(message, quote)| SummaryReferenceFfi {
@@ -143,7 +144,8 @@ mod tests {
             crossed.keys,
             [FocusHintFfi {
                 key: "Return".to_owned(),
-                label: "open".to_owned()
+                label: "open".to_owned(),
+                command: None,
             }]
         );
         assert_eq!(

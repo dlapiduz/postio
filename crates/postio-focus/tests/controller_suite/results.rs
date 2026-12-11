@@ -1221,6 +1221,7 @@ fn months_set_after_and_before_and_come_back_marked() {
         Some(postio_ui::hints::Hint {
             key: "alt+Left/alt+Right".to_owned(),
             label: "steps a month".to_owned(),
+            command: None,
         })
     );
 }

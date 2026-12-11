@@ -839,6 +839,7 @@ pub fn popover_hints(kind: FilterKind) -> Vec<Hint> {
     let hint = |key: &str, label: &str| Hint {
         key: key.to_owned(),
         label: label.to_owned(),
+        command: None,
     };
     let mut out = Vec::new();
     if kind != FilterKind::Date {
@@ -1242,6 +1243,7 @@ pub fn no_results_hints(keymap: &Keymap, offered: usize) -> Vec<Hint> {
         out.extend(key.map(|key| Hint {
             key,
             label: "loosen a filter".to_owned(),
+            command: None,
         }));
     }
     out.extend(hints::hint(keymap, CommandId::BackToWords, "clear filters"));

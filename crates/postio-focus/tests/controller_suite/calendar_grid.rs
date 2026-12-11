@@ -1230,6 +1230,52 @@ fn resolution(effects: &[Effect]) -> Option<postio_model::calendar::ConflictReso
 }
 
 #[test]
+fn return_in_month_opens_the_day_even_when_the_last_ringed_event_is_in_conflict() {
+    let mut focus = mac();
+    let asked = focus.handle_on(Input::Command(CommandId::GoToCalendar), &NoRows);
+    let (ticket, _, _, stamp) = range_asked(&asked).expect("the grid reads its range");
+    let conflicted = || {
+        let mut found = store();
+        found[1].entry.conflict = true;
+        found
+    };
+    let plan = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::CalendarRange {
+                stamp,
+                answer: Ok(conflicted()),
+            },
+        ),
+        &NoRows,
+    );
+    assert_eq!(
+        drawn(&plan).and_then(|screen| ringed(&screen)).as_deref(),
+        Some("1:1 Ada Moreno")
+    );
+    let asked = focus.handle_on(Input::Command(CommandId::CalendarMonth), &NoRows);
+    let (ticket, _, _, stamp) = range_asked(&asked).expect("the month is read");
+    let _ = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::CalendarRange {
+                stamp,
+                answer: Ok(conflicted()),
+            },
+        ),
+        &NoRows,
+    );
+
+    let opened = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+
+    assert!(
+        asks(&opened).is_empty(),
+        "Month's cursor is a day: nothing of the event is read"
+    );
+    assert!(drawn(&opened).is_some_and(|screen| screen.day_popover.is_some()));
+}
+
+#[test]
 fn return_on_a_conflicted_event_opens_the_table_and_its_keys_choose_and_save() {
     use postio_model::calendar::{ConflictField, ConflictResolution, ConflictSide};
     let (mut focus, shown) = conflict_opened();

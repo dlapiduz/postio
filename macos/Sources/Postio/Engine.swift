@@ -1535,9 +1535,14 @@ final class Engine {
             messageWindow?.showPassage(quote, in: message)
             return
         }
+        let calendarShown = calendar?.shownInMain
         if let calendar, calendar.apply(event) {
-            if case .focusSection = event { sectionsChanged?() }
             if case let .focusCalendarWindow(open) = event { calendarWindow(open, calendar) }
+            if case .focusSection = event {
+                sectionsChanged?()
+            } else if calendar.shownInMain != calendarShown {
+                sectionsChanged?()
+            }
             return
         }
         if contactsView?.apply(event) != nil { return }
