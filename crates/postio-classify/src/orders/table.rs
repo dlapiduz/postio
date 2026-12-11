@@ -11,7 +11,7 @@ pub const STATUSES: &[&str] = &[
     "returned",
 ];
 
-/// A phrase's words, lowercased; `#` stands for an order number.
+/// A phrase's words, lowercased; `#` stands for an order number, and a leading `^` for the start.
 pub type Phrase = Vec<String>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +32,7 @@ pub struct Number {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Table {
     pub statuses: Vec<Status>,
+    pub strips: Vec<Phrase>,
     pub number: Number,
 }
 
@@ -56,6 +57,8 @@ impl std::error::Error for TableError {}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
+    #[serde(default)]
+    strip: Vec<String>,
     #[serde(default)]
     status: Vec<toml::Table>,
     number: Option<NumberEntry>,
@@ -114,7 +117,22 @@ pub fn parse(text: &str) -> Result<Table, TableError> {
         entry: Some("number".to_owned()),
         problem,
     })?;
-    Ok(Table { statuses, number })
+    let strips = phrases(&file.strip)
+        .ok()
+        .filter(|strips| strips.iter().flatten().all(|word| is_word(word)))
+        .ok_or_else(|| TableError {
+            entry: Some("strip".to_owned()),
+            problem: "a strip is words of letters and digits".to_owned(),
+        })?;
+    Ok(Table {
+        statuses,
+        strips,
+        number,
+    })
+}
+
+fn is_word(word: &str) -> bool {
+    word.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
 fn status(entry: StatusEntry) -> Result<Status, String> {
@@ -152,7 +170,8 @@ fn number_entry(entry: NumberEntry) -> Result<Number, String> {
     let after = phrases(&entry.after)?;
     for phrase in &after {
         let marks = phrase.iter().filter(|word| *word == "#").count();
-        if marks != 1 || phrase.last().map(String::as_str) != Some("#") {
+        let anchored = phrase.first().map(String::as_str) == Some("^");
+        if anchored || marks != 1 || phrase.last().map(String::as_str) != Some("#") {
             return Err(format!(
                 "phrase {:?} must end with # and have no other",
                 phrase.join(" ")
@@ -171,15 +190,12 @@ fn phrases(spelled: &[String]) -> Result<Vec<Phrase>, String> {
         .iter()
         .map(|phrase| {
             let words: Vec<String> = phrase.split_whitespace().map(str::to_lowercase).collect();
-            let well_formed = !words.is_empty()
-                && words
-                    .iter()
-                    .all(|word| word == "#" || word.chars().all(|c| c.is_ascii_alphanumeric()));
-            if well_formed {
+            let said = words.strip_prefix(&["^".to_owned()]).unwrap_or(&words);
+            if !said.is_empty() && said.iter().all(|word| word == "#" || is_word(word)) {
                 Ok(words)
             } else {
                 Err(format!(
-                    "phrase {phrase:?} is not words of letters and digits, or #"
+                    "phrase {phrase:?} is not words of letters and digits, or #, after an optional ^"
                 ))
             }
         })
