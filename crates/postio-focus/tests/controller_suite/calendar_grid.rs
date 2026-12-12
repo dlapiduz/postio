@@ -1212,6 +1212,112 @@ fn a_name_after_with_is_asked_of_contacts_once_and_mod_return_creates_and_invite
     assert_eq!(quick_shown(&sent), Some(None), "the card closes");
 }
 
+fn ringed_card(screen: &CalendarScreen) -> String {
+    screen
+        .columns
+        .iter()
+        .flat_map(|column| &column.cards)
+        .find(|card| card.cursor)
+        .map(|card| card.id.clone())
+        .expect("a card under the cursor")
+}
+
+#[test]
+fn a_dropped_event_is_a_move_with_its_time_written_that_still_waits_for_return() {
+    use postio_ui::calendar::editor::EditorField;
+    let (mut focus, screen) = opened();
+    let vendor = screen.columns[1].cards[0].id.clone();
+    assert_ne!(
+        vendor,
+        ringed_card(&screen),
+        "not the event under the cursor"
+    );
+
+    let dropped = focus.handle_on(
+        Input::CalendarEventDropped {
+            event: vendor,
+            day: day_number(date(9, 30)),
+            minute: 14 * 60 + 30,
+        },
+        &NoRows,
+    );
+
+    assert!(
+        posted(&dropped).is_empty(),
+        "a drop moves nothing by itself"
+    );
+    let card = editor_of(&dropped).expect("the move card");
+    assert_eq!(
+        card.fields,
+        [(EditorField::Starts, "30 Sep 2026 14:30".to_owned())]
+    );
+    assert_eq!(
+        ringed(&drawn(&dropped).expect("redrawn")).as_deref(),
+        Some("Vendor call"),
+        "the ring is on what was dragged"
+    );
+    let moved = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let [postio_core::Command::MoveEventTo { start, .. }] = &posted(&moved)[..] else {
+        panic!("one move: {:?}", posted(&moved));
+    };
+    assert_eq!(*start, local(9, 30, 14, 30));
+}
+
+#[test]
+fn an_event_dropped_where_it_was_or_on_nothing_asks_nothing() {
+    let (mut focus, screen) = opened();
+    let card = ringed_card(&screen);
+    let back = focus.handle_on(
+        Input::CalendarEventDropped {
+            event: card,
+            day: day_number(date(9, 28)),
+            minute: 11 * 60,
+        },
+        &NoRows,
+    );
+    assert_eq!(editor_of(&back), None, "it is where it was");
+
+    let nothing = focus.handle_on(
+        Input::CalendarEventDropped {
+            event: "9000@0".to_owned(),
+            day: day_number(date(9, 28)),
+            minute: 9 * 60,
+        },
+        &NoRows,
+    );
+    assert!(nothing.is_empty(), "{nothing:?}");
+}
+
+#[test]
+fn a_stretched_event_opens_its_editor_with_the_new_length_written() {
+    use postio_ui::calendar::editor::EditorField;
+    let (mut focus, screen) = opened();
+    let card = ringed_card(&screen);
+
+    let asked = focus.handle_on(
+        Input::CalendarEventStretched {
+            event: card,
+            minutes: 90,
+        },
+        &NoRows,
+    );
+    let effects = read_as(&mut focus, &asked, postio_model::calendar::EventRole::Alone);
+
+    let editor = editor_of(&effects).expect("the editor");
+    assert_eq!(editor.heading, "Edit event");
+    let ends = editor
+        .fields
+        .iter()
+        .find(|(field, _)| *field == EditorField::Ends)
+        .map(|(_, text)| text.as_str());
+    assert_eq!(ends, Some("1h30"));
+    assert_eq!(
+        editor.when.as_deref(),
+        Ok("Mon 28 Sep, 11:00 \u{2013} 12:30")
+    );
+    assert!(posted(&effects).is_empty(), "nothing is saved until asked");
+}
+
 #[test]
 fn a_double_click_on_empty_time_starts_quick_add_at_that_time() {
     let mut focus = gtk();

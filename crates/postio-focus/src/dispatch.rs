@@ -656,6 +656,14 @@ impl FocusController {
                 let steps = self.grid_pick_day(day);
                 self.effects(steps)
             }
+            Input::CalendarEventDropped { event, day, minute } => {
+                let steps = self.grid_dropped(event, day, minute);
+                self.effects(steps)
+            }
+            Input::CalendarEventStretched { event, minutes } => {
+                let steps = self.grid_stretched(event, minutes);
+                self.effects(steps)
+            }
             Input::CalendarOpenMail(message) => {
                 let steps = self.grid_open_mail(message);
                 self.effects(steps)

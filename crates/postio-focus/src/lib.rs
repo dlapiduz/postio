@@ -310,6 +310,17 @@ pub enum Input {
     CalendarWidth(f32),
     CalendarPick(String),
     CalendarPickDay(i32),
+    /// A timed event let go of over another slot, named as its card is.
+    CalendarEventDropped {
+        event: String,
+        day: i32,
+        minute: u16,
+    },
+    /// A timed event whose lower edge was dragged to a new length.
+    CalendarEventStretched {
+        event: String,
+        minutes: u16,
+    },
     /// A related-mail row of Day's panel was chosen.
     CalendarOpenMail(postio_model::ids::MessageId),
     ConflictPick(usize, postio_model::calendar::ConflictSide),

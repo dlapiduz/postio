@@ -276,6 +276,10 @@ impl Editor {
         self.asking.is_some()
     }
 
+    pub(crate) fn lasting(&mut self, length: String) {
+        self.texts.insert(EditorField::Ends, length);
+    }
+
     pub(crate) fn is_moving(&self) -> bool {
         matches!(self.mode, Mode::Move { .. })
     }

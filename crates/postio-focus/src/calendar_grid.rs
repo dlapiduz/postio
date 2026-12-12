@@ -507,6 +507,79 @@ impl FocusController {
         steps
     }
 
+    fn dragged(&mut self, key: &str) -> Option<postio_model::calendar::AgendaEntry> {
+        let busy = self
+            .calendar
+            .as_ref()
+            .is_none_or(|calendar| calendar.editor.is_some() || calendar.quick.is_some());
+        if busy || !self.grid_shown() {
+            return None;
+        }
+        let entry = self
+            .grids
+            .state
+            .as_ref()?
+            .found
+            .iter()
+            .find(|entry| !entry.all_day && screen::occurrence_key(entry) == key)
+            .cloned()?;
+        // The verbs act on the open event before the ringed one, and this is the ringed one.
+        if let Some(calendar) = self.calendar.as_mut() {
+            calendar.open = None;
+        }
+        Some(entry)
+    }
+
+    /// A drag is `v` with the time already written: the card says where the event would go and
+    /// asks what a move asks, so letting go by accident moves nothing.
+    pub(crate) fn grid_dropped(&mut self, key: String, day: i32, minute: u16) -> Vec<Step> {
+        let Some(entry) = self.dragged(&key) else {
+            return Vec::new();
+        };
+        let day = screen::from_day_number(day);
+        let minute = minute.min(23 * 60 + 59);
+        let at = jiff::civil::time((minute / 60) as i8, (minute % 60) as i8, 0, 0);
+        let lands = day
+            .to_datetime(at)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .map(|at| at.timestamp());
+        if lands.is_ok_and(|lands| lands == entry.start) {
+            return Vec::new();
+        }
+        let mut steps = self.grid_pick(key);
+        let Some(asked) = self.grid_verb(CommandId::MoveEvent) else {
+            return steps;
+        };
+        steps.extend(asked);
+        steps.extend(self.editor_typed(
+            postio_ui::calendar::editor::EditorField::Starts,
+            format!(
+                "{} {}",
+                day.strftime("%-d %b %Y"),
+                postio_ui::times::time(at)
+            ),
+        ));
+        steps
+    }
+
+    /// A new length is the editor with it written: the event's other fields are the store's to
+    /// say, and a series or its guests still get their question.
+    pub(crate) fn grid_stretched(&mut self, key: String, minutes: u16) -> Vec<Step> {
+        let Some(entry) = self.dragged(&key) else {
+            return Vec::new();
+        };
+        let length = jiff::SignedDuration::from_mins(i64::from(minutes.max(15)));
+        if length == entry.end.duration_since(entry.start) {
+            return Vec::new();
+        }
+        let mut steps = self.grid_pick(key);
+        if let Some(calendar) = self.calendar.as_mut() {
+            calendar.stretched = Some(postio_ui::calendar::editor::length_text(length));
+        }
+        steps.extend(self.grid_verb(CommandId::EditEvent).unwrap_or_default());
+        steps
+    }
+
     pub(crate) fn grid_pick_day(&mut self, day: i32) -> Vec<Step> {
         if !self.grid_shown() {
             return Vec::new();

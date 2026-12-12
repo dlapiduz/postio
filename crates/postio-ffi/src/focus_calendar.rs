@@ -424,6 +424,22 @@ impl Session {
             .input(postio_focus::Input::CalendarPick(id));
     }
 
+    /// A card let go of over `minute` of `day`: the move card opens with that time written.
+    pub fn focus_calendar_event_dropped(&self, id: String, day: i32, minute: u16) {
+        self.focus_driver()
+            .input(postio_focus::Input::CalendarEventDropped {
+                event: id,
+                day,
+                minute,
+            });
+    }
+
+    /// A card's lower edge dragged until it lasts `minutes`: its editor opens with that length.
+    pub fn focus_calendar_event_stretched(&self, id: String, minutes: u16) {
+        self.focus_driver()
+            .input(postio_focus::Input::CalendarEventStretched { event: id, minutes });
+    }
+
     /// A related-mail row of Day's panel was chosen: it opens in Mail.
     pub fn focus_calendar_open_mail(&self, message: i64) {
         self.focus_driver()
