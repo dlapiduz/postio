@@ -121,7 +121,7 @@ async fn shared_content_settles_a_queued_membership_without_another_fetch() {
     )
     .await
     .unwrap();
-    assert_eq!(outcome, Outcome::Stored { bytes: 0 });
+    assert_eq!(outcome, Outcome::stored(0));
     assert_eq!(
         backend.calls(),
         fetched_before,
@@ -218,7 +218,7 @@ async fn the_backlog_never_starves_the_user_more_than_one_body_at_a_time() {
     let in_flight = backfill.next_body().expect("background work");
     let opened = MessageId::new(500);
     backfill.request_now(request(&local.inbox, opened, 500, 1_024));
-    backfill.finished(in_flight.request.message, Outcome::Stored { bytes: 1_024 });
+    backfill.finished(in_flight.request.message, Outcome::stored(1_024));
 
     assert_eq!(
         backfill.next_body().expect("work").request.message,
@@ -277,7 +277,7 @@ async fn the_backlog_is_worked_newest_first() {
     let mut order = Vec::new();
     while let Some(claim) = backfill.next_body() {
         order.push(claim.request.uid.get());
-        backfill.finished(claim.request.message, Outcome::Stored { bytes: 1_024 });
+        backfill.finished(claim.request.message, Outcome::stored(1_024));
     }
 
     assert_eq!(
@@ -439,7 +439,7 @@ async fn progress_accounts_for_every_message_that_went_in() {
     backfill.enqueue(request(&local.inbox, MessageId::new(9), 9, 4_096));
 
     let first = backfill.next_body().expect("work");
-    backfill.finished(first.request.message, Outcome::Stored { bytes: 1_024 });
+    backfill.finished(first.request.message, Outcome::stored(1_024));
     let second = backfill.next_body().expect("work");
     backfill.finished(second.request.message, Outcome::Gone);
     let third = backfill.next_body().expect("work");
@@ -461,7 +461,7 @@ async fn progress_accounts_for_every_message_that_went_in() {
     assert!(!backfill.is_idle());
 
     let last = backfill.next_body().expect("work");
-    backfill.finished(last.request.message, Outcome::Stored { bytes: 1_024 });
+    backfill.finished(last.request.message, Outcome::stored(1_024));
     assert!(backfill.is_idle());
 }
 
@@ -1214,7 +1214,7 @@ async fn backfilling_a_message_fetches_its_text_and_leaves_the_attachment_alone(
     .expect("fetch");
 
     assert!(
-        matches!(outcome, Outcome::Stored { bytes } if bytes < 1_024),
+        matches!(outcome, Outcome::Stored { bytes, .. } if bytes < 1_024),
         "the text axis moves the words, not the payload: {outcome:?}"
     );
 
@@ -1868,12 +1868,7 @@ async fn an_evicted_payload_can_be_fetched_again() {
     )
     .await
     .expect("fetch");
-    backfill.finished(
-        id,
-        Outcome::Stored {
-            bytes: PDF.len() as u64,
-        },
-    );
+    backfill.finished(id, Outcome::stored(PDF.len() as u64));
     let blob = messages
         .get(id)
         .await
@@ -2205,7 +2200,7 @@ async fn a_part_asked_for_while_another_is_on_the_wire_is_not_lost() {
         "one fetch at a time is what keeps the user off the back of the queue"
     );
 
-    backfill.finished(claim.request.message, Outcome::Stored { bytes: 10 });
+    backfill.finished(claim.request.message, Outcome::stored(10));
 
     let next = backfill.next_body().expect("the deferred request");
     assert_eq!(next.request.want, Want::Payloads(vec!["3".to_owned()]));
@@ -3056,7 +3051,7 @@ fn a_released_claim_is_offered_again() {
     assert_eq!(backfill.progress().in_flight, 1);
     assert_eq!(backfill.progress().pending, 2);
     assert_eq!(backfill.next_batch().len(), 2, "the two came back");
-    backfill.finished(kept.request.message, Outcome::Stored { bytes: 1 });
+    backfill.finished(kept.request.message, Outcome::stored(1));
 }
 
 #[tokio::test]
@@ -3323,7 +3318,7 @@ async fn native_whole_fetch_preserves_parts_for_late_memberships() {
         )
         .await
         .unwrap(),
-        Outcome::Stored { bytes: 0 }
+        Outcome::stored(0)
     );
     assert_eq!(backend.calls(), calls);
     let body = repo.body(first.id).await.unwrap().unwrap();
@@ -3388,7 +3383,7 @@ async fn native_whole_fetch_preserves_parts_for_late_memberships() {
         )
         .await
         .unwrap(),
-        Outcome::Stored { bytes: 0 }
+        Outcome::stored(0)
     );
     assert_eq!(backend.calls(), calls, "a restored payload stays local");
 }

@@ -855,6 +855,93 @@ async fn mail_that_arrives_while_the_app_is_open_turns_up() {
     assert_eq!(after, before + 1, "exactly the one that arrived");
 }
 
+/// The list drew the row before the body came, and the body is where the code is.
+#[tokio::test]
+async fn a_body_that_brings_a_code_announces_its_row_and_a_plain_body_does_not() {
+    let database = test_support::memory().await;
+    let account =
+        postio_storage::test_support::account(&database.connect().await.expect("a connection"))
+            .await;
+    let mailbox = {
+        let connection = database.connect().await.expect("a connection");
+        let mut mailbox = postio_model::Mailbox::new(account.id, "INBOX", Some('/'));
+        postio_storage::repository::MailboxRepository::new(&connection)
+            .create(&mut mailbox)
+            .await
+            .expect("the folder is created");
+        mailbox
+    };
+    let mail = |subject: &str, text: &str| {
+        format!(
+            "From: Ada Lovelace <ada@example.com>\r\n\
+             To: Postio <postio@example.net>\r\n\
+             Subject: {subject}\r\n\
+             Message-ID: <{subject}@example.com>\r\n\
+             Date: Mon, 1 Jun 2026 09:00:00 +0000\r\n\
+             \r\n\
+             {text}\r\n"
+        )
+        .into_bytes()
+    };
+    let backend = MockBackend::builder()
+        .mailbox(
+            MockMailbox::new("INBOX")
+                .message(MockMessage::new(mail(
+                    "coded",
+                    "Your verification code is 483920. It expires in 10 minutes.",
+                )))
+                .message(MockMessage::new(mail("plain", "Lunch on Thursday?"))),
+        )
+        .build();
+    let (engine, events, _directory) = engine_over(&database, account.id, backend);
+
+    engine.sync(mailbox.id).await.expect("a sync pass");
+
+    let id_of = async |subject: &'static str| {
+        let id = with_store(&database, "finding a message", async |connection| {
+            postio_storage::sql::one(
+                &connection,
+                "SELECT id FROM messages WHERE subject = ?1",
+                bind![subject],
+                |row| postio_storage::sql::RowExt::col::<i64>(row, 0),
+            )
+            .await
+        })
+        .await;
+        postio_model::ids::MessageId::new(id)
+    };
+    let (coded, plain) = (id_of("coded").await, id_of("plain").await);
+
+    let mut seen = Vec::new();
+    let landed = |seen: &[Event], message| {
+        seen.iter().any(|event| {
+            matches!(event, Event::BodyLoaded { message: landed, .. } if *landed == message)
+        })
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        while !(landed(&seen, coded) && landed(&seen, plain)) {
+            seen.extend(announced(&events));
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("both bodies land");
+
+    let changed = |message| {
+        seen.iter().any(|event| {
+            matches!(event, Event::MessagesChanged { messages, .. } if messages.contains(&message))
+        })
+    };
+    assert!(
+        changed(coded),
+        "the code landed and nothing told the list to re-read its row"
+    );
+    assert!(
+        !changed(plain),
+        "a body with no code changes nothing the row shows"
+    );
+}
+
 async fn asleep_while_mail_arrives(manual: bool, wait: std::time::Duration) -> (usize, usize) {
     let database = test_support::memory().await;
     let account =

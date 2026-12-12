@@ -165,7 +165,8 @@ async fn catch_up(
             if batch.is_empty() {
                 break;
             }
-            let checked = classify(&connection, blobs, &batch, version, &corrections()).await?;
+            let checked =
+                classify(&connection, blobs, emitted, &batch, version, &corrections()).await?;
             taken += batch.len();
             drop(connection);
             resume_checked(database, filing, emitted, checked).await;
@@ -180,7 +181,8 @@ async fn catch_up(
             if batch.is_empty() {
                 break;
             }
-            let checked = classify(&connection, blobs, &batch, version, &corrections()).await?;
+            let checked =
+                classify(&connection, blobs, emitted, &batch, version, &corrections()).await?;
             taken += batch.len();
             drop(connection);
             resume_checked(database, filing, emitted, checked).await;
@@ -207,7 +209,8 @@ async fn landed_bodies(
         let batch = FocusClassifiedRepository::new(&connection)
             .bodies_to_classify(chunk, since(), version)
             .await?;
-        let checked = classify(&connection, blobs, &batch, version, &corrections()).await?;
+        let checked =
+            classify(&connection, blobs, emitted, &batch, version, &corrections()).await?;
         drop(connection);
         resume_checked(database, filing, emitted, checked).await;
     }
@@ -238,6 +241,7 @@ async fn resume_checked(
 async fn classify(
     connection: &Checkout,
     blobs: &BlobStore,
+    emitted: &postio_core::bridge::EventSink,
     batch: &[MessageId],
     version: u32,
     corrections: &Reading,
@@ -312,6 +316,7 @@ async fn classify(
         }
 
         if let Some(stored) = stored {
+            let account = row.as_ref().map(|row| row.account_id);
             let body = MessageBody {
                 text: stored.text,
                 html: stored.html,
@@ -363,7 +368,7 @@ async fn classify(
             if let Some(line) = derived.0 {
                 lines.push((message, line));
             }
-            codes.push((message, derived.1));
+            codes.push((message, account, derived.1));
             if let Some(bill) = derived.2 {
                 billed.push(bill);
             }
@@ -381,7 +386,7 @@ async fn classify(
         .acquire(WritePriority::Background)
         .await;
     let invited = &invited;
-    postio_storage::transaction(connection, |transaction| async move {
+    let recoded = postio_storage::transaction(connection, |transaction| async move {
         let digests = DigestRepository::new(&transaction);
         // One at a time: an update read in this batch must see the marker its request was just
         // given.
@@ -395,10 +400,14 @@ async fn classify(
         for (message, line) in &lines {
             messages.set_own_line(*message, line).await?;
         }
-        for (message, code) in &codes {
-            messages
+        let mut recoded = Vec::new();
+        for (message, account, code) in &codes {
+            if messages
                 .set_validation_code(*message, code.as_deref(), now)
-                .await?;
+                .await?
+            {
+                recoded.extend(account.map(|account| (account, *message)));
+            }
         }
         for event in &orders {
             OrderRepository::new(&transaction).record(event).await?;
@@ -426,9 +435,17 @@ async fn classify(
         }
         FocusClassifiedRepository::new(&transaction)
             .record(batch, FocusStage::Body, version)
-            .await
+            .await?;
+        Ok::<_, Failure>(recoded)
     })
     .await?;
+    // The row was drawn before its body came; nothing else makes a list read the code.
+    for (account, message) in recoded {
+        emitted.emit(postio_core::Event::MessagesChanged {
+            account,
+            messages: vec![message],
+        });
+    }
     for (message, invitation, object) in invited {
         follow_answered(connection, *message, invitation, object, now).await;
     }
