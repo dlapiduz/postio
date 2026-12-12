@@ -1,7 +1,9 @@
 use postio_client::protocol::ClientKind;
 use postio_core::{Command, Event};
 use postio_model::MessageId;
-use postio_model::calendar::{AgendaAnchor, AgendaEntry, EditScope, EventFields, EventTarget};
+use postio_model::calendar::{
+    AgendaAnchor, AgendaEntry, Change, EditScope, EventFields, EventTarget,
+};
 use postio_storage::repository::{CalendarRepository, FocusListQuery, ThreadRepository};
 
 use crate::tests::{
@@ -311,7 +313,8 @@ fn fields(title: &str, start: jiff::Timestamp, minutes: i64) -> EventFields {
         location: String::new(),
         notes: String::new(),
         attendees: Vec::new(),
-        minutes_before: None,
+        reminders: Change::Keep,
+        repeat: Change::Keep,
     }
 }
 
@@ -424,7 +427,7 @@ fn a_new_event_takes_its_calendar_s_default_reminder_unless_it_names_its_own() {
     });
     let start = ahead();
     let mut own = fields("Flight", start + jiff::SignedDuration::from_hours(3), 60);
-    own.minutes_before = Some(90);
+    own.reminders = Change::To(vec![90]);
     for fields in [fields("Dentist", start, 30), own] {
         answer(
             &world,
@@ -1234,4 +1237,246 @@ fn proposing_on_an_event_the_person_organises_says_to_move_it_instead() {
 
     assert_eq!(reason, "You organise this event, so move it instead");
     assert!(told(&world).is_empty());
+}
+
+fn plain_event(world: &World, extra: &str) -> AgendaEntry {
+    let start = ahead();
+    stored(
+        world,
+        &format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio tests//EN\r\nBEGIN:VEVENT\r\n\
+             UID:review@example.com\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\nDTEND:{}\r\n\
+             {extra}SUMMARY:Review\r\nBEGIN:VALARM\r\nACTION:AUDIO\r\nTRIGGER:-PT5M\r\n\
+             END:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+            crate::tests::ics_utc(start),
+            crate::tests::ics_utc(start + jiff::SignedDuration::from_mins(60)),
+        ),
+    );
+    agenda(world).remove(0)
+}
+
+fn as_it_is(world: &World, entry: &AgendaEntry) -> EventFields {
+    let detail = world.rt.block_on(async {
+        postio_session::calendar::event_detail(world.database(), entry.cursor())
+            .await
+            .expect("a read")
+            .expect("the event")
+    });
+    EventFields {
+        title: entry.title.clone(),
+        start: entry.start,
+        end: entry.end,
+        all_day: entry.all_day,
+        location: entry.location.clone(),
+        notes: detail.notes,
+        attendees: detail
+            .attendees
+            .into_iter()
+            .map(|(address, _)| address)
+            .collect(),
+        reminders: Change::To(detail.minutes_before),
+        repeat: Change::To(detail.repeat),
+    }
+}
+
+fn save(entry: &AgendaEntry, fields: EventFields, scope: Option<EditScope>) -> Command {
+    Command::SaveEvent {
+        event: Some(target(entry)),
+        calendar: None,
+        fields: Some(fields),
+        scope,
+    }
+}
+
+#[test]
+fn an_edit_writes_the_repeat_the_reminders_and_the_guests_it_changed() {
+    use postio_model::calendar::{Frequency, Repeat};
+    let world = World::new();
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let entry = plain_event(&world, "");
+    let mut edit = as_it_is(&world, &entry);
+    edit.repeat = Change::To(Some(Repeat {
+        frequency: Frequency::Weekly,
+        interval: 1,
+        weekdays: Vec::new(),
+        until: None,
+        count: Some(3),
+    }));
+    edit.reminders = Change::To(vec![15, 60]);
+    edit.attendees = vec![postio_model::EmailAddress::new(
+        None::<String>,
+        "quinn@example.net",
+    )];
+
+    answer(&world, &client, &events, save(&entry, edit, None));
+
+    let shown = agenda(&world);
+    assert_eq!(shown.len(), 3, "{shown:?}");
+    let object = stored_object(&world, shown[0].event);
+    assert!(object.contains("RRULE:FREQ=WEEKLY;COUNT=3"), "{object}");
+    assert!(
+        object.contains("TRIGGER:-PT15M") && object.contains("TRIGGER:-PT60M"),
+        "{object}"
+    );
+    assert!(!object.contains("ACTION:AUDIO"), "{object}");
+    assert!(object.contains("mailto:quinn@example.net"), "{object}");
+    assert!(
+        egress(&world).is_empty(),
+        "a save reaches nobody: {:?}",
+        egress(&world)
+    );
+
+    answer(&world, &client, &events, Command::Undo);
+    let shown = agenda(&world);
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(!stored_object(&world, shown[0].event).contains("RRULE"));
+}
+
+#[test]
+fn a_save_that_changes_one_field_leaves_what_postio_cannot_spell() {
+    let world = World::new();
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let entry = plain_event(&world, "RRULE:FREQ=MONTHLY;BYDAY=2TU;COUNT=2\r\n");
+    let mut edit = as_it_is(&world, &entry);
+    edit.title = "Review, upstairs".to_owned();
+
+    answer(
+        &world,
+        &client,
+        &events,
+        save(&entry, edit, Some(EditScope::All)),
+    );
+
+    let object = stored_object(&world, entry.event);
+    assert!(object.contains("SUMMARY:Review\\, upstairs"), "{object}");
+    assert!(object.contains("BYDAY=2TU"), "{object}");
+    assert!(object.contains("ACTION:AUDIO"), "{object}");
+}
+
+#[test]
+fn one_occurrence_cannot_change_how_the_series_repeats() {
+    let world = World::new();
+    let (client, events) = world.frontend(ClientKind::Focus);
+    daily_standup(&world, ahead());
+    let entry = agenda(&world).remove(1);
+    let mut edit = as_it_is(&world, &entry);
+    edit.repeat = Change::To(None);
+
+    let reason = refused(
+        &world,
+        &client,
+        &events,
+        save(&entry, edit, Some(EditScope::This)),
+    );
+
+    assert_eq!(
+        reason,
+        "Choose this and following, or all of them, to change how it repeats"
+    );
+}
+
+#[test]
+fn an_event_made_all_day_is_kept_as_dates_and_made_timed_again_keeps_its_hour() {
+    let world = World::new();
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let entry = plain_event(&world, "");
+    let zone = jiff::tz::TimeZone::system();
+    let day = entry.start.to_zoned_datetime(zone.clone()).date();
+    let at = |day: jiff::civil::Date, hour| {
+        day.at(hour, 0, 0, 0)
+            .to_zoned_datetime(zone.clone())
+            .expect("a local time")
+            .timestamp()
+    };
+    let mut edit = as_it_is(&world, &entry);
+    edit.all_day = true;
+    edit.start = at(day, 0);
+    edit.end = at(day.tomorrow().expect("a day after"), 0);
+
+    answer(&world, &client, &events, save(&entry, edit, None));
+
+    let shown = agenda(&world).remove(0);
+    assert!(shown.all_day, "{shown:?}");
+    let object = stored_object(&world, shown.event);
+    assert!(
+        object.contains(&format!(
+            "DTSTART;VALUE=DATE:{}\r\n",
+            day.strftime("%Y%m%d")
+        )),
+        "{object}"
+    );
+
+    let mut edit = as_it_is(&world, &shown);
+    edit.all_day = false;
+    edit.start = at(day, 15);
+    edit.end = edit.start + jiff::SignedDuration::from_mins(30);
+    answer(&world, &client, &events, save(&shown, edit, None));
+
+    let shown = agenda(&world).remove(0);
+    assert_eq!(
+        (shown.all_day, shown.start, shown.end),
+        (
+            false,
+            at(day, 15),
+            at(day, 15) + jiff::SignedDuration::from_mins(30)
+        )
+    );
+}
+
+#[test]
+fn an_event_moves_whole_to_another_calendar_and_undo_brings_it_back() {
+    let world = World::new();
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let work = world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        CalendarRepository::new(&connection)
+            .create(&postio_model::calendar::NewCalendar {
+                account: Some(world.account),
+                href: Some("/work/".to_owned()),
+                name: "Work".to_owned(),
+                colour: None,
+                writable: true,
+                schedules: false,
+            })
+            .await
+            .expect("a synced calendar")
+    });
+    let entry = plain_event(&world, "");
+    let home = entry.calendar;
+    let moved = |entry: &AgendaEntry, fields| Command::SaveEvent {
+        event: Some(target(entry)),
+        calendar: Some(work),
+        fields: Some(fields),
+        scope: None,
+    };
+
+    let edit = as_it_is(&world, &entry);
+    answer(&world, &client, &events, moved(&entry, edit));
+
+    let shown = agenda(&world);
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert_eq!(shown[0].calendar, work);
+    assert!(
+        stored_object(&world, shown[0].event).contains("UID:review@example.com"),
+        "the same event, not a copy"
+    );
+    assert_eq!(changes(&world), ["delete", "create"]);
+
+    answer(&world, &client, &events, Command::Undo);
+    let shown = agenda(&world);
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert_eq!(shown[0].calendar, home);
+
+    organised_event(
+        &world,
+        "Offsite",
+        ahead() + jiff::SignedDuration::from_hours(3),
+    );
+    let offsite = agenda(&world)
+        .into_iter()
+        .find(|entry| entry.title == "Offsite")
+        .expect("the organised event");
+    let edit = as_it_is(&world, &offsite);
+    let reason = refused(&world, &client, &events, moved(&offsite, edit));
+    assert_eq!(reason, "An event with guests stays on its calendar");
 }

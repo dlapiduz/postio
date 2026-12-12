@@ -320,6 +320,10 @@ conflict_choose_theirs	l | Right
 keep_mine	1
 keep_theirs	2
 save_mix	Return
+scope_this	
+scope_following	
+scope_all	
+scope_apply	
 go_to_proposals	g p
 accept_proposal	# | Delete
 dismiss_proposal	-

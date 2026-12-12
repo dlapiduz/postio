@@ -38,6 +38,7 @@ ffi_enum! {
         CalendarWindow,
         CalendarsPopover,
         CalendarConflict,
+        EventScope,
         ComposerWindow,
         Proposal,
         TablePicker,

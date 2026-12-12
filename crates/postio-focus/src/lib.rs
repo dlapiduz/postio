@@ -116,6 +116,9 @@ pub struct Capabilities {
     pub calendar_grids: bool,
     pub today: bool,
     pub rules_list: bool,
+    /// Which occurrences of a series a change is for is asked as a step of its own, after the
+    /// change is known, instead of inside the card the change is typed in.
+    pub scope_step: bool,
     pub translate: bool,
 }
 
@@ -132,6 +135,7 @@ impl Policy {
                 calendar_grids: true,
                 today: true,
                 rules_list: !linux,
+                scope_step: !linux,
                 translate: false,
             },
         }

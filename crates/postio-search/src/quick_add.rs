@@ -1,7 +1,7 @@
-use jiff::civil::{Date, Time};
+use jiff::civil::Date;
 use jiff::{SignedDuration, ZonedDateTime};
 
-use crate::date::{names_a_time, parse_end, parse_when, resolve_local};
+use crate::date::{names_a_time, parse_end, parse_when};
 use crate::query::Span;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -413,9 +413,7 @@ fn start(tokens: &[String], now: &ZonedDateTime) -> Option<Start> {
     if names_a_time(&text)? {
         return parse_when(&text, now.clone()).map(Start::At);
     }
-    let today = now.date().to_datetime(Time::MIN);
-    let midnight = resolve_local(now.time_zone(), today, now)?;
-    parse_when(&text, midnight).map(|day| Start::Day(day.date()))
+    crate::date::parse_day(&text, now.clone()).map(Start::Day)
 }
 
 fn read(tokens: &[String], now: &ZonedDateTime) -> Option<Reading> {

@@ -212,7 +212,7 @@ pub enum Frequency {
     Yearly,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Repeat {
     pub frequency: Frequency,
     pub interval: u32,
@@ -279,7 +279,27 @@ pub struct EventFields {
     pub location: String,
     pub notes: String,
     pub attendees: Vec<crate::EmailAddress>,
-    pub minutes_before: Option<i64>,
+    /// Minutes before the start. Kept, a new event takes its calendar's default.
+    pub reminders: Change<Vec<i64>>,
+    pub repeat: Change<Option<Repeat>>,
+}
+
+/// What a save does to something its form may not have shown: a caller that never read the
+/// rule cannot wipe it by leaving it out.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum Change<T> {
+    #[default]
+    Keep,
+    To(T),
+}
+
+impl<T> Change<T> {
+    pub fn to(self) -> Option<T> {
+        match self {
+            Change::Keep => None,
+            Change::To(value) => Some(value),
+        }
+    }
 }
 
 mod weekday_names {

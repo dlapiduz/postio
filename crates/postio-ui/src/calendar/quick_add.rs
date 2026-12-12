@@ -2,7 +2,7 @@ use jiff::civil::{Date, Time};
 use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use postio_core::{CommandId, Keymap};
 use postio_model::EmailAddress;
-use postio_model::calendar::{AgendaEntry, Calendar, CalendarDefault, EventFields};
+use postio_model::calendar::{AgendaEntry, Calendar, CalendarDefault, Change, EventFields};
 use postio_model::ids::CalendarId;
 use postio_search::quick_add::{Defaults, Length, When, parse};
 
@@ -411,7 +411,10 @@ pub fn quick_add(
                 location: parsed.place.map(|found| found.value).unwrap_or_default(),
                 notes: String::new(),
                 attendees: attendees.clone(),
-                minutes_before: parsed.reminder.map(|found| found.value.as_mins()),
+                reminders: parsed.reminder.map_or(Change::Keep, |found| {
+                    Change::To(vec![found.value.as_mins()])
+                }),
+                repeat: Change::Keep,
             },
             id,
         )

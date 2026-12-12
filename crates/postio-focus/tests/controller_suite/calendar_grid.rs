@@ -719,6 +719,140 @@ fn v_on_gtk_s_grid_moves_the_ringed_event_and_tells_the_guests_unless_turned_off
     assert!(tell_guests);
 }
 
+fn editing_a_series(focus: &mut FocusController) -> postio_ui::calendar::editor::EditorView {
+    let asked = focus.handle_on(Input::Command(CommandId::EditEvent), &NoRows);
+    let [(ticket, Request::EventDetail { stamp, .. }), ..] = asks(&asked)[..] else {
+        panic!("the event is read first: {asked:?}");
+    };
+    let mut detail = detail_as(postio_model::calendar::EventRole::Alone);
+    detail.entry.recurrence_id = Some("20260928T110000".to_owned());
+    detail.repeat = Some(postio_model::calendar::Repeat {
+        frequency: postio_model::calendar::Frequency::Weekly,
+        interval: 1,
+        weekdays: Vec::new(),
+        until: None,
+        count: None,
+    });
+    let effects = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::EventDetail {
+                stamp,
+                answer: Ok(Some(Box::new(detail))),
+            },
+        ),
+        &NoRows,
+    );
+    editor_of(&effects).expect("the editor")
+}
+
+fn retitled(focus: &mut FocusController) -> Vec<Effect> {
+    let _ = focus.handle_on(
+        Input::EventEditorTyped {
+            field: postio_ui::calendar::editor::EditorField::Title,
+            text: "1:1 Ada (walking)".to_owned(),
+        },
+        &NoRows,
+    );
+    focus.handle_on(Input::Command(CommandId::SaveEvent), &NoRows)
+}
+
+#[test]
+fn on_the_mac_a_changed_series_asks_which_ones_after_the_change_and_answers_to_1_2_3() {
+    use postio_model::calendar::EditScope;
+    let (mut focus, _) = opened();
+    let card = editing_a_series(&mut focus);
+    assert_eq!(card.scope, None, "the question waits for the change");
+    assert_eq!(focus.key_context(), KeyContext::Calendar);
+
+    let asked = retitled(&mut focus);
+    assert!(posted(&asked).is_empty(), "{asked:?}");
+    let picker = editor_of(&asked).expect("the picker");
+    assert_eq!(picker.heading, "Change a repeating event");
+    assert!(picker.fields.is_empty(), "{:?}", picker.fields);
+    assert_eq!(picker.scope, Some(EditScope::This));
+    assert_eq!(
+        picker
+            .scope_keys
+            .iter()
+            .map(|hint| (hint.key.as_str(), hint.label.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("1", "Only this one"),
+            ("2", "This and the ones after"),
+            ("3", "Every one"),
+        ]
+    );
+    assert_eq!(
+        picker.scope_sentences[1].1,
+        "Monday 28 September and the ones after change. Earlier ones stay as they are."
+    );
+    assert_eq!(focus.key_context(), KeyContext::EventScope);
+
+    for (key, command) in [
+        ("1", CommandId::ScopeThis),
+        ("2", CommandId::ScopeFollowing),
+        ("3", CommandId::ScopeAll),
+        ("Return", CommandId::ScopeApply),
+        ("Escape", CommandId::Back),
+    ] {
+        let pressed = focus.press(
+            &key.parse().expect("a chord"),
+            focus.key_context(),
+            false,
+            std::time::Instant::now(),
+        );
+        assert_eq!(
+            pressed,
+            postio_ui::keymap::Outcome::Command(command.as_str().to_owned()),
+            "{key} in the picker"
+        );
+    }
+
+    let chosen = focus.handle_on(Input::Command(CommandId::ScopeFollowing), &NoRows);
+    assert_eq!(
+        editor_of(&chosen).and_then(|picker| picker.scope),
+        Some(EditScope::ThisAndFollowing)
+    );
+    let applied = focus.handle_on(Input::Command(CommandId::ScopeApply), &NoRows);
+    let [
+        postio_core::Command::SaveEvent {
+            fields: Some(fields),
+            scope,
+            ..
+        },
+    ] = &posted(&applied)[..]
+    else {
+        panic!("one save: {:?}", posted(&applied));
+    };
+    assert_eq!(fields.title, "1:1 Ada (walking)");
+    assert_eq!(*scope, Some(EditScope::ThisAndFollowing));
+    assert_eq!(editor_shown(&applied), Some(false));
+    assert_eq!(focus.key_context(), KeyContext::Calendar);
+}
+
+#[test]
+fn escape_in_the_picker_puts_the_change_back_to_be_typed_again() {
+    let (mut focus, _) = opened();
+    editing_a_series(&mut focus);
+    let _ = retitled(&mut focus);
+
+    let back = focus.handle_on(Input::Command(CommandId::Back), &NoRows);
+
+    let card = editor_of(&back).expect("the editor again");
+    assert_eq!(card.scope, None);
+    assert!(
+        card.fields
+            .iter()
+            .any(|(_, text)| text == "1:1 Ada (walking)"),
+        "what was typed is still there: {:?}",
+        card.fields
+    );
+    assert_eq!(focus.key_context(), KeyContext::Calendar);
+    let closed = focus.handle_on(Input::Command(CommandId::Back), &NoRows);
+    assert_eq!(editor_shown(&closed), Some(false));
+}
+
 #[test]
 fn a_guest_s_mod_e_shows_the_banner_not_the_editor() {
     let mut focus = gtk();
@@ -809,7 +943,7 @@ fn a_week_back_rings_the_week_s_first_event_not_the_first_after_the_weekday() {
     );
 }
 
-fn calendars_asked(effects: &[Effect]) -> Option<(Ticket, u64)> {
+pub(crate) fn calendars_asked(effects: &[Effect]) -> Option<(Ticket, u64)> {
     asks(effects)
         .into_iter()
         .find_map(|(ticket, request)| match request {
@@ -818,7 +952,7 @@ fn calendars_asked(effects: &[Effect]) -> Option<(Ticket, u64)> {
         })
 }
 
-fn calendar_list() -> Vec<postio_model::calendar::Calendar> {
+pub(crate) fn calendar_list() -> Vec<postio_model::calendar::Calendar> {
     [(1, "On this computer"), (2, "Work"), (3, "Personal")]
         .into_iter()
         .map(|(id, name)| postio_model::calendar::Calendar {

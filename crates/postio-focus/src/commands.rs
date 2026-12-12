@@ -108,6 +108,9 @@ impl FocusController {
         if self.grid_conflict_open() {
             return postio_ui::keymap::KeyContext::CalendarConflict;
         }
+        if self.scope_asked() {
+            return postio_ui::keymap::KeyContext::EventScope;
+        }
         if self.grid_popover_open() {
             return postio_ui::keymap::KeyContext::CalendarsPopover;
         }

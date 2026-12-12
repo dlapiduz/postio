@@ -3,7 +3,7 @@ use ical::param::IcalParam;
 use ical::prop::IcalPropKind;
 use ical::recur::{IcalRecurFreq, IcalRecurRule, IcalRecurWeekday};
 use ical::value::IcalValue;
-use jiff::civil::{Date, Weekday};
+use jiff::civil::Weekday;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use postio_model::EmailAddress;
@@ -24,6 +24,7 @@ pub struct Event {
     pub status: Status,
     pub sequence: u32,
     pub recurs: bool,
+    pub all_day: bool,
     pub zone: Option<String>,
     pub repeat: Option<Repeat>,
     pub alarms: Vec<Alarm>,
@@ -90,6 +91,15 @@ fn event(component: &IcalComponent<'_>) -> Result<Event, CalendarError> {
         return Err(CalendarError::NoStart);
     }
     let field = |kind| ics::text(component, kind).unwrap_or_default();
+    let zone = ics::props(component, IcalPropKind::DtStart)
+        .next()
+        .and_then(|prop| {
+            ics::param(prop, |param| match param {
+                IcalParam::TzId(zone) => Some(zone.as_ref()),
+                _ => None,
+            })
+        })
+        .map(str::to_owned);
     Ok(Event {
         uid,
         recurrence_id: ics::props(component, IcalPropKind::RecurrenceId)
@@ -125,22 +135,17 @@ fn event(component: &IcalComponent<'_>) -> Result<Event, CalendarError> {
             .unwrap_or(0),
         recurs: ics::has(component, IcalPropKind::RRule)
             || ics::has(component, IcalPropKind::RDate),
-        zone: ics::props(component, IcalPropKind::DtStart)
+        all_day: ics::props(component, IcalPropKind::DtStart)
             .next()
-            .and_then(|prop| {
-                ics::param(prop, |param| match param {
-                    IcalParam::TzId(zone) => Some(zone.as_ref()),
-                    _ => None,
-                })
-            })
-            .map(str::to_owned),
+            .is_some_and(|prop| matches!(prop.value, IcalValue::Date(_))),
         repeat: ics::props(component, IcalPropKind::RRule)
             .next()
             .and_then(|prop| match &prop.value {
                 IcalValue::Recur(rule) => IcalRecurRule::parse(&rule.0).ok(),
                 _ => None,
             })
-            .and_then(|rule| repeat(&rule)),
+            .and_then(|rule| repeat(&rule, zone.as_deref())),
+        zone,
         alarms: component
             .components
             .iter()
@@ -150,7 +155,7 @@ fn event(component: &IcalComponent<'_>) -> Result<Event, CalendarError> {
     })
 }
 
-fn repeat(rule: &IcalRecurRule) -> Option<Repeat> {
+fn repeat(rule: &IcalRecurRule, zone: Option<&str>) -> Option<Repeat> {
     let frequency = match rule.freq {
         IcalRecurFreq::Daily => Frequency::Daily,
         IcalRecurFreq::Weekly => Frequency::Weekly,
@@ -168,13 +173,22 @@ fn repeat(rule: &IcalRecurRule) -> Option<Repeat> {
             .map(|day| weekday(day.weekday))
             .collect(),
         until: rule.until.and_then(|until| {
-            let year = i16::try_from(until.year).ok()?;
-            Date::new(
-                year,
+            let written = jiff::civil::DateTime::new(
+                i16::try_from(until.year).ok()?,
                 i8::try_from(until.month).ok()?,
                 i8::try_from(until.day).ok()?,
+                i8::try_from(until.hour).ok()?,
+                i8::try_from(until.minute).ok()?,
+                i8::try_from(until.second).ok()?,
+                0,
             )
-            .ok()
+            .ok()?;
+            // A zoned series ends at a UTC instant (RFC 5545 3.3.10); its last day is the
+            // zone's, which west of Greenwich is the day before the one written.
+            let local = zone
+                .filter(|_| written.time() != jiff::civil::Time::MIN)
+                .and_then(|zone| ics::zone_local(zone, TimeZone::UTC.to_timestamp(written).ok()?));
+            Some(local.unwrap_or(written).date())
         }),
         count: rule.count,
     })

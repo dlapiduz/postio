@@ -12,11 +12,11 @@ use ical::value::cal_address::IcalCalAddress;
 use ical::value::datetime::{IcalDate, IcalDateTime};
 use ical::value::text::IcalText;
 use ical::version::IcalVersion;
-use jiff::civil::{Date, DateTime};
+use jiff::civil::{Date, DateTime, Weekday};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use postio_model::EmailAddress;
-use postio_model::calendar::{ConflictField, ConflictSide};
+use postio_model::calendar::{ConflictField, ConflictSide, Frequency, Repeat};
 
 use crate::{CalendarError, Method};
 
@@ -29,6 +29,21 @@ pub struct Edits {
     pub end: Option<Timestamp>,
     pub shift: Option<SignedDuration>,
     pub length: Option<SignedDuration>,
+    pub timing: Option<Timing>,
+    /// `Some(None)` stops the series; one occurrence never takes a rule.
+    pub repeat: Option<Option<Repeat>>,
+    /// Minutes before the start; every alarm the event had is replaced.
+    pub alarms: Option<Vec<i64>>,
+    pub attendees: Option<Vec<EmailAddress>>,
+    /// Written only when guests are added to an event that names no organiser.
+    pub organiser: Option<EmailAddress>,
+}
+
+/// How a start and an end are kept: as dates, or as wall-clock times in an IANA zone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Timing {
+    Days,
+    In(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,7 +70,10 @@ pub struct NewEvent {
     pub notes: String,
     pub organiser: Option<EmailAddress>,
     pub attendees: Vec<EmailAddress>,
-    pub alarm_minutes: Option<i64>,
+    pub alarms: Vec<i64>,
+    pub repeat: Option<Repeat>,
+    /// The IANA zone a timed start is kept in; `None` keeps it in UTC.
+    pub zone: Option<String>,
 }
 
 fn parse_owned(ics: &[u8]) -> Result<IcalCst<'static>, CalendarError> {
@@ -184,14 +202,20 @@ fn civil_for(line: &IcalLine<'_>, at: Timestamp, reader: &TimeZone) -> Option<Ci
 }
 
 fn apply(event: &mut IcalCst<'static>, edits: &Edits, reader: &TimeZone) {
+    change(event, edits, reader);
+    bump_sequence(event);
+}
+
+fn change(event: &mut IcalCst<'static>, edits: &Edits, reader: &TimeZone) {
     if let Some(title) = &edits.title {
         set_or_add(event, "SUMMARY", title);
     }
-    if let Some(location) = &edits.location {
-        set_or_add(event, "LOCATION", location);
-    }
-    if let Some(notes) = &edits.notes {
-        set_or_add(event, "DESCRIPTION", notes);
+    for (name, said) in [("LOCATION", &edits.location), ("DESCRIPTION", &edits.notes)] {
+        if let Some(said) = said
+            && (!said.is_empty() || lines(event, name).next().is_some())
+        {
+            set_or_add(event, name, said);
+        }
     }
     for (name, at) in [("DTSTART", edits.start), ("DTEND", edits.end)] {
         let Some(at) = at else { continue };
@@ -201,17 +225,16 @@ fn apply(event: &mut IcalCst<'static>, edits: &Edits, reader: &TimeZone) {
             set_text(line, &civil.write());
         }
     }
-    if let Some(by) = edits.shift {
-        for name in ["DTSTART", "DTEND"] {
-            if let Some(line) = line_mut(event, name)
-                && let Some(civil) = Civil::read(&line.raw_value_str())
-            {
-                set_text(line, &civil.shifted(by).write());
-            }
+    for name in ["DTSTART", "DTEND"] {
+        if let Some(line) = line_mut(event, name) {
+            move_line(line, edits.shift, edits.timing.as_ref(), reader);
         }
     }
     let first = lines(event, "DTSTART").next().cloned();
-    if let Some(length) = edits.length
+    let a_day = (edits.timing == Some(Timing::Days)
+        && length_of(event).is_none_or(|length| length <= SignedDuration::ZERO))
+    .then(|| SignedDuration::from_hours(24));
+    if let Some(length) = edits.length.or(a_day)
         && let Some(start) = first
         && let Some(civil) = Civil::read(&start.raw_value_str())
     {
@@ -227,7 +250,260 @@ fn apply(event: &mut IcalCst<'static>, edits: &Edits, reader: &TimeZone) {
             }
         }
     }
-    bump_sequence(event);
+    if let Some(repeat) = &edits.repeat
+        && rid_of(event).is_none()
+    {
+        drop_lines(event, &["RRULE", "EXRULE"]);
+        match repeat {
+            Some(repeat) => {
+                if let Some(line) = rule_line(repeat, event, reader) {
+                    insert_line(event, line);
+                }
+            }
+            None => drop_lines(event, &["RDATE", "EXDATE"]),
+        }
+    }
+    if let Some(minutes) = &edits.alarms {
+        event.items.retain(|item| !is_alarm(item));
+        let said = lines(event, "SUMMARY")
+            .next()
+            .map(|line| line.raw_value_str().into_owned())
+            .unwrap_or_default();
+        for minutes in minutes {
+            event.push_component(alarm(*minutes, &said));
+        }
+    }
+    if let Some(wanted) = &edits.attendees {
+        invite(event, wanted, edits.organiser.as_ref());
+    }
+}
+
+fn raw_line(text: &str) -> Option<IcalLine<'static>> {
+    let mut holder: IcalCst<'static> = IcalCst::empty("VEVENT");
+    holder.push_raw(text).ok()?;
+    holder.items.into_iter().find_map(|item| match item {
+        IcalItem::Prop(line) => Some(line),
+        _ => None,
+    })
+}
+
+fn local_in(held: Civil, zone: Option<&str>, target: &TimeZone) -> Option<DateTime> {
+    Some(match held {
+        Civil::Day(day) => day.at(0, 0, 0, 0),
+        Civil::Utc(at) => target.to_datetime(TimeZone::UTC.to_timestamp(at).ok()?),
+        Civil::Local(at) => match zone.and_then(|zone| crate::ics::zone_instant(zone, at)) {
+            Some(instant) => target.to_datetime(instant),
+            None => at,
+        },
+    })
+}
+
+fn retime(line: &mut IcalLine<'static>, timing: &Timing, reader: &TimeZone) {
+    let target = match timing {
+        Timing::Days => reader.clone(),
+        Timing::In(zone) => match TimeZone::get(zone) {
+            Ok(zone) => zone,
+            Err(_) => return,
+        },
+    };
+    let zone = tzid(line);
+    let values: Option<Vec<String>> = line
+        .raw_value_str()
+        .split(',')
+        .map(|value| {
+            let local = local_in(Civil::read(value)?, zone.as_deref(), &target)?;
+            Some(
+                match timing {
+                    Timing::Days => Civil::Day(local.date()),
+                    Timing::In(_) => Civil::Local(local),
+                }
+                .write(),
+            )
+        })
+        .collect();
+    let form = match timing {
+        Timing::Days => "VALUE=DATE".to_owned(),
+        Timing::In(zone) => format!("TZID={zone}"),
+    };
+    if let Some(values) = values
+        && let Some(rebuilt) = raw_line(&format!("{};{form}:{}", line.name.get(), values.join(",")))
+    {
+        *line = rebuilt;
+    }
+}
+
+fn move_line(
+    line: &mut IcalLine<'static>,
+    by: Option<SignedDuration>,
+    timing: Option<&Timing>,
+    reader: &TimeZone,
+) {
+    let dated = line
+        .raw_value_str()
+        .split(',')
+        .next()
+        .is_some_and(|value| matches!(Civil::read(value), Some(Civil::Day(_))));
+    // A date gains its clock before it moves and a time moves before it loses its clock, so the
+    // hours of the move are never rounded away.
+    let clock_first = dated && matches!(timing, Some(Timing::In(_)));
+    if clock_first && let Some(timing) = timing {
+        retime(line, timing, reader);
+    }
+    if let Some(by) = by {
+        let shifted: Option<Vec<String>> = line
+            .raw_value_str()
+            .split(',')
+            .map(|value| Civil::read(value).map(|civil| civil.shifted(by).write()))
+            .collect();
+        if let Some(shifted) = shifted {
+            set_text(line, &shifted.join(","));
+        }
+    }
+    if !clock_first && let Some(timing) = timing {
+        retime(line, timing, reader);
+    }
+}
+
+fn rule_line(
+    repeat: &Repeat,
+    event: &IcalCst<'static>,
+    reader: &TimeZone,
+) -> Option<IcalLine<'static>> {
+    let mut parts = vec![format!(
+        "FREQ={}",
+        match repeat.frequency {
+            Frequency::Daily => "DAILY",
+            Frequency::Weekly => "WEEKLY",
+            Frequency::Monthly => "MONTHLY",
+            Frequency::Yearly => "YEARLY",
+        }
+    )];
+    if repeat.interval > 1 {
+        parts.push(format!("INTERVAL={}", repeat.interval));
+    }
+    if !repeat.weekdays.is_empty() {
+        let days: Vec<&str> = repeat
+            .weekdays
+            .iter()
+            .map(|day| match day {
+                Weekday::Monday => "MO",
+                Weekday::Tuesday => "TU",
+                Weekday::Wednesday => "WE",
+                Weekday::Thursday => "TH",
+                Weekday::Friday => "FR",
+                Weekday::Saturday => "SA",
+                Weekday::Sunday => "SU",
+            })
+            .collect();
+        parts.push(format!("BYDAY={}", days.join(",")));
+    }
+    if let Some(until) = repeat.until {
+        let start = lines(event, "DTSTART").next()?;
+        let last = until.at(23, 59, 59, 0);
+        // RFC 5545 3.3.10: UNTIL is a date beside a date start and UTC beside a zoned one.
+        let until = match Civil::read(&start.raw_value_str())? {
+            Civil::Day(_) => Civil::Day(until),
+            Civil::Utc(_) => Civil::Utc(TimeZone::UTC.to_datetime(reader.to_timestamp(last).ok()?)),
+            Civil::Local(_) => match tzid(start) {
+                Some(zone) => {
+                    Civil::Utc(TimeZone::UTC.to_datetime(crate::ics::zone_instant(&zone, last)?))
+                }
+                None => Civil::Local(last),
+            },
+        };
+        parts.push(format!("UNTIL={}", until.write()));
+    } else if let Some(count) = repeat.count {
+        parts.push(format!("COUNT={count}"));
+    }
+    raw_line(&format!("RRULE:{}", parts.join(";")))
+}
+
+fn alarm(minutes: i64, said: &str) -> IcalCst<'static> {
+    let mut alarm = IcalCst::empty("VALARM");
+    alarm.push_line(IcalLine::text("ACTION", "DISPLAY"));
+    let mut description = IcalLine::text("DESCRIPTION", "");
+    set_text(&mut description, said);
+    alarm.push_line(description);
+    alarm.push_line(IcalLine::text("TRIGGER", format!("-PT{}M", minutes.max(0))));
+    alarm
+}
+
+fn invite(event: &mut IcalCst<'static>, wanted: &[EmailAddress], organiser: Option<&EmailAddress>) {
+    let key = |address: &str| {
+        let address = address.trim();
+        address
+            .get(..7)
+            .filter(|scheme| scheme.eq_ignore_ascii_case("mailto:"))
+            .map_or(address, |_| &address[7..])
+            .to_ascii_lowercase()
+    };
+    let asked: Vec<String> = wanted.iter().map(|who| key(&who.address)).collect();
+    let mut staying = Vec::new();
+    event.items.retain(|item| match item {
+        IcalItem::Prop(line) if line.name.get().eq_ignore_ascii_case("ATTENDEE") => {
+            let who = key(&line.raw_value_str());
+            let stays = asked.contains(&who);
+            if stays {
+                staying.push(who);
+            }
+            stays
+        }
+        _ => true,
+    });
+    if !wanted.is_empty()
+        && lines(event, "ORGANIZER").next().is_none()
+        && let Some(organiser) = organiser
+    {
+        event.push(person("ORGANIZER", organiser));
+    }
+    for who in wanted {
+        if !staying.contains(&key(&who.address)) {
+            event.push(person("ATTENDEE", who));
+        }
+    }
+}
+
+fn describe_zone(root: &mut IcalCst<'static>, timing: Option<&Timing>) {
+    let Some(Timing::In(zone)) = timing else {
+        return;
+    };
+    let names = |child: &IcalCst<'_>, kind: &str| {
+        child
+            .begin
+            .as_ref()
+            .is_some_and(|begin| begin.raw_value_str().eq_ignore_ascii_case(kind))
+    };
+    let described = root.items.iter().any(|item| {
+        matches!(item, IcalItem::Component(child)
+            if names(child, "VTIMEZONE")
+                && lines(child, "TZID").any(|line| line.raw_value_str().trim() == zone))
+    });
+    if described {
+        return;
+    }
+    let anchor = root
+        .items
+        .iter()
+        .find_map(|item| match item {
+            IcalItem::Component(child) if is_event(child) => {
+                match Civil::read(&lines(child, "DTSTART").next()?.raw_value_str())? {
+                    Civil::Day(day) => Some(day.at(0, 0, 0, 0)),
+                    Civil::Local(at) | Civil::Utc(at) => Some(at),
+                }
+            }
+            _ => None,
+        })
+        .and_then(|at| TimeZone::UTC.to_timestamp(at).ok())
+        .map_or(0, Timestamp::as_second);
+    if let Some(vtimezone) = ical::tzdb::vtimezone(zone, anchor) {
+        let at = root
+            .items
+            .iter()
+            .position(|item| matches!(item, IcalItem::Component(_)))
+            .unwrap_or(root.items.len());
+        root.items
+            .insert(at, IcalItem::Component(Box::new(vtimezone)));
+    }
 }
 
 pub fn with_uid(ics: &[u8], uid: &str) -> Result<Vec<u8>, CalendarError> {
@@ -252,7 +528,12 @@ fn bump_sequence(event: &mut IcalCst<'static>) {
     set_or_add(event, "SEQUENCE", &next.to_string());
 }
 
-fn shift_exceptions(root: &mut IcalCst<'static>, by: SignedDuration) {
+fn move_exceptions(
+    root: &mut IcalCst<'static>,
+    by: Option<SignedDuration>,
+    timing: Option<&Timing>,
+    reader: &TimeZone,
+) {
     for item in &mut root.items {
         let IcalItem::Component(child) = item else {
             continue;
@@ -264,18 +545,10 @@ fn shift_exceptions(root: &mut IcalCst<'static>, by: SignedDuration) {
         for item in &mut child.items {
             let IcalItem::Prop(line) = item else { continue };
             let name = line.name.get().to_ascii_uppercase();
-            let moves = matches!(name.as_str(), "EXDATE" | "RDATE" | "RECURRENCE-ID")
-                || (overriding && matches!(name.as_str(), "DTSTART" | "DTEND"));
-            if !moves {
-                continue;
-            }
-            let shifted: Option<Vec<String>> = line
-                .raw_value_str()
-                .split(',')
-                .map(|value| Civil::read(value).map(|civil| civil.shifted(by).write()))
-                .collect();
-            if let Some(shifted) = shifted {
-                set_text(line, &shifted.join(","));
+            if matches!(name.as_str(), "EXDATE" | "RDATE" | "RECURRENCE-ID") {
+                move_line(line, by, timing, reader);
+            } else if overriding && matches!(name.as_str(), "DTSTART" | "DTEND") {
+                move_line(line, by, None, reader);
             }
         }
     }
@@ -333,9 +606,14 @@ pub fn patch(
     match scope {
         Scope::All => {
             apply(component_mut(&mut root, master), edits, reader);
-            if let Some(by) = edits.shift {
-                shift_exceptions(&mut root, by);
+            if edits.repeat == Some(None) {
+                root.items.retain(|item| {
+                    !matches!(item, IcalItem::Component(child)
+                        if is_event(child) && rid_of(child).is_some())
+                });
             }
+            move_exceptions(&mut root, edits.shift, edits.timing.as_ref(), reader);
+            describe_zone(&mut root, edits.timing.as_ref());
             Ok(Edited {
                 object: root.to_bytes(),
                 split: None,
@@ -356,6 +634,7 @@ pub fn patch(
                 }
             };
             apply(component_mut(&mut root, at), edits, reader);
+            describe_zone(&mut root, edits.timing.as_ref());
             Ok(Edited {
                 object: root.to_bytes(),
                 split: None,
@@ -401,6 +680,7 @@ pub fn patch(
             set_or_add(&mut first, "UID", &uid);
             apply(&mut first, edits, reader);
             next.push_component(first);
+            describe_zone(&mut next, edits.timing.as_ref());
             Ok(Edited {
                 object: root.to_bytes(),
                 split: Some(next.to_bytes()),
@@ -592,7 +872,8 @@ pub fn new_object(event: &NewEvent, stamp: Timestamp, reader: &TimeZone) -> Vec<
             .map(|attendee| person("ATTENDEE", attendee)),
     );
     let alarms = event
-        .alarm_minutes
+        .alarms
+        .iter()
         .map(|minutes| IcalComponent {
             name: IcalComponentKind::VAlarm.into(),
             props: vec![
@@ -602,13 +883,12 @@ pub fn new_object(event: &NewEvent, stamp: Timestamp, reader: &TimeZone) -> Vec<
                     name: "TRIGGER".into(),
                     params: Vec::new(),
                     value: IcalValue::Duration(ical::value::duration::IcalDuration(Cow::Owned(
-                        format!("-PT{minutes}M"),
+                        format!("-PT{}M", (*minutes).max(0)),
                     ))),
                 },
             ],
             components: Vec::new(),
         })
-        .into_iter()
         .collect();
     let calendar = Ical {
         version: IcalVersion::V2_0,
@@ -619,7 +899,27 @@ pub fn new_object(event: &NewEvent, stamp: Timestamp, reader: &TimeZone) -> Vec<
             components: alarms,
         }],
     };
-    calendar.to_string().into_bytes()
+    let written = calendar.to_string().into_bytes();
+    let kept = Edits {
+        timing: event
+            .zone
+            .clone()
+            .filter(|_| !event.all_day)
+            .map(Timing::In),
+        repeat: event.repeat.clone().map(Some),
+        ..Edits::default()
+    };
+    if kept == Edits::default() {
+        return written;
+    }
+    let Ok(mut root) = parse_owned(&written) else {
+        return written;
+    };
+    if let Some(master) = master_index(&root) {
+        change(component_mut(&mut root, master), &kept, reader);
+        describe_zone(&mut root, kept.timing.as_ref());
+    }
+    root.to_bytes()
 }
 
 fn bookkeeping(action: &ical::tree::merge::IcalMergeAction<'_>) -> bool {
@@ -1136,7 +1436,9 @@ mod tests {
                 "ada.norwood@example.com",
             )),
             attendees: vec![EmailAddress::new(None::<String>, "quinn@example.net")],
-            alarm_minutes: Some(10),
+            alarms: vec![10],
+            repeat: None,
+            zone: None,
         };
 
         let ics = new_object(&event, at("2026-11-23T09:00:00Z"), &reader());
@@ -1154,6 +1456,296 @@ mod tests {
             crate::Trigger::SecondsBeforeStart(600)
         );
         assert_eq!(starts(&ics), ["11-26 15:00"]);
+    }
+
+    const PLAIN: &[u8] = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:p@example.com\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20261001T140000Z\r\nDTEND:20261001T150000Z\r\nSUMMARY:Review\r\nORGANIZER:mailto:ada@example.com\r\nATTENDEE;CN=Bo;PARTSTAT=ACCEPTED:mailto:bo@example.com\r\nATTENDEE;PARTSTAT=DECLINED:mailto:cy@example.com\r\nBEGIN:VALARM\r\nACTION:AUDIO\r\nTRIGGER:-PT5M\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+    fn patched(ics: &[u8], edits: Edits) -> (Vec<u8>, String) {
+        let edited = patch(ics, &edits, &Scope::All, &reader())
+            .expect("patched")
+            .object;
+        let text = crate::test_support::unfolded(&edited);
+        (edited, text)
+    }
+
+    #[test]
+    fn a_timed_event_becomes_all_day_on_the_reader_s_date_and_timed_again_in_a_zone() {
+        let (all_day, text) = patched(
+            PLAIN,
+            Edits {
+                timing: Some(Timing::Days),
+                shift: Some(SignedDuration::from_hours(-9)),
+                length: Some(SignedDuration::from_hours(48)),
+                ..Edits::default()
+            },
+        );
+        assert!(text.contains("DTSTART;VALUE=DATE:20261001\r\n"), "{text}");
+        assert!(text.contains("DTEND;VALUE=DATE:20261003\r\n"), "{text}");
+
+        let (timed, text) = patched(
+            &all_day,
+            Edits {
+                timing: Some(Timing::In("America/New_York".to_owned())),
+                shift: Some(SignedDuration::from_hours(15)),
+                length: Some(SignedDuration::from_mins(30)),
+                ..Edits::default()
+            },
+        );
+        assert!(
+            text.contains("DTSTART;TZID=America/New_York:20261001T150000\r\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("DTEND;TZID=America/New_York:20261001T153000\r\n"),
+            "{text}"
+        );
+        assert_eq!(
+            text.matches("BEGIN:VTIMEZONE").count(),
+            1,
+            "a zone named on a start is described once: {text}"
+        );
+        assert_eq!(starts(&timed), ["10-01 19:00"]);
+    }
+
+    #[test]
+    fn a_series_becoming_all_day_keeps_the_days_it_skips_and_the_one_it_moved() {
+        let (edited, text) = patched(
+            DST,
+            Edits {
+                timing: Some(Timing::Days),
+                length: Some(SignedDuration::from_hours(24)),
+                ..Edits::default()
+            },
+        );
+
+        assert!(text.contains("DTSTART;VALUE=DATE:20261006\r\n"), "{text}");
+        assert!(text.contains("EXDATE;VALUE=DATE:20261020\r\n"), "{text}");
+        assert!(
+            text.contains("RECURRENCE-ID;VALUE=DATE:20261027\r\n"),
+            "{text}"
+        );
+        let days: Vec<String> = starts(&edited)
+            .iter()
+            .map(|start| start[..5].to_owned())
+            .collect();
+        assert_eq!(days, ["10-06", "10-13", "10-27", "11-03", "11-17", "11-24"]);
+    }
+
+    #[test]
+    fn a_repeat_is_written_read_back_and_dropped_with_what_hung_on_it() {
+        let weekly = Repeat {
+            frequency: Frequency::Weekly,
+            interval: 2,
+            weekdays: vec![Weekday::Tuesday, Weekday::Thursday],
+            until: None,
+            count: Some(10),
+        };
+        let (edited, text) = patched(
+            PLAIN,
+            Edits {
+                repeat: Some(Some(weekly.clone())),
+                ..Edits::default()
+            },
+        );
+        assert!(
+            text.contains("RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;COUNT=10\r\n"),
+            "{text}"
+        );
+        assert_eq!(
+            crate::parse_object(&edited).expect("parses")[0].repeat,
+            Some(weekly)
+        );
+
+        let (_, text) = patched(
+            DST,
+            Edits {
+                repeat: Some(None),
+                ..Edits::default()
+            },
+        );
+        assert!(
+            !text.contains("FREQ=WEEKLY")
+                && !text.contains("EXDATE")
+                && !text.contains("RECURRENCE-ID"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_repeat_ends_with_the_last_day_as_its_own_zone_counts_days() {
+        let daily = |until| Repeat {
+            frequency: Frequency::Daily,
+            interval: 1,
+            weekdays: Vec::new(),
+            until: Some(until),
+            count: None,
+        };
+        let late = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:l@example.com\r\nDTSTAMP:20260101T000000Z\r\nDTSTART;TZID=America/New_York:20261001T210000\r\nDTEND;TZID=America/New_York:20261001T220000\r\nSUMMARY:Late\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let until = jiff::civil::date(2026, 10, 3);
+        let (edited, text) = patched(
+            late,
+            Edits {
+                repeat: Some(Some(daily(until))),
+                ..Edits::default()
+            },
+        );
+
+        assert_eq!(
+            starts(&edited),
+            ["10-02 01:00", "10-03 01:00", "10-04 01:00"],
+            "{text}"
+        );
+        assert_eq!(
+            crate::parse_object(&edited).expect("parses")[0].repeat,
+            Some(daily(until)),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn reminders_replace_every_alarm_and_none_leaves_none() {
+        let (edited, text) = patched(
+            PLAIN,
+            Edits {
+                alarms: Some(vec![10, 1440]),
+                ..Edits::default()
+            },
+        );
+        let read = &crate::parse_object(&edited).expect("parses")[0];
+        assert_eq!(
+            read.alarms
+                .iter()
+                .map(|alarm| (alarm.action, alarm.trigger))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    crate::AlarmAction::Display,
+                    crate::Trigger::SecondsBeforeStart(600)
+                ),
+                (
+                    crate::AlarmAction::Display,
+                    crate::Trigger::SecondsBeforeStart(86_400)
+                ),
+            ],
+            "{text}"
+        );
+
+        let (_, text) = patched(
+            &edited,
+            Edits {
+                alarms: Some(Vec::new()),
+                ..Edits::default()
+            },
+        );
+        assert!(!text.contains("VALARM"), "{text}");
+    }
+
+    #[test]
+    fn guests_come_and_go_and_whoever_stays_keeps_their_answer() {
+        let who = |address: &str| EmailAddress::new(None::<String>, address);
+        let (_, text) = patched(
+            PLAIN,
+            Edits {
+                attendees: Some(vec![who("BO@example.com"), who("dee@example.net")]),
+                organiser: Some(who("someone.else@example.com")),
+                ..Edits::default()
+            },
+        );
+
+        assert!(
+            text.contains("ATTENDEE;CN=Bo;PARTSTAT=ACCEPTED:mailto:bo@example.com\r\n"),
+            "{text}"
+        );
+        assert!(!text.contains("cy@example.com"), "{text}");
+        assert!(
+            text.contains("ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:dee@example.net\r\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("ORGANIZER:mailto:ada@example.com\r\n") && !text.contains("someone.else"),
+            "an event keeps the organiser it has: {text}"
+        );
+
+        let alone = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:a@example.com\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20261001T140000Z\r\nSUMMARY:Alone\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let (_, text) = patched(
+            alone,
+            Edits {
+                attendees: Some(vec![who("dee@example.net")]),
+                organiser: Some(who("ada@example.com")),
+                ..Edits::default()
+            },
+        );
+        assert!(
+            text.contains("ORGANIZER:mailto:ada@example.com\r\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn one_occurrence_takes_no_rule_of_its_own() {
+        let edits = Edits {
+            repeat: Some(Some(Repeat {
+                frequency: Frequency::Daily,
+                interval: 1,
+                weekdays: Vec::new(),
+                until: None,
+                count: None,
+            })),
+            ..Edits::default()
+        };
+        let edited = patch(
+            DST,
+            &edits,
+            &Scope::This("20261013T093000".to_owned()),
+            &reader(),
+        )
+        .expect("patched")
+        .object;
+        let text = crate::test_support::unfolded(&edited);
+
+        assert_eq!(text.matches("RRULE:FREQ=").count(), 3, "{text}");
+        assert!(text.contains("FREQ=WEEKLY"), "{text}");
+    }
+
+    #[test]
+    fn a_new_repeating_event_keeps_its_wall_clock_through_a_clock_change() {
+        let event = NewEvent {
+            uid: "standup-1@example.com".to_owned(),
+            title: "Standup".to_owned(),
+            start: at("2026-10-20T13:30:00Z"),
+            end: at("2026-10-20T13:45:00Z"),
+            all_day: false,
+            location: String::new(),
+            notes: String::new(),
+            organiser: None,
+            attendees: Vec::new(),
+            alarms: vec![5, 30],
+            repeat: Some(Repeat {
+                frequency: Frequency::Weekly,
+                interval: 1,
+                weekdays: Vec::new(),
+                until: None,
+                count: Some(4),
+            }),
+            zone: Some("America/New_York".to_owned()),
+        };
+
+        let ics = new_object(&event, at("2026-10-19T09:00:00Z"), &reader());
+        let text = crate::test_support::unfolded(&ics);
+
+        assert!(
+            text.contains("DTSTART;TZID=America/New_York:20261020T093000\r\n"),
+            "{text}"
+        );
+        assert!(text.contains("SEQUENCE:0\r\n"), "{text}");
+        assert_eq!(
+            starts(&ics),
+            ["10-20 13:30", "10-27 13:30", "11-03 14:30", "11-10 14:30"]
+        );
+        assert_eq!(
+            crate::parse_object(&ics).expect("parses")[0].alarms.len(),
+            2
+        );
     }
 
     #[test]
