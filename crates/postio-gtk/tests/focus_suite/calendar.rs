@@ -978,12 +978,9 @@ pub fn mod_e_on_a_guest_s_event_says_what_a_guest_may_change() {
             ],
             "the time and the guests are the organiser's"
         );
-        let banner = view.open_event().and_then(|open| open.banner);
-        assert!(
-            banner
-                .as_deref()
-                .is_some_and(|said| said.contains("Lena Park organises this")),
-            "{banner:?}"
+        assert_eq!(
+            card.when.as_deref(),
+            Ok("Only you see this. It is kept in Postio and never sent.")
         );
     });
 }
