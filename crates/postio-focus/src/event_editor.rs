@@ -18,6 +18,7 @@ enum Mode {
         length: jiff::SignedDuration,
     },
     Delete,
+    Note,
 }
 
 #[derive(Debug)]
@@ -183,6 +184,31 @@ impl Editor {
         }
     }
 
+    /// What a guest may change: their reminders and a note nobody else sees.
+    pub(crate) fn noting(detail: &EventDetail) -> Self {
+        let texts = HashMap::from([
+            (
+                EditorField::Remind,
+                words::reminders_text(&detail.minutes_before),
+            ),
+            (
+                EditorField::Notes,
+                detail.private_note.clone().unwrap_or_default(),
+            ),
+        ]);
+        let mut editor = Editor::on(&detail.entry, Mode::Note);
+        editor.recurs = false;
+        editor.opened = Some(Opened {
+            texts: texts.clone(),
+            start: detail.entry.start,
+            end: detail.entry.end,
+            all_day: detail.entry.all_day,
+            far_zone: None,
+        });
+        editor.texts = texts;
+        editor
+    }
+
     fn on(entry: &AgendaEntry, mode: Mode) -> Self {
         Editor {
             mode,
@@ -248,6 +274,10 @@ impl Editor {
 
     pub(crate) fn is_asking(&self) -> bool {
         self.asking.is_some()
+    }
+
+    pub(crate) fn lasting(&mut self, length: String) {
+        self.texts.insert(EditorField::Ends, length);
     }
 
     pub(crate) fn is_moving(&self) -> bool {
@@ -494,7 +524,7 @@ impl FocusController {
                     (Mode::Move { .. }, _) => ("Move", "move"),
                     (Mode::Delete, _) => ("Delete", "delete"),
                     (Mode::Edit, Some(Asking { send: true })) => ("Change", "save and invite"),
-                    (Mode::Edit, _) => ("Change", "save"),
+                    (Mode::Edit | Mode::Note, _) => ("Change", "save"),
                 };
                 (
                     words::asking_heading(doing),
@@ -531,6 +561,11 @@ impl FocusController {
                 Vec::new(),
                 words::verb_keys(keymap, CommandId::Delete, "delete"),
             ),
+            Mode::Note => (
+                words::NOTE_HEADING.to_owned(),
+                vec![EditorField::Remind, EditorField::Notes],
+                words::keys(keymap, false),
+            ),
         };
         Some(EditorView {
             heading,
@@ -549,6 +584,7 @@ impl FocusController {
                         &jiff::tz::TimeZone::system(),
                     ))
                 }
+                (Mode::Note, _) => Ok(words::NOTE_SAID.to_owned()),
                 (Mode::Edit, _) => editor.when(now.clone()).map(|span| editor.when_said(span)),
                 (Mode::Delete, Some(target)) => Ok(target
                     .occurrence
@@ -705,7 +741,7 @@ impl FocusController {
                 }
                 Mode::Edit => editor.fields(now.clone(), &choices).map(|_| ()),
                 Mode::Move { .. } => editor.moved_to(now.clone()).map(|_| ()),
-                Mode::Delete => Ok(()),
+                Mode::Delete | Mode::Note => Ok(()),
             };
             // One occurrence cannot take a rule; that is the picker's to say once it is chosen.
             let ready = ready.or_else(|error| {
@@ -725,6 +761,35 @@ impl FocusController {
                 Err(error) => editor.error = Some(error),
             }
             return Some(self.draw_calendar());
+        }
+        if editor.mode == Mode::Note {
+            let reminders = match id {
+                CommandId::Back => {
+                    calendar.editor = None;
+                    return Some(self.draw_calendar());
+                }
+                CommandId::CheatSheet => return None,
+                CommandId::SaveEvent if editor.untouched(EditorField::Remind) => Change::Keep,
+                CommandId::SaveEvent => {
+                    match words::read_reminders(editor.text(EditorField::Remind)) {
+                        Ok(minutes) => Change::To(minutes),
+                        Err(error) => {
+                            editor.error = Some(error);
+                            return Some(self.draw_calendar());
+                        }
+                    }
+                }
+                _ => return Some(Vec::new()),
+            };
+            let command = Command::NoteEvent {
+                event: editor.target.clone()?,
+                note: editor.text(EditorField::Notes).to_owned(),
+                reminders,
+            };
+            calendar.editor = None;
+            let mut steps = self.verbs.post(command);
+            steps.extend(self.draw_calendar());
+            return Some(steps);
         }
         if editor.mode != Mode::Edit {
             let confirm = matches!(

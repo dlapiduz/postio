@@ -837,6 +837,72 @@ impl Actions {
         Ok(told_too(UndoKind::MoveEvent, &mut inverse, told))
     }
 
+    /// The note is the store's alone. The reminders are alarms in the guest's own copy, which a
+    /// server keeps for them and tells nobody of (RFC 6638 3.2.2.1).
+    pub(super) async fn note_event(
+        &self,
+        target: &EventTarget,
+        note: &str,
+        reminders: &postio_model::calendar::Change<Vec<i64>>,
+    ) -> Result<Changed, CommandError> {
+        let now = super::now();
+        let (connection, _permit) = self.connect().await?;
+        let calendars = CalendarRepository::new(&connection);
+        let before = calendars
+            .held(target.occurrence.event)
+            .await
+            .map_err(store_failure)?
+            .ok_or_else(|| CommandError::rejected("That event is no longer here"))?;
+        let held = postio_calendar::parse_object(&before.object).map_err(refused)?;
+        let minutes = held
+            .iter()
+            .find(|event| event.recurrence_id.is_none())
+            .or(held.first())
+            .map(crate::calendar::minutes_before)
+            .unwrap_or_default();
+        let alarms = reminders.clone().to().filter(|wanted| *wanted != minutes);
+        if alarms.is_some() && !before.writable {
+            return Err(CommandError::rejected("That calendar is read-only"));
+        }
+        let was = calendars
+            .private_note(before.id)
+            .await
+            .map_err(store_failure)?;
+        let note = note.trim();
+        calendars
+            .set_private_note(before.id, (!note.is_empty()).then_some(note))
+            .await
+            .map_err(store_failure)?;
+        let mut inverse = vec![Command::NoteEvent {
+            event: target.clone(),
+            note: was.unwrap_or_default(),
+            reminders: postio_model::calendar::Change::Keep,
+        }];
+        if alarms.is_some() {
+            let edits = Edits {
+                alarms,
+                ..Edits::default()
+            };
+            let edited = postio_calendar::patch(
+                &before.object,
+                &edits,
+                &Scope::All,
+                &jiff::tz::TimeZone::system(),
+            )
+            .map_err(refused)?;
+            inverse.extend(
+                self.replace(&connection, &before, &edited.object, None, now)
+                    .await?,
+            );
+        }
+        tracing::info!(event = before.id.get(), "kept a guest's note");
+        Ok(Changed {
+            kind: UndoKind::NoteEvent,
+            inverse,
+            lasts: None,
+        })
+    }
+
     pub(super) async fn duplicate_event(&self, event: EventId) -> Result<Changed, CommandError> {
         let now = super::now();
         let (connection, _permit) = self.connect().await?;

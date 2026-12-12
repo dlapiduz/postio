@@ -176,6 +176,11 @@ pub fn fill_panel(
             body.append(&shown);
         }
     }
+    if let Some(note) = &panel.private_note {
+        body.append(&heading(&note.heading));
+        body.append(&wrapped(&note.text, "focus-grid-detail-notes"));
+        body.append(&wrapped(&note.said, "dim-label"));
+    }
     head.update_property(&[gtk::accessible::Property::Label(&format!(
         "{}, {when}",
         panel.title

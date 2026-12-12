@@ -82,6 +82,7 @@ fn detail(partstat: Option<&str>, location: &str) -> EventDetail {
         invitation: None,
         related: Vec::new(),
         call: None,
+        private_note: None,
     }
 }
 
@@ -160,6 +161,24 @@ fn a_guest_s_panel_carries_the_banner_and_the_organiser_s_does_not() {
     );
     let own = panel(&about(&event, &detail(None, ""), &me), &linux());
     assert_eq!(own.banner, None);
+
+    let mut noted = detail(Some("ACCEPTED"), "");
+    noted.private_note = Some("Ask about the rate limits".to_owned());
+    let note = panel(&about(&event, &noted, &me), &linux())
+        .private_note
+        .expect("what the guest noted");
+    assert_eq!(
+        (
+            note.heading.as_str(),
+            note.text.as_str(),
+            note.said.as_str()
+        ),
+        (
+            "Only you see this",
+            "Ask about the rate limits",
+            "Private note, kept in Postio and never sent"
+        )
+    );
 }
 
 #[test]
@@ -196,9 +215,11 @@ fn day_s_panel_says_where_when_who_and_the_verbs_a_guest_has() {
             ("Join", Some("ctrl+j")),
             ("Email Lena", Some("E")),
             ("Propose a time", Some("p")),
+            ("Private note", Some("ctrl+e")),
             ("Decline", Some("Y"))
         ]
     );
+    assert_eq!(panel.private_note, None, "nothing noted yet");
     assert_eq!(panel.people_heading.as_deref(), Some("People \u{b7} 4"));
     let people: Vec<(&str, &str, &str, &str)> = panel
         .people

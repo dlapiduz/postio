@@ -758,6 +758,11 @@ impl Actions {
             } => self.move_event(event, *start, *scope, *tell_guests).await?,
             Command::MoveEvent => return Err(CommandError::rejected("Pick when to move it to")),
             Command::DuplicateEventOf { event } => self.duplicate_event(*event).await?,
+            Command::NoteEvent {
+                event,
+                note,
+                reminders,
+            } => self.note_event(event, note, reminders).await?,
             Command::DuplicateEvent => return Err(CommandError::rejected("Pick an event first")),
             Command::RevertEventChange { change } => self.revert_event_change(*change).await?,
             _ => return Ok(None),

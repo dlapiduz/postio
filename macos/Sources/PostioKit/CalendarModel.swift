@@ -5,6 +5,8 @@ public protocol CalendarEngine: AnyObject {
     func focusCalendarWidth(_ width: Double)
     func focusCalendarPick(_ id: String)
     func focusCalendarPickDay(_ day: Int32)
+    func focusCalendarEventDropped(_ id: String, _ day: Int32, _ minute: UInt16)
+    func focusCalendarEventStretched(_ id: String, _ minutes: UInt16)
     func focusQuickAddAt(_ day: Int32, _ minute: UInt16)
     func focusQuickAddTyped(_ text: String)
     func focusQuickAddNextCalendar()
@@ -111,6 +113,31 @@ public final class CalendarModel {
         guard screen != nil else { return }
         engine.focusCalendarPick(id)
         engine.invoke(command)
+    }
+
+    /// The minutes a drag of `points` down the grid covers, to the quarter hour.
+    public func quarterHours(_ points: Double) -> Int {
+        guard let screen, screen.hourHeight > 0 else { return 0 }
+        return Int((points / Double(screen.hourHeight) * 4).rounded()) * 15
+    }
+
+    /// A card let go of with its middle at `x` across the grid, `down` points below where it
+    /// was: the controller opens the move card for the day and quarter hour it landed on.
+    public func drop(_ card: CalendarCardFfi, from day: Int32, middle x: Double, down: Double) {
+        guard let screen, quickAdd == nil, editor == nil else { return }
+        let landed = screen.columns.first { x >= Double($0.x) && x < Double($0.x + $0.w) }?.day ?? day
+        let minute = min(max(Int(card.startMinute) + quarterHours(down), 0), 24 * 60 - 15)
+        guard landed != day || minute != Int(card.startMinute) else { return }
+        engine.focusCalendarEventDropped(card.id, landed, UInt16(minute))
+    }
+
+    /// A card's lower edge let go of `down` points below where it was.
+    public func stretch(_ card: CalendarCardFfi, down: Double) {
+        guard screen != nil, quickAdd == nil, editor == nil else { return }
+        let was = Int(card.endMinute) - Int(card.startMinute)
+        let length = min(max(was + quarterHours(down), 15), 24 * 60 - Int(card.startMinute))
+        guard length != was else { return }
+        engine.focusCalendarEventStretched(card.id, UInt16(length))
     }
 
     /// A double click on empty time: the half hour it fell in.

@@ -838,6 +838,27 @@ impl CalendarRepository<'_> {
         Ok(())
     }
 
+    pub async fn private_note(&self, event: EventId) -> Result<Option<String>> {
+        Ok(sql::first(
+            self.connection,
+            "SELECT private_note FROM events WHERE id = ?1",
+            [event.get()],
+            |row| row.col::<Option<String>>(0),
+        )
+        .await?
+        .flatten())
+    }
+
+    pub async fn set_private_note(&self, event: EventId, note: Option<&str>) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "UPDATE events SET private_note = ?2 WHERE id = ?1",
+            bind![event.get(), note.map(str::to_owned)],
+        )
+        .await?;
+        Ok(())
+    }
+
     pub async fn held_at(&self, calendar: CalendarId, href: &str) -> Result<Option<HeldEvent>> {
         let id: Option<i64> = sql::first(
             self.connection,

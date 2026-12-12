@@ -51,6 +51,8 @@ CREATE TABLE events (
     status            TEXT    NOT NULL CHECK (status IN ('confirmed', 'tentative', 'cancelled')),
     my_partstat       TEXT,
     source_message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL,
+    -- A guest's own note. Never in `object`: what is there goes to the server.
+    private_note      TEXT,
     UNIQUE (calendar_id, uid)
 );
 

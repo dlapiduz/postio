@@ -308,6 +308,7 @@ pub async fn event_detail(
         minutes_before: minutes_before(event),
         writable: held.writable,
         call: event.call(),
+        private_note: calendars.private_note(cursor.event).await.map_err(failed)?,
         related: calendars
             .related_mail(
                 held.source_message,
