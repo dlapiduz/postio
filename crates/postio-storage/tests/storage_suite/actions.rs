@@ -303,6 +303,46 @@ async fn clearing_a_flag_enqueues_the_opposite_operation() {
     );
 }
 
+#[tokio::test]
+async fn a_flag_change_keeps_a_flag_a_sync_wrote_after_the_rows_were_read() {
+    use postio_model::FlagSet;
+    use postio_storage::repository::FlagSource;
+
+    let database = test_support::memory().await;
+    let mut connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let message = a_message(&connection, inbox, "uid-5").await;
+    let rows = read(&connection, &[message]).await;
+
+    // A pass lands the other client's flag between the caller's read and its transaction.
+    let flagged: FlagSet = std::iter::once(Flag::Flagged).collect();
+    MessageRepository::new(&connection)
+        .set_flags(message, &flagged, FlagSource::Server)
+        .await
+        .expect("the pass's write");
+
+    let transaction = connection.transaction().await.expect("open a transaction");
+    set_flag(
+        &transaction,
+        account.id,
+        &[&rows[0]],
+        &Flag::Seen,
+        true,
+        at(9),
+    )
+    .await
+    .expect("the flag change");
+    transaction.commit().await.expect("commit");
+
+    let stored = read(&connection, &[message]).await.remove(0);
+    assert!(stored.flags.contains(&Flag::Seen), "the change itself");
+    assert!(
+        stored.flags.contains(&Flag::Flagged),
+        "the write started from the rows as they were read and put the other client's flag back: \
+         the server has it, the pass already recorded that modseq, and nothing fetches it again"
+    );
+}
+
 async fn read(connection: &Connection, ids: &[MessageId]) -> Vec<Message> {
     let messages = MessageRepository::new(connection);
     let mut collected = Vec::new();

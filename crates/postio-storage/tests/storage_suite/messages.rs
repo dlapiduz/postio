@@ -1780,6 +1780,86 @@ async fn the_shadow_lifts_once_the_operation_settles() {
 }
 
 #[tokio::test]
+async fn a_resync_does_not_bring_back_a_message_deleted_locally_while_its_removal_is_queued() {
+    use postio_model::ids::CrossAccountMoveId;
+    use postio_model::{Operation, OperationState};
+    use postio_storage::repository::OperationQueueRepository;
+
+    // Purge and a cross-account move hide the row in place (`deleted_locally`), so the move/delete
+    // shadow never sees them. Failed is given up on: the server's word wins again.
+    let cases = [
+        ("purge", OperationState::Pending, true),
+        ("purge", OperationState::InFlight, true),
+        ("purge", OperationState::Failed, false),
+        ("cross_account_remove", OperationState::Pending, true),
+        ("cross_account_remove", OperationState::Failed, false),
+    ];
+    for (kind, state, hidden) in cases {
+        let database = test_support::memory().await;
+        let connection = database.connect().await.expect("checkout");
+        let (account, inbox) = test_support::account_with_inbox(&connection).await;
+        let messages = MessageRepository::new(&connection);
+
+        let mut batch = vec![a_message(inbox, account.id, 43)];
+        messages.upsert_batch(&mut batch).await.expect("first sync");
+        let message = batch[0].id;
+
+        let operation = match kind {
+            "purge" => Operation::Purge { mailbox: inbox },
+            _ => Operation::CrossAccountRemove {
+                saga: CrossAccountMoveId::new(1),
+            },
+        };
+        let queue = OperationQueueRepository::new(&connection);
+        queue
+            .enqueue(
+                account.id,
+                postio_model::OperationTarget::Message(message),
+                &operation,
+                at(0),
+            )
+            .await
+            .expect("enqueue");
+        messages
+            .set_deleted_locally(&[message], true)
+            .await
+            .expect("hide");
+        let id = queue
+            .pending(account.id, at(0))
+            .await
+            .expect("pending")
+            .first()
+            .expect("one queued row")
+            .id;
+        match state {
+            OperationState::InFlight => queue.mark_in_flight(id, at(1)).await.expect("in flight"),
+            OperationState::Failed => queue.mark_failed(id, at(1), "no").await.expect("failed"),
+            _ => {}
+        }
+
+        // Another client changed a flag, so the pass fetches this message.
+        let mut resynced = vec![a_message(inbox, account.id, 43)];
+        resynced[0].flags.insert(Flag::Flagged);
+        messages
+            .upsert_batch(&mut resynced)
+            .await
+            .expect("resync upsert");
+
+        let stored = messages.get(message).await.expect("get").expect("row");
+        assert_eq!(
+            stored.sync.deleted_locally,
+            hidden,
+            "{kind} {state:?}: the pass must {} the local delete",
+            if hidden { "keep" } else { "lift" }
+        );
+        assert!(
+            stored.flags.contains(&Flag::Flagged),
+            "{kind} {state:?}: the other client's flag still arrives"
+        );
+    }
+}
+
+#[tokio::test]
 async fn the_sections_holding_a_message_s_text_round_trip() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
