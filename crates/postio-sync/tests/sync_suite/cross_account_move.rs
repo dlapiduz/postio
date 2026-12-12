@@ -773,3 +773,40 @@ async fn a_copy_with_no_local_blob_yet_backs_off_rather_than_uploading_nothing()
         "and nothing should have been appended with no bytes to send"
     );
 }
+
+/// An undone move whose source removal stopped between STORE and EXPUNGE leaves the original
+/// flagged `\Deleted`; the inverse saga's search finds it, and a confirmation that leaves the flag
+/// on lets the next EXPUNGE, by anyone, take the only copy once the other side has given it up.
+#[tokio::test]
+async fn a_search_match_flagged_deleted_is_not_left_to_the_next_expunge() {
+    let world = world(RAW, true).await;
+    let mut flags = postio_model::FlagSet::new();
+    flags.insert(postio_model::Flag::Deleted);
+    let target = MockBackend::builder()
+        .capabilities(["IMAP4rev1", "UIDPLUS"])
+        .mailbox(
+            MockMailbox::new("INBOX")
+                .uid_validity(UidValidity::new(1))
+                .message(MockMessage::new(RAW.to_vec()).with_flags(flags)),
+        )
+        .build();
+    target.connect().await.expect("connect");
+
+    drain(&world, &target, world.target_account).await;
+    assert_eq!(phase(&world).await, MovePhase::Confirmed);
+    assert_eq!(
+        messages_in(&target, "INBOX").await,
+        1,
+        "found, not appended"
+    );
+
+    target
+        .expunge("INBOX", None)
+        .await
+        .expect("another client expunges");
+    assert_eq!(
+        messages_in(&target, "INBOX").await,
+        1,
+        "the copy the saga confirmed was still flagged and went with the expunge"
+    );
+}
