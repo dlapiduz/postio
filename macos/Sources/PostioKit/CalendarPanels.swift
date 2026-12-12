@@ -129,6 +129,16 @@ struct CalendarDetailPanel: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     related
+                    if let note = detail.privateNote {
+                        VStack(alignment: .leading, spacing: 6) {
+                            CalendarSectionHeading(note.heading)
+                            Text(note.text)
+                                .font(.system(size: 12.5))
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(note.said).font(.system(size: 11)).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -88,6 +88,13 @@ fn editor(
     hits: &mut Hits,
 ) {
     let mut lines: Vec<(String, Role)> = Vec::new();
+    let timed = view
+        .fields
+        .iter()
+        .any(|(field, _)| *field == EditorField::Ends);
+    if let (false, false, Ok(said)) = (timed, view.fields.is_empty(), &view.when) {
+        lines.push((format!("  {said}"), Role::Dim));
+    }
     for (index, (field, text)) in view.fields.iter().enumerate() {
         let shown = if text.is_empty() && index != at {
             field.placeholder().to_owned()
@@ -223,6 +230,11 @@ fn event(frame: &mut Frame, area: Rect, open: &EventView, theme: &Theme, hits: &
     if !open.notes.is_empty() {
         lines.push(String::new());
         lines.extend(open.notes.lines().map(str::to_owned));
+    }
+    if let Some(note) = &open.private_note {
+        lines.push(String::new());
+        lines.push("Only you see this".to_owned());
+        lines.extend(note.lines().map(str::to_owned));
     }
     let height = u16::try_from(lines.len() + 2).unwrap_or(u16::MAX);
     let inside = crate::view::boxed::draw(
