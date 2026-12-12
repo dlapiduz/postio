@@ -3,7 +3,7 @@ use postio_config::paths::Platform;
 use postio_core::{Command, CommandId, MessageTarget};
 use postio_focus::{
     Effect, FocusController, Host, Input, Intent, Policy, ReaderVerb, Request, RowFacts, Rows,
-    SurfaceKind,
+    SurfaceKind, ToastKind,
 };
 use postio_model::{MessageId, ThreadId};
 use postio_ui::keymap::KeyContext;
@@ -796,4 +796,29 @@ fn j_in_the_message_with_only_digests_below_stays_on_the_message() {
         shown(&effects)
     );
     assert_eq!(focus.reading(), Some(MessageId::new(100)));
+}
+
+#[test]
+fn a_copied_code_is_confirmed_from_the_list_and_the_open_message() {
+    let rows = List::of(2, &[]);
+    for (mut focus, platform) in [(mac(), "Mac"), (linux(), "Linux")] {
+        let _ = focus.landed(&rows, true);
+        let said = shown(&focus.handle_on(Input::CodeCopied, &rows));
+        assert!(
+            said.iter().any(|intent| matches!(
+                intent,
+                Intent::Toast { text, kind: ToastKind::Notice }
+                    if text == postio_ui::focus_row::CODE_COPIED
+            )),
+            "copying from the {platform} list says nothing: {said:?}"
+        );
+    }
+    let mut focus = mac();
+    let _ = reading(&mut focus, &rows);
+    assert!(
+        shown(&focus.handle_on(Input::CodeCopied, &rows))
+            .iter()
+            .any(|intent| matches!(intent, Intent::Toast { .. })),
+        "copying from the open message says nothing"
+    );
 }

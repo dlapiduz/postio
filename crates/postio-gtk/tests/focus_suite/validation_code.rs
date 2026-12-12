@@ -84,6 +84,12 @@ pub fn a_row_shows_the_code_and_copies_exactly_it() {
             .set_text("something else");
         button.emit_clicked();
         assert_eq!(clipboard_text().await.as_deref(), Some("483920"));
+        assert!(
+            crate::settle_until(async || window.toast_showing().as_deref()
+                == Some(postio_ui::focus_row::CODE_COPIED))
+            .await,
+            "copying from the row says nothing"
+        );
     });
 }
 
@@ -123,6 +129,12 @@ pub fn the_open_message_shows_the_same_code_and_copies_exactly_it() {
             .set_text("something else");
         button.emit_clicked();
         assert_eq!(clipboard_text().await.as_deref(), Some("483920"));
+        assert!(
+            crate::settle_until(async || window.toast_showing().as_deref()
+                == Some(postio_ui::focus_row::CODE_COPIED))
+            .await,
+            "copying from the open message says nothing"
+        );
     });
 }
 

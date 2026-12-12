@@ -115,6 +115,11 @@ impl Session {
             .input(postio_focus::Input::Pick { position, range });
     }
 
+    /// Call once the clipboard holds the code a copy button put there.
+    pub fn focus_code_copied(&self) {
+        self.focus_driver().input(postio_focus::Input::CodeCopied);
+    }
+
     /// Whether the list is scrolled to its very top, where it returns when an undo brings rows in
     /// above.
     pub fn focus_at_top(&self, at_top: bool) {

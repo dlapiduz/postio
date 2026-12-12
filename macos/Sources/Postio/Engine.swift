@@ -425,6 +425,14 @@ final class Engine {
 
     let focus = FocusIntents()
 
+    /// The clipboard is the Mac's to write; saying so is the controller's.
+    private static func codeCopier(_ session: PostioSession) -> (String) -> Void {
+        { [weak session] code in
+            CodeClipboard.copy(code)
+            session?.focusCodeCopied()
+        }
+    }
+
     private func makeFocusTable(_ session: PostioSession) -> FocusListTable {
         let table = FocusListTable(
             model: FocusListModel(source: session, focus: focus) { [weak session] command in
@@ -441,7 +449,7 @@ final class Engine {
             session?.focusContactPopoverAt(address)
         }
         table.onAtTop = { [weak session] atTop in session?.focusAtTop(atTop) }
-        table.onCopyCode = { CodeClipboard.copy($0) }
+        table.onCopyCode = Self.codeCopier(session)
         table.onAction = { [weak self, weak table] command, row in
             // An answer on a row is about that row: the controller's cursor
             // goes there first (synchronously, on the other side), so a verb
@@ -649,7 +657,7 @@ final class Engine {
         let run: (String) -> Void = { [weak self] in self?.run($0) }
         let chrome = MessageWindowChrome(model: model, binding: binding, run: run)
         messageChrome = chrome
-        let copyCode: (String) -> Void = { CodeClipboard.copy($0) }
+        let copyCode = Self.codeCopier(session)
         let content = MessageWindowView(
             model: model, binding: binding, run: run,
             alwaysForSender: { [weak session, weak model] in
@@ -752,7 +760,7 @@ final class Engine {
         let run: (String) -> Void = { [weak self] in self?.run($0) }
         let chrome = DigestWindowChrome(model: model)
         digestChrome = chrome
-        let copyCode: (String) -> Void = { CodeClipboard.copy($0) }
+        let copyCode = Self.codeCopier(session)
         let content = DigestWindowView(
             model: model, column: CGFloat(geometry.columnWidth), binding: binding, run: run,
             copyCode: copyCode

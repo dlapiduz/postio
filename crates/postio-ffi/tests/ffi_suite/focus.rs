@@ -814,3 +814,19 @@ async fn a_message_without_a_code_has_no_copy_words() {
     assert_eq!(view.code_label, "Code");
     session.shutdown();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copied_code_is_confirmed() {
+    let session = inbox_with_trash(&["Lunch"]).await;
+    session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
+    session.focus_code_copied();
+    assert!(
+        heard(&session, 10, |event| matches!(
+            event,
+            postio_ffi::UiEvent::FocusToast { text, .. } if text == "Code copied"
+        ))
+        .await,
+        "the copy is never confirmed"
+    );
+    session.shutdown();
+}
