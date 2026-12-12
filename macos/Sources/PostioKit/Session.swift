@@ -151,6 +151,8 @@ public final class PostioSession {
         inner.focusForwardFormClicked(form: form)
     }
 
+    public func focusCodeCopied() { inner.focusCodeCopied() }
+
     /// Read from the store; nothing is fetched.
     public func focusNewerMessages(_ ids: [Int64]) -> [NewerMessageFfi] {
         inner.focusNewerMessages(ids: ids)

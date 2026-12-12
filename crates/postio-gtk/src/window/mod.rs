@@ -515,6 +515,20 @@ impl FocusWindow {
             move |_, _| window.act(CommandId::ToggleReadingPane)
         ));
         self.add_action(&reading);
+        let copied = gio::SimpleAction::new(
+            crate::chrome::CODE_COPIED_ACTION.trim_start_matches("win."),
+            None,
+        );
+        copied.connect_activate(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, _| {
+                if let Some(pane) = window.pane() {
+                    pane.feed().input(postio_focus::Input::CodeCopied);
+                }
+            }
+        ));
+        self.add_action(&copied);
         let about = gio::SimpleAction::new("about", None);
         about.connect_activate(glib::clone!(
             #[weak(rename_to = window)]

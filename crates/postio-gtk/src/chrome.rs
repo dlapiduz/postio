@@ -24,6 +24,8 @@ pub(crate) fn maximize_button() -> gtk::Button {
 use postio_ui::focus_row::{BUTTONS, MENU};
 
 pub const READING_PANE_ACTION: &str = "win.reading-pane";
+/// Fired by a copy button once the clipboard holds the code.
+pub const CODE_COPIED_ACTION: &str = "win.code-copied";
 
 pub struct Chrome {
     top: gtk::CenterBox,

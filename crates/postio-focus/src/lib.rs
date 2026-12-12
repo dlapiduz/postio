@@ -182,6 +182,8 @@ pub enum Input {
     },
     ThreadMenuPick(CommandId),
     ForwardFormClicked(postio_model::ForwardForm),
+    /// A copy button put a one-time code on the clipboard.
+    CodeCopied,
     ComposerDraft(DraftEdit, Box<postio_model::Draft>),
     SuggestReply {
         draft: String,

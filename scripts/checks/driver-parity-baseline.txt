@@ -67,6 +67,7 @@ postio-tui Input::CalendarWorkHoursSet # the terminal's Calendars pane reads; wo
 postio-tui Input::CalendarShownSet # the terminal's Calendars pane reads; showing and defaults are set in the window (specs/017 T036)
 postio-tui Input::CalendarWidth # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Input::CalendarsTurnOff # the terminal has no Calendars pane (specs/017 T036)
+postio-tui Input::CodeCopied # the terminal draws no code, so it has no Copy code button to confirm
 postio-tui Input::ConflictPick # the terminal has no pointer
 postio-tui Input::ContactArrival
 postio-tui Input::ContactCardSwitch

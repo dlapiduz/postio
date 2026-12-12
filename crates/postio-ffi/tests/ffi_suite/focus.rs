@@ -751,6 +751,22 @@ async fn a_row_and_the_open_message_carry_the_same_code_and_copy_words() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_copied_code_is_confirmed() {
+    let session = inbox_with_trash(&["Lunch"]).await;
+    session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
+    session.focus_code_copied();
+    assert!(
+        heard(&session, 10, |event| matches!(
+            event,
+            postio_ffi::UiEvent::FocusToast { text, .. } if text == "Code copied"
+        ))
+        .await,
+        "the copy is never confirmed"
+    );
+    session.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_message_without_a_code_has_no_copy_words() {
     let session = inbox_with_trash(&["Lunch"]).await;
     session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
