@@ -1000,37 +1000,8 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
             // the contrast floor (#1705).
             | (ActionId::Builtin(C::DarkenMessage), Platform::Apple)
             | (ActionId::Builtin(C::ContactsSync), Platform::Freedesktop)
-            // AppKit's own Close takes ⌘W; the rest still has no Mac surface to draw it.
-            | (
-                ActionId::Builtin(
-                    C::CloseWindow
-                        | C::DuplicateEvent
-                        | C::TentativeInvite
-                        | C::EmailAttendees
-                        | C::RescheduleEvent
-                        | C::ProposeTime
-                        | C::JoinCall
-                        | C::CalendarsPopover
-                        | C::ToggleCalendar1
-                        | C::ToggleCalendar2
-                        | C::ToggleCalendar3
-                        | C::ToggleCalendar4
-                        | C::ToggleCalendar5
-                        | C::ToggleCalendar6
-                        | C::ToggleCalendar7
-                        | C::ToggleCalendar8
-                        | C::ToggleCalendar9
-                        | C::ShowAllCalendars
-                        | C::ConflictNextField
-                        | C::ConflictPreviousField
-                        | C::ConflictChooseMine
-                        | C::ConflictChooseTheirs
-                        | C::KeepMine
-                        | C::KeepTheirs
-                        | C::SaveMix
-                        | C::ResultsEvents
-                ),
-                Platform::Apple
+            // AppKit's own Close takes ⌘W; the Mac's results have no events tab yet.
+            | (ActionId::Builtin(C::CloseWindow | C::ResultsEvents), Platform::Apple
             )
     )
 }
@@ -1104,35 +1075,11 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 28] = [
+    const NOT_ON_THE_MAC: [CommandId; 4] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::NextScope,
         CommandId::CloseWindow,
-        CommandId::DuplicateEvent,
-        CommandId::TentativeInvite,
-        CommandId::EmailAttendees,
-        CommandId::RescheduleEvent,
-        CommandId::ProposeTime,
-        CommandId::JoinCall,
-        CommandId::CalendarsPopover,
-        CommandId::ToggleCalendar1,
-        CommandId::ToggleCalendar2,
-        CommandId::ToggleCalendar3,
-        CommandId::ToggleCalendar4,
-        CommandId::ToggleCalendar5,
-        CommandId::ToggleCalendar6,
-        CommandId::ToggleCalendar7,
-        CommandId::ToggleCalendar8,
-        CommandId::ToggleCalendar9,
-        CommandId::ShowAllCalendars,
-        CommandId::ConflictNextField,
-        CommandId::ConflictPreviousField,
-        CommandId::ConflictChooseMine,
-        CommandId::ConflictChooseTheirs,
-        CommandId::KeepMine,
-        CommandId::KeepTheirs,
-        CommandId::SaveMix,
     ];
 
     const NOT_ON_LINUX: [CommandId; 1] = [CommandId::ContactsSync];

@@ -193,6 +193,30 @@ impl FocusController {
         steps
     }
 
+    /// The card opens with the slot written out, so it is read by the one parser and can be typed
+    /// over.
+    pub(crate) fn quick_open_at(&mut self, day: i32, minute: u16) -> Vec<Step> {
+        if !self.grid_shown() {
+            return Vec::new();
+        }
+        let steps = self.quick_open();
+        let day = postio_ui::calendar::screen::from_day_number(day);
+        let minute = minute.min(23 * 60 + 59);
+        if let Some(quick) = self
+            .calendar
+            .as_mut()
+            .and_then(|calendar| calendar.quick.as_mut())
+        {
+            let at = jiff::civil::time((minute / 60) as i8, (minute % 60) as i8, 0, 0);
+            quick.text = format!(
+                "{} {} ",
+                day.strftime("%-d %b %Y"),
+                postio_ui::times::time(at)
+            );
+        }
+        steps
+    }
+
     pub(crate) fn quick_typed(&mut self, text: String) -> Vec<Step> {
         let Some(quick) = self
             .calendar

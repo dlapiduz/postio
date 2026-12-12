@@ -274,6 +274,29 @@ fn return_on_an_event_opens_day_on_it_and_escape_goes_back() {
 }
 
 #[test]
+fn every_command_of_calendar_s_own_contexts_is_answered_by_the_controller_on_the_mac() {
+    use postio_core::{ActionId, Context, registry};
+    let (focus, _) = opened();
+    let own = [
+        Context::Calendar.as_set().with(Context::CalendarWindow),
+        Context::CalendarsPopover.as_set(),
+        Context::CalendarConflict.as_set(),
+    ];
+    let unanswered: Vec<String> = registry::all()
+        .filter(|spec| own.contains(&spec.contexts))
+        .filter(|spec| registry::offered_on(ActionId::Builtin(spec.id), Platform::Apple))
+        .filter(|spec| spec.id != CommandId::PopIn)
+        .filter(|spec| !focus.answers(spec.id))
+        .map(|spec| spec.id.to_string())
+        .collect();
+    assert_eq!(
+        unanswered,
+        Vec::<String>::new(),
+        "the Mac asks `answers` before it hands a key to the controller: these keys do nothing"
+    );
+}
+
+#[test]
 fn month_s_cursor_is_a_day_that_j_moves_a_week() {
     let (mut focus, _) = opened();
     let asked = focus.handle_on(Input::Command(CommandId::CalendarMonth), &NoRows);
@@ -904,6 +927,48 @@ fn a_name_after_with_is_asked_of_contacts_once_and_mod_return_creates_and_invite
     assert_eq!(fields.attendees.len(), 1);
     assert_eq!(fields.attendees[0].address, "ana@example.net");
     assert_eq!(quick_shown(&sent), Some(None), "the card closes");
+}
+
+#[test]
+fn a_double_click_on_empty_time_starts_quick_add_at_that_time() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(
+        Input::QuickAddAt {
+            day: day_number(date(9, 30)),
+            minute: 14 * 60 + 30,
+        },
+        &NoRows,
+    );
+    let (ticket, stamp) = calendars_asked(&opened).expect("quick add reads the calendars");
+    let shown = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((calendar_list(), Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    let view = quick_shown(&shown).flatten().expect("the card, open");
+    let typed = focus.handle_on(
+        Input::QuickAddTyped(format!("{}Dentist", view.text)),
+        &NoRows,
+    );
+    let view = quick_shown(&typed).flatten().expect("still open");
+    let said = |label: &str| {
+        view.rows
+            .iter()
+            .find(|row| row.label == label)
+            .map(|row| row.value.clone())
+    };
+    assert_eq!(said("What").as_deref(), Some("Dentist"));
+    assert_eq!(
+        said("When").as_deref(),
+        Some("Wed 30 Sep, 14:30\u{2013}15:30"),
+        "the line it opens with reads back as the slot that was clicked: {:?}",
+        view.text
+    );
 }
 
 #[test]

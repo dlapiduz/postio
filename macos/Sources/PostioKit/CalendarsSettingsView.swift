@@ -32,6 +32,27 @@ public struct CalendarsSettingsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    if !view.off.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            heading(calendarsOffHeading())
+                            VStack(spacing: 0) {
+                                ForEach(Array(view.off.enumerated()), id: \.offset) { index, row in
+                                    HStack(spacing: 12) {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(row.title).font(.system(size: 13.5, weight: .bold))
+                                            Text(row.detail).font(.system(size: 12)).foregroundStyle(.secondary)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                        Spacer(minLength: 8)
+                                        Button(calendarsTurnOnLabel()) { model.turnOn(row.account) }
+                                    }
+                                    .padding(12)
+                                    if index != view.off.count - 1 { Divider() }
+                                }
+                            }
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+                        }
+                    }
                     ForEach(view.groups, id: \.heading) { group in
                         VStack(alignment: .leading, spacing: 10) {
                             heading(group.heading)
@@ -54,6 +75,15 @@ public struct CalendarsSettingsView: View {
         }
         .onAppear { model.opened() }
         .onDisappear { model.closed() }
+        .sheet(
+            isPresented: Binding(
+                get: { model.accounts?.shown(in: .settings) != nil },
+                set: { if !$0 { model.accounts?.close() } })
+        ) {
+            if let accounts = model.accounts, let adding = accounts.shown(in: .settings) {
+                AddCalendarAccountCard(model: accounts, view: adding)
+            }
+        }
         .alert(
             model.turningOff?.question.heading ?? "",
             isPresented: Binding(get: { model.turningOff != nil }, set: { if !$0 { model.cancelTurnOff() } })

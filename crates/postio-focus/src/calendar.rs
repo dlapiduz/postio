@@ -201,43 +201,33 @@ impl FocusController {
         steps
     }
 
+    /// Calendar's own commands come from the registry, so one added there is answered here; the
+    /// rest are the keys it shares with mail.
     pub(crate) fn calendar_answers(id: CommandId) -> bool {
-        matches!(
-            id,
-            CommandId::Back
-                | CommandId::PopOut
-                | CommandId::NextMessage
-                | CommandId::PrevMessage
-                | CommandId::FirstMessage
-                | CommandId::LastMessage
-                | CommandId::OpenMessage
-                | CommandId::GoToMail
-                | CommandId::GoToToday
-                | CommandId::CalendarDay
-                | CommandId::CalendarPlan
-                | CommandId::CalendarWeek
-                | CommandId::CalendarMonth
-                | CommandId::CalendarPreviousDay
-                | CommandId::CalendarNextDay
-                | CommandId::CalendarPrevious
-                | CommandId::CalendarNext
-                | CommandId::CalendarToday
-                | CommandId::GoToCalendar
-                | CommandId::Search
-                | CommandId::CommandPalette
-                | CommandId::NewEvent
-                | CommandId::EditEvent
-                | CommandId::Delete
-                | CommandId::MoveEvent
-                | CommandId::DuplicateEvent
-                | CommandId::SaveEvent
-                | CommandId::SaveAndSendEvent
-                | CommandId::EmailAttendees
-                | CommandId::JoinCall
-                | CommandId::AcceptInvite
-                | CommandId::TentativeInvite
-                | CommandId::DeclineInvite
-        )
+        use postio_core::Context;
+        let contexts = postio_core::registry::get(id).contexts;
+        let own = contexts == Context::Calendar.as_set().with(Context::CalendarWindow)
+            || contexts == Context::CalendarsPopover.as_set()
+            || contexts == Context::CalendarConflict.as_set();
+        (own && id != CommandId::PopIn)
+            || matches!(
+                id,
+                CommandId::Back
+                    | CommandId::PopOut
+                    | CommandId::NextMessage
+                    | CommandId::PrevMessage
+                    | CommandId::FirstMessage
+                    | CommandId::LastMessage
+                    | CommandId::OpenMessage
+                    | CommandId::GoToMail
+                    | CommandId::GoToToday
+                    | CommandId::GoToCalendar
+                    | CommandId::Search
+                    | CommandId::CommandPalette
+                    | CommandId::Delete
+                    | CommandId::AcceptInvite
+                    | CommandId::DeclineInvite
+            )
     }
 
     pub(crate) fn calendar_command(&mut self, id: CommandId, rows: &dyn Rows) -> Option<Vec<Step>> {

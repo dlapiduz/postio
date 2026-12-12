@@ -343,3 +343,25 @@ fn an_address_typed_after_with_is_invited_as_typed() {
     assert_eq!(fields.attendees[0].address, "quinn@example.com");
     assert_eq!(calendar, CalendarId::new(2), "Work shares example.com");
 }
+
+#[test]
+fn a_slot_written_by_either_clock_reads_back_as_that_slot() {
+    for line in ["30 Sep 2026 14:30 Dentist", "30 Sep 2026 2:30 PM Dentist"] {
+        let (view, _) = quick_add(
+            line,
+            &at(9, 28, 11, 20),
+            nothing(),
+            &choices(),
+            &marked(),
+            None,
+            &[],
+            &linux(),
+        );
+        assert_eq!(row(&view, "What").0, "Dentist", "{line}");
+        assert_eq!(
+            row(&view, "When").0,
+            "Wed 30 Sep, 14:30\u{2013}15:30",
+            "{line}"
+        );
+    }
+}

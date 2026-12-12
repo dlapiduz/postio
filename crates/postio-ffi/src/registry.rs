@@ -131,6 +131,14 @@ impl From<&'static postio_core::registry::CommandSpec> for CommandSpecFfi {
     }
 }
 
+/// What a command is called on a surface ("Delete event" in Calendar); `None` for an id this
+/// build does not know.
+#[uniffi::export]
+pub fn command_title(id: String, context: UiContext) -> Option<String> {
+    let id = id.parse::<postio_core::CommandId>().ok()?;
+    Some(postio_core::registry::title_in(id, context.into()).to_owned())
+}
+
 /// What the toolbar's New runs on a surface, with the title its tip says.
 #[uniffi::export]
 pub fn new_command(context: UiContext) -> CommandSpecFfi {

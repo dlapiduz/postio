@@ -306,7 +306,15 @@ public final class PostioSession {
     public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
 
     public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
+
+    public func focusConflictPick(_ row: UInt32, _ side: ConflictSideFfi) {
+        inner.focusConflictPick(row: row, side: side)
+    }
     public func focusTodayPoint(_ index: UInt32) { inner.focusTodayPoint(index: index) }
+
+    public func focusQuickAddAt(_ day: Int32, _ minute: UInt16) {
+        inner.focusQuickAddAt(day: day, minute: minute)
+    }
 
     public func focusQuickAddTyped(_ text: String) { inner.focusQuickAddTyped(text: text) }
 
@@ -389,6 +397,26 @@ public final class PostioSession {
     public func focusCalendarsSyncNow() { inner.focusCalendarsSyncNow() }
 
     public func focusCalendarsTurnOff(_ account: Int64) { inner.focusCalendarsTurnOff(account: account) }
+
+    public func focusCalendarAccountsOpened(_ account: Int64?) {
+        inner.focusCalendarAccountsOpened(account: account)
+    }
+
+    public func focusCalendarAccountsClosed() { inner.focusCalendarAccountsClosed() }
+
+    public func focusCalendarAccountPicked(_ index: UInt32) {
+        inner.focusCalendarAccountPicked(index: index)
+    }
+
+    public func focusCalendarAccountTyped(_ field: OfferFieldFfi, _ text: String) {
+        inner.focusCalendarAccountTyped(field: field, text: text)
+    }
+
+    public func focusCalendarAccountConnect() { inner.focusCalendarAccountConnect() }
+
+    public func focusCalendarAccountAction(_ action: OfferActionFfi) {
+        inner.focusCalendarAccountAction(action: action)
+    }
 
     public func focusCalendarSetShown(_ calendar: Int64, _ shown: Bool) {
         inner.focusCalendarSetShown(calendar: calendar, shown: shown)

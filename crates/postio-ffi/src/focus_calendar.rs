@@ -1,5 +1,6 @@
 use postio_ui::calendar::card::CardLine;
 use postio_ui::calendar::screen::{self, CalendarScreen, GridView};
+use postio_ui::calendar::{conflict, detail, popover};
 
 use crate::focus_surfaces::FocusHintFfi;
 use crate::session::Session;
@@ -189,6 +190,159 @@ ffi_record! {
 }
 
 ffi_record! {
+    pub struct CalendarVerbFfi from (verb: detail::Verb) {
+        pub command: String = verb.command.to_string(),
+        pub label: String = verb.label,
+        pub key: Option<String> = verb.key,
+        pub primary: bool = verb.primary,
+    }
+}
+
+ffi_record! {
+    pub struct CalendarPersonFfi from detail::PersonRow {
+        pub initials: String,
+        pub name: String,
+        pub note: String,
+        pub answer: String,
+        pub tentative: bool,
+    }
+}
+
+ffi_record! {
+    pub struct CalendarWhereFfi from detail::WhereRow {
+        pub call: bool,
+        pub text: String,
+        pub note: String,
+    }
+}
+
+ffi_record! {
+    pub struct CalendarRelatedFfi from (row: detail::RelatedRow) {
+        pub message: i64 = row.message.get(),
+        pub subject: String = row.subject,
+        pub detail: String = row.detail,
+    }
+}
+
+ffi_record! {
+    /// Day's panel for the event under the cursor (screens 02 and 10).
+    pub struct CalendarDetailFfi from detail::DetailPanel {
+        pub event: String,
+        pub colour: String,
+        pub calendar_line: String,
+        pub title: String,
+        pub when: String,
+        pub countdown: Option<String>,
+        pub verbs: Vec<CalendarVerbFfi> => vec,
+        pub people_heading: Option<String>,
+        pub people: Vec<CalendarPersonFfi> => vec,
+        pub where_rows: Vec<CalendarWhereFfi> => vec,
+        pub notes: String,
+        pub related_heading: Option<String>,
+        pub related: Vec<CalendarRelatedFfi> => vec,
+        pub empty: Option<String>,
+        pub banner: Option<String>,
+    }
+}
+
+ffi_record! {
+    pub struct CalendarOverlapFfi from detail::Overlap {
+        pub event: String,
+        pub title: String,
+        pub time: String,
+        pub colour: String,
+        pub mine: bool,
+    }
+}
+
+ffi_record! {
+    /// Anchored to the unanswered invitation `event` (screen 06).
+    pub struct CalendarInvitationFfi from detail::InvitationPopover {
+        pub event: String,
+        pub colour: String,
+        pub calendar_line: String,
+        pub title: String,
+        pub when: String,
+        pub overlaps_heading: Option<String>,
+        pub overlaps: Vec<CalendarOverlapFfi> => vec,
+        pub people_heading: Option<String>,
+        pub people: Vec<CalendarPersonFfi> => vec,
+        pub verbs: Vec<CalendarVerbFfi> => vec,
+        pub move_key: Option<FocusHintFfi> => opt,
+        pub mail: Option<CalendarRelatedFfi> => opt,
+        pub keys: Vec<FocusHintFfi> => vec,
+    }
+}
+
+ffi_record! {
+    pub struct CalendarsRowFfi from (row: popover::PopoverRow) {
+        pub id: i64 = row.id.get(),
+        pub key: Option<String> = row.key,
+        pub name: String = row.name,
+        pub colour: String = row.colour,
+        pub shown: bool = row.shown,
+        pub note: String = row.note,
+    }
+}
+
+ffi_record! {
+    pub struct CalendarsGroupFfi from popover::PopoverGroup {
+        pub heading: String,
+        pub rows: Vec<CalendarsRowFfi> => vec,
+    }
+}
+
+ffi_record! {
+    /// The Calendars popover under "Calendars N of M" (screen 07).
+    pub struct CalendarsPopoverFfi from popover::CalendarsPopover {
+        pub title: String,
+        pub groups: Vec<CalendarsGroupFfi> => vec,
+        pub keys: Vec<FocusHintFfi> => vec,
+    }
+}
+
+ffi_enum! {
+    pub enum ConflictSideFfi <-> postio_model::calendar::ConflictSide {
+        Mine,
+        Theirs,
+    }
+}
+
+ffi_record! {
+    pub struct ConflictRowFfi from (row: conflict::ConflictTableRow) {
+        pub label: String = row.label,
+        pub mine: String = row.mine,
+        pub theirs: String = row.theirs,
+        pub differs: bool = row.differs,
+        pub chosen: Option<ConflictSideFfi> = row.chosen.map(Into::into),
+        pub here: bool = row.here,
+    }
+}
+
+ffi_record! {
+    /// The per-field conflict (screen 12); a button's hint carries the command it runs.
+    pub struct ConflictTableFfi from (table: conflict::ConflictTable) {
+        pub title: String = table.title,
+        pub line: String = table.line,
+        pub mine_heading: String = table.mine_heading,
+        pub theirs_heading: String = table.theirs_heading,
+        pub rows: Vec<ConflictRowFfi> = table.rows.into_iter().map(Into::into).collect(),
+        pub foot: String = table.foot,
+        pub buttons: Vec<FocusHintFfi> = table
+            .buttons
+            .into_iter()
+            .map(|(command, hint)| {
+                FocusHintFfi::from(postio_ui::hints::Hint {
+                    command: Some(command),
+                    ..hint
+                })
+            })
+            .collect(),
+        pub keys: Vec<FocusHintFfi> = table.keys.into_iter().map(Into::into).collect(),
+    }
+}
+
+ffi_record! {
     pub struct CalendarScreenFfi from (screen: CalendarScreen) {
         pub view: CalendarViewFfi => into,
         pub drawn: CalendarViewFfi => into,
@@ -213,6 +367,21 @@ ffi_record! {
         pub summary: String,
         pub empty: Option<String>,
         pub loaded: bool,
+        #[uniffi(default = None)]
+        pub detail: Option<CalendarDetailFfi> => opt,
+        #[uniffi(default = None)]
+        pub invitation: Option<CalendarInvitationFfi> => opt,
+        /// "Calendars 6 of 7", the bar's chip; `calendars_command` opens its popover.
+        #[uniffi(default = None)]
+        pub calendars: Option<String>,
+        #[uniffi(default = None)]
+        pub calendars_key: Option<String>,
+        #[uniffi(default = "calendars_popover")]
+        pub calendars_command: String = postio_core::CommandId::CalendarsPopover.to_string(),
+        #[uniffi(default = None)]
+        pub popover: Option<CalendarsPopoverFfi> => opt,
+        #[uniffi(default = None)]
+        pub conflict: Option<ConflictTableFfi> => opt,
     }
 }
 
@@ -243,6 +412,12 @@ impl Session {
     pub fn focus_calendar_pick(&self, id: String) {
         self.focus_driver()
             .input(postio_focus::Input::CalendarPick(id));
+    }
+
+    /// A click on one side of a conflict's row chooses it for the mix.
+    pub fn focus_conflict_pick(&self, row: u32, side: ConflictSideFfi) {
+        self.focus_driver()
+            .input(postio_focus::Input::ConflictPick(row as usize, side.into()));
     }
 
     pub fn focus_reminder_open(&self, event: i64, starts_ms: i64) {

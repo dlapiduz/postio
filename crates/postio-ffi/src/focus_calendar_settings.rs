@@ -169,6 +169,16 @@ pub fn calendars_reminders_note() -> String {
 }
 
 #[uniffi::export]
+pub fn calendars_off_heading() -> String {
+    settings::OFF_HEADING.to_owned()
+}
+
+#[uniffi::export]
+pub fn calendars_turn_on_label() -> String {
+    settings::TURN_ON.to_owned()
+}
+
+#[uniffi::export]
 pub fn calendars_sync_heading() -> String {
     settings::SYNC_HEADING.to_owned()
 }

@@ -79,7 +79,7 @@ async fn mod_2_draws_plan_across_the_boundary_in_points_minutes_and_strings() {
                 false
             }
             UiEvent::FocusCalendar { screen } if screen.loaded => {
-                drawn = Some(screen.clone());
+                drawn = Some((**screen).clone());
                 true
             }
             _ => false,
@@ -224,5 +224,77 @@ async fn quick_add_on_the_mac_offers_create_and_invite_as_a_key_that_can_be_pres
         )),
         "{keys:?}"
     );
+    session.shutdown();
+}
+
+async fn drawn_after(
+    session: &std::sync::Arc<Session>,
+    command: &'static str,
+    wanted: impl Fn(&CalendarScreenFfi) -> bool,
+) -> Option<CalendarScreenFfi> {
+    invoke(session, command).await;
+    let mut seen = None;
+    heard(session, 20, |event| match event {
+        UiEvent::FocusCalendar { screen } if screen.loaded && wanted(screen) => {
+            seen = Some((**screen).clone());
+            true
+        }
+        _ => false,
+    })
+    .await;
+    seen
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn day_s_panel_the_calendars_chip_and_its_popover_cross_the_boundary() {
+    let session = with_tomorrow().await;
+    let s = session.clone();
+    tokio::task::spawn_blocking(move || s.focus_calendar_width(1440.0))
+        .await
+        .expect("the width");
+    let plan = drawn_after(&session, "go_to_calendar", |screen| {
+        screen.calendars.is_some()
+    })
+    .await
+    .expect("Plan, once the calendars are read");
+    assert_eq!(plan.calendars.as_deref(), Some("Calendars 1 of 1"));
+    assert_eq!(plan.calendars_command, "calendars_popover");
+    assert_eq!(plan.calendars_key.as_deref(), Some("C"));
+
+    let _ = drawn_after(&session, "calendar_next_day", |_| true).await;
+    let day = drawn_after(&session, "calendar_day", |screen| {
+        screen
+            .detail
+            .as_ref()
+            .is_some_and(|detail| detail.empty.is_none() && !detail.verbs.is_empty())
+    })
+    .await
+    .expect("Day, with the panel of the event under the cursor");
+    let detail = day.detail.expect("the panel");
+    assert_eq!(detail.title, "Harbor API review");
+    assert_eq!(detail.calendar_line, "On this computer");
+    assert!(
+        detail.where_rows.iter().any(|row| row.text == "Room 3B"),
+        "{:?}",
+        detail.where_rows
+    );
+    assert!(
+        detail
+            .verbs
+            .iter()
+            .any(|verb| verb.command == "edit_event" && verb.key.as_deref() == Some("cmd+e")),
+        "a verb crosses with its command and the Mac's key: {:?}",
+        detail.verbs
+    );
+
+    let opened = drawn_after(&session, "calendars_popover", |screen| {
+        screen.popover.is_some()
+    })
+    .await
+    .expect("the Calendars popover");
+    let popover = opened.popover.expect("its rows");
+    assert_eq!(popover.groups[0].heading, "On this computer");
+    assert!(popover.groups[0].rows[0].shown);
+    assert_eq!(popover.groups[0].rows[0].key.as_deref(), Some("1"));
     session.shutdown();
 }

@@ -562,7 +562,7 @@ pub enum UiEvent {
     /// repaint the badge. Boundary-local.
     NoticesChanged,
     FocusCalendar {
-        screen: crate::focus_calendar::CalendarScreenFfi,
+        screen: Box<crate::focus_calendar::CalendarScreenFfi>,
     },
     FocusThreadSummary {
         view: Option<crate::focus_summary::ThreadSummaryFfi>,
@@ -588,6 +588,10 @@ pub enum UiEvent {
         view: Option<crate::focus_calendar_accounts::AddCalendarAccountFfi>,
     },
     FocusAddMailAccount,
+    /// The toolbar's orange line for a calendar account that needs the person; `None` clears it.
+    FocusCalendarTrouble {
+        line: Option<String>,
+    },
     FocusOpenSettings {
         key: String,
     },

@@ -14,12 +14,16 @@ public final class ToolbarSyncText {
         field.setContentCompressionResistancePriority(.required, for: .horizontal)
     }
 
-    public func show(_ label: SyncLabel?) {
+    /// `trouble` is a calendar account that needs the person (screen 11): it takes the line, in
+    /// orange, until it is fixed.
+    public func show(_ label: SyncLabel?, trouble: String? = nil) {
+        let label = trouble.map { SyncLabel(text: $0, mark: .failed) } ?? label
         guard let label else {
             field.attributedStringValue = NSAttributedString()
             return
         }
-        let color: NSColor = label.isAlarming ? .systemRed : .secondaryLabelColor
+        let color: NSColor =
+            trouble != nil ? .systemOrange : label.isAlarming ? .systemRed : .secondaryLabelColor
         let words = NSMutableAttributedString()
         let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
             .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
