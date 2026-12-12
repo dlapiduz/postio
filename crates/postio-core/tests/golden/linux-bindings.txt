@@ -291,7 +291,7 @@ calendar_next_day	l
 pop_out	ctrl+shift+o
 pop_in	ctrl+shift+o
 close_window	ctrl+w
-new_event	c
+new_event	c | ctrl+n
 edit_event	ctrl+e
 move_event	v
 duplicate_event	ctrl+shift+d | alt+D
@@ -320,6 +320,10 @@ conflict_choose_theirs	l | Right
 keep_mine	1
 keep_theirs	2
 save_mix	Return
+scope_this	
+scope_following	
+scope_all	
+scope_apply	
 go_to_proposals	g p
 accept_proposal	# | Delete
 dismiss_proposal	-

@@ -10,8 +10,11 @@ ffi_enum! {
         Title,
         Starts,
         Ends,
+        Repeat,
         Location,
+        Calendar,
         People,
+        Remind,
         Notes,
     }
 }
@@ -34,12 +37,16 @@ pub struct EditorFieldValueFfi {
 pub struct ScopeChoiceFfi {
     pub scope: EditScopeFfi,
     pub sentence: String,
+    /// Present where the choice is a row of its own that answers to a key.
+    #[uniffi(default = None)]
+    pub key: Option<FocusHintFfi>,
 }
 
 ffi_record! {
     pub struct GuestSwitchFfi from editor::GuestSwitch {
         pub said: String,
         pub on: bool,
+        pub fixed: bool,
     }
 }
 
@@ -76,14 +83,17 @@ impl From<EditorView> for EventEditorFfi {
             when,
             when_is_error,
             scope: view.scope.map(Into::into),
-            scopes: view
-                .scope_sentences
-                .into_iter()
-                .map(|(scope, sentence)| ScopeChoiceFfi {
-                    scope: scope.into(),
-                    sentence,
-                })
-                .collect(),
+            scopes: {
+                let mut keys = view.scope_keys.into_iter().map(Into::into);
+                view.scope_sentences
+                    .into_iter()
+                    .map(|(scope, sentence)| ScopeChoiceFfi {
+                        scope: scope.into(),
+                        sentence,
+                        key: keys.next(),
+                    })
+                    .collect()
+            },
             guests: view.guests.map(Into::into),
             error: view.error,
             keys: view.keys.into_iter().map(Into::into).collect(),
@@ -154,6 +164,12 @@ impl Session {
             .input(postio_focus::Input::EventEditorNextOffer);
     }
 
+    /// A double click on empty time in a day's column.
+    pub fn focus_quick_add_at(&self, day: i32, minute: u16) {
+        self.focus_driver()
+            .input(postio_focus::Input::QuickAddAt { day, minute });
+    }
+
     pub fn focus_quick_add_typed(&self, text: String) {
         self.focus_driver()
             .input(postio_focus::Input::QuickAddTyped(text));
@@ -177,6 +193,11 @@ mod tests {
             when: Err("An event cannot end before it starts".to_owned()),
             scope: Some(EditScope::This),
             scope_sentences: vec![(EditScope::All, "Every Tuesday moves.".to_owned())],
+            scope_keys: vec![postio_ui::hints::Hint {
+                key: "3".to_owned(),
+                label: "Every one".to_owned(),
+                command: Some(postio_core::CommandId::ScopeAll),
+            }],
             guests: None,
             error: None,
             keys: Vec::new(),
@@ -188,6 +209,13 @@ mod tests {
         assert_eq!(crossed.when, "An event cannot end before it starts");
         assert_eq!(crossed.scope, Some(EditScopeFfi::This));
         assert_eq!(crossed.scopes[0].scope, EditScopeFfi::All);
+        assert_eq!(
+            crossed.scopes[0]
+                .key
+                .as_ref()
+                .map(|hint| (hint.key.as_str(), hint.command.as_deref())),
+            Some(("3", Some("scope_all")))
+        );
         assert_eq!(crossed.suggestions, ["Tue 9 Jun, 10:00"]);
     }
 

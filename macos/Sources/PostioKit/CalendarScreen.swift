@@ -30,14 +30,39 @@ public struct CalendarScreen: View {
                     .onChange(of: proxy.size.width) { _, width in model.laidOut(width: width) }
                 }
                 Divider()
-                CalendarFooter(screen: screen)
+                CalendarFooter(screen: screen, run: model.run)
             }
             .background(Color(nsColor: .textBackgroundColor))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Calendar, \(screen.title)")
+            .overlay {
+                if let accounts = model.accounts, accounts.shown(in: .calendar) != nil {
+                    CardBackdrop { accounts.close() }
+                } else if model.editor != nil || model.quickAdd != nil || screen.conflict != nil {
+                    CardBackdrop { model.run("back") }
+                } else if screen.popover != nil || screen.invitation != nil {
+                    Color.clear.contentShape(Rectangle()).onTapGesture { model.run("back") }
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if let popover = screen.popover {
+                    CalendarsPopoverCard(
+                        popover: popover, setShown: model.setShown, run: model.run,
+                        present: { model.present?($0) })
+                        .padding(.top, CalendarScreen.barHeight - 4)
+                        .padding(.trailing, 12)
+                }
+            }
             .overlay(alignment: .top) {
-                if let editor = model.editor {
+                if let accounts = model.accounts, let adding = accounts.shown(in: .calendar) {
+                    AddCalendarAccountCard(model: accounts, view: adding)
+                        .padding(.top, 40)
+                } else if let editor = model.editor {
                     EventEditorCardView(model: model, view: editor)
+                        .padding(.top, 40)
+                } else if let conflict = screen.conflict {
+                    CalendarConflictCard(table: conflict, pick: model.conflictPick, run: model.run)
                         .padding(.top, 40)
                 } else if let quickAdd = model.quickAdd {
                     QuickAddCardView(model: model, view: quickAdd)
@@ -105,6 +130,23 @@ struct CalendarBar: View {
             }
             .padding(2)
             .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary))
+            if let calendars = screen.calendars {
+                Button { run(screen.calendarsCommand) } label: {
+                    HStack(spacing: 6) {
+                        Text(calendars).font(.system(size: 12.5, weight: .medium))
+                        if let cap = KeyCapSpelling.cap(screen.calendarsKey) { KeyCap(cap) }
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 24)
+                    .background(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator, lineWidth: 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(calendars)
+            }
         }
         .padding(.horizontal, 16)
         .frame(height: CalendarScreen.barHeight)
@@ -141,9 +183,16 @@ struct CalendarTimeGrid: View {
             }
             if screen.panelWidth > 0 {
                 Divider()
-                Color(nsColor: .windowBackgroundColor)
-                    .frame(width: CGFloat(screen.panelWidth))
-                    .accessibilityHidden(true)
+                Group {
+                    if let detail = screen.detail {
+                        CalendarDetailPanel(detail: detail, run: model.run, openMail: model.openMail)
+                    } else {
+                        Color.clear.accessibilityHidden(true)
+                    }
+                }
+                .frame(width: CGFloat(screen.panelWidth))
+                .frame(maxHeight: .infinity)
+                .background(Color(nsColor: .windowBackgroundColor))
             }
         }
         .overlay {
@@ -188,7 +237,10 @@ struct CalendarTimeGrid: View {
                                 RoundedRectangle(cornerRadius: 4)
                                     .strokeBorder(Color.accentColor, lineWidth: chip.cursor ? 2 : 0)
                             )
+                            .contentShape(Rectangle())
+                            .onTapGesture(count: 2) { model.open(chip.id) }
                             .onTapGesture { model.pick(chip.id) }
+                            .contextMenu { CalendarEventMenu(id: chip.id, model: model) }
                             .accessibilityElement()
                             .accessibilityLabel(chip.accessible)
                             .accessibilityAddTraits(chip.cursor ? [.isButton, .isSelected] : .isButton)
@@ -215,6 +267,11 @@ struct CalendarTimeGrid: View {
                         ZStack(alignment: .topLeading) {
                             Rectangle()
                                 .fill(column.wide ? Color.primary.opacity(0.025) : .clear)
+                                .contentShape(Rectangle())
+                                .gesture(
+                                    SpatialTapGesture(count: 2).onEnded { tap in
+                                        model.quickAdd(day: column.day, y: tap.location.y)
+                                    })
                             ForEach(column.cards, id: \.id) { card in
                                 CalendarCard(card: card, model: model)
                                     .frame(width: CGFloat(card.w), height: CGFloat(card.h))
@@ -228,6 +285,7 @@ struct CalendarTimeGrid: View {
                         .offset(x: CGFloat(column.x))
                     }
                     nowLine
+                    invitation
                 }
                 .background(alignment: .topLeading) {
                     VStack(spacing: 0) {
@@ -246,6 +304,20 @@ struct CalendarTimeGrid: View {
             .onAppear { scroll(reader) }
             .onChange(of: screen.scrollMinute) { _, _ in scroll(reader) }
             .onChange(of: screen.view) { _, _ in scroll(reader) }
+        }
+    }
+
+    /// Beside its hatched card: to the right while there is room, else to the left.
+    @ViewBuilder private var invitation: some View {
+        if let invitation = screen.invitation,
+           let column = screen.columns.first(where: { $0.cards.contains { $0.id == invitation.event } }),
+           let card = column.cards.first(where: { $0.id == invitation.event })
+        {
+            let left = CGFloat(column.x + card.x)
+            let right = left + CGFloat(card.w)
+            let end = CGFloat((screen.columns.last?.x ?? 0) + (screen.columns.last?.w ?? 0))
+            CalendarInvitationCard(invitation: invitation, run: model.run)
+                .offset(x: right + 388 <= end ? right + 8 : max(left - 388, gutter), y: CGFloat(card.y))
         }
     }
 
@@ -396,6 +468,7 @@ struct CalendarCard: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { model.open(card.id) }
         .onTapGesture { model.pick(card.id) }
+        .contextMenu { CalendarEventMenu(id: card.id, model: model) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.accessible)
         .accessibilityAddTraits(card.cursor ? [.isButton, .isSelected] : .isButton)
@@ -477,7 +550,9 @@ struct CalendarMonthView: View {
                         let x = column < 4 ? CGFloat(column + 1) * width + 8 : CGFloat(column) * width - 368
                         let lower = row * 2 >= rows
                         let room = lower ? CGFloat(row + 1) * height : proxy.size.height - CGFloat(row) * height
-                        CalendarDayPopoverView(popover: popover, tallest: room - 8)
+                        CalendarDayPopoverView(
+                            popover: popover, tallest: room - 8, run: model.run,
+                            open: { model.open(line: $0) })
                             .frame(width: 360)
                             .frame(height: room, alignment: lower ? .bottom : .top)
                             .offset(x: x, y: lower ? 0 : CGFloat(row) * height)
@@ -533,7 +608,7 @@ struct CalendarMonthCell: View {
             Rectangle().strokeBorder(Color.accentColor, lineWidth: cell.cursor ? 2 : 0)
         )
         .contentShape(Rectangle())
-        .onTapGesture { model.pick(day: cell.day) }
+        .onTapGesture { model.open(day: cell.day) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(cell.accessible)
         .accessibilityAddTraits(cell.cursor ? [.isButton, .isSelected] : .isButton)
@@ -543,6 +618,8 @@ struct CalendarMonthCell: View {
 struct CalendarDayPopoverView: View {
     let popover: CalendarDayPopoverFfi
     let tallest: CGFloat
+    let run: (String) -> Void
+    let open: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -568,6 +645,7 @@ struct CalendarDayPopoverView: View {
 
     private var lines: some View {
         ForEach(Array(popover.lines.enumerated()), id: \.offset) { _, line in
+            Button { open(line.id) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(CalendarColour.of(line.colour))
@@ -578,19 +656,19 @@ struct CalendarDayPopoverView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
+                    Spacer(minLength: 0)
                 }
-                .accessibilityElement(children: .combine)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+        }
     }
 
     private var keys: some View {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 ForEach(Array(popover.keys.enumerated()), id: \.offset) { _, hint in
-                    HStack(spacing: 5) {
-                        Text(hint.label.prefix(1).uppercased() + String(hint.label.dropFirst()))
-                            .font(.system(size: 12, weight: .medium))
-                        if let cap = KeyCapSpelling.cap(hint.key) { KeyCap(cap) }
-                    }
+                    HintButton(hint, style: .card, run: run)
                 }
             }
     }
@@ -598,14 +676,12 @@ struct CalendarDayPopoverView: View {
 
 struct CalendarFooter: View {
     let screen: CalendarScreenFfi
+    let run: (String) -> Void
 
     var body: some View {
         HStack(spacing: 14) {
             ForEach(Array(screen.footer.enumerated()), id: \.offset) { _, hint in
-                HStack(spacing: 5) {
-                    if let cap = KeyCapSpelling.cap(hint.key) { KeyCap(cap) }
-                    Text(hint.label).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                }
+                HStack(spacing: 0) { HintButton(hint, run: run) }
             }
             Spacer()
             Text(screen.summary).font(.system(size: 11.5)).foregroundStyle(.secondary)

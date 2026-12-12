@@ -262,6 +262,8 @@ impl FocusController {
                 | Reply::EventConflict(_)
                 | Reply::ConflictResolved(_)
                 | Reply::Calendars { .. }
+                | Reply::WorkHours(_)
+                | Reply::Invitees { .. }
                 | Reply::CalendarSync { .. }
                 | Reply::CalendarOffers(_)
                 | Reply::TurnedOn(_)
@@ -606,6 +608,10 @@ impl FocusController {
                 let steps = self.contacts_filter_typed(text);
                 self.effects(steps)
             }
+            Input::QuickAddAt { day, minute } => {
+                let steps = self.quick_open_at(day, minute);
+                self.effects(steps)
+            }
             Input::QuickAddTyped(text) => {
                 let steps = self.quick_typed(text);
                 self.effects(steps)
@@ -650,6 +656,10 @@ impl FocusController {
                 let steps = self.grid_pick_day(day);
                 self.effects(steps)
             }
+            Input::CalendarOpenMail(message) => {
+                let steps = self.grid_open_mail(message);
+                self.effects(steps)
+            }
             Input::ConflictPick(row, side) => {
                 let steps = self.conflict_pick(row, side);
                 self.effects(steps)
@@ -676,6 +686,10 @@ impl FocusController {
             }
             Input::ContactCardSwitch(index) => {
                 let steps = self.contact_card_switch(index);
+                self.effects(steps)
+            }
+            Input::CalendarWorkHoursSet(typed) => {
+                let steps = self.work_hours_typed(typed);
                 self.effects(steps)
             }
             Input::CalendarsSettingsOpened => {

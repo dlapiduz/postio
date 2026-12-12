@@ -38,6 +38,7 @@ ffi_enum! {
         CalendarWindow,
         CalendarsPopover,
         CalendarConflict,
+        EventScope,
         ComposerWindow,
         Proposal,
         TablePicker,
@@ -56,6 +57,7 @@ ffi_enum! {
         View,
         Go,
         Message,
+        Event,
         Format,
         Help,
     }
@@ -128,6 +130,20 @@ impl From<&'static postio_core::registry::CommandSpec> for CommandSpecFfi {
             menu: postio_core::menu::section_on(spec.id, crate::PLATFORM).map(MenuSectionFfi::from),
         }
     }
+}
+
+/// What a command is called on a surface ("Delete event" in Calendar); `None` for an id this
+/// build does not know.
+#[uniffi::export]
+pub fn command_title(id: String, context: UiContext) -> Option<String> {
+    let id = id.parse::<postio_core::CommandId>().ok()?;
+    Some(postio_core::registry::title_in(id, context.into()).to_owned())
+}
+
+/// What the toolbar's New runs on a surface, with the title its tip says.
+#[uniffi::export]
+pub fn new_command(context: UiContext) -> CommandSpecFfi {
+    postio_core::registry::get(postio_core::registry::new_in(context.into())).into()
 }
 
 /// The commands the Swift frontend presents a surface for rather than dispatching. Held here and in

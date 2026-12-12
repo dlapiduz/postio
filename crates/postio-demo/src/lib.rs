@@ -934,12 +934,15 @@ async fn calendar_week(
             let stamp = |at: jiff::Timestamp| at.strftime("%Y%m%dT%H%M%SZ").to_string();
             format!("DTSTART:{}\r\nDTEND:{}", stamp(start), stamp(end))
         };
+        // One series, so the question a repeating event asks can be seen in the demo.
+        let weekly = planned.title == "1:1 with Lena";
         let object = format!(
             "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio demo//EN\r\nBEGIN:VEVENT\r\n\
              UID:{uid}\r\nDTSTAMP:20260101T000000Z\r\n{when}\r\nSUMMARY:{}\r\n\
-             LOCATION:{}\r\n{}END:VEVENT\r\nEND:VCALENDAR\r\n",
+             LOCATION:{}\r\n{}{}END:VEVENT\r\nEND:VCALENDAR\r\n",
             planned.title,
             planned.place,
+            if weekly { "RRULE:FREQ=WEEKLY\r\n" } else { "" },
             [planned.people, invited_people(planned.title)].concat()
         );
         let event = calendars
@@ -952,7 +955,7 @@ async fn calendar_week(
                 title: planned.title.to_owned(),
                 location: planned.place.to_owned(),
                 starts_at: start,
-                recurs: false,
+                recurs: weekly,
                 status: postio_model::calendar::EventStatus::Confirmed,
                 my_partstat: planned.invited.then(|| "NEEDS-ACTION".to_owned()),
                 source_message: None,
@@ -977,7 +980,7 @@ async fn calendar_week(
                     end,
                     all_day: planned.all_day > 0,
                     floating: false,
-                    recurrence_id: None,
+                    recurrence_id: weekly.then(|| start.strftime("%Y%m%dT%H%M%SZ").to_string()),
                 }],
             )
             .await

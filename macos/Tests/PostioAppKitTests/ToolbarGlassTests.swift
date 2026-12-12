@@ -103,6 +103,18 @@ struct ToolbarGlassTests {
         #expect(text.field.stringValue.isEmpty, "no label, no words")
     }
 
+    @Test func aCalendarAccountThatNeedsThePersonTakesTheLineInOrangeUntilItIsFixed() {
+        let text = ToolbarSyncText()
+        let synced = SyncLabel(text: "Synced 6:34 PM", mark: .synced)
+        text.show(synced, trouble: "iCloud needs a new password")
+        let said = text.field.attributedStringValue
+        #expect(text.field.stringValue.contains("iCloud needs a new password"))
+        #expect(!text.field.stringValue.contains("Synced"))
+        #expect(said.attribute(.foregroundColor, at: said.length - 1, effectiveRange: nil) as? NSColor == .systemOrange)
+        text.show(synced, trouble: nil)
+        #expect(text.field.stringValue.contains("Synced 6:34 PM"))
+    }
+
     @Test func theSectionsDrawNoTrackInsideTheirCapsule() {
         #expect(!SectionControl.drawsTrack, "a track of their own reads as a box in a pill")
     }

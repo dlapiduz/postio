@@ -5,10 +5,13 @@
 use crate::session::{Session, SessionError, blocking};
 
 ffi_record! {
-    pub struct FocusHintFfi from postio_ui::hints::Hint {
+    pub struct FocusHintFfi from (hint: postio_ui::hints::Hint) {
         pub key: String,
         /// "restore + never filter sender".
         pub label: String,
+        /// The one command the key runs, so the hint can be pressed; `None` for a pair or a run.
+        #[uniffi(default = None)]
+        pub command: Option<String> = hint.command.map(|command| command.as_str().to_owned()),
     }
 }
 

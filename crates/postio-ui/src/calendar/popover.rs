@@ -91,9 +91,10 @@ pub fn order(calendars: &[Calendar], addresses: &[(AccountId, String)]) -> Vec<C
 pub fn popover(
     calendars: &[Calendar],
     addresses: &[(AccountId, String)],
+    work_hours: (i8, i8),
     keymap: &Keymap,
 ) -> CalendarsPopover {
-    let marks = Marks::of(calendars);
+    let marks = Marks::of(calendars, work_hours);
     let mut at = 0;
     let groups = grouped(calendars, addresses)
         .into_iter()
@@ -121,6 +122,7 @@ pub fn popover(
     let fixed = |key: &str, label: &str| Hint {
         key: key.to_owned(),
         label: label.to_owned(),
+        command: None,
     };
     let first = crate::hints::key(keymap, CommandId::ToggleCalendar1);
     let last = crate::hints::key(keymap, CommandId::ToggleCalendar9);

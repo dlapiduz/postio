@@ -355,6 +355,90 @@ async fn an_invitation_needs_them_until_answered_and_a_notice_only_within_its_da
 }
 
 #[tokio::test]
+async fn what_has_passed_no_longer_needs_them() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let desk = desk(&connection).await;
+    let hours = jiff::SignedDuration::from_hours;
+    let days = |count: i64| 24 * count;
+    let event = |ends: jiff::Timestamp| Marker {
+        starts_at: Some(ends - hours(1)),
+        ends_at: Some(ends),
+        invite_state: Some(postio_storage::repository::InviteState::Open),
+        ..marker(
+            MessageId::new(0),
+            MarkerKind::Invite,
+            MarkerSource::Calendar,
+        )
+    };
+    let due = |kind, source, at: jiff::Timestamp| Marker {
+        due_at: Some(at),
+        ..marker(MessageId::new(0), kind, source)
+    };
+    let todo = |at| due(MarkerKind::Todo, MarkerSource::Detector, at);
+    let reminder = |at| due(MarkerKind::NoReply, MarkerSource::Reminder, at);
+    let undated = marker(
+        MessageId::new(0),
+        MarkerKind::Question,
+        MarkerSource::Detector,
+    );
+    let cases = [
+        ("a to-do a day past due", days(3), todo(ago(24)), false),
+        ("a to-do overdue today", days(3), todo(ago(23)), true),
+        (
+            "old mail due tomorrow",
+            days(40),
+            todo(now() + hours(24)),
+            true,
+        ),
+        (
+            "a question from two weeks ago",
+            days(14),
+            undated.clone(),
+            false,
+        ),
+        ("a question from last week", days(14) - 1, undated, true),
+        (
+            "an invitation to what has ended",
+            days(3),
+            event(now()),
+            false,
+        ),
+        (
+            "an old invitation to what is ahead",
+            days(40),
+            event(now() + hours(1)),
+            true,
+        ),
+        (
+            "a reminder they set long ago",
+            days(40),
+            reminder(ago(days(30))),
+            true,
+        ),
+    ];
+    let mut expected = Vec::new();
+    for (index, (_, age, marker, stays)) in cases.iter().enumerate() {
+        let rfc = format!("<case{index}@example.com>");
+        let message = file(&connection, &desk, desk.inbox, &rfc, &[], ago(*age)).await;
+        mark(
+            &connection,
+            Marker {
+                message,
+                ..marker.clone()
+            },
+        )
+        .await;
+        expected.push((message, *stays));
+    }
+
+    let found = waiting(&connection).await;
+    for ((name, ..), (message, stays)) in cases.iter().zip(expected) {
+        assert_eq!(found.contains(&message), stays, "{name}");
+    }
+}
+
+#[tokio::test]
 async fn a_row_carries_what_the_rule_order_sorts_by() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");

@@ -31,7 +31,13 @@ public struct EventEditorCardView: View {
             Text(view.when).font(.system(size: 11.5))
                 .foregroundStyle(view.whenIsError ? .red : .secondary)
             if !view.scopes.isEmpty, let scope = view.scope {
-                scopeRow(scope)
+                if view.asksWhichOnes {
+                    ForEach(view.scopes, id: \.scope) { choice in
+                        scopeChoice(choice, chosen: choice.scope == scope)
+                    }
+                } else {
+                    scopeRow(scope)
+                }
             }
             if let guests = view.guests {
                 Toggle(
@@ -39,6 +45,7 @@ public struct EventEditorCardView: View {
                     isOn: Binding(get: { guests.on }, set: { model.editorTellGuests($0) })
                 )
                 .toggleStyle(.switch)
+                .disabled(guests.fixed)
                 .font(.system(size: 11.5))
             }
             if !view.suggestions.isEmpty {
@@ -49,12 +56,10 @@ public struct EventEditorCardView: View {
                 Text(error).font(.system(size: 11.5)).foregroundStyle(.red)
             }
             if !view.keys.isEmpty {
-                HStack(spacing: 10) {
-                    ForEach(Array(view.keys.enumerated()), id: \.offset) { _, hint in
-                        HStack(spacing: 5) {
-                            if let cap = KeyCapSpelling.cap(hint.key) { KeyCap(cap) }
-                            Text(hint.label).font(.system(size: 11)).foregroundStyle(.tertiary)
-                        }
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    ForEach(Array(view.keys.enumerated().reversed()), id: \.offset) { index, hint in
+                        HintButton(hint, style: index == 0 ? .primary : .card, run: model.run)
                     }
                 }
             }
@@ -64,6 +69,8 @@ public struct EventEditorCardView: View {
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .windowBackgroundColor)))
         .shadow(radius: 12, y: 4)
         .onAppear { focusedField = order.first }
+        // Esc in the picker brings the fields back into a card that never left the screen.
+        .onChange(of: order) { _, fields in focusedField = fields.first }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(view.heading)
     }
@@ -101,6 +108,35 @@ public struct EventEditorCardView: View {
         .onExitCommand { model.run("back") }
     }
 
+    private func scopeChoice(_ choice: ScopeChoiceFfi, chosen: Bool) -> some View {
+        Button { model.editorScope(choice.scope) } label: {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: chosen ? "largecircle.fill.circle" : "circle")
+                    .foregroundStyle(chosen ? Color.accentColor : Color.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(choice.key?.label ?? editorScopeLabel(scope: choice.scope))
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(choice.sentence).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                if let cap = choice.key.flatMap({ KeyCapSpelling.cap($0.key) }) { KeyCap(cap) }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(chosen ? AnyShapeStyle(Color.accentColor.opacity(0.10)) : AnyShapeStyle(.clear))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(chosen ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: chosen ? 1.5 : 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? [.isSelected, .isButton] : .isButton)
+    }
+
     private func scopeRow(_ current: EditScopeFfi) -> some View {
         HStack(spacing: 2) {
             ForEach(view.scopes, id: \.scope) { choice in
@@ -129,4 +165,9 @@ public struct EventEditorCardView: View {
         }
         focusedField = order[(at + step + order.count) % order.count]
     }
+}
+
+extension EventEditorFfi {
+    /// Which occurrences is its own step here, one row a choice, each answering to its key.
+    public var asksWhichOnes: Bool { scopes.contains { $0.key != nil } }
 }

@@ -201,43 +201,34 @@ impl FocusController {
         steps
     }
 
+    /// Calendar's own commands come from the registry, so one added there is answered here; the
+    /// rest are the keys it shares with mail.
     pub(crate) fn calendar_answers(id: CommandId) -> bool {
-        matches!(
-            id,
-            CommandId::Back
-                | CommandId::PopOut
-                | CommandId::NextMessage
-                | CommandId::PrevMessage
-                | CommandId::FirstMessage
-                | CommandId::LastMessage
-                | CommandId::OpenMessage
-                | CommandId::GoToMail
-                | CommandId::GoToToday
-                | CommandId::CalendarDay
-                | CommandId::CalendarPlan
-                | CommandId::CalendarWeek
-                | CommandId::CalendarMonth
-                | CommandId::CalendarPreviousDay
-                | CommandId::CalendarNextDay
-                | CommandId::CalendarPrevious
-                | CommandId::CalendarNext
-                | CommandId::CalendarToday
-                | CommandId::GoToCalendar
-                | CommandId::Search
-                | CommandId::CommandPalette
-                | CommandId::NewEvent
-                | CommandId::EditEvent
-                | CommandId::Delete
-                | CommandId::MoveEvent
-                | CommandId::DuplicateEvent
-                | CommandId::SaveEvent
-                | CommandId::SaveAndSendEvent
-                | CommandId::EmailAttendees
-                | CommandId::JoinCall
-                | CommandId::AcceptInvite
-                | CommandId::TentativeInvite
-                | CommandId::DeclineInvite
-        )
+        use postio_core::Context;
+        let contexts = postio_core::registry::get(id).contexts;
+        let own = contexts == Context::Calendar.as_set().with(Context::CalendarWindow)
+            || contexts == Context::CalendarsPopover.as_set()
+            || contexts == Context::CalendarConflict.as_set()
+            || contexts == Context::EventScope.as_set();
+        (own && id != CommandId::PopIn)
+            || matches!(
+                id,
+                CommandId::Back
+                    | CommandId::PopOut
+                    | CommandId::NextMessage
+                    | CommandId::PrevMessage
+                    | CommandId::FirstMessage
+                    | CommandId::LastMessage
+                    | CommandId::OpenMessage
+                    | CommandId::GoToMail
+                    | CommandId::GoToToday
+                    | CommandId::GoToCalendar
+                    | CommandId::Search
+                    | CommandId::CommandPalette
+                    | CommandId::Delete
+                    | CommandId::AcceptInvite
+                    | CommandId::DeclineInvite
+            )
     }
 
     pub(crate) fn calendar_command(&mut self, id: CommandId, rows: &dyn Rows) -> Option<Vec<Step>> {
@@ -325,16 +316,22 @@ impl FocusController {
         let calendar = self.calendar.as_mut()?;
         if id == CommandId::NewEvent {
             calendar.editor = Some(crate::event_editor::Editor::new(now));
-            return Some(self.draw_calendar());
+            let mut steps = self.read_calendars();
+            steps.extend(self.draw_calendar());
+            return Some(steps);
         }
         let known = calendar.open.as_ref().map(|detail| detail.role.clone());
         match (id, acted_on) {
             (CommandId::Delete, Some(entry)) => match known {
                 Some(role) => Some(self.delete_knowing(&entry, role)),
                 None if entry.recurrence_id.is_some() => {
-                    calendar.editor = Some(crate::event_editor::Editor::deleting(&entry));
+                    calendar.editor = Some(crate::event_editor::Editor::deleting(
+                        &entry,
+                        self.policy.caps.scope_step,
+                    ));
                     calendar.when_open = Some(WhenOpen::KnowGuests);
                     let mut steps = self.calendar_open_at(entry.cursor());
+                    steps.extend(self.calendars_known());
                     steps.extend(self.draw_calendar());
                     Some(steps)
                 }
@@ -356,6 +353,7 @@ impl FocusController {
                 if let Some(calendar) = self.calendar.as_mut() {
                     calendar.editor = Some(mover);
                 }
+                steps.extend(self.calendars_known());
                 steps.extend(self.draw_calendar());
                 Some(steps)
             }
@@ -369,7 +367,9 @@ impl FocusController {
             (CommandId::EditEvent, acted_on) => Some(match (&calendar.open, acted_on) {
                 (Some(detail), _) if editable(detail) => {
                     calendar.editor = Some(crate::event_editor::Editor::of(detail));
-                    self.draw_calendar()
+                    let mut steps = self.read_calendars();
+                    steps.extend(self.draw_calendar());
+                    steps
                 }
                 (Some(_), _) | (None, None) => Vec::new(),
                 (None, Some(entry)) => {
@@ -636,13 +636,19 @@ impl FocusController {
                         },
                     )))];
                 }
+                let mut steps = Vec::new();
                 if let Ok(Some(detail)) = answer {
-                    if when_open == Some(WhenOpen::Edit) && editable(&detail) {
+                    let edits = when_open == Some(WhenOpen::Edit) && editable(&detail);
+                    if edits {
                         calendar.editor = Some(crate::event_editor::Editor::of(&detail));
                     }
                     calendar.open = Some(*detail);
+                    if edits {
+                        steps = self.read_calendars();
+                    }
                 }
-                self.draw_calendar()
+                steps.extend(self.draw_calendar());
+                steps
             }
             _ => Vec::new(),
         }
@@ -764,10 +770,13 @@ impl FocusController {
         }
         let guests = matches!(role, EventRole::Organiser { .. });
         if entry.recurrence_id.is_some() || guests {
-            let mut picker = crate::event_editor::Editor::deleting(entry);
+            let mut picker =
+                crate::event_editor::Editor::deleting(entry, self.policy.caps.scope_step);
             picker.knowing(&role);
             calendar.editor = Some(picker);
-            return self.draw_calendar();
+            let mut steps = self.calendars_known();
+            steps.extend(self.draw_calendar());
+            return steps;
         }
         calendar.open = None;
         calendar.undo_follows = Some(entry.start);

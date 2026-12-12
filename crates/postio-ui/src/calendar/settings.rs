@@ -15,7 +15,46 @@ pub struct CalendarsSettings {
     pub accounts: Vec<SyncRow>,
     pub off: Vec<OffRow>,
     pub groups: Vec<SettingsGroup>,
+    pub work_hours: WorkHoursRow,
     pub footer: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkHoursRow {
+    pub label: String,
+    pub text: String,
+    pub placeholder: String,
+    pub note: String,
+    pub error: Option<String>,
+}
+
+pub fn work_hours_text((from, to): (i8, i8)) -> String {
+    format!("{from}-{to}")
+}
+
+/// Two whole hours of one day, the first before the second: `9-18`, `8 to 17`, `7:00–15:00`.
+pub fn read_work_hours(typed: &str) -> Result<(i8, i8), String> {
+    let unread = || {
+        format!(
+            "Postio reads work hours as two whole hours, like 9-18, not \u{201c}{typed}\u{201d}"
+        )
+    };
+    let hour = |word: &str| {
+        let word = word.trim();
+        word.strip_suffix(":00")
+            .unwrap_or(word)
+            .parse::<i8>()
+            .ok()
+            .filter(|hour| (0..=24).contains(hour))
+    };
+    let (from, to) = ["\u{2013}", "-", " to "]
+        .iter()
+        .find_map(|joint| typed.split_once(joint))
+        .ok_or_else(unread)?;
+    match (hour(from), hour(to)) {
+        (Some(from), Some(to)) if from < to => Ok((from, to)),
+        _ => Err(unread()),
+    }
 }
 
 pub const SYNC_HEADING: &str = "Sync";
@@ -276,8 +315,9 @@ pub fn settings(
     addresses: &[(AccountId, String)],
     accounts: Vec<SyncRow>,
     off: Vec<OffRow>,
+    work_hours: (i8, i8),
 ) -> CalendarsSettings {
-    let marks = Marks::of(calendars);
+    let marks = Marks::of(calendars, work_hours);
     let choices: Vec<(Option<CalendarDefault>, String)> = [
         None,
         Some(CalendarDefault::WorkHours),
@@ -327,6 +367,15 @@ pub fn settings(
                     .collect(),
             })
             .collect(),
+        work_hours: WorkHoursRow {
+            label: "Work hours".to_owned(),
+            text: work_hours_text(work_hours),
+            placeholder: "9-18".to_owned(),
+            note: "On weekdays. They decide which calendar a new event is offered and when \
+                   Reschedule looks for a free time."
+                .to_owned(),
+            error: None,
+        },
         footer: "A new event goes on the calendar chosen for its time, or On this computer when \
                  none is, unless someone you invite shares a domain with one of your accounts. \
                  Quick add says which, and why."

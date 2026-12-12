@@ -66,6 +66,17 @@ impl QuickAddCard {
                 tabbed.input(Input::QuickAddNextCalendar);
                 gtk::glib::Propagation::Stop
             }
+            // The entry activates on a bare Return only, so the chord never reaches the keymap.
+            gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter
+                if state.intersects(
+                    gtk::gdk::ModifierType::CONTROL_MASK
+                        | gtk::gdk::ModifierType::ALT_MASK
+                        | gtk::gdk::ModifierType::META_MASK,
+                ) =>
+            {
+                act(CommandId::SaveAndSendEvent);
+                gtk::glib::Propagation::Stop
+            }
             gtk::gdk::Key::Escape => {
                 act(CommandId::Back);
                 gtk::glib::Propagation::Stop

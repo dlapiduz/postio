@@ -274,6 +274,29 @@ fn return_on_an_event_opens_day_on_it_and_escape_goes_back() {
 }
 
 #[test]
+fn every_command_of_calendar_s_own_contexts_is_answered_by_the_controller_on_the_mac() {
+    use postio_core::{ActionId, Context, registry};
+    let (focus, _) = opened();
+    let own = [
+        Context::Calendar.as_set().with(Context::CalendarWindow),
+        Context::CalendarsPopover.as_set(),
+        Context::CalendarConflict.as_set(),
+    ];
+    let unanswered: Vec<String> = registry::all()
+        .filter(|spec| own.contains(&spec.contexts))
+        .filter(|spec| registry::offered_on(ActionId::Builtin(spec.id), Platform::Apple))
+        .filter(|spec| spec.id != CommandId::PopIn)
+        .filter(|spec| !focus.answers(spec.id))
+        .map(|spec| spec.id.to_string())
+        .collect();
+    assert_eq!(
+        unanswered,
+        Vec::<String>::new(),
+        "the Mac asks `answers` before it hands a key to the controller: these keys do nothing"
+    );
+}
+
+#[test]
 fn month_s_cursor_is_a_day_that_j_moves_a_week() {
     let (mut focus, _) = opened();
     let asked = focus.handle_on(Input::Command(CommandId::CalendarMonth), &NoRows);
@@ -557,6 +580,55 @@ fn editor_of(effects: &[Effect]) -> Option<postio_ui::calendar::editor::EditorVi
         .flatten()
 }
 
+#[test]
+fn a_related_mail_row_of_day_s_panel_opens_that_mail_and_nothing_else_does() {
+    use postio_model::ids::MessageId;
+    let mut focus = gtk();
+    let asked = run(&mut focus, CommandId::CalendarDay);
+    let [(ticket, Request::EventDetail { stamp, .. }), ..] = asks(&asked)
+        .into_iter()
+        .filter(|(_, request)| matches!(request, Request::EventDetail { .. }))
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("Day reads the ringed event for its panel: {asked:?}");
+    };
+    let mut detail = detail_as(postio_model::calendar::EventRole::Alone);
+    detail.related = vec![postio_model::calendar::RelatedMail {
+        message: MessageId::new(41),
+        subject: "Agenda for our 1:1".to_owned(),
+        from: "Ada Moreno".to_owned(),
+        at: local(9, 27, 16, 0),
+    }];
+    let shown = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::EventDetail {
+                stamp,
+                answer: Ok(Some(Box::new(detail))),
+            },
+        ),
+        &NoRows,
+    );
+    assert!(
+        drawn(&shown)
+            .and_then(|screen| screen.detail)
+            .is_some_and(|panel| panel.related.len() == 1)
+    );
+
+    let stray = focus.handle_on(Input::CalendarOpenMail(MessageId::new(7)), &NoRows);
+    assert!(asks(&stray).is_empty(), "not a row of this panel");
+    assert_eq!(focus.section(), Section::Calendar);
+
+    let opened = focus.handle_on(Input::CalendarOpenMail(MessageId::new(41)), &NoRows);
+    assert!(
+        asks(&opened).iter().any(
+            |(_, request)| matches!(request, Request::FindMessage(id) if *id == MessageId::new(41))
+        ),
+        "{opened:?}"
+    );
+    assert_eq!(focus.section(), Section::Mail, "the mail opens in Mail");
+}
+
 fn organises() -> postio_model::calendar::EventRole {
     postio_model::calendar::EventRole::Organiser { guests: 6 }
 }
@@ -590,6 +662,7 @@ fn deleting_an_event_the_person_organises_asks_whether_to_tell_the_guests() {
     assert_eq!(
         picker.guests,
         Some(postio_ui::calendar::editor::GuestSwitch {
+            fixed: false,
             said: "You organise this event, so the 6 guests are told it is cancelled. \
                    Turn off to delete it without telling them."
                 .to_owned(),
@@ -610,6 +683,56 @@ fn deleting_an_event_the_person_organises_asks_whether_to_tell_the_guests() {
         panic!("one delete: {:?}", posted(&effects));
     };
     assert!(!tell_guests, "the switch was turned off");
+}
+
+#[test]
+fn a_calendar_whose_server_emails_the_guests_offers_no_way_to_keep_it_from_them() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::Command(CommandId::MoveEvent), &NoRows);
+    let (ticket, stamp) =
+        calendars_asked(&opened).expect("the card asks whether the calendar's server schedules");
+    let mut calendars = calendar_list();
+    calendars[0].schedules = true;
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((calendars, Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    let known = read_as(&mut focus, &opened, organises());
+    let switch = editor_of(&known)
+        .and_then(|card| card.guests)
+        .expect("the guests are named");
+    assert!(switch.on && switch.fixed, "{switch:?}");
+    assert_eq!(
+        switch.said,
+        "You organise this event on a calendar whose server emails the 6 guests an update \
+         itself. Postio cannot change it without telling them."
+    );
+
+    let off = focus.handle_on(Input::EventEditorTellGuests(false), &NoRows);
+    assert!(
+        editor_of(&off)
+            .and_then(|card| card.guests)
+            .is_none_or(|switch| switch.on),
+        "a switch that cannot be honoured does not turn"
+    );
+    let _ = focus.handle_on(
+        Input::EventEditorTyped {
+            field: postio_ui::calendar::editor::EditorField::Starts,
+            text: "next week".to_owned(),
+        },
+        &NoRows,
+    );
+    let effects = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let [postio_core::Command::MoveEventTo { tell_guests, .. }] = &posted(&effects)[..] else {
+        panic!("one move: {:?}", posted(&effects));
+    };
+    assert!(tell_guests);
 }
 
 #[test]
@@ -645,6 +768,140 @@ fn v_on_gtk_s_grid_moves_the_ringed_event_and_tells_the_guests_unless_turned_off
         panic!("one move: {:?}", posted(&effects));
     };
     assert!(tell_guests);
+}
+
+fn editing_a_series(focus: &mut FocusController) -> postio_ui::calendar::editor::EditorView {
+    let asked = focus.handle_on(Input::Command(CommandId::EditEvent), &NoRows);
+    let [(ticket, Request::EventDetail { stamp, .. }), ..] = asks(&asked)[..] else {
+        panic!("the event is read first: {asked:?}");
+    };
+    let mut detail = detail_as(postio_model::calendar::EventRole::Alone);
+    detail.entry.recurrence_id = Some("20260928T110000".to_owned());
+    detail.repeat = Some(postio_model::calendar::Repeat {
+        frequency: postio_model::calendar::Frequency::Weekly,
+        interval: 1,
+        weekdays: Vec::new(),
+        until: None,
+        count: None,
+    });
+    let effects = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::EventDetail {
+                stamp,
+                answer: Ok(Some(Box::new(detail))),
+            },
+        ),
+        &NoRows,
+    );
+    editor_of(&effects).expect("the editor")
+}
+
+fn retitled(focus: &mut FocusController) -> Vec<Effect> {
+    let _ = focus.handle_on(
+        Input::EventEditorTyped {
+            field: postio_ui::calendar::editor::EditorField::Title,
+            text: "1:1 Ada (walking)".to_owned(),
+        },
+        &NoRows,
+    );
+    focus.handle_on(Input::Command(CommandId::SaveEvent), &NoRows)
+}
+
+#[test]
+fn on_the_mac_a_changed_series_asks_which_ones_after_the_change_and_answers_to_1_2_3() {
+    use postio_model::calendar::EditScope;
+    let (mut focus, _) = opened();
+    let card = editing_a_series(&mut focus);
+    assert_eq!(card.scope, None, "the question waits for the change");
+    assert_eq!(focus.key_context(), KeyContext::Calendar);
+
+    let asked = retitled(&mut focus);
+    assert!(posted(&asked).is_empty(), "{asked:?}");
+    let picker = editor_of(&asked).expect("the picker");
+    assert_eq!(picker.heading, "Change a repeating event");
+    assert!(picker.fields.is_empty(), "{:?}", picker.fields);
+    assert_eq!(picker.scope, Some(EditScope::This));
+    assert_eq!(
+        picker
+            .scope_keys
+            .iter()
+            .map(|hint| (hint.key.as_str(), hint.label.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("1", "Only this one"),
+            ("2", "This and the ones after"),
+            ("3", "Every one"),
+        ]
+    );
+    assert_eq!(
+        picker.scope_sentences[1].1,
+        "Monday 28 September and the ones after change. Earlier ones stay as they are."
+    );
+    assert_eq!(focus.key_context(), KeyContext::EventScope);
+
+    for (key, command) in [
+        ("1", CommandId::ScopeThis),
+        ("2", CommandId::ScopeFollowing),
+        ("3", CommandId::ScopeAll),
+        ("Return", CommandId::ScopeApply),
+        ("Escape", CommandId::Back),
+    ] {
+        let pressed = focus.press(
+            &key.parse().expect("a chord"),
+            focus.key_context(),
+            false,
+            std::time::Instant::now(),
+        );
+        assert_eq!(
+            pressed,
+            postio_ui::keymap::Outcome::Command(command.as_str().to_owned()),
+            "{key} in the picker"
+        );
+    }
+
+    let chosen = focus.handle_on(Input::Command(CommandId::ScopeFollowing), &NoRows);
+    assert_eq!(
+        editor_of(&chosen).and_then(|picker| picker.scope),
+        Some(EditScope::ThisAndFollowing)
+    );
+    let applied = focus.handle_on(Input::Command(CommandId::ScopeApply), &NoRows);
+    let [
+        postio_core::Command::SaveEvent {
+            fields: Some(fields),
+            scope,
+            ..
+        },
+    ] = &posted(&applied)[..]
+    else {
+        panic!("one save: {:?}", posted(&applied));
+    };
+    assert_eq!(fields.title, "1:1 Ada (walking)");
+    assert_eq!(*scope, Some(EditScope::ThisAndFollowing));
+    assert_eq!(editor_shown(&applied), Some(false));
+    assert_eq!(focus.key_context(), KeyContext::Calendar);
+}
+
+#[test]
+fn escape_in_the_picker_puts_the_change_back_to_be_typed_again() {
+    let (mut focus, _) = opened();
+    editing_a_series(&mut focus);
+    let _ = retitled(&mut focus);
+
+    let back = focus.handle_on(Input::Command(CommandId::Back), &NoRows);
+
+    let card = editor_of(&back).expect("the editor again");
+    assert_eq!(card.scope, None);
+    assert!(
+        card.fields
+            .iter()
+            .any(|(_, text)| text == "1:1 Ada (walking)"),
+        "what was typed is still there: {:?}",
+        card.fields
+    );
+    assert_eq!(focus.key_context(), KeyContext::Calendar);
+    let closed = focus.handle_on(Input::Command(CommandId::Back), &NoRows);
+    assert_eq!(editor_shown(&closed), Some(false));
 }
 
 #[test]
@@ -737,7 +994,7 @@ fn a_week_back_rings_the_week_s_first_event_not_the_first_after_the_weekday() {
     );
 }
 
-fn calendars_asked(effects: &[Effect]) -> Option<(Ticket, u64)> {
+pub(crate) fn calendars_asked(effects: &[Effect]) -> Option<(Ticket, u64)> {
     asks(effects)
         .into_iter()
         .find_map(|(ticket, request)| match request {
@@ -746,7 +1003,7 @@ fn calendars_asked(effects: &[Effect]) -> Option<(Ticket, u64)> {
         })
 }
 
-fn calendar_list() -> Vec<postio_model::calendar::Calendar> {
+pub(crate) fn calendar_list() -> Vec<postio_model::calendar::Calendar> {
     [(1, "On this computer"), (2, "Work"), (3, "Personal")]
         .into_iter()
         .map(|(id, name)| postio_model::calendar::Calendar {
@@ -834,6 +1091,118 @@ fn c_on_gtk_s_grid_opens_quick_add_and_return_saves_what_was_typed_to_its_calend
     assert_eq!(*calendar, CalendarId::new(2));
     assert_eq!(fields.title, "Dentist");
     assert_eq!(quick_shown(&saved), Some(None), "the card closes");
+}
+
+fn invitees_asked(effects: &[Effect]) -> Option<(Ticket, Vec<String>, u64)> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::Invitees { names, stamp } => Some((ticket, names, stamp)),
+            _ => None,
+        })
+}
+
+#[test]
+fn a_name_after_with_is_asked_of_contacts_once_and_mod_return_creates_and_invites() {
+    let mut focus = gtk();
+    let _ = quick_opened(&mut focus);
+    let empty = focus.handle_on(Input::Command(CommandId::SaveAndSendEvent), &NoRows);
+    assert!(posted(&empty).is_empty(), "nobody to invite, nothing sent");
+
+    let typed = focus.handle_on(
+        Input::QuickAddTyped("Lunch with Ana tomorrow 12:30".to_owned()),
+        &NoRows,
+    );
+    let (ticket, names, stamp) = invitees_asked(&typed).expect("Contacts is asked who Ana is");
+    assert_eq!(names, ["ana"]);
+    let more = focus.handle_on(
+        Input::QuickAddTyped("Lunch with Ana tomorrow 12:30 at Harbor".to_owned()),
+        &NoRows,
+    );
+    assert!(invitees_asked(&more).is_none(), "a name is asked for once");
+
+    let found = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Invitees {
+                stamp,
+                answer: Ok(vec![postio_ui::calendar::quick_add::Invited {
+                    typed: "ana".to_owned(),
+                    name: "Ana Ruiz".to_owned(),
+                    address: "ana@example.net".to_owned(),
+                }]),
+            },
+        ),
+        &NoRows,
+    );
+    let view = quick_shown(&found)
+        .flatten()
+        .expect("redrawn with who was found");
+    assert!(
+        view.rows
+            .iter()
+            .any(|row| row.label == "Invite" && row.value.contains("ana@example.net")),
+        "{:?}",
+        view.rows
+    );
+
+    let sent = focus.handle_on(Input::Command(CommandId::SaveAndSendEvent), &NoRows);
+    let [
+        postio_core::Command::SaveAndSendEvent {
+            event: None,
+            calendar: Some(_),
+            fields: Some(fields),
+            scope: None,
+        },
+    ] = &posted(&sent)[..]
+    else {
+        panic!("one new event, sent, got {:?}", posted(&sent));
+    };
+    assert_eq!(fields.attendees.len(), 1);
+    assert_eq!(fields.attendees[0].address, "ana@example.net");
+    assert_eq!(quick_shown(&sent), Some(None), "the card closes");
+}
+
+#[test]
+fn a_double_click_on_empty_time_starts_quick_add_at_that_time() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(
+        Input::QuickAddAt {
+            day: day_number(date(9, 30)),
+            minute: 14 * 60 + 30,
+        },
+        &NoRows,
+    );
+    let (ticket, stamp) = calendars_asked(&opened).expect("quick add reads the calendars");
+    let shown = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((calendar_list(), Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    let view = quick_shown(&shown).flatten().expect("the card, open");
+    let typed = focus.handle_on(
+        Input::QuickAddTyped(format!("{}Dentist", view.text)),
+        &NoRows,
+    );
+    let view = quick_shown(&typed).flatten().expect("still open");
+    let said = |label: &str| {
+        view.rows
+            .iter()
+            .find(|row| row.label == label)
+            .map(|row| row.value.clone())
+    };
+    assert_eq!(said("What").as_deref(), Some("Dentist"));
+    assert_eq!(
+        said("When").as_deref(),
+        Some("Wed 30 Sep, 14:30\u{2013}15:30"),
+        "the line it opens with reads back as the slot that was clicked: {:?}",
+        view.text
+    );
 }
 
 #[test]
@@ -1023,6 +1392,74 @@ fn settings_shown(effects: &[Effect]) -> Option<postio_ui::calendar::settings::C
             Intent::CalendarsSettings(view) => Some((*view).clone()),
             _ => None,
         })
+}
+
+fn hours_asked(effects: &[Effect]) -> Option<Ticket> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| matches!(request, Request::WorkHours).then_some(ticket))
+}
+
+#[test]
+fn work_hours_typed_in_settings_are_kept_and_move_what_counts_as_work_time() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::CalendarsSettingsOpened, &NoRows);
+    let (ticket, stamp) = calendars_asked(&opened).expect("the pane reads the calendars");
+    let hours = hours_asked(&opened).expect("and the work hours");
+    let mut list = calendar_list();
+    list[1].default_for = Some(CalendarDefault::WorkHours);
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((list, Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    let read = focus.handle_on(Input::Reply(hours, Reply::WorkHours(Ok((9, 18)))), &NoRows);
+    let pane = settings_shown(&read).expect("the pane is drawn");
+    assert_eq!(pane.work_hours.text, "9-18");
+    assert_eq!(
+        pane.groups[0].rows[1].note,
+        "default 9:00\u{2013}18:00 on weekdays"
+    );
+
+    let unread = focus.handle_on(Input::CalendarWorkHoursSet("late".to_owned()), &NoRows);
+    assert!(asks(&unread).is_empty(), "{unread:?}");
+    let pane = settings_shown(&unread).expect("drawn with why");
+    assert_eq!(
+        (
+            pane.work_hours.text.as_str(),
+            pane.work_hours.error.as_deref()
+        ),
+        (
+            "late",
+            Some("Postio reads work hours as two whole hours, like 9-18, not \u{201c}late\u{201d}")
+        )
+    );
+
+    let typed = focus.handle_on(Input::CalendarWorkHoursSet("7 to 15".to_owned()), &NoRows);
+    let [(ticket, Request::SetWorkHours { from: 7, to: 15 })] = &asks(&typed)[..] else {
+        panic!("one write, got {:?}", asks(&typed));
+    };
+    let kept = focus.handle_on(
+        Input::Reply(*ticket, Reply::WorkHours(Ok((7, 15)))),
+        &NoRows,
+    );
+    let pane = settings_shown(&kept).expect("drawn again");
+    assert_eq!(
+        (
+            pane.work_hours.text.as_str(),
+            pane.work_hours.error.as_deref()
+        ),
+        ("7-15", None)
+    );
+    assert_eq!(
+        pane.groups[0].rows[1].note,
+        "default 7:00\u{2013}15:00 on weekdays"
+    );
 }
 
 #[test]
@@ -1227,6 +1664,52 @@ fn resolution(effects: &[Effect]) -> Option<postio_model::calendar::ConflictReso
             }
             _ => None,
         })
+}
+
+#[test]
+fn return_in_month_opens_the_day_even_when_the_last_ringed_event_is_in_conflict() {
+    let mut focus = mac();
+    let asked = focus.handle_on(Input::Command(CommandId::GoToCalendar), &NoRows);
+    let (ticket, _, _, stamp) = range_asked(&asked).expect("the grid reads its range");
+    let conflicted = || {
+        let mut found = store();
+        found[1].entry.conflict = true;
+        found
+    };
+    let plan = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::CalendarRange {
+                stamp,
+                answer: Ok(conflicted()),
+            },
+        ),
+        &NoRows,
+    );
+    assert_eq!(
+        drawn(&plan).and_then(|screen| ringed(&screen)).as_deref(),
+        Some("1:1 Ada Moreno")
+    );
+    let asked = focus.handle_on(Input::Command(CommandId::CalendarMonth), &NoRows);
+    let (ticket, _, _, stamp) = range_asked(&asked).expect("the month is read");
+    let _ = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::CalendarRange {
+                stamp,
+                answer: Ok(conflicted()),
+            },
+        ),
+        &NoRows,
+    );
+
+    let opened = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+
+    assert!(
+        asks(&opened).is_empty(),
+        "Month's cursor is a day: nothing of the event is read"
+    );
+    assert!(drawn(&opened).is_some_and(|screen| screen.day_popover.is_some()));
 }
 
 #[test]

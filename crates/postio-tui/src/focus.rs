@@ -18,6 +18,7 @@ pub fn policy() -> Policy {
             calendar: true,
             calendar_grids: false,
             rules_list: false,
+            scope_step: false,
             today: true,
             translate: false,
         },

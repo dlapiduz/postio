@@ -19,6 +19,7 @@ pub enum MenuSection {
     View,
     Go,
     Message,
+    Event,
     Format,
     Help,
 }
@@ -31,6 +32,7 @@ impl MenuSection {
         MenuSection::View,
         MenuSection::Go,
         MenuSection::Message,
+        MenuSection::Event,
         MenuSection::Format,
         MenuSection::Help,
     ];
@@ -53,6 +55,7 @@ impl MenuSection {
             MenuSection::View => "View",
             MenuSection::Go => "Go",
             MenuSection::Message => "Message",
+            MenuSection::Event => "Event",
             MenuSection::Format => "Format",
             MenuSection::Help => "Help",
         }
@@ -82,22 +85,22 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::CalendarPlan
         | C::CalendarWeek
         | C::CalendarMonth
-        | C::CalendarPreviousDay
-        | C::CalendarNextDay
         | C::CalendarPrevious
         | C::CalendarNext
-        | C::CalendarToday
-        | C::NewEvent
-        | C::EditEvent
+        | C::CalendarToday => Some(M::View),
+        C::NewEvent => Some(M::File),
+        C::EditEvent
         | C::MoveEvent
+        | C::RescheduleEvent
         | C::DuplicateEvent
+        | C::ProposeTime
         | C::TentativeInvite
+        | C::EmailAttendees
+        | C::JoinCall => Some(M::Event),
+        C::CalendarPreviousDay
+        | C::CalendarNextDay
         | C::SaveEvent
         | C::SaveAndSendEvent
-        | C::EmailAttendees
-        | C::RescheduleEvent
-        | C::ProposeTime
-        | C::JoinCall
         | C::ToggleCalendar1
         | C::ToggleCalendar2
         | C::ToggleCalendar3
@@ -115,6 +118,10 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::KeepMine
         | C::KeepTheirs
         | C::SaveMix
+        | C::ScopeThis
+        | C::ScopeFollowing
+        | C::ScopeAll
+        | C::ScopeApply
         | C::AcceptProposal
         | C::DismissProposal
         | C::NextProposal
@@ -379,6 +386,35 @@ mod tests {
     }
 
     #[test]
+    fn calendar_s_verbs_are_menu_rows_so_a_pointer_can_find_them() {
+        use CommandId as C;
+        assert_eq!(section_for(C::NewEvent), Some(MenuSection::File));
+        for view in [
+            C::CalendarDay,
+            C::CalendarPlan,
+            C::CalendarWeek,
+            C::CalendarMonth,
+            C::CalendarToday,
+            C::CalendarPrevious,
+            C::CalendarNext,
+        ] {
+            assert_eq!(section_for(view), Some(MenuSection::View), "`{view}`");
+        }
+        for verb in [
+            C::EditEvent,
+            C::MoveEvent,
+            C::RescheduleEvent,
+            C::DuplicateEvent,
+            C::ProposeTime,
+            C::TentativeInvite,
+            C::EmailAttendees,
+            C::JoinCall,
+        ] {
+            assert_eq!(section_for(verb), Some(MenuSection::Event), "`{verb}`");
+        }
+    }
+
+    #[test]
     fn every_section_holds_something() {
         for section in MenuSection::ALL {
             assert!(
@@ -397,6 +433,7 @@ mod tests {
                 spec.contexts != crate::Context::Contacts.as_set()
                     && spec.contexts != crate::Context::CalendarsPopover.as_set()
                     && spec.contexts != crate::Context::CalendarConflict.as_set()
+                    && spec.contexts != crate::Context::EventScope.as_set()
                     && spec.contexts != crate::Context::Proposal.as_set()
             })
         };

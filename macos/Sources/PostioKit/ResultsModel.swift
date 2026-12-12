@@ -9,6 +9,7 @@ public protocol ResultsEngine: AnyObject {
     func focusSearchFile(_ position: UInt64) -> FileCardFfi?
     /// The People tab's row at `position`, or `nil` past the last.
     func focusSearchPerson(_ position: UInt64) -> PersonRowFfi?
+    func focusSearchEvent(_ position: UInt64) -> EventRowFfi?
     func focusSearchPoint(_ position: UInt64)
     func focusSearchOpen(_ position: UInt64)
     func focusSearchTab(_ tab: ResultsTabFfi)
@@ -86,9 +87,14 @@ public final class ResultsModel {
 
     public var personCount: Int { isPeople ? Int(results) : 0 }
 
+    public var isEvents: Bool { isOpen && tabs.contains { $0.selected && $0.tab == .events } }
+
+    public var eventCount: Int { isEvents ? Int(results) : 0 }
+
     @ObservationIgnored private var read: [UInt64: ResultRowFfi] = [:]
     @ObservationIgnored private var cards: [UInt64: FileCardFfi] = [:]
     @ObservationIgnored private var persons: [UInt64: PersonRowFfi] = [:]
+    @ObservationIgnored private var events: [UInt64: EventRowFfi] = [:]
     @ObservationIgnored private var starts: [Int] = []
     @ObservationIgnored private let engine: ResultsEngine
 
@@ -140,7 +146,7 @@ public final class ResultsModel {
     private var anchorBase: Int? { splice.flatMap { baseRow(of: $0.anchor) } }
 
     public var count: Int {
-        guard isOpen, !isFiles, !isPeople else { return 0 }
+        guard isOpen, !isFiles, !isPeople, !isEvents else { return 0 }
         return Int(results) + groups.count + childCount
     }
 
@@ -252,6 +258,23 @@ public final class ResultsModel {
         engine.focusSearchOpen(position)
     }
 
+    public func event(at position: UInt64) -> EventRowFfi? {
+        if let event = events[position] { return event }
+        guard isEvents, position < results, let event = engine.focusSearchEvent(position) else { return nil }
+        events[position] = event
+        return event
+    }
+
+    public func point(event position: UInt64) {
+        guard isEvents, position < results else { return }
+        engine.focusSearchPoint(position)
+    }
+
+    public func open(event position: UInt64) {
+        guard isEvents, position < results else { return }
+        engine.focusSearchOpen(position)
+    }
+
     /// A header is not a result and a line under one has no click of its own (the keys reach it).
     public func point(tableRow: Int) {
         guard case let .row(position) = item(at: tableRow) else { return }
@@ -287,6 +310,7 @@ public final class ResultsModel {
         filesHeader = view.files
         cards = [:]
         persons = [:]
+        events = [:]
         var start = 0
         starts = groups.map { group in
             defer { start += 1 + Int(group.rows) }
@@ -329,6 +353,7 @@ public final class ResultsModel {
         filesHeader = nil
         cards = [:]
         persons = [:]
+        events = [:]
     }
 }
 

@@ -62,6 +62,12 @@ answered, and that asks something of them.**
   in its day (FR-112).
 - **Out**: mail the person replied to after it arrived, filtered mail,
   digests, a snoozed thread until it wakes, a muted thread.
+- **Out once it has passed** (the maintainer, 2026-12-11: "if a follow up
+  to an email is past due it doesn't make sense to have it as pending"): a
+  to-do a day after its due date, an invitation once its event has ended,
+  and mail with no date in it 14 days after it arrived. A reminder the
+  person set stays until they dismiss it. The mail stays in the inbox; only
+  the Today row goes.
 - **Order without the model**: a due date first, soonest first; then
   questions before to-dos; then senders the person writes to most; then
   oldest first. The order is the same tomorrow for the same mail.
@@ -89,10 +95,20 @@ row.
 - **Never fetched**: Postio does not ask a carrier or a merchant where a
   parcel is. A tracking link in the mail opens in the browser on the
   person's click only (`POSTIO-CONSENT:`), as every link does.
-- **It leaves "On the way"** a day after "delivered", at once when cancelled,
-  when the person dismisses it (`e`, done as in Mail, undoable), and when
-  nothing has been heard of it for 30 days. Its mail is never deleted and
-  stays where filtering put it; only the Today row goes.
+- **It leaves "On the way"** a day after "delivered" or "out for delivery",
+  at once when cancelled, when the person dismisses it (`e`, done as in
+  Mail, undoable), and when nothing has been heard of it for 30 days. Its
+  mail is never deleted and stays where filtering put it; only the Today
+  row goes.
+- **A receipt is not on the way** (the maintainer, 2026-12-11): an order
+  whose only mail is a confirmation that says nothing about arrival is not
+  shown. It appears when its mail says when it arrives or that it shipped.
+- **A progress strip says nothing.** Mail that prints every stage ("Ordered,
+  Shipped, Out for delivery, Delivered") names none of them as the status;
+  the strips are data, as the phrases are.
+- **Mail with no number and no thread** is closed by the same sender's later
+  unnumbered mail that is further along: "delivered" closes the "shipped"
+  that came before it.
 - **Filtered mail still counts.** A shipping notice is filtered a day after
   it arrives (FR-112), and its order stays in Today. This is where filtered
   delivery mail stays useful.
@@ -234,7 +250,8 @@ until E1's record exists, and markup in an answer is drawn as text.
 - **An order whose number appears in two merchants' mail**: orders are keyed
   by sender domain and number, so they stay apart.
 - **An order with no number**: it joins by thread; a lone message with no
-  number and no thread is its own order.
+  number and no thread is its own order, which the sender's later unnumbered
+  mail closes when it is further along (D5).
 - **A long time away**: Needs you shows the 20 most pressing and a count of
   the rest, with "Show all" opening Mail filtered to them.
 - **Midnight**: the calendar part rolls to the new day without a restart.
@@ -251,7 +268,8 @@ until E1's record exists, and markup in an answer is drawn as text.
 - **FR-003**: Needs you MUST hold only inbox mail the person has not answered
   that carries a marker, a due date, an unanswered invitation, or is
   time-sensitive and within its day; and MUST exclude filtered, digested,
-  snoozed and muted mail (D3).
+  snoozed and muted mail, a to-do a day past due, an invitation whose event
+  has ended, and undated mail older than 14 days (D3).
 - **FR-004**: Without E1's record for ordering, Needs you MUST be in the rule
   order of D3, and that order MUST be stable for the same mail.
 - **FR-005**: A "why" MUST quote its message byte for byte, or MUST NOT be
@@ -259,9 +277,12 @@ until E1's record exists, and markup in an answer is drawn as text.
 - **FR-006**: An order MUST be gathered from mail only. Postio MUST NOT
   connect to a carrier or merchant for it (D5).
 - **FR-007**: Every field of an order MUST be a span of one of its messages.
-- **FR-008**: An order MUST leave On the way a day after delivery, at once on
-  cancellation, on dismissal and after 30 days with no news; dismissal MUST
-  be undoable, and no mail is deleted by any of them.
+- **FR-008**: An order MUST leave On the way a day after delivery or "out for
+  delivery", at once on cancellation, on dismissal and after 30 days with no
+  news; a confirmation that says nothing of arrival MUST NOT be shown; an
+  unnumbered order MUST leave when its sender's later unnumbered mail is
+  further along. Dismissal MUST be undoable, and no mail is deleted by any
+  of them.
 - **FR-009**: An order MUST stay in Today when its messages are filtered.
 - **FR-010**: Today MUST draw without waiting on a model, and MUST keep the
   interaction and local-read budgets (constitution V), with a counted read.

@@ -674,6 +674,33 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .map(|_| ())
                 .map_err(|error| error.to_string()),
         },
+        Request::Invitees { names, stamp } => {
+            let today = postio_ui::clock::now().date();
+            let mut found = Vec::new();
+            for typed in names {
+                let asked = client
+                    .people(
+                        postio_model::AccountScope::Unified,
+                        postio_search::parse(&typed, today),
+                        0,
+                        1,
+                    )
+                    .await;
+                if let Ok(people) = asked
+                    && let Some(person) = people.into_iter().next()
+                {
+                    found.push(postio_ui::calendar::quick_add::Invited {
+                        typed,
+                        name: person.name.unwrap_or_else(|| person.address.clone()),
+                        address: person.address,
+                    });
+                }
+            }
+            Reply::Invitees {
+                stamp,
+                answer: Ok(found),
+            }
+        }
         Request::Calendars { stamp } => Reply::Calendars {
             stamp,
             answer: match (client.calendars().await, client.accounts().await) {
@@ -681,6 +708,15 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
             },
         },
+        Request::WorkHours => {
+            Reply::WorkHours(client.work_hours().await.map_err(|error| error.to_string()))
+        }
+        Request::SetWorkHours { from, to } => Reply::WorkHours(
+            client
+                .set_work_hours(from, to)
+                .await
+                .map_err(|error| error.to_string()),
+        ),
         Request::CalendarSync { stamp } => Reply::CalendarSync {
             stamp,
             answer: client

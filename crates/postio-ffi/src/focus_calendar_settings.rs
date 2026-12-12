@@ -107,10 +107,21 @@ ffi_record! {
 }
 
 ffi_record! {
+    pub struct WorkHoursRowFfi from postio_ui::calendar::settings::WorkHoursRow {
+        pub label: String,
+        pub text: String,
+        pub placeholder: String,
+        pub note: String,
+        pub error: Option<String>,
+    }
+}
+
+ffi_record! {
     pub struct CalendarsSettingsFfi from CalendarsSettings {
         pub accounts: Vec<CalendarSyncRowFfi> => vec,
         pub off: Vec<CalendarOffRowFfi> => vec,
         pub groups: Vec<CalendarSettingsGroupFfi> => vec,
+        pub work_hours: WorkHoursRowFfi => into,
         pub footer: String,
     }
 }
@@ -169,6 +180,16 @@ pub fn calendars_reminders_note() -> String {
 }
 
 #[uniffi::export]
+pub fn calendars_off_heading() -> String {
+    settings::OFF_HEADING.to_owned()
+}
+
+#[uniffi::export]
+pub fn calendars_turn_on_label() -> String {
+    settings::TURN_ON.to_owned()
+}
+
+#[uniffi::export]
 pub fn calendars_sync_heading() -> String {
     settings::SYNC_HEADING.to_owned()
 }
@@ -224,6 +245,12 @@ impl Session {
                 calendar: calendar_id(calendar),
                 minutes,
             });
+    }
+
+    /// The work hours as typed, handed over when the field is confirmed or left.
+    pub fn focus_calendar_set_work_hours(&self, typed: String) {
+        self.focus_driver()
+            .input(postio_focus::Input::CalendarWorkHoursSet(typed));
     }
 
     pub fn focus_calendar_set_default_for(

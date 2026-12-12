@@ -102,7 +102,7 @@ fn editor(
         };
         lines.push((
             format!(
-                "{mark} {:<7} {}",
+                "{mark} {:<8} {}",
                 field.label(),
                 SafeText::new(&shown).as_str()
             ),
@@ -110,8 +110,8 @@ fn editor(
         ));
         if *field == EditorField::Ends {
             match &view.when {
-                Ok(when) => lines.push((format!("          {when}"), Role::Dim)),
-                Err(why) => lines.push((format!("          {why}"), Role::Error)),
+                Ok(when) => lines.push((format!("           {when}"), Role::Dim)),
+                Err(why) => lines.push((format!("           {why}"), Role::Error)),
             }
         }
     }
@@ -129,7 +129,7 @@ fn editor(
             .collect();
         lines.push((
             format!(
-                "{} {:<7} {}",
+                "{} {:<8} {}",
                 if chosen { "\u{25b8}" } else { " " },
                 "Which",
                 words.join("  ")

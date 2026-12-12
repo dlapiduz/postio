@@ -421,7 +421,11 @@ mod tests {
         }
         update(&mut app, key(KeyCode::Tab, KeyModifiers::NONE));
         let drawn = screen(100, 24, &app);
-        assert!(drawn.contains("  Title   Dentist"), "{drawn}");
+        assert!(drawn.contains("  Title    Dentist"), "{drawn}");
+        assert!(
+            drawn.contains("Notes") && drawn.contains("save"),
+            "every field and the keys fit a 24-line terminal: {drawn}"
+        );
         assert!(drawn.contains("\u{25b8} Starts"), "{drawn}");
 
         let effects = update(&mut app, key(KeyCode::Char('s'), KeyModifiers::CONTROL));

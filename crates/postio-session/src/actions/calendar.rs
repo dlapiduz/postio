@@ -1,5 +1,5 @@
 use jiff::Timestamp;
-use postio_calendar::{Edits, Method, NewEvent, Scope};
+use postio_calendar::{Edits, Method, NewEvent, Scope, Timing};
 use postio_core::Command;
 use postio_core::dispatch::CommandError;
 use postio_core::undo::UndoKind;
@@ -154,17 +154,85 @@ async fn organiser(
     }))
 }
 
-fn edits(target: &EventTarget, fields: &EventFields) -> Edits {
+fn zone_name() -> Option<String> {
+    jiff::tz::TimeZone::system().iana_name().map(str::to_owned)
+}
+
+fn whole_days(length: jiff::SignedDuration) -> jiff::SignedDuration {
+    const DAY: i64 = 24 * 60 * 60;
+    // A day the clocks change on is 23 or 25 hours long.
+    jiff::SignedDuration::from_secs(((length.as_secs() + DAY / 2) / DAY).max(1) * DAY)
+}
+
+fn same_people(held: &postio_calendar::Event, wanted: &[postio_model::EmailAddress]) -> bool {
+    let key = |address: &str| address.trim().to_ascii_lowercase();
+    let mut held: Vec<String> = held
+        .attendees
+        .iter()
+        .map(|attendee| key(&attendee.address.address))
+        .collect();
+    let mut wanted: Vec<String> = wanted.iter().map(|who| key(&who.address)).collect();
+    held.sort();
+    wanted.sort();
+    held == wanted
+}
+
+/// Only what the fields changed: a rule or an alarm Postio cannot spell survives a save that
+/// does not touch it.
+fn edits(
+    target: &EventTarget,
+    fields: &EventFields,
+    object: &[u8],
+    scope: &Scope,
+    organiser: Option<postio_model::EmailAddress>,
+) -> Result<Edits, CommandError> {
+    let events = postio_calendar::parse_object(object).map_err(refused)?;
+    let master = events.iter().find(|event| event.recurrence_id.is_none());
+    let held = events
+        .iter()
+        .find(|event| event.recurrence_id.is_some() && event.recurrence_id == target.recurrence_id)
+        .or(master)
+        .ok_or_else(|| CommandError::rejected("That event is no longer here"))?;
+    let rule = master.and_then(|master| master.repeat.clone());
+    let repeat = fields.repeat.clone().to().filter(|wanted| *wanted != rule);
+    if repeat.is_some() && matches!(scope, Scope::This(_)) {
+        return Err(CommandError::rejected(
+            "Choose this and following, or all of them, to change how it repeats",
+        ));
+    }
+    let starts_repeating =
+        matches!(repeat, Some(Some(_))) && !master.is_some_and(|master| master.recurs);
+    let timing = match (held.all_day, fields.all_day) {
+        (false, true) => Some(Timing::Days),
+        (true, false) => Some(Timing::In(zone_name().unwrap_or_else(|| "UTC".to_owned()))),
+        // A rule counted in UTC drifts an hour off the person's clock twice a year.
+        (false, false) if starts_repeating && held.zone.is_none() => zone_name().map(Timing::In),
+        _ => None,
+    };
+    let length = fields.end.duration_since(fields.start);
     let shift = fields.start.duration_since(target.occurrence.start);
-    Edits {
+    let minutes: Vec<i64> = crate::calendar::minutes_before(held);
+    Ok(Edits {
         title: Some(fields.title.clone()),
         location: Some(fields.location.clone()),
         notes: Some(fields.notes.clone()),
-        start: None,
-        end: None,
         shift: (!shift.is_zero()).then_some(shift),
-        length: Some(fields.end.duration_since(fields.start)),
-    }
+        length: Some(if fields.all_day {
+            whole_days(length)
+        } else {
+            length
+        }),
+        timing,
+        repeat,
+        alarms: fields
+            .reminders
+            .clone()
+            .to()
+            .filter(|wanted| *wanted != minutes),
+        attendees: (!same_people(held, &fields.attendees)).then(|| fields.attendees.clone()),
+        organiser,
+        ..Edits::default()
+    })
 }
 
 impl Actions {
@@ -204,9 +272,12 @@ impl Actions {
                         (local.id, local.default_alarm_minutes)
                     }
                 };
-                let alarm_minutes = fields
-                    .minutes_before
-                    .or_else(|| default_alarm.map(i64::from));
+                let alarms = fields
+                    .reminders
+                    .clone()
+                    .to()
+                    .unwrap_or_else(|| default_alarm.map(i64::from).into_iter().collect());
+                let repeat = fields.repeat.clone().to().flatten();
                 let from = organiser(&connection, calendar).await?;
                 let ics = postio_calendar::new_object(
                     &NewEvent {
@@ -219,7 +290,9 @@ impl Actions {
                         notes: fields.notes.clone(),
                         organiser: from.map(|(_, identity)| identity.address),
                         attendees: fields.attendees.clone(),
-                        alarm_minutes,
+                        alarms,
+                        zone: repeat.as_ref().and_then(|_| zone_name()),
+                        repeat,
                     },
                     now,
                     &jiff::tz::TimeZone::system(),
@@ -239,23 +312,36 @@ impl Actions {
             Some(target) => {
                 let before = held(&connection, target.occurrence.event).await?;
                 let scope = scope_of(target, save.scope, before.recurs)?;
+                let from = organiser(&connection, before.calendar)
+                    .await?
+                    .map(|(_, identity)| identity.address);
                 let edited = postio_calendar::patch(
                     &before.object,
-                    &edits(target, fields),
+                    &edits(target, fields, &before.object, &scope, from)?,
                     &scope,
                     &jiff::tz::TimeZone::system(),
                 )
                 .map_err(refused)?;
-                let inverse = self
-                    .replace(
-                        &connection,
-                        &before,
-                        &edited.object,
-                        edited.split.as_deref(),
-                        now,
-                    )
-                    .await?;
-                (before.id, before.calendar, inverse, UndoKind::SaveEvent)
+                match save.calendar.filter(|to| *to != before.calendar) {
+                    None => {
+                        let inverse = self
+                            .replace(
+                                &connection,
+                                &before,
+                                &edited.object,
+                                edited.split.as_deref(),
+                                now,
+                            )
+                            .await?;
+                        (before.id, before.calendar, inverse, UndoKind::SaveEvent)
+                    }
+                    Some(to) => {
+                        let (event, inverse) = self
+                            .rehome(&connection, &before, &edited.object, &scope, to, now)
+                            .await?;
+                        (event, to, inverse, UndoKind::SaveEvent)
+                    }
+                }
             }
         };
         tracing::info!(event = event.get(), "saved an event");
@@ -275,6 +361,61 @@ impl Actions {
             inverse,
             lasts: Some(RSVP_WINDOW),
         })
+    }
+
+    /// A copy on the other calendar and a delete on this one: a server that schedules would
+    /// tell the guests it was cancelled, so an event with guests does not move.
+    async fn rehome(
+        &self,
+        connection: &Connection,
+        before: &HeldEvent,
+        object: &[u8],
+        scope: &Scope,
+        to: CalendarId,
+        now: Timestamp,
+    ) -> Result<(EventId, Vec<Command>), CommandError> {
+        if *scope != Scope::All {
+            return Err(CommandError::rejected(
+                "Choose all of them to move a repeating event to another calendar",
+            ));
+        }
+        let guests = postio_calendar::parse_object(object)
+            .map_err(refused)?
+            .iter()
+            .any(|event| !event.attendees.is_empty());
+        if guests {
+            return Err(CommandError::rejected(
+                "An event with guests stays on its calendar",
+            ));
+        }
+        let writable = CalendarRepository::new(connection)
+            .list()
+            .await
+            .map_err(store_failure)?
+            .into_iter()
+            .any(|listed| listed.id == to && listed.writable);
+        if !writable {
+            return Err(CommandError::rejected("That calendar is read-only"));
+        }
+        let left = record(
+            connection,
+            Some(before.id),
+            before.calendar,
+            ChangeKind::Delete,
+            Some(before),
+            now,
+        )
+        .await?;
+        forget(connection, before.id).await?;
+        let unsent = HeldEvent {
+            href: None,
+            etag: None,
+            ..before.clone()
+        };
+        let event = put(connection, to, object, Some(&unsent), now).await?;
+        let arrived = record(connection, Some(event), to, ChangeKind::Create, None, now).await?;
+        tracing::info!(event = event.get(), "moved an event to another calendar");
+        Ok((event, vec![revert(arrived), revert(left)]))
     }
 
     async fn replace(
@@ -338,25 +479,6 @@ impl Actions {
             ics,
         };
         queue_notice(connection, &account, &identity, notice, now).await
-    }
-
-    async fn quieted(
-        &self,
-        connection: &Connection,
-        before: &HeldEvent,
-        object: &[u8],
-        tell_guests: bool,
-    ) -> Result<Vec<u8>, CommandError> {
-        let schedules = CalendarRepository::new(connection)
-            .list()
-            .await
-            .map_err(store_failure)?
-            .into_iter()
-            .any(|known| known.id == before.calendar && known.schedules);
-        if tell_guests || !schedules {
-            return Ok(object.to_vec());
-        }
-        postio_calendar::quiet(object).map_err(refused)
     }
 
     async fn tell_guests(
@@ -627,12 +749,7 @@ impl Actions {
         let scope = scope_of(target, scope, before.recurs)?;
         let rest = postio_calendar::remove(&before.object, &scope).map_err(refused)?;
         let mut inverse = match &rest {
-            Some(rest) => {
-                let rest = self
-                    .quieted(&connection, &before, rest, tell_guests)
-                    .await?;
-                self.replace(&connection, &before, &rest, None, now).await?
-            }
+            Some(rest) => self.replace(&connection, &before, rest, None, now).await?,
             None => {
                 let change = record(
                     &connection,
@@ -696,11 +813,14 @@ impl Actions {
             &jiff::tz::TimeZone::system(),
         )
         .map_err(refused)?;
-        let object = self
-            .quieted(&connection, &before, &edited.object, tell_guests)
-            .await?;
         let mut inverse = self
-            .replace(&connection, &before, &object, edited.split.as_deref(), now)
+            .replace(
+                &connection,
+                &before,
+                &edited.object,
+                edited.split.as_deref(),
+                now,
+            )
             .await?;
         let told = if tell_guests {
             self.tell_guests(

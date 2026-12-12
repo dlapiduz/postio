@@ -16,7 +16,7 @@ mod test_support;
 pub use call::call_link;
 pub use conflict::conflict_rows;
 pub use edit::{
-    Edited, Edits, Merged, NewEvent, Scope, answered, merge, new_object, patch, quiet, remove,
+    Edited, Edits, Merged, NewEvent, Scope, Timing, answered, merge, new_object, patch, remove,
     request, resolve, with_uid,
 };
 pub use event::{Alarm, AlarmAction, Event, Status, Trigger, due_times, parse_object};

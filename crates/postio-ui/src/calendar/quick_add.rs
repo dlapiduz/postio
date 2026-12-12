@@ -1,7 +1,8 @@
 use jiff::civil::{Date, Time};
 use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use postio_core::{CommandId, Keymap};
-use postio_model::calendar::{AgendaEntry, Calendar, CalendarDefault, EventFields};
+use postio_model::EmailAddress;
+use postio_model::calendar::{AgendaEntry, Calendar, CalendarDefault, Change, EventFields};
 use postio_model::ids::CalendarId;
 use postio_search::quick_add::{Defaults, Length, When, parse};
 
@@ -29,6 +30,24 @@ pub struct Choice {
     pub address: Option<String>,
 }
 
+/// A name typed after "with", as Contacts answered it; `typed` is lowercased.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Invited {
+    pub typed: String,
+    pub name: String,
+    pub address: String,
+}
+
+/// The names after "with" that are not addresses, lowercased: what Contacts is asked for.
+pub fn names_to_find(text: &str, now: &ZonedDateTime, choices: &[Choice]) -> Vec<String> {
+    parse(text, now.clone(), &defaults(choices))
+        .invitees
+        .into_iter()
+        .map(|found| found.value.to_lowercase())
+        .filter(|name| !name.contains('@'))
+        .collect()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Marks {
     pub work: Option<CalendarId>,
@@ -37,7 +56,7 @@ pub struct Marks {
 }
 
 impl Marks {
-    pub fn of(calendars: &[Calendar]) -> Marks {
+    pub fn of(calendars: &[Calendar], work_hours: (i8, i8)) -> Marks {
         let marked = |wanted| {
             calendars
                 .iter()
@@ -47,7 +66,7 @@ impl Marks {
         Marks {
             work: marked(CalendarDefault::WorkHours),
             outside: marked(CalendarDefault::OutsideWorkHours),
-            ..Marks::default()
+            work_hours,
         }
     }
 
@@ -197,17 +216,37 @@ fn strip(start: &ZonedDateTime, end: &ZonedDateTime, nearby: Nearby<'_>) -> Stri
     said
 }
 
-fn keys(keymap: &Keymap) -> Vec<Hint> {
-    let fixed = |key: &str, label: &str| Hint {
+fn keys(keymap: &Keymap, inviting: &[EmailAddress]) -> Vec<Hint> {
+    let fixed = |key: &str, label: &str, command| Hint {
         key: key.to_owned(),
         label: label.to_owned(),
+        command,
     };
-    vec![
-        fixed("Return", "create"),
-        fixed("Tab", "calendar"),
-        crate::hints::hint(keymap, CommandId::Back, "cancel")
-            .unwrap_or_else(|| fixed("Escape", "cancel")),
+    let who = match inviting {
+        [one] => one.name.clone().unwrap_or_else(|| one.address.clone()),
+        many => format!("{} people", many.len()),
+    };
+    let invite = (!inviting.is_empty())
+        .then(|| {
+            crate::hints::hint(
+                keymap,
+                CommandId::SaveAndSendEvent,
+                &format!("create and invite {who}"),
+            )
+        })
+        .flatten();
+    [
+        Some(fixed("Return", "create", Some(CommandId::SaveEvent))),
+        invite,
+        Some(fixed("Tab", "calendar", None)),
+        Some(
+            crate::hints::hint(keymap, CommandId::Back, "cancel")
+                .unwrap_or_else(|| fixed("Escape", "cancel", Some(CommandId::Back))),
+        ),
     ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn next_hour(now: &ZonedDateTime, viewing: Date) -> ZonedDateTime {
@@ -230,6 +269,7 @@ pub fn quick_add(
     choices: &[Choice],
     marks: &Marks,
     chosen: Option<CalendarId>,
+    people: &[Invited],
     keymap: &Keymap,
 ) -> (QuickAddView, Option<(EventFields, CalendarId)>) {
     let parsed = parse(text, now.clone(), &defaults(choices));
@@ -296,11 +336,31 @@ pub fn quick_add(
             from: quoted(&found.words(text)),
         });
     }
+    let mut attendees: Vec<EmailAddress> = Vec::new();
     for found in &parsed.invitees {
+        let typed = found.value.to_lowercase();
+        let (value, from) = if typed.contains('@') {
+            attendees.push(EmailAddress::new(None::<String>, found.value.clone()));
+            (found.value.clone(), quoted(&found.words(text)))
+        } else if let Some(known) = people.iter().find(|known| known.typed == typed) {
+            attendees.push(EmailAddress::new(
+                Some(known.name.clone()),
+                known.address.clone(),
+            ));
+            (
+                format!("{} \u{b7} {}", known.name, known.address),
+                "from Contacts".to_owned(),
+            )
+        } else {
+            (
+                found.value.clone(),
+                "not in Contacts: type an address to invite".to_owned(),
+            )
+        };
         rows.push(QuickRow {
             label: "Invite".to_owned(),
-            value: found.value.clone(),
-            from: "no address yet: add it in the editor to invite".to_owned(),
+            value,
+            from,
         });
     }
     if let Some(found) = &parsed.reminder {
@@ -321,11 +381,11 @@ pub fn quick_add(
         .map(|id| (id, "chosen with Tab".to_owned()))
         .or(typed_calendar)
         .or_else(|| {
-            let invitees: Vec<String> = parsed
-                .invitees
-                .iter()
-                .map(|found| found.value.clone())
-                .collect();
+            let invitees: Vec<String> = if attendees.is_empty() {
+                parsed.invitees.iter().map(|f| f.value.clone()).collect()
+            } else {
+                attendees.iter().map(|who| who.address.clone()).collect()
+            };
             default_calendar(choices, marks, &invitees, &start)
         });
     if let Some((id, why)) = &calendar {
@@ -350,8 +410,11 @@ pub fn quick_add(
                 all_day,
                 location: parsed.place.map(|found| found.value).unwrap_or_default(),
                 notes: String::new(),
-                attendees: Vec::new(),
-                minutes_before: parsed.reminder.map(|found| found.value.as_mins()),
+                attendees: attendees.clone(),
+                reminders: parsed.reminder.map_or(Change::Keep, |found| {
+                    Change::To(vec![found.value.as_mins()])
+                }),
+                repeat: Change::Keep,
             },
             id,
         )
@@ -361,7 +424,7 @@ pub fn quick_add(
             text: text.to_owned(),
             rows,
             strip,
-            keys: keys(keymap),
+            keys: keys(keymap, &attendees),
         },
         made,
     )

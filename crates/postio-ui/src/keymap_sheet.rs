@@ -285,6 +285,10 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::KeepMine
         | C::KeepTheirs
         | C::SaveMix
+        | C::ScopeThis
+        | C::ScopeFollowing
+        | C::ScopeAll
+        | C::ScopeApply
         | C::AcceptProposal
         | C::DismissProposal
         | C::NextProposal

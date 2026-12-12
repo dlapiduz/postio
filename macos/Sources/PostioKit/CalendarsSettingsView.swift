@@ -6,12 +6,37 @@ public struct CalendarsSettingsView: View {
     let onUpdatePassword: (Int64) -> Void
 
     @State private var revealed: Set<Int> = []
+    @State private var hoursTyped = ""
+    @FocusState private var hoursFocused: Bool
 
     /// `onUpdatePassword` hands the account id up rather than duplicating Settings ▸ Accounts' own
     /// credential flow.
     public init(model: CalendarsSettingsModel, onUpdatePassword: @escaping (Int64) -> Void) {
         self.model = model
         self.onUpdatePassword = onUpdatePassword
+    }
+
+    private func workHours(_ row: WorkHoursRowFfi) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(row.label).font(.system(size: 13, weight: .medium))
+                TextField(row.placeholder, text: $hoursTyped)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 90)
+                    .focused($hoursFocused)
+                    .onSubmit { model.setWorkHours(hoursTyped) }
+                    .accessibilityLabel(row.label)
+            }
+            Text(row.error ?? row.note).font(.system(size: 11.5))
+                .foregroundStyle(row.error == nil ? Color.secondary : Color.red)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear { hoursTyped = row.text }
+        .onChange(of: row.text) { _, text in hoursTyped = text }
+        // Leaving the field is saying it, as Return is: nothing typed is dropped unread.
+        .onChange(of: hoursFocused) { _, focused in
+            if !focused, hoursTyped != row.text { model.setWorkHours(hoursTyped) }
+        }
     }
 
     public var body: some View {
@@ -32,6 +57,27 @@ public struct CalendarsSettingsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    if !view.off.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            heading(calendarsOffHeading())
+                            VStack(spacing: 0) {
+                                ForEach(Array(view.off.enumerated()), id: \.offset) { index, row in
+                                    HStack(spacing: 12) {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(row.title).font(.system(size: 13.5, weight: .bold))
+                                            Text(row.detail).font(.system(size: 12)).foregroundStyle(.secondary)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                        Spacer(minLength: 8)
+                                        Button(calendarsTurnOnLabel()) { model.turnOn(row.account) }
+                                    }
+                                    .padding(12)
+                                    if index != view.off.count - 1 { Divider() }
+                                }
+                            }
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+                        }
+                    }
                     ForEach(view.groups, id: \.heading) { group in
                         VStack(alignment: .leading, spacing: 10) {
                             heading(group.heading)
@@ -44,6 +90,7 @@ public struct CalendarsSettingsView: View {
                             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
                         }
                     }
+                    workHours(view.workHours)
                     Text(view.footer).font(.system(size: 11.5)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(calendarsRemindersNote()).font(.system(size: 11.5)).foregroundStyle(.secondary)
@@ -54,6 +101,15 @@ public struct CalendarsSettingsView: View {
         }
         .onAppear { model.opened() }
         .onDisappear { model.closed() }
+        .sheet(
+            isPresented: Binding(
+                get: { model.accounts?.shown(in: .settings) != nil },
+                set: { if !$0 { model.accounts?.close() } })
+        ) {
+            if let accounts = model.accounts, let adding = accounts.shown(in: .settings) {
+                AddCalendarAccountCard(model: accounts, view: adding)
+            }
+        }
         .alert(
             model.turningOff?.question.heading ?? "",
             isPresented: Binding(get: { model.turningOff != nil }, set: { if !$0 { model.cancelTurnOff() } })

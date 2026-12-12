@@ -116,6 +116,9 @@ pub struct Capabilities {
     pub calendar_grids: bool,
     pub today: bool,
     pub rules_list: bool,
+    /// Which occurrences of a series a change is for is asked as a step of its own, after the
+    /// change is known, instead of inside the card the change is typed in.
+    pub scope_step: bool,
     pub translate: bool,
 }
 
@@ -128,10 +131,11 @@ impl Policy {
                 reading_pane: linux,
                 stacking: linux,
                 contacts_view: true,
-                calendar: linux,
+                calendar: true,
                 calendar_grids: true,
                 today: true,
                 rules_list: !linux,
+                scope_step: !linux,
                 translate: false,
             },
         }
@@ -306,9 +310,16 @@ pub enum Input {
     CalendarWidth(f32),
     CalendarPick(String),
     CalendarPickDay(i32),
+    /// A related-mail row of Day's panel was chosen.
+    CalendarOpenMail(postio_model::ids::MessageId),
     ConflictPick(usize, postio_model::calendar::ConflictSide),
     WindowFocused(Window),
     QuickAddTyped(String),
+    /// A double click on empty time: quick add, starting at that day and minute of the day.
+    QuickAddAt {
+        day: i32,
+        minute: u16,
+    },
     QuickAddNextCalendar,
     EventEditorTyped {
         field: postio_ui::calendar::editor::EditorField,
@@ -325,6 +336,8 @@ pub enum Input {
     ContactsSuggestion(u32),
     CalendarsSettingsOpened,
     CalendarsSettingsClosed,
+    /// The work hours as typed in Settings, handed over when the field is left or confirmed.
+    CalendarWorkHoursSet(String),
     CalendarsSyncNow,
     CalendarShownSet {
         calendar: postio_model::ids::CalendarId,

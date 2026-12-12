@@ -13,6 +13,8 @@ use crate::{FocusController, Intent, Reply, Request};
 pub(crate) struct Quick {
     text: String,
     chosen: Option<CalendarId>,
+    people: Vec<words::Invited>,
+    asked: Vec<String>,
 }
 
 #[derive(Debug, Default)]
@@ -28,6 +30,15 @@ pub(crate) struct Calendars {
     sync_stamp: u64,
     trouble: Option<String>,
     stamp: u64,
+    work_hours: Option<(i8, i8)>,
+    hours_unread: Option<(String, String)>,
+}
+
+impl Calendars {
+    /// 9 to 18 until the store has answered.
+    pub(crate) fn hours(&self) -> (i8, i8) {
+        self.work_hours.unwrap_or((9, 18))
+    }
 }
 
 impl FocusController {
@@ -41,7 +52,50 @@ impl FocusController {
             Step::Ask(Request::CalendarSync {
                 stamp: self.next_sync_stamp(),
             }),
+            Step::Ask(Request::WorkHours),
         ]
+    }
+
+    fn settings_redrawn(&self) -> Vec<Step> {
+        if !self.grids.calendars.settings_open {
+            return Vec::new();
+        }
+        vec![Step::Show(Intent::CalendarsSettings(Box::new(
+            self.calendars_settings_view(),
+        )))]
+    }
+
+    pub(crate) fn work_hours_typed(&mut self, typed: String) -> Vec<Step> {
+        let calendars = &mut self.grids.calendars;
+        match postio_ui::calendar::settings::read_work_hours(&typed) {
+            Ok(hours) => {
+                calendars.hours_unread = None;
+                if hours == calendars.hours() {
+                    return self.settings_redrawn();
+                }
+                vec![Step::Ask(Request::SetWorkHours {
+                    from: hours.0,
+                    to: hours.1,
+                })]
+            }
+            Err(why) => {
+                calendars.hours_unread = Some((typed, why));
+                self.settings_redrawn()
+            }
+        }
+    }
+
+    pub(crate) fn work_hours_read(&mut self, answer: Result<(i8, i8), String>) -> Vec<Step> {
+        match answer {
+            Ok(hours) => self.grids.calendars.work_hours = Some(hours),
+            Err(error) => {
+                tracing::warn!(%error, "the work hours were not read");
+                return Vec::new();
+            }
+        }
+        let mut steps = self.draw_calendar();
+        steps.extend(self.settings_redrawn());
+        steps
     }
 
     pub(crate) fn next_sync_stamp(&mut self) -> u64 {
@@ -153,12 +207,18 @@ impl FocusController {
 
     pub fn calendars_settings_view(&self) -> CalendarsSettings {
         let calendars = &self.grids.calendars;
-        settings(
+        let mut view = settings(
             &calendars.list,
             &calendars.addresses,
             sync_rows(&calendars.sync, &calendars.addresses, &self.now()),
             off_rows(&calendars.offers),
-        )
+            calendars.hours(),
+        );
+        if let Some((typed, why)) = &calendars.hours_unread {
+            view.work_hours.text.clone_from(typed);
+            view.work_hours.error = Some(why.clone());
+        }
+        view
     }
 
     fn choices(&self) -> Vec<Choice> {
@@ -191,6 +251,30 @@ impl FocusController {
         steps
     }
 
+    /// The card opens with the slot written out, so it is read by the one parser and can be typed
+    /// over.
+    pub(crate) fn quick_open_at(&mut self, day: i32, minute: u16) -> Vec<Step> {
+        if !self.grid_shown() {
+            return Vec::new();
+        }
+        let steps = self.quick_open();
+        let day = postio_ui::calendar::screen::from_day_number(day);
+        let minute = minute.min(23 * 60 + 59);
+        if let Some(quick) = self
+            .calendar
+            .as_mut()
+            .and_then(|calendar| calendar.quick.as_mut())
+        {
+            let at = jiff::civil::time((minute / 60) as i8, (minute % 60) as i8, 0, 0);
+            quick.text = format!(
+                "{} {} ",
+                day.strftime("%-d %b %Y"),
+                postio_ui::times::time(at)
+            );
+        }
+        steps
+    }
+
     pub(crate) fn quick_typed(&mut self, text: String) -> Vec<Step> {
         let Some(quick) = self
             .calendar
@@ -200,6 +284,60 @@ impl FocusController {
             return Vec::new();
         };
         quick.text = text;
+        let mut steps = self.invitees_asked();
+        steps.extend(self.draw_calendar());
+        steps
+    }
+
+    fn invitees_asked(&mut self) -> Vec<Step> {
+        let now = self.now();
+        let choices = self.choices();
+        let Some(quick) = self
+            .calendar
+            .as_mut()
+            .and_then(|calendar| calendar.quick.as_mut())
+        else {
+            return Vec::new();
+        };
+        let names: Vec<String> = words::names_to_find(&quick.text, &now, &choices)
+            .into_iter()
+            .filter(|name| !quick.asked.contains(name))
+            .collect();
+        if names.is_empty() {
+            return Vec::new();
+        }
+        quick.asked.extend(names.iter().cloned());
+        self.grids.calendars.stamp += 1;
+        vec![Step::Ask(Request::Invitees {
+            names,
+            stamp: self.grids.calendars.stamp,
+        })]
+    }
+
+    pub(crate) fn invitees_read(
+        &mut self,
+        _stamp: u64,
+        answer: Result<Vec<words::Invited>, String>,
+    ) -> Vec<Step> {
+        let Some(quick) = self
+            .calendar
+            .as_mut()
+            .and_then(|calendar| calendar.quick.as_mut())
+        else {
+            return Vec::new();
+        };
+        match answer {
+            Ok(found) => {
+                for who in found {
+                    if quick.asked.contains(&who.typed)
+                        && !quick.people.iter().any(|known| known.typed == who.typed)
+                    {
+                        quick.people.push(who);
+                    }
+                }
+            }
+            Err(error) => tracing::warn!(%error, "Contacts did not answer who is invited"),
+        }
         self.draw_calendar()
     }
 
@@ -236,20 +374,35 @@ impl FocusController {
                 }
                 self.draw_calendar()
             }
-            CommandId::SaveEvent => {
+            CommandId::SaveEvent | CommandId::SaveAndSendEvent => {
                 let now = self.now();
                 let Some((_, Some((fields, calendar_id)))) = self.quick_words(&now) else {
                     return Some(self.draw_calendar());
                 };
+                let send = id == CommandId::SaveAndSendEvent;
+                if send && fields.attendees.is_empty() {
+                    return Some(self.draw_calendar());
+                }
                 if let Some(calendar) = self.calendar.as_mut() {
                     calendar.quick = None;
                     calendar.follow = Some(fields.start);
                 }
-                let mut steps = self.verbs.post(postio_core::Command::SaveEvent {
-                    event: None,
-                    calendar: Some(calendar_id),
-                    fields: Some(fields),
-                    scope: None,
+                let (event, calendar, fields, scope) =
+                    (None, Some(calendar_id), Some(fields), None);
+                let mut steps = self.verbs.post(if send {
+                    postio_core::Command::SaveAndSendEvent {
+                        event,
+                        calendar,
+                        fields,
+                        scope,
+                    }
+                } else {
+                    postio_core::Command::SaveEvent {
+                        event,
+                        calendar,
+                        fields,
+                        scope,
+                    }
                 });
                 steps.extend(self.draw_calendar());
                 steps
@@ -277,8 +430,9 @@ impl FocusController {
                 viewing,
             },
             &self.choices(),
-            &Marks::of(&self.grids.calendars.list),
+            &Marks::of(&self.grids.calendars.list, self.grids.calendars.hours()),
             quick.chosen,
+            &quick.people,
             self.bar.keymap(),
         ))
     }

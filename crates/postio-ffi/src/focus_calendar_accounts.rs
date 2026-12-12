@@ -66,6 +66,12 @@ impl Session {
             ));
     }
 
+    /// The sheet was left without connecting: a click outside it, or its Cancel.
+    pub fn focus_calendar_accounts_closed(&self) {
+        self.focus_driver()
+            .input(postio_focus::Input::CalendarAccountsClosed);
+    }
+
     pub fn focus_calendar_account_picked(&self, index: u32) {
         self.focus_driver()
             .input(postio_focus::Input::CalendarAccountPicked(index as usize));

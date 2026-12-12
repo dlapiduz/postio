@@ -844,7 +844,7 @@ static SPECS: &[CommandSpec] = &[
     cmd!(PopOut, "Open in its own window", "mod+shift+o", ctx(&[Context::Calendar, Context::Composer]), requires: FOCUS_GRAPHICAL_MAIL),
     cmd!(PopIn, "Back into the main window", "mod+shift+o", ctx(&[Context::CalendarWindow, Context::ComposerWindow]), requires: FOCUS_GRAPHICAL_MAIL),
     cmd!(CloseWindow, "Close window", "mod+w", ContextSet::ANY, requires: needs(&[Requirement::Graphical])),
-    cmd!(NewEvent, "New event", "c", ctx(CALENDAR), recovery: Recovery::Undo, requires: FOCUS_MAIL),
+    cmd!(NewEvent, "New event", "c", ctx(CALENDAR), alternate_bindings: &["mod+n"], recovery: Recovery::Undo, requires: FOCUS_MAIL),
     cmd!(EditEvent, "Edit event", "mod+e", ctx(CALENDAR), recovery: Recovery::Undo, requires: FOCUS_MAIL),
     cmd!(MoveEvent, "Move to…", "v", ctx(CALENDAR), recovery: Recovery::Undo, requires: FOCUS_MAIL),
     // Not `mod+d`, which discards a draft in the composer.
@@ -874,6 +874,10 @@ static SPECS: &[CommandSpec] = &[
     cmd!(KeepMine, "Keep mine", "1", Context::CalendarConflict.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
     cmd!(KeepTheirs, "Keep theirs", "2", Context::CalendarConflict.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
     cmd!(SaveMix, "Save the mix", "Return", Context::CalendarConflict.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ScopeThis, "Only this one", "1", Context::EventScope.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ScopeFollowing, "This and the ones after", "2", Context::EventScope.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ScopeAll, "Every one", "3", Context::EventScope.as_set(), requires: FOCUS_GRAPHICAL_MAIL),
+    cmd!(ScopeApply, "Apply to the ones chosen", "Return", Context::EventScope.as_set(), recovery: Recovery::Undo, requires: FOCUS_GRAPHICAL_MAIL),
     cmd!(GoToProposals, "Go to cleanup proposals", "g p", ctx(GO_SURFACES), requires: FOCUS_MAIL),
     cmd!(AcceptProposal, "Accept the cleanup", "#", Context::Proposal.as_set(), alternate_bindings: &["Delete"], destructive: true, recovery: Recovery::Undo, requires: FOCUS_MAIL),
     cmd!(DismissProposal, "Dismiss the cleanup", "-", Context::Proposal.as_set(), requires: FOCUS_MAIL),
@@ -887,6 +891,15 @@ pub fn all() -> impl Iterator<Item = &'static CommandSpec> {
 
 pub fn for_context(context: Context) -> impl Iterator<Item = &'static CommandSpec> {
     SPECS.iter().filter(move |spec| spec.available_in(context))
+}
+
+/// What the New control makes on a surface: `c` there, for a pointer.
+pub fn new_in(context: Context) -> CommandId {
+    if CALENDAR.contains(&context) {
+        CommandId::NewEvent
+    } else {
+        CommandId::Compose
+    }
 }
 
 pub fn title_in(id: CommandId, context: Context) -> &'static str {
@@ -991,38 +1004,13 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
             // the contrast floor (#1705).
             | (ActionId::Builtin(C::DarkenMessage), Platform::Apple)
             | (ActionId::Builtin(C::ContactsSync), Platform::Freedesktop)
-            // AppKit's own Close takes ⌘W; the rest still has no Mac surface to draw it.
+            // GTK and the terminal still ask which occurrences inside the card they edit in.
             | (
-                ActionId::Builtin(
-                    C::CloseWindow
-                        | C::DuplicateEvent
-                        | C::TentativeInvite
-                        | C::SaveAndSendEvent
-                        | C::EmailAttendees
-                        | C::RescheduleEvent
-                        | C::ProposeTime
-                        | C::JoinCall
-                        | C::CalendarsPopover
-                        | C::ToggleCalendar1
-                        | C::ToggleCalendar2
-                        | C::ToggleCalendar3
-                        | C::ToggleCalendar4
-                        | C::ToggleCalendar5
-                        | C::ToggleCalendar6
-                        | C::ToggleCalendar7
-                        | C::ToggleCalendar8
-                        | C::ToggleCalendar9
-                        | C::ShowAllCalendars
-                        | C::ConflictNextField
-                        | C::ConflictPreviousField
-                        | C::ConflictChooseMine
-                        | C::ConflictChooseTheirs
-                        | C::KeepMine
-                        | C::KeepTheirs
-                        | C::SaveMix
-                        | C::ResultsEvents
-                ),
-                Platform::Apple
+                ActionId::Builtin(C::ScopeThis | C::ScopeFollowing | C::ScopeAll | C::ScopeApply),
+                Platform::Freedesktop
+            )
+            // AppKit's own Close takes ⌘W.
+            | (ActionId::Builtin(C::CloseWindow), Platform::Apple
             )
     )
 }
@@ -1096,39 +1084,19 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 29] = [
+    const NOT_ON_THE_MAC: [CommandId; 3] = [
         CommandId::DarkenMessage,
-        CommandId::ResultsEvents,
         CommandId::NextScope,
         CommandId::CloseWindow,
-        CommandId::DuplicateEvent,
-        CommandId::TentativeInvite,
-        CommandId::SaveAndSendEvent,
-        CommandId::EmailAttendees,
-        CommandId::RescheduleEvent,
-        CommandId::ProposeTime,
-        CommandId::JoinCall,
-        CommandId::CalendarsPopover,
-        CommandId::ToggleCalendar1,
-        CommandId::ToggleCalendar2,
-        CommandId::ToggleCalendar3,
-        CommandId::ToggleCalendar4,
-        CommandId::ToggleCalendar5,
-        CommandId::ToggleCalendar6,
-        CommandId::ToggleCalendar7,
-        CommandId::ToggleCalendar8,
-        CommandId::ToggleCalendar9,
-        CommandId::ShowAllCalendars,
-        CommandId::ConflictNextField,
-        CommandId::ConflictPreviousField,
-        CommandId::ConflictChooseMine,
-        CommandId::ConflictChooseTheirs,
-        CommandId::KeepMine,
-        CommandId::KeepTheirs,
-        CommandId::SaveMix,
     ];
 
-    const NOT_ON_LINUX: [CommandId; 1] = [CommandId::ContactsSync];
+    const NOT_ON_LINUX: [CommandId; 5] = [
+        CommandId::ContactsSync,
+        CommandId::ScopeThis,
+        CommandId::ScopeFollowing,
+        CommandId::ScopeAll,
+        CommandId::ScopeApply,
+    ];
 
     #[test]
     fn every_command_is_offered_on_freedesktop() {

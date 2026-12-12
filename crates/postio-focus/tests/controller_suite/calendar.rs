@@ -778,6 +778,210 @@ fn mod_e_edits_the_open_event_keeping_its_time_and_a_series_asks_which() {
     );
 }
 
+fn editing(
+    focus: &mut FocusController,
+    detail: EventDetail,
+) -> postio_ui::calendar::editor::EditorView {
+    opened_on(focus, detail);
+    let opened = run(focus, CommandId::EditEvent);
+    let (ticket, stamp) = crate::calendar_grid::calendars_asked(&opened)
+        .expect("the editor reads the calendars an event can be kept on");
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((crate::calendar_grid::calendar_list(), Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    frame(&opened)
+        .and_then(|view| view.editor)
+        .expect("the editor is open")
+}
+
+fn text_of(editor: &postio_ui::calendar::editor::EditorView, field: EditorField) -> &str {
+    editor
+        .fields
+        .iter()
+        .find(|(known, _)| *known == field)
+        .map_or("", |(_, text)| text.as_str())
+}
+
+fn saved(effects: &[Effect]) -> (Option<CalendarId>, postio_model::calendar::EventFields) {
+    match &posted(effects)[..] {
+        [
+            postio_core::Command::SaveEvent {
+                calendar,
+                fields: Some(fields),
+                ..
+            },
+        ] => (*calendar, fields.clone()),
+        other => panic!("one save: {other:?}"),
+    }
+}
+
+#[test]
+fn the_editor_opens_saying_how_the_event_repeats_reminds_and_where_it_is_kept() {
+    let (mut focus, _) = opened();
+    let mut detail = detail_of(entry(2, local(24, 14), "Review"), true);
+    detail.minutes_before = vec![10, 60];
+    detail.zone = Some("Pacific/Kiritimati".to_owned());
+
+    let editor = editing(&mut focus, detail);
+
+    assert_eq!(
+        editor
+            .fields
+            .iter()
+            .map(|(field, _)| *field)
+            .collect::<Vec<_>>(),
+        EditorField::ALL
+    );
+    assert_eq!(text_of(&editor, EditorField::Repeat), "Every week");
+    assert_eq!(
+        text_of(&editor, EditorField::Remind),
+        "10 minutes before, 1 hour before"
+    );
+    assert_eq!(text_of(&editor, EditorField::Calendar), "On this computer");
+    let there = postio_ui::calendar::editor::zone_said(local(24, 14), "Pacific/Kiritimati")
+        .expect("a zone jiff knows");
+    assert_eq!(
+        editor.when,
+        Ok(format!("Tue 24 Nov, 14:00 \u{2013} 14:30 \u{b7} {there}"))
+    );
+}
+
+#[test]
+fn a_field_left_alone_is_kept_and_one_typed_over_is_changed() {
+    use postio_model::calendar::{Change, Frequency, Repeat};
+    let (mut focus, _) = opened();
+    let mut detail = detail_of(entry(2, local(24, 14), "Review"), true);
+    detail.minutes_before = vec![10];
+    editing(&mut focus, detail.clone());
+    focus.handle_on(Input::EventEditorScope(EditScope::All), &NoRows);
+
+    typed(&mut focus, EditorField::Title, "Review (all hands)");
+    let (calendar, fields) = saved(&run(&mut focus, CommandId::SaveEvent));
+    assert_eq!(
+        (calendar, &fields.repeat, &fields.reminders),
+        (None, &Change::Keep, &Change::Keep),
+        "a rule Postio cannot spell survives a save that never touched it"
+    );
+    assert!(!fields.all_day);
+
+    editing(&mut focus, detail);
+    focus.handle_on(Input::EventEditorScope(EditScope::All), &NoRows);
+    typed(&mut focus, EditorField::Repeat, "every 2 weeks");
+    typed(&mut focus, EditorField::Remind, "none");
+    typed(&mut focus, EditorField::Calendar, "wor");
+    let (calendar, fields) = saved(&run(&mut focus, CommandId::SaveEvent));
+    assert_eq!(calendar, Some(CalendarId::new(2)));
+    assert_eq!(
+        fields.repeat,
+        Change::To(Some(Repeat {
+            frequency: Frequency::Weekly,
+            interval: 2,
+            weekdays: Vec::new(),
+            until: None,
+            count: None,
+        }))
+    );
+    assert_eq!(fields.reminders, Change::To(Vec::new()));
+}
+
+#[test]
+fn a_start_with_no_time_is_all_day_and_its_end_counts_days() {
+    let (mut focus, _) = opened();
+    run(&mut focus, CommandId::NewEvent);
+    typed(&mut focus, EditorField::Title, "Offsite");
+
+    let view = typed(&mut focus, EditorField::Starts, "26 nov");
+    assert_eq!(
+        view.editor.expect("open").when.as_deref(),
+        Ok("Thu 26 Nov \u{b7} All day")
+    );
+    let view = typed(&mut focus, EditorField::Ends, "3 days");
+    assert_eq!(
+        view.editor.expect("open").when.as_deref(),
+        Ok("Thu 26 Nov \u{2013} Sat 28 Nov \u{b7} All day")
+    );
+    let (_, fields) = saved(&run(&mut focus, CommandId::SaveEvent));
+    assert_eq!(
+        (fields.all_day, fields.start, fields.end),
+        (true, stamp(26, 0), stamp(29, 0))
+    );
+
+    let mut days = entry(7, stamp(26, 0), "Offsite");
+    days.all_day = true;
+    days.end = stamp(29, 0);
+    let editor = editing(&mut focus, detail_of(days, false));
+    assert_eq!(
+        (
+            text_of(&editor, EditorField::Starts),
+            text_of(&editor, EditorField::Ends)
+        ),
+        ("26 Nov", "3 days")
+    );
+    assert_eq!(
+        editor.when.as_deref(),
+        Ok("Thu 26 Nov \u{2013} Sat 28 Nov \u{b7} All day")
+    );
+    let view = typed(&mut focus, EditorField::Starts, "26 nov 3pm");
+    typed(&mut focus, EditorField::Ends, "45m");
+    assert!(view.editor.is_some());
+    let (_, fields) = saved(&run(&mut focus, CommandId::SaveEvent));
+    assert_eq!(
+        (fields.all_day, fields.start, fields.end),
+        (
+            false,
+            stamp(26, 15),
+            stamp(26, 15) + jiff::SignedDuration::from_mins(45)
+        )
+    );
+}
+
+#[test]
+fn what_the_editor_cannot_read_is_said_and_nothing_is_saved() {
+    let (mut focus, _) = opened();
+    editing(
+        &mut focus,
+        detail_of(entry(2, local(24, 14), "Review"), true),
+    );
+    let refused = |focus: &mut FocusController| {
+        let effects = run(focus, CommandId::SaveEvent);
+        assert!(posted(&effects).is_empty(), "{effects:?}");
+        frame(&effects)
+            .and_then(|view| view.editor)
+            .and_then(|editor| editor.error)
+            .expect("the editor says why")
+    };
+
+    typed(&mut focus, EditorField::Repeat, "daily");
+    assert_eq!(
+        refused(&mut focus),
+        "One occurrence cannot change how the series repeats: choose the ones after it too, or every one"
+    );
+    typed(&mut focus, EditorField::Repeat, "now and then");
+    assert_eq!(
+        refused(&mut focus),
+        "Postio cannot read \u{201c}now and then\u{201d} as a repeat"
+    );
+    typed(&mut focus, EditorField::Repeat, "Every week");
+    typed(&mut focus, EditorField::Remind, "soon");
+    assert_eq!(
+        refused(&mut focus),
+        "Postio cannot read \u{201c}soon\u{201d} as a reminder"
+    );
+    typed(&mut focus, EditorField::Remind, "");
+    typed(&mut focus, EditorField::Calendar, "garden");
+    assert_eq!(
+        refused(&mut focus),
+        "Postio cannot tell which calendar \u{201c}garden\u{201d} is. Yours: On this computer, Work, Personal"
+    );
+}
+
 #[test]
 fn save_and_invite_is_offered_only_with_people() {
     let (mut focus, _) = opened();

@@ -207,15 +207,18 @@ fn passages_that_land_before_the_top_hits_are_kept() {
     let rows = List::of(3);
     let mut focus = mac();
     let effects = show_all(&mut focus, "atlas budget", &rows);
-    let (top, months): (Vec<_>, Vec<_>) = asks(&effects).into_iter().partition(|(_, request)| {
-        matches!(
-            request,
-            Request::ResultsPage {
-                order: ConversationOrder::BestMatch,
-                ..
-            }
-        )
-    });
+    let (top, months): (Vec<_>, Vec<_>) = asks(&effects)
+        .into_iter()
+        .filter(|(_, request)| matches!(request, Request::ResultsPage { .. }))
+        .partition(|(_, request)| {
+            matches!(
+                request,
+                Request::ResultsPage {
+                    order: ConversationOrder::BestMatch,
+                    ..
+                }
+            )
+        });
     assert!(!top.is_empty() && !months.is_empty(), "{effects:?}");
     let mut early = Vec::new();
     for (ticket, request) in months {
@@ -1221,6 +1224,7 @@ fn months_set_after_and_before_and_come_back_marked() {
         Some(postio_ui::hints::Hint {
             key: "alt+Left/alt+Right".to_owned(),
             label: "steps a month".to_owned(),
+            command: None,
         })
     );
 }
@@ -2979,6 +2983,29 @@ fn settle_capped(focus: &mut FocusController, effects: Vec<Effect>, rows: &List)
 }
 
 #[test]
+fn the_mac_s_results_offer_events_beside_threads_files_and_people() {
+    let rows = List::of(3);
+    let mut focus = mac();
+    let effects = show_all(&mut focus, "atlas budget", &rows);
+    assert!(
+        asks(&effects)
+            .iter()
+            .any(|(_, request)| matches!(request, Request::EventSearch { .. })),
+        "the words are asked of the events too"
+    );
+    let effects = settle(&mut focus, effects, &rows);
+    let view = results_view(&effects).expect("the results");
+    assert_eq!(
+        view.tabs
+            .iter()
+            .map(|tab| tab.label.as_str())
+            .collect::<Vec<_>>(),
+        ["Threads", "Files", "People", "Events"]
+    );
+    assert!(focus.answers(CommandId::ResultsEvents));
+}
+
+#[test]
 fn a_capped_answer_says_every_count_is_a_floor() {
     let rows = List::of(3);
     let mut focus = mac();
@@ -2991,6 +3018,7 @@ fn a_capped_answer_says_every_count_is_a_floor() {
     assert_eq!(
         view.tabs
             .iter()
+            .take(3)
             .map(|tab| tab.count.as_str())
             .collect::<Vec<_>>(),
         ["5,000+", "12+", "6+"],

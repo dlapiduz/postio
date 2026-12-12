@@ -235,7 +235,10 @@ pub use reader::{
     ReaderDocumentFfi, ReaderNoticeFfi, RecipientsFfi, RemoteImagesFfi, middle_truncate,
     reader_page_after, reader_page_fragment, reader_scroll_markers,
 };
-pub use registry::{CommandSpecFfi, MenuFfi, MenuSectionFfi, UiContext, UiRecovery, menus};
+pub use registry::{
+    CommandSpecFfi, MenuFfi, MenuSectionFfi, UiContext, UiRecovery, command_title, menus,
+    new_command,
+};
 pub use saved_search::{SavedSearchEditFfi, SavedSearchFfi, save_search, saved_searches};
 pub use search::{MatchRangeFfi, SnippetFfi};
 pub use session::{Session, SessionError, SessionOptions, StartedOverFfi, start_over_with};

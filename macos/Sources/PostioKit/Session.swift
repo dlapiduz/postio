@@ -223,6 +223,8 @@ public final class PostioSession {
 
     public func focusSearchPerson(_ position: UInt64) -> PersonRowFfi? { inner.focusSearchPerson(position: position) }
 
+    public func focusSearchEvent(_ position: UInt64) -> EventRowFfi? { inner.focusSearchEvent(position: position) }
+
     /// The copy handed to Quick Look or the save panel can go once it is gone.
     public func focusSearchFileDone() { inner.focusSearchFileDone() }
 
@@ -306,7 +308,17 @@ public final class PostioSession {
     public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
 
     public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
+
+    public func focusCalendarOpenMail(_ message: Int64) { inner.focusCalendarOpenMail(message: message) }
+
+    public func focusConflictPick(_ row: UInt32, _ side: ConflictSideFfi) {
+        inner.focusConflictPick(row: row, side: side)
+    }
     public func focusTodayPoint(_ index: UInt32) { inner.focusTodayPoint(index: index) }
+
+    public func focusQuickAddAt(_ day: Int32, _ minute: UInt16) {
+        inner.focusQuickAddAt(day: day, minute: minute)
+    }
 
     public func focusQuickAddTyped(_ text: String) { inner.focusQuickAddTyped(text: text) }
 
@@ -390,6 +402,26 @@ public final class PostioSession {
 
     public func focusCalendarsTurnOff(_ account: Int64) { inner.focusCalendarsTurnOff(account: account) }
 
+    public func focusCalendarAccountsOpened(_ account: Int64?) {
+        inner.focusCalendarAccountsOpened(account: account)
+    }
+
+    public func focusCalendarAccountsClosed() { inner.focusCalendarAccountsClosed() }
+
+    public func focusCalendarAccountPicked(_ index: UInt32) {
+        inner.focusCalendarAccountPicked(index: index)
+    }
+
+    public func focusCalendarAccountTyped(_ field: OfferFieldFfi, _ text: String) {
+        inner.focusCalendarAccountTyped(field: field, text: text)
+    }
+
+    public func focusCalendarAccountConnect() { inner.focusCalendarAccountConnect() }
+
+    public func focusCalendarAccountAction(_ action: OfferActionFfi) {
+        inner.focusCalendarAccountAction(action: action)
+    }
+
     public func focusCalendarSetShown(_ calendar: Int64, _ shown: Bool) {
         inner.focusCalendarSetShown(calendar: calendar, shown: shown)
     }
@@ -400,6 +432,10 @@ public final class PostioSession {
 
     public func focusCalendarSetDefaultFor(_ calendar: Int64, _ defaultFor: CalendarDefaultFfi?) {
         inner.focusCalendarSetDefaultFor(calendar: calendar, defaultFor: defaultFor)
+    }
+
+    public func focusCalendarSetWorkHours(_ typed: String) {
+        inner.focusCalendarSetWorkHours(typed: typed)
     }
 
     public func focusContactEdit() -> ContactEditViewFfi? { inner.focusContactEdit() }

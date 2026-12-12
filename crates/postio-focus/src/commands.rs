@@ -108,6 +108,9 @@ impl FocusController {
         if self.grid_conflict_open() {
             return postio_ui::keymap::KeyContext::CalendarConflict;
         }
+        if self.scope_asked() {
+            return postio_ui::keymap::KeyContext::EventScope;
+        }
         if self.grid_popover_open() {
             return postio_ui::keymap::KeyContext::CalendarsPopover;
         }
@@ -918,6 +921,8 @@ impl FocusController {
             | Reply::EventConflict(_)
             | Reply::ConflictResolved(_)) => self.grid_reply(reply),
             reply @ Reply::Calendars { .. } => self.calendars_read(reply),
+            Reply::WorkHours(answer) => self.work_hours_read(answer),
+            Reply::Invitees { stamp, answer } => self.invitees_read(stamp, answer),
             Reply::ComposeSubject {
                 composition,
                 subject,

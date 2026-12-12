@@ -197,17 +197,11 @@ impl EventEditor {
         card.append(&keys);
 
         notes.set_accepts_tab(false);
-        let order: Vec<gtk::Widget> = [
-            EditorField::Title,
-            EditorField::Starts,
-            EditorField::Ends,
-            EditorField::Location,
-            EditorField::People,
-        ]
-        .iter()
-        .filter_map(|field| entries.get(field).map(|entry| entry.clone().upcast()))
-        .chain(std::iter::once(notes.clone().upcast()))
-        .collect();
+        let order: Vec<gtk::Widget> = EditorField::ALL
+            .iter()
+            .filter_map(|field| entries.get(field).map(|entry| entry.clone().upcast()))
+            .chain(std::iter::once(notes.clone().upcast()))
+            .collect();
         let offering = Rc::new(std::cell::Cell::new(false));
         let (stepping, stepper) = (Rc::clone(&offering), feed.clone());
         let tab_for_keys_gtk_window_bindings_miss = gtk::EventControllerKey::new();
@@ -358,6 +352,7 @@ impl EventEditor {
         if let Some(switch) = &view.guests {
             self.guests_said.set_text(&switch.said);
             self.guests.set_active(switch.on);
+            self.guests.set_sensitive(!switch.fixed);
         }
         self.offering.set(!view.suggestions.is_empty());
         self.free.set_visible(!view.suggestions.is_empty());

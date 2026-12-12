@@ -56,6 +56,41 @@ pub async fn set_calendar_shown(
     calendars.list().await.map_err(failed)
 }
 
+const WORK_HOURS_KEY: &str = "calendar.work_hours";
+const USUAL_WORK_HOURS: (i8, i8) = (9, 18);
+
+fn hours_of(stored: &str) -> Option<(i8, i8)> {
+    let (from, to) = stored.split_once(' ')?;
+    let (from, to) = (from.parse().ok()?, to.parse().ok()?);
+    (0 <= from && from < to && to <= 24).then_some((from, to))
+}
+
+/// 9 to 18 until the person says otherwise, and whenever what is stored does not read.
+pub async fn work_hours(database: &Store) -> Result<(i8, i8), StoreError> {
+    let connection = database.read().await.map_err(failed)?;
+    let stored = postio_storage::repository::SettingsRepository::new(&connection)
+        .get(WORK_HOURS_KEY)
+        .await
+        .map_err(failed)?;
+    Ok(stored
+        .as_deref()
+        .and_then(hours_of)
+        .unwrap_or(USUAL_WORK_HOURS))
+}
+
+pub async fn set_work_hours(database: &Store, hours: (i8, i8)) -> Result<(i8, i8), StoreError> {
+    let stored = format!("{} {}", hours.0, hours.1);
+    if hours_of(&stored).is_none() {
+        return work_hours(database).await;
+    }
+    let connection = database.connect().await.map_err(failed)?;
+    postio_storage::repository::SettingsRepository::new(&connection)
+        .set(WORK_HOURS_KEY, &stored)
+        .await
+        .map_err(failed)?;
+    Ok(hours)
+}
+
 pub async fn set_calendar_default(
     database: &Store,
     calendar: postio_model::ids::CalendarId,
@@ -221,6 +256,18 @@ pub async fn search_events(
 
 const RELATED_AT_MOST: u32 = 4;
 
+pub(crate) fn minutes_before(event: &postio_calendar::Event) -> Vec<i64> {
+    event
+        .alarms
+        .iter()
+        .filter(|alarm| alarm.action != postio_calendar::AlarmAction::Email)
+        .filter_map(|alarm| match alarm.trigger {
+            postio_calendar::Trigger::SecondsBeforeStart(seconds) => Some(seconds / 60),
+            _ => None,
+        })
+        .collect()
+}
+
 pub async fn event_detail(
     database: &Store,
     cursor: AgendaCursor,
@@ -258,15 +305,7 @@ pub async fn event_detail(
             .collect(),
         zone: event.zone.clone(),
         repeat: master.and_then(|master| master.repeat.clone()),
-        minutes_before: event
-            .alarms
-            .iter()
-            .filter(|alarm| alarm.action != postio_calendar::AlarmAction::Email)
-            .filter_map(|alarm| match alarm.trigger {
-                postio_calendar::Trigger::SecondsBeforeStart(seconds) => Some(seconds / 60),
-                _ => None,
-            })
-            .collect(),
+        minutes_before: minutes_before(event),
         writable: held.writable,
         call: event.call(),
         related: calendars

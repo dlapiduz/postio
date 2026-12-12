@@ -22,6 +22,8 @@ struct CalendarModelTests {
         func focusCalendarWidth(_ width: Double) { widths.append(width) }
         func focusCalendarPick(_ id: String) { picks.append(id) }
         func focusCalendarPickDay(_ day: Int32) { days.append(day) }
+        var quickAddAt: [(day: Int32, minute: UInt16)] = []
+        func focusQuickAddAt(_ day: Int32, _ minute: UInt16) { quickAddAt.append((day, minute)) }
         func focusQuickAddTyped(_ text: String) { quickAddTyped.append(text) }
         func focusQuickAddNextCalendar() { quickAddNextCalendarCount += 1 }
         func focusEventEditorTyped(_ field: EditorFieldFfi, _ text: String) {
@@ -30,6 +32,12 @@ struct CalendarModelTests {
         func focusEventEditorScope(_ scope: EditScopeFfi) { editorScopes.append(scope) }
         func focusEventEditorTellGuests(_ on: Bool) { editorGuests.append(on) }
         func focusEventEditorNextOffer() { editorNextOfferCount += 1 }
+        var mailOpened: [Int64] = []
+        func focusCalendarOpenMail(_ message: Int64) { mailOpened.append(message) }
+        var conflictPicks: [(row: UInt32, side: ConflictSideFfi)] = []
+        var shownSet: [(calendar: Int64, shown: Bool)] = []
+        func focusConflictPick(_ row: UInt32, _ side: ConflictSideFfi) { conflictPicks.append((row, side)) }
+        func focusCalendarSetShown(_ calendar: Int64, _ shown: Bool) { shownSet.append((calendar, shown)) }
         func focusSections() -> [SectionTabFfi] {
             asked += 1
             return [
@@ -75,6 +83,64 @@ struct CalendarModelTests {
             month: nil, dayPopover: nil,
             footer: [FocusHintFfi(key: "h/l", label: "day"), FocusHintFfi(key: "1–4", label: "view")],
             summary: "This week: 2h 45m meetings", empty: nil, loaded: true)
+    }
+
+    nonisolated static func conflict() -> ConflictTableFfi {
+        ConflictTableFfi(
+            title: "Lunch with Ana changed in two places", line: "Pick a side for each field that differs.",
+            mineHeading: "On this computer", theirsHeading: "Work",
+            rows: [
+                ConflictRowFfi(
+                    label: "Time", mine: "12:30", theirs: "13:00", differs: true, chosen: .mine, here: true)
+            ],
+            foot: "", buttons: [FocusHintFfi(key: "Return", label: "save the mix", command: "save_mix")],
+            keys: [])
+    }
+
+    @Test func thePointerOpensADayAnEventsMenuAndASlot() {
+        let engine = Engine()
+        let model = CalendarModel(engine: engine)
+        #expect(model.apply(.focusCalendar(screen: Self.screen())))
+
+        model.open(day: 20730)
+        #expect(engine.days == [20730] && engine.invoked == ["open_message"], "a click on a day is Return on it")
+        model.run("duplicate_event", on: "7@1")
+        #expect(engine.picks == ["7@1"] && engine.invoked.last == "duplicate_event")
+
+        model.quickAdd(day: 20724, y: 62 * 14.75)
+        #expect(engine.quickAddAt.map(\.day) == [20724])
+        #expect(engine.quickAddAt.map(\.minute) == [14 * 60 + 30], "14:45 falls in the half hour from 14:30")
+    }
+
+    @Test func aClickInTheConflictOrThePopoverGoesDownOnlyWhileItIsShown() {
+        let engine = Engine()
+        let model = CalendarModel(engine: engine)
+        var screen = Self.screen()
+        #expect(model.apply(.focusCalendar(screen: screen)))
+        #expect(model.keyContext == .calendar)
+        model.conflictPick(0, .theirs)
+        model.setShown(3, false)
+        #expect(engine.conflictPicks.isEmpty && engine.shownSet.isEmpty, "nothing is shown to click")
+
+        screen.popover = CalendarsPopoverFfi(
+            title: "Calendars 1 of 1",
+            groups: [
+                CalendarsGroupFfi(
+                    heading: "On this computer",
+                    rows: [CalendarsRowFfi(id: 3, key: "1", name: "On this computer", colour: "", shown: true, note: "")])
+            ],
+            keys: [])
+        #expect(model.apply(.focusCalendar(screen: screen)))
+        #expect(model.keyContext == .calendarsPopover, "the digits are the popover's while it is open")
+        model.setShown(3, false)
+        #expect(engine.shownSet.map(\.calendar) == [3] && engine.shownSet.map(\.shown) == [false])
+
+        screen.popover = nil
+        screen.conflict = Self.conflict()
+        #expect(model.apply(.focusCalendar(screen: screen)))
+        #expect(model.keyContext == .calendarConflict, "h, l, 1 and 2 are the conflict's")
+        model.conflictPick(0, .theirs)
+        #expect(engine.conflictPicks.map(\.row) == [0] && engine.conflictPicks.map(\.side) == [.theirs])
     }
 
     @Test func theScreenOpensRedrawsAndClosesOnTheControllersWord() {
@@ -190,6 +256,29 @@ struct CalendarModelTests {
             heading: heading, fields: [EditorFieldValueFfi(field: .title, text: "Standup")],
             when: "Today, 10:00", whenIsError: false, scope: scope, scopes: [], guests: guests,
             error: nil, keys: [], suggestions: suggestions)
+    }
+
+    @Test func whileTheEditorAsksWhichOnesTheKeysAreThePickers() {
+        let model = CalendarModel(engine: Engine())
+        let choice = { (scope: EditScopeFfi, key: String?) in
+            ScopeChoiceFfi(
+                scope: scope, sentence: "Only Tuesday 29 September changes.",
+                key: key.map { FocusHintFfi(key: $0, label: "Only this one", command: "scope_this") })
+        }
+        let editing = EventEditorFfi(
+            heading: "Edit event", fields: [EditorFieldValueFfi(field: .title, text: "Standup")],
+            when: "Today, 10:00", whenIsError: false, scope: .this, scopes: [choice(.this, nil)],
+            guests: nil, error: nil, keys: [], suggestions: [])
+        _ = model.apply(.focusCalendarSheets(editor: editing, quickAdd: nil))
+        #expect(model.keyContext == .calendar, "a card with fields takes the typing itself")
+
+        let asking = EventEditorFfi(
+            heading: "Change a repeating event", fields: [], when: "Today, 10:00",
+            whenIsError: false, scope: .this, scopes: [choice(.this, "1")], guests: nil,
+            error: nil, keys: [], suggestions: [])
+        _ = model.apply(.focusCalendarSheets(editor: asking, quickAdd: nil))
+        #expect(asking.asksWhichOnes)
+        #expect(model.keyContext == .eventScope)
     }
 
     @Test func theEditorArrivesWithTheSheetsEventAndClearsOnAnEmptyOne() {

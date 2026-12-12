@@ -339,6 +339,10 @@ impl FocusController {
 
     fn open_conflict(&mut self) -> Option<Vec<Step>> {
         let grid = self.grids.state.as_ref()?;
+        // Month's cursor is a day; the event ringed in the view before it is not under it.
+        if grid.view == GridView::Month {
+            return None;
+        }
         let key = grid.cursor.as_deref()?;
         let entry = grid
             .found
@@ -402,7 +406,7 @@ impl FocusController {
         })
     }
 
-    fn grid_shown(&self) -> bool {
+    pub(crate) fn grid_shown(&self) -> bool {
         self.policy.caps.calendar_grids && self.calendar.is_some() && self.grids.state.is_some()
     }
 
@@ -513,6 +517,26 @@ impl FocusController {
         grid.anchor = screen::from_day_number(day);
         grid.day_popover = false;
         self.grid_moved()
+    }
+
+    /// Only a row the panel shows: the mail the ringed event came by, or one of its related.
+    pub(crate) fn grid_open_mail(&mut self, message: postio_model::ids::MessageId) -> Vec<Step> {
+        let shown = self.grid_shown()
+            && self
+                .grids
+                .state
+                .as_ref()
+                .and_then(Grid::detail_of_ring)
+                .is_some_and(|detail| {
+                    detail.invitation == Some(message)
+                        || detail.related.iter().any(|mail| mail.message == message)
+                });
+        if !shown {
+            return Vec::new();
+        }
+        let mut steps = self.close_calendar();
+        steps.push(Step::Ask(Request::FindMessage(message)));
+        steps
     }
 
     fn grid_moved(&mut self) -> Vec<Step> {
@@ -1099,6 +1123,7 @@ impl FocusController {
             postio_ui::calendar::popover::popover(
                 &calendars.list,
                 &calendars.addresses,
+                calendars.hours(),
                 self.bar.keymap(),
             )
         });
@@ -1169,7 +1194,10 @@ impl FocusController {
         };
         let (read_from, read_to) = (first_instant_of(first_day), first_instant_of(past_the_end));
         let length = entry.end.duration_since(entry.start);
-        let marks = postio_ui::calendar::quick_add::Marks::of(&self.grids.calendars.list);
+        let marks = postio_ui::calendar::quick_add::Marks::of(
+            &self.grids.calendars.list,
+            self.grids.calendars.hours(),
+        );
         let slots = postio_ui::calendar::slots::free_slots(
             &busy,
             length,

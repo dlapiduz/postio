@@ -48,6 +48,8 @@ impl Inner {
             | Req::CalendarSync
             | Req::SnoozeReminder { .. }
             | Req::SyncCalendarsNow
+            | Req::WorkHours
+            | Req::SetWorkHours { .. }
             | Req::SetCalendarDefault { .. }
             | Req::OccurrencesIn { .. }
             | Req::EventConflict(..)

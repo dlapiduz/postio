@@ -166,6 +166,7 @@ pub struct CalendarsHooks {
     pub shown: Rc<dyn Fn(CalendarId, bool)>,
     pub default_for: Rc<dyn Fn(CalendarId, Option<CalendarDefault>)>,
     pub reminder: Rc<dyn Fn(CalendarId, Option<u32>)>,
+    pub work_hours: Rc<dyn Fn(String)>,
 }
 
 /// A free function: `Section` is `postio_ui`'s, and a GTK icon name is not for the shared crate
@@ -1957,6 +1958,35 @@ impl SettingsPanel {
                 line.append(&switch);
                 group.control(&line);
             }
+        }
+        {
+            let row = &view.work_hours;
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, space::S3);
+            line.add_css_class("postio-settings-switch-row");
+            let label = gtk::Label::new(Some(&row.label));
+            label.set_hexpand(true);
+            label.set_xalign(0.0);
+            let entry = gtk::Entry::new();
+            entry.set_text(&row.text);
+            entry.set_placeholder_text(Some(&row.placeholder));
+            entry.set_width_chars(8);
+            entry.set_valign(gtk::Align::Center);
+            entry.update_relation(&[gtk::accessible::Relation::LabelledBy(&[label.upcast_ref()])]);
+            if let Some(set) = hooks.as_ref().map(|hooks| Rc::clone(&hooks.work_hours)) {
+                entry.connect_activate(move |entry| set(entry.text().to_string()));
+            }
+            line.append(&label);
+            line.append(&entry);
+            group.control(&line);
+            let said = gtk::Label::new(Some(row.error.as_deref().unwrap_or(&row.note)));
+            said.add_css_class(if row.error.is_some() {
+                "error"
+            } else {
+                "dim-label"
+            });
+            said.set_xalign(0.0);
+            said.set_wrap(true);
+            group.note(&said);
         }
         for said in [
             view.footer.as_str(),
