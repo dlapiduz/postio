@@ -127,8 +127,8 @@ pub(crate) async fn copy(
     )
 }
 
-/// SEARCH matches a copy flagged `\Deleted` and not yet expunged, which proves nothing: the next
-/// EXPUNGE takes it, perhaps the only copy once the other side gave its own up.
+// SEARCH matches a copy flagged `\Deleted` and not yet expunged, which proves nothing: the next
+// EXPUNGE takes it, perhaps the only copy once the other side gave its own up.
 async fn confirm_found(
     backend: &dyn MailBackend,
     sagas: &CrossAccountMoveRepository<'_>,
