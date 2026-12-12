@@ -418,11 +418,13 @@ impl GridSurface {
         self.panel
             .set_visible(screen.panel_width > 0.0 && screen.drawn != GridView::Month);
         self.panel.set_size_request(screen.panel_width as i32, -1);
+        let feed = self.feed.clone();
         super::detail::fill_panel(
             &self.panel_head,
             &self.panel_body,
             screen.detail.as_ref(),
             &self.act,
+            &move |message| feed.input(Input::CalendarOpenMail(message)),
         );
         super::detail::fill_banner(&self.panel_banner, screen.detail.as_ref());
         self.screen.replace(Some(screen.clone()));

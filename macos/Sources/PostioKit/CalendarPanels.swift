@@ -96,6 +96,7 @@ struct CalendarRelatedRow: View {
 struct CalendarDetailPanel: View {
     let detail: CalendarDetailFfi
     let run: (String) -> Void
+    let openMail: (Int64) -> Void
 
     var body: some View {
         if detail.title.isEmpty, let empty = detail.empty {
@@ -187,7 +188,11 @@ struct CalendarDetailPanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 if let heading = detail.relatedHeading { CalendarSectionHeading(heading) }
                 ForEach(Array(detail.related.enumerated()), id: \.offset) { _, row in
-                    CalendarRelatedRow(row: row)
+                    Button { openMail(row.message) } label: {
+                        CalendarRelatedRow(row: row).frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }

@@ -223,6 +223,8 @@ public final class PostioSession {
 
     public func focusSearchPerson(_ position: UInt64) -> PersonRowFfi? { inner.focusSearchPerson(position: position) }
 
+    public func focusSearchEvent(_ position: UInt64) -> EventRowFfi? { inner.focusSearchEvent(position: position) }
+
     /// The copy handed to Quick Look or the save panel can go once it is gone.
     public func focusSearchFileDone() { inner.focusSearchFileDone() }
 
@@ -306,6 +308,8 @@ public final class PostioSession {
     public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
 
     public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
+
+    public func focusCalendarOpenMail(_ message: Int64) { inner.focusCalendarOpenMail(message: message) }
 
     public func focusConflictPick(_ row: UInt32, _ side: ConflictSideFfi) {
         inner.focusConflictPick(row: row, side: side)

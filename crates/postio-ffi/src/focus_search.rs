@@ -383,6 +383,19 @@ ffi_enum! {
 }
 
 ffi_record! {
+    /// A row of the Events tab: an event the words found, opened in Calendar on its day.
+    pub struct EventRowFfi from postio_focus::EventRow {
+        pub when: String,
+        pub title: String,
+        pub location: String,
+        pub calendar_name: String,
+        pub colour: Option<String>,
+        pub focused: bool,
+        pub accessible: String,
+    }
+}
+
+ffi_record! {
     pub struct PersonRowFfi from postio_focus::PersonRow {
         /// Their address: what ↩ searches `from:`.
         pub address: String,
@@ -794,6 +807,11 @@ impl Session {
     /// The People tab's row at `position`, or `None` past the last. Synchronous.
     pub fn focus_search_person(&self, position: u64) -> Option<PersonRowFfi> {
         self.focus_driver().result_person(position).map(Into::into)
+    }
+
+    /// The Events tab's row at `position`, or `None` past the last. Synchronous.
+    pub fn focus_search_event(&self, position: u64) -> Option<EventRowFfi> {
+        self.focus_driver().result_event(position).map(Into::into)
     }
 
     /// The system's Quick Look on a file, or its save panel, is gone (closed, saved or cancelled):
