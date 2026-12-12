@@ -46,7 +46,9 @@ impl Session {
 #[uniffi::export]
 impl Session {
     /// `reply` files Ana's reply in the Harbor thread, then announces `NewMail` and
-    /// `ThreadChanged`; `false` for any other word, and always without demos.
+    /// `ThreadChanged`; `code` delivers a sign-in code mail's headers the same way, and `code-body`
+    /// lands its body and announces `BodyLoaded`. `false` for any other word, and always without
+    /// demos.
     pub fn demo_arrive(&self, what: String) -> bool {
         arrive(self, &what)
     }
@@ -55,7 +57,7 @@ impl Session {
 #[cfg(feature = "demo")]
 fn arrive(session: &Session, what: &str) -> bool {
     use postio_core::Event;
-    if what != "reply" {
+    if !matches!(what, "reply" | "code" | "code-body") {
         return false;
     }
     let Some(account) = crate::session::blocking(session.accounts())
@@ -67,9 +69,25 @@ fn arrive(session: &Session, what: &str) -> bool {
     let Some((database, _)) = session.store_and_blobs() else {
         return false;
     };
-    let Ok(arrival) =
+    if what == "code-body" {
+        let Ok(Some(message)) =
+            crate::session::blocking(postio_demo::land_code_body(&database, account))
+        else {
+            return false;
+        };
+        session.emit_for_test(Event::BodyLoaded {
+            account,
+            message,
+            sections: postio_model::fetch::Sections::Text,
+        });
+        return true;
+    }
+    let delivered = if what == "code" {
+        crate::session::blocking(postio_demo::deliver_code(&database, account))
+    } else {
         crate::session::blocking(postio_demo::deliver_harbor_reply(&database, account))
-    else {
+    };
+    let Ok(arrival) = delivered else {
         return false;
     };
     session.emit_for_test(Event::NewMail {

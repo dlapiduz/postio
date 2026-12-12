@@ -22,14 +22,20 @@ async fn a_validation_code_is_written_once_with_its_check_time_and_read_in_the_l
     let id = messages.create(&mut message).await.expect("create");
     let checked_at = jiff::Timestamp::new(1_770_000_100, 0).unwrap();
 
-    messages
-        .set_validation_code(id, Some("483920"), checked_at)
-        .await
-        .expect("code");
-    messages
-        .set_validation_code(id, Some("483920"), checked_at + Duration::from_secs(1))
-        .await
-        .expect("same code again");
+    assert!(
+        messages
+            .set_validation_code(id, Some("483920"), checked_at)
+            .await
+            .expect("code"),
+        "a new code changes what the row shows"
+    );
+    assert!(
+        !messages
+            .set_validation_code(id, Some("483920"), checked_at + Duration::from_secs(1))
+            .await
+            .expect("same code again"),
+        "the same code again changes nothing the row shows"
+    );
 
     let row = messages
         .page(&ListQuery::mailbox(inbox))
@@ -60,10 +66,13 @@ async fn a_body_with_no_code_is_recorded_as_checked() {
     let id = messages.create(&mut message).await.expect("create");
     let checked_at = jiff::Timestamp::new(1_770_000_100, 0).unwrap();
 
-    messages
-        .set_validation_code(id, None, checked_at)
-        .await
-        .expect("checked");
+    assert!(
+        !messages
+            .set_validation_code(id, None, checked_at)
+            .await
+            .expect("checked"),
+        "a check that finds no code changes nothing the row shows"
+    );
 
     let row = messages
         .page(&ListQuery::mailbox(inbox))

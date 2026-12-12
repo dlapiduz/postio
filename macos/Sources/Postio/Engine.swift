@@ -1810,8 +1810,8 @@ final class Engine {
             model.switchedToRich(html: session.richHtmlOf(model.plainText))
             return true
         }
-        if word.lowercased() == "@reply" {
-            _ = session?.demoArrive(what: "reply")
+        if ["@reply", "@code", "@code-body"].contains(word.lowercased()) {
+            _ = session?.demoArrive(what: String(word.lowercased().dropFirst()))
             return true
         }
         guard let kind = kinds[word.lowercased()] else { return false }

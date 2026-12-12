@@ -613,6 +613,97 @@ pub async fn deliver_harbor_reply(store: &Store, account: AccountId) -> Result<A
     })
 }
 
+/// A sign-in code mail as a sync first stores it: headers only, so its row is drawn with no code.
+/// [`land_code_body`] is the body fetch that follows.
+pub async fn deliver_code(store: &Store, account: AccountId) -> Result<Arrival, String> {
+    let text = |error: postio_storage::Error| error.to_string();
+    let connection = store.connect().await.map_err(|error| error.to_string())?;
+    let messages = MessageRepository::new(&connection);
+    let mailboxes = postio_storage::repository::MailboxRepository::new(&connection);
+    let inbox = mailboxes
+        .by_role(account, postio_model::MailboxRole::Inbox)
+        .await
+        .map_err(text)?
+        .ok_or("the account has no inbox")?
+        .id;
+    let mut sent = 0;
+    let id = |sent| RfcMessageId::new(format!("<code{sent}@northgate.example>"));
+    while !messages
+        .ids_by_rfc_message_id(account, &id(sent))
+        .await
+        .map_err(text)?
+        .is_empty()
+    {
+        sent += 1;
+    }
+    let at = today() + jiff::SignedDuration::from_mins(10 + sent);
+    let mut message = Message::new(account, inbox, at);
+    message.date = Some(at);
+    message.from = vec![EmailAddress::new(
+        Some("Northgate Security"),
+        "no-reply@northgate.example",
+    )];
+    message.to = vec![Who::Person(YOU).address()];
+    message.subject = Some("Your sign-in verification code".to_owned());
+    message.rfc_message_id = Some(id(sent));
+    messages.create(&mut message).await.map_err(text)?;
+    let threaded = ThreadingRepository::new(&connection, account)
+        .thread(&message)
+        .await
+        .map_err(text)?;
+    mailboxes.recount(inbox).await.map_err(text)?;
+    Ok(Arrival {
+        mailbox: inbox,
+        thread: threaded.thread_id,
+        message: message.id,
+    })
+}
+
+/// The newest code mail's body lands, not yet read for its code: Focus's body stage finds it once
+/// it hears `BodyLoaded`. `None` when every code mail already has its body.
+pub async fn land_code_body(
+    store: &Store,
+    account: AccountId,
+) -> Result<Option<MessageId>, String> {
+    let text = |error: postio_storage::Error| error.to_string();
+    let connection = store.connect().await.map_err(|error| error.to_string())?;
+    let messages = MessageRepository::new(&connection);
+    let mut waiting = None;
+    for sent in 0.. {
+        let id = RfcMessageId::new(format!("<code{sent}@northgate.example>"));
+        let Some(&found) = messages
+            .ids_by_rfc_message_id(account, &id)
+            .await
+            .map_err(text)?
+            .first()
+        else {
+            break;
+        };
+        let body = messages.body(found).await.map_err(text)?;
+        if body.and_then(|body| body.text).is_none() {
+            waiting = Some(found);
+        }
+    }
+    let Some(message) = waiting else {
+        return Ok(None);
+    };
+    messages
+        .set_body(
+            message,
+            &StoredBody {
+                text: Some("Use verification code 483920 to finish signing in.\n".to_owned()),
+                html: None,
+                headers: None,
+                headers_truncated: false,
+                encoding_problems: false,
+            },
+            postio_model::BodyState::Full,
+        )
+        .await
+        .map_err(text)?;
+    Ok(Some(message))
+}
+
 /// A pure function of the seed, so the row and the blob agree.
 fn raw_source(thread: &Thread, index: usize) -> Vec<u8> {
     let turn = &thread.turns[index];

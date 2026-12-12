@@ -599,6 +599,19 @@ pub(super) async fn settle_body(
             reason: error.to_string(),
         }
     });
+    // The row was drawn before its body came; nothing else makes a list read the code.
+    if matches!(
+        outcome,
+        Outcome::Stored {
+            code_changed: true,
+            ..
+        }
+    ) {
+        parts.events.emit(Event::MessagesChanged {
+            account: parts.account,
+            messages: vec![message],
+        });
+    }
     // Named by section, so a wait for one part hears its own (#1996, #1690).
     if matches!(outcome, Outcome::Stored { .. }) {
         parts.events.emit(Event::BodyLoaded {

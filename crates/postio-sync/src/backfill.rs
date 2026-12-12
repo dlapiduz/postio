@@ -345,6 +345,8 @@ const RETRY_CAP: std::time::Duration = std::time::Duration::from_secs(300);
 pub enum Outcome {
     Stored {
         bytes: u64,
+        /// A list showing the row holds the old code (or none) and must read it again.
+        code_changed: bool,
     },
     /// Settled, not failed: the message or its mailbox (`UIDVALIDITY` reset) is gone.
     Gone,
@@ -356,6 +358,16 @@ pub enum Outcome {
     Interrupted {
         reason: String,
     },
+}
+
+impl Outcome {
+    /// Stored, with no change to the message's one-time code.
+    pub fn stored(bytes: u64) -> Self {
+        Self::Stored {
+            bytes,
+            code_changed: false,
+        }
+    }
 }
 
 /// Every message ever queued is in exactly one count.
@@ -728,7 +740,7 @@ impl Backfill {
         }
         self.progress.in_flight = self.progress.in_flight.saturating_sub(1);
         match outcome {
-            Outcome::Stored { bytes } => {
+            Outcome::Stored { bytes, .. } => {
                 self.interrupted.remove(&message);
                 self.progress.stored += 1;
                 self.progress.bytes += bytes;
@@ -1235,7 +1247,7 @@ async fn fetch_body_unmarked(
                 && inline_cap.is_some_and(|cap| part.size <= cap)
         })
     {
-        return Ok(Outcome::Stored { bytes: 0 });
+        return Ok(Outcome::stored(0));
     }
 
     match &request.want {
@@ -1248,7 +1260,7 @@ async fn fetch_body_unmarked(
                 part.blob_id.is_none() && part.part_id.as_ref().is_some_and(|id| parts.contains(id))
             });
             if !missing {
-                return Ok(Outcome::Stored { bytes: 0 });
+                return Ok(Outcome::stored(0));
             }
         }
         Want::Payloads(parts) => {
@@ -1288,7 +1300,7 @@ async fn fetch_body_unmarked(
                 .await;
             messages.set_headers(request.message, Some(&block)).await?;
             index_the_header_block(connection, request.message, Some(&block)).await;
-            return Ok(Outcome::Stored { bytes });
+            return Ok(Outcome::stored(bytes));
         }
         Want::Text | Want::Whole => {}
     }
@@ -1383,7 +1395,7 @@ async fn fetch_body_unmarked(
     messages
         .set_body(request.message, &stored, BodyState::Full)
         .await?;
-    messages
+    let code_changed = messages
         .set_validation_code(request.message, validation_code.as_deref(), checked_at)
         .await?;
 
@@ -1391,7 +1403,10 @@ async fn fetch_body_unmarked(
     // `spawn_body_indexer` drains it in batches.
     // Indexing per body put a segment merge on the sync lane (#327).
     index_the_header_block(connection, request.message, block.as_ref()).await;
-    Ok(Outcome::Stored { bytes })
+    Ok(Outcome::Stored {
+        bytes,
+        code_changed,
+    })
 }
 
 /// Indexes a stored header block into `message_headers`, after the commit point and never fatally.
@@ -1567,12 +1582,15 @@ async fn fetch_text_parts(
     let state = state_for(&message.attachments);
 
     messages.set_body(request.message, &stored, state).await?;
-    messages
+    let code_changed = messages
         .set_validation_code(request.message, validation_code.as_deref(), checked_at)
         .await?;
 
     index_the_header_block(connection, request.message, block.as_ref()).await;
-    Ok(Outcome::Stored { bytes })
+    Ok(Outcome::Stored {
+        bytes,
+        code_changed,
+    })
 }
 
 /// Fetches one named MIME section and stores its decoded bytes (shared by both axes, #751).
@@ -1719,7 +1737,7 @@ async fn fetch_payloads(
         }
     }
 
-    Ok(Outcome::Stored { bytes })
+    Ok(Outcome::stored(bytes))
 }
 
 /// Sections that ride down the text axis: inline parts of at most `cap` bytes (declared
@@ -1886,7 +1904,7 @@ mod tests {
     fn reporting_an_outcome_for_something_never_claimed_changes_nothing() {
         let mut backfill = Backfill::new(BackfillPolicy::default());
 
-        backfill.finished(MessageId::new(404), Outcome::Stored { bytes: 10 });
+        backfill.finished(MessageId::new(404), Outcome::stored(10));
 
         assert_eq!(backfill.progress(), BackfillProgress::default());
     }
@@ -2117,7 +2135,7 @@ mod tests {
             backfill.next_body().is_none(),
             "the attachments wait for the words"
         );
-        backfill.finished(text.request.message, Outcome::Stored { bytes: 10 });
+        backfill.finished(text.request.message, Outcome::stored(10));
 
         let attachments = backfill.next_body().expect("then the attachments");
         assert_eq!(attachments.priority, Priority::Fresh);
@@ -2270,7 +2288,7 @@ mod tests {
         let claim = backfill
             .next_interactive_body()
             .expect("asked again by hand");
-        backfill.finished_at(claim.request.message, Outcome::Stored { bytes: 1 }, start);
+        backfill.finished_at(claim.request.message, Outcome::stored(1), start);
         assert!(backfill.interrupted.is_empty());
     }
 }
