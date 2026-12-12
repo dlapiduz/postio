@@ -64,7 +64,7 @@ CREATE INDEX idx_messages_validation_unchecked
     },
     Migration {
         from: stamp(0xa283_1532),
-        to: FINGERPRINT,
+        to: stamp(0xf50c_3166),
         statements: r#"
 ALTER TABLE orders ADD COLUMN latest_message_id INTEGER;
 ALTER TABLE orders ADD COLUMN latest_status TEXT;
@@ -113,6 +113,13 @@ CREATE TABLE today_coming (
     detail     TEXT,
     PRIMARY KEY (message_id, model)
 );
+"#,
+    },
+    Migration {
+        from: stamp(0xf50c_3166),
+        to: FINGERPRINT,
+        statements: r#"
+ALTER TABLE events ADD COLUMN private_note TEXT;
 "#,
     },
 ];

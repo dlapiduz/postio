@@ -305,7 +305,7 @@ impl EventEditor {
             }
         }
         self.notes.set_visible(shown(EditorField::Notes));
-        self.when.set_visible(shown(EditorField::Starts));
+        self.when.set_visible(!view.fields.is_empty());
         for (field, text) in &view.fields {
             if *field == EditorField::Notes {
                 let buffer = self.notes.buffer();

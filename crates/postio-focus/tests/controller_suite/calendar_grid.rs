@@ -545,6 +545,7 @@ fn detail_as(role: postio_model::calendar::EventRole) -> postio_model::calendar:
         invitation: None,
         related: Vec::new(),
         call: None,
+        private_note: None,
     }
 }
 
@@ -905,7 +906,9 @@ fn escape_in_the_picker_puts_the_change_back_to_be_typed_again() {
 }
 
 #[test]
-fn a_guest_s_mod_e_shows_the_banner_not_the_editor() {
+fn a_guest_s_mod_e_opens_their_own_note_and_reminders_beside_the_banner() {
+    use postio_model::calendar::Change;
+    use postio_ui::calendar::editor::EditorField;
     let mut focus = gtk();
     let asked = focus.handle_on(Input::Command(CommandId::EditEvent), &NoRows);
     let effects = read_as(
@@ -915,10 +918,19 @@ fn a_guest_s_mod_e_shows_the_banner_not_the_editor() {
             organiser: postio_model::EmailAddress::new(Some("Lena Park"), "lena@example.org"),
         },
     );
+    let card = editor_of(&effects).expect("a guest edits what is theirs");
+    assert_eq!(card.heading, "Private note");
     assert_eq!(
-        editor_shown(&effects),
-        Some(false),
-        "a guest cannot change the time"
+        card.fields
+            .iter()
+            .map(|(field, _)| *field)
+            .collect::<Vec<_>>(),
+        [EditorField::Remind, EditorField::Notes],
+        "the time, the place and the guests are the organiser's"
+    );
+    assert_eq!(
+        card.when.as_deref(),
+        Ok("Only you see this. It is kept in Postio and never sent.")
     );
     let open = shown(&effects)
         .into_iter()
@@ -935,6 +947,43 @@ fn a_guest_s_mod_e_shows_the_banner_not_the_editor() {
         "{:?}",
         open.banner
     );
+
+    let typed = |focus: &mut FocusController, field, text: &str| {
+        focus.handle_on(
+            Input::EventEditorTyped {
+                field,
+                text: text.to_owned(),
+            },
+            &NoRows,
+        )
+    };
+    typed(&mut focus, EditorField::Remind, "soon");
+    let refused = focus.handle_on(Input::Command(CommandId::SaveEvent), &NoRows);
+    assert!(posted(&refused).is_empty(), "{refused:?}");
+    assert_eq!(
+        editor_of(&refused).and_then(|card| card.error).as_deref(),
+        Some("Postio cannot read \u{201c}soon\u{201d} as a reminder")
+    );
+
+    typed(&mut focus, EditorField::Remind, "30m");
+    typed(&mut focus, EditorField::Notes, "Ask about the rate limits");
+    let saved = focus.handle_on(Input::Command(CommandId::SaveEvent), &NoRows);
+    let [
+        postio_core::Command::NoteEvent {
+            event,
+            note,
+            reminders,
+        },
+    ] = &posted(&saved)[..]
+    else {
+        panic!("one note: {:?}", posted(&saved));
+    };
+    assert_eq!(event.occurrence.event, EventId::new(2));
+    assert_eq!(
+        (note.as_str(), reminders),
+        ("Ask about the rate limits", &Change::To(vec![30]))
+    );
+    assert_eq!(editor_shown(&saved), Some(false));
 }
 
 #[test]
@@ -1355,6 +1404,7 @@ fn capital_e_writes_to_the_ringed_event_s_people_once_each() {
         invitation: None,
         related: Vec::new(),
         call: None,
+        private_note: None,
     };
     let written = focus.handle_on(
         Input::Reply(
@@ -1865,6 +1915,7 @@ fn detail_of(
         invitation: invitation.map(postio_model::ids::MessageId::new),
         related: Vec::new(),
         call: None,
+        private_note: None,
     }
 }
 

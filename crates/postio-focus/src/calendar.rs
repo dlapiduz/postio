@@ -371,6 +371,10 @@ impl FocusController {
                     steps.extend(self.draw_calendar());
                     steps
                 }
+                (Some(detail), _) if matches!(detail.role, EventRole::Guest { .. }) => {
+                    calendar.editor = Some(crate::event_editor::Editor::noting(detail));
+                    self.draw_calendar()
+                }
                 (Some(_), _) | (None, None) => Vec::new(),
                 (None, Some(entry)) => {
                     calendar.when_open = Some(WhenOpen::Edit);
@@ -641,6 +645,10 @@ impl FocusController {
                     let edits = when_open == Some(WhenOpen::Edit) && editable(&detail);
                     if edits {
                         calendar.editor = Some(crate::event_editor::Editor::of(&detail));
+                    } else if when_open == Some(WhenOpen::Edit)
+                        && matches!(detail.role, EventRole::Guest { .. })
+                    {
+                        calendar.editor = Some(crate::event_editor::Editor::noting(&detail));
                     }
                     calendar.open = Some(*detail);
                     if edits {

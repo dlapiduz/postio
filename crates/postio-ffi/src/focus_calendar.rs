@@ -225,6 +225,14 @@ ffi_record! {
 }
 
 ffi_record! {
+    pub struct CalendarPrivateNoteFfi from detail::PrivateNote {
+        pub heading: String,
+        pub text: String,
+        pub said: String,
+    }
+}
+
+ffi_record! {
     /// Day's panel for the event under the cursor (screens 02 and 10).
     pub struct CalendarDetailFfi from detail::DetailPanel {
         pub event: String,
@@ -242,6 +250,8 @@ ffi_record! {
         pub related: Vec<CalendarRelatedFfi> => vec,
         pub empty: Option<String>,
         pub banner: Option<String>,
+        #[uniffi(default = None)]
+        pub private_note: Option<CalendarPrivateNoteFfi> => opt,
     }
 }
 

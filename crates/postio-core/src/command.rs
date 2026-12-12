@@ -708,6 +708,12 @@ commands! {
     DuplicateEventOf {
         event: EventId,
     } => DuplicateEvent,
+    /// A guest's own: the note stays in the store, the reminders in their copy of the event.
+    NoteEvent {
+        event: EventTarget,
+        note: String,
+        reminders: postio_model::calendar::Change<Vec<i64>>,
+    } => SaveEvent,
     RevertEventChange {
         change: EventChangeId,
     } => SaveEvent,

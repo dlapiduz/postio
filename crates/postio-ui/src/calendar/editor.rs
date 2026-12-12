@@ -444,6 +444,10 @@ pub fn unread_end(typed: &str) -> String {
 
 pub const NO_TITLE: &str = "Give the event a title";
 
+pub const NOTE_HEADING: &str = "Private note";
+
+pub const NOTE_SAID: &str = "Only you see this. It is kept in Postio and never sent.";
+
 pub const ONE_KEEPS_ITS_RULE: &str = "One occurrence cannot change how the series repeats: choose the ones after it too, or every one";
 
 pub const NO_MOVE_TIME: &str = "Type when to move it to";

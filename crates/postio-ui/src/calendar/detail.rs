@@ -57,6 +57,14 @@ pub struct DetailPanel {
     pub related: Vec<RelatedRow>,
     pub empty: Option<String>,
     pub banner: Option<String>,
+    pub private_note: Option<PrivateNote>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrivateNote {
+    pub heading: String,
+    pub text: String,
+    pub said: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,6 +152,16 @@ pub fn panel(about: &About<'_>, keymap: &Keymap) -> DetailPanel {
             }
             _ => None,
         },
+        private_note: detail
+            .private_note
+            .as_deref()
+            .map(str::trim)
+            .filter(|note| !note.is_empty())
+            .map(|note| PrivateNote {
+                heading: "Only you see this".to_owned(),
+                text: note.to_owned(),
+                said: "Private note, kept in Postio and never sent".to_owned(),
+            }),
         role,
     }
 }
@@ -296,6 +314,7 @@ fn panel_verbs(role: &Role, detail: &EventDetail, keymap: &Keymap) -> Vec<Verb> 
                 false,
             )];
             verbs.push(verb(CommandId::ProposeTime, "Propose a time", false));
+            verbs.push(verb(CommandId::EditEvent, "Private note", false));
             verbs.push(match detail.entry.my_partstat.as_deref() {
                 Some("DECLINED") => verb(CommandId::AcceptInvite, "Accept", false),
                 _ => verb(CommandId::DeclineInvite, "Decline", false),
