@@ -10,6 +10,7 @@ pub const MAX_PILLS: usize = 2;
 
 /// The contextual action and its value. They are data-dependent, so not a global `CommandId`.
 pub const COPY_CODE: &str = "Copy code";
+pub const CODE_COPIED: &str = "Code copied";
 pub const CODE_LABEL: &str = "Code";
 
 /// The row's code value, when it has one.

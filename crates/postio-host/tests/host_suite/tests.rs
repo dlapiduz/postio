@@ -3701,6 +3701,12 @@ fn a_code_body_landing_while_focus_runs_is_checked() {
         Some("Your verification code is 483920."),
     );
     assert_eq!(validation_of(&world, landed), (None, false));
+    let events = world
+        .host()
+        .wiring()
+        .events
+        .subscribe("test")
+        .expect("a hub");
     world.host().wiring().events.emit(Event::BodyLoaded {
         account: world.account,
         message: landed,
@@ -3709,6 +3715,14 @@ fn a_code_body_landing_while_focus_runs_is_checked() {
 
     eventually(&world, || (validation_of(&world, landed).1).then_some(()));
     assert_eq!(validation_of(&world, landed).0.as_deref(), Some("483920"));
+    // The list drew the row before the code was found; only this makes it read the row again.
+    eventually(&world, || {
+        std::iter::from_fn(|| events.try_next())
+            .any(|event| {
+                matches!(event, Event::MessagesChanged { messages, .. } if messages.contains(&landed))
+            })
+            .then_some(())
+    });
 }
 
 #[test]

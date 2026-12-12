@@ -1745,20 +1745,31 @@ impl<'a> MessageRepository<'a> {
 
     /// Records the one-time code and that this body was checked. An unchanged
     /// write is skipped so a repeated body fetch does not churn the row.
+    /// `true` when the stored code changed: a list showing the row has a stale copy.
     pub async fn set_validation_code(
         &self,
         id: MessageId,
         code: Option<&str>,
         checked_at: jiff::Timestamp,
-    ) -> Result<()> {
-        let changed = sql::execute(
+    ) -> Result<bool> {
+        let recoded = sql::execute(
             self.connection,
             "UPDATE messages SET validation_code = ?2, validation_checked_at = ?3
-              WHERE id = ?1 AND (validation_code IS NOT ?2 OR validation_checked_at IS NULL)",
+              WHERE id = ?1 AND validation_code IS NOT ?2",
             bind![id.get(), code, to_millis(checked_at)],
         )
         .await?;
-        if changed == 0 {
+        if recoded > 0 {
+            return Ok(true);
+        }
+        let checked = sql::execute(
+            self.connection,
+            "UPDATE messages SET validation_checked_at = ?2
+              WHERE id = ?1 AND validation_checked_at IS NULL",
+            bind![id.get(), to_millis(checked_at)],
+        )
+        .await?;
+        if checked == 0 {
             let exists = sql::scalar(
                 self.connection,
                 "SELECT count(*) FROM messages WHERE id = ?1",
@@ -1772,7 +1783,7 @@ impl<'a> MessageRepository<'a> {
                 });
             }
         }
-        Ok(())
+        Ok(false)
     }
 
     /// Records that Focus left an arrival in the inbox while its body check decides the automatic

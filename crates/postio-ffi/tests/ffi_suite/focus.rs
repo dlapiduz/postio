@@ -751,6 +751,52 @@ async fn a_row_and_the_open_message_carry_the_same_code_and_copy_words() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_code_that_lands_after_its_row_is_drawn_reaches_the_row() {
+    let (database, _) = postio_demo::seeded(postio_demo::Seed::Small).await;
+    let session = Session::open(SessionOptions::in_memory_with(database)).expect("a session");
+    // The list hears events only through the frontend's drain, as the Mac's runs.
+    let drain = tokio::spawn({
+        let session = session.clone();
+        async move { while session.next_event().await.is_some() {} }
+    });
+    session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
+    let arrived = |session: &Session| {
+        (0..20)
+            .filter_map(|at| session.focus_row_at(at))
+            .find(|row| row.subject == "Your sign-in verification code")
+    };
+    let until = async |done: &dyn Fn() -> bool| {
+        let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
+        while !done() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    until(&|| session.focus_row_at(0).is_some()).await;
+
+    assert!(
+        session.demo_arrive("code".to_owned()),
+        "the code mail arrives"
+    );
+    until(&|| arrived(&session).is_some()).await;
+    let row = arrived(&session).expect("the arrival is drawn");
+    assert_eq!(row.validation_code, None, "no body yet, so no code");
+
+    assert!(
+        session.demo_arrive("code-body".to_owned()),
+        "its body lands"
+    );
+    let coded =
+        || arrived(&session).and_then(|row| row.validation_code) == Some("483920".to_owned());
+    until(&coded).await;
+    assert!(
+        coded(),
+        "the code was found and the row never read it again"
+    );
+    session.shutdown();
+    drain.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_message_without_a_code_has_no_copy_words() {
     let session = inbox_with_trash(&["Lunch"]).await;
     session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
@@ -766,5 +812,21 @@ async fn a_message_without_a_code_has_no_copy_words() {
     assert_eq!(view.validation_code, None);
     assert_eq!(view.copy_code_label, "Copy code");
     assert_eq!(view.code_label, "Code");
+    session.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copied_code_is_confirmed() {
+    let session = inbox_with_trash(&["Lunch"]).await;
+    session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
+    session.focus_code_copied();
+    assert!(
+        heard(&session, 10, |event| matches!(
+            event,
+            postio_ffi::UiEvent::FocusToast { text, .. } if text == "Code copied"
+        ))
+        .await,
+        "the copy is never confirmed"
+    );
     session.shutdown();
 }
