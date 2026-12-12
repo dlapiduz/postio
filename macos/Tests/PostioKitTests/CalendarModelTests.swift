@@ -22,6 +22,14 @@ struct CalendarModelTests {
         func focusCalendarWidth(_ width: Double) { widths.append(width) }
         func focusCalendarPick(_ id: String) { picks.append(id) }
         func focusCalendarPickDay(_ day: Int32) { days.append(day) }
+        var dropped: [(id: String, day: Int32, minute: UInt16)] = []
+        func focusCalendarEventDropped(_ id: String, _ day: Int32, _ minute: UInt16) {
+            dropped.append((id, day, minute))
+        }
+        var stretched: [(id: String, minutes: UInt16)] = []
+        func focusCalendarEventStretched(_ id: String, _ minutes: UInt16) {
+            stretched.append((id, minutes))
+        }
         var quickAddAt: [(day: Int32, minute: UInt16)] = []
         func focusQuickAddAt(_ day: Int32, _ minute: UInt16) { quickAddAt.append((day, minute)) }
         func focusQuickAddTyped(_ text: String) { quickAddTyped.append(text) }
@@ -95,6 +103,29 @@ struct CalendarModelTests {
             ],
             foot: "", buttons: [FocusHintFfi(key: "Return", label: "save the mix", command: "save_mix")],
             keys: [])
+    }
+
+    @Test func aDraggedCardLandsOnTheQuarterHourItWasLetGoOver() {
+        let engine = Engine()
+        let model = CalendarModel(engine: engine)
+        #expect(model.apply(.focusCalendar(screen: Self.screen())))
+        let card = Self.card("1@1")
+
+        model.drop(card, from: 20724, middle: 200, down: 62 * 3.5 + 4)
+        #expect(engine.dropped.map(\.id) == ["1@1"] && engine.dropped.map(\.day) == [20724])
+        #expect(engine.dropped.map(\.minute) == [14 * 60 + 30], "11:00 and three and a half hours")
+        model.drop(card, from: 20724, middle: 200, down: 3)
+        #expect(engine.dropped.count == 1, "less than a quarter hour is where it was")
+        model.drop(card, from: 20724, middle: 9000, down: 62)
+        #expect(engine.dropped.last?.day == 20724, "let go outside every day, it keeps its own")
+        #expect(engine.dropped.map(\.minute).last == 720, "an hour after 11:00")
+
+        model.stretch(card, down: 62 * 0.75)
+        #expect(engine.stretched.map(\.minutes) == [90], "45 minutes and 45 more")
+        model.stretch(card, down: -400)
+        #expect(engine.stretched.last?.minutes == 15, "never shorter than a quarter hour")
+        model.stretch(card, down: 2)
+        #expect(engine.stretched.count == 2)
     }
 
     @Test func thePointerOpensADayAnEventsMenuAndASlot() {

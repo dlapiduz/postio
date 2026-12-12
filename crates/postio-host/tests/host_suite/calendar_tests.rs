@@ -1503,3 +1503,66 @@ fn work_hours_are_nine_to_six_until_set_and_kept_once_they_are() {
         "hours that end before they start are not kept"
     );
 }
+
+fn detail_of(world: &World, entry: &AgendaEntry) -> postio_model::calendar::EventDetail {
+    world.rt.block_on(async {
+        postio_session::calendar::event_detail(world.database(), entry.cursor())
+            .await
+            .expect("a read")
+            .expect("the event")
+    })
+}
+
+#[test]
+fn a_guest_s_note_stays_in_the_store_and_their_reminder_in_their_own_copy() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let entry = synced_invitation(&world, true);
+    let noted = |note: &str, reminders| Command::NoteEvent {
+        event: target(&entry),
+        note: note.to_owned(),
+        reminders,
+    };
+
+    answer(
+        &world,
+        &client,
+        &events,
+        noted("Ask about the rate limits", Change::To(vec![30])),
+    );
+
+    let detail = detail_of(&world, &entry);
+    assert_eq!(
+        detail.private_note.as_deref(),
+        Some("Ask about the rate limits")
+    );
+    assert_eq!(detail.minutes_before, [30]);
+    let object = stored_object(&world, entry.event);
+    assert!(
+        !object.contains("rate limits"),
+        "the note is in no object a server is sent: {object}"
+    );
+    assert!(object.contains("TRIGGER:-PT30M"), "{object}");
+    assert_eq!(changes(&world), ["update"], "their copy, with its alarm");
+    assert!(told(&world).is_empty() && egress(&world).is_empty());
+
+    answer(&world, &client, &events, Command::Undo);
+    let detail = detail_of(&world, &entry);
+    assert_eq!(
+        (detail.private_note, detail.minutes_before),
+        (None, Vec::new())
+    );
+
+    let before = changes(&world).len();
+    answer(&world, &client, &events, noted("Only this", Change::Keep));
+    assert_eq!(
+        detail_of(&world, &entry).private_note.as_deref(),
+        Some("Only this")
+    );
+    assert_eq!(
+        changes(&world).len(),
+        before,
+        "a note alone queues nothing for the server"
+    );
+}

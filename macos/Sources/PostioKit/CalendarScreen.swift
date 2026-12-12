@@ -169,6 +169,8 @@ struct CalendarTimeGrid: View {
     let screen: CalendarScreenFfi
     let model: CalendarModel
     @Environment(\.colorScheme) private var scheme
+    @State private var dragged: (id: String, by: CGSize)?
+    @State private var stretched: (id: String, by: CGFloat)?
 
     private var gutter: CGFloat { CGFloat(screen.columns.first?.x ?? 44) }
 
@@ -273,12 +275,20 @@ struct CalendarTimeGrid: View {
                                         model.quickAdd(day: column.day, y: tap.location.y)
                                     })
                             ForEach(column.cards, id: \.id) { card in
+                                let moved = dragged?.id == card.id ? dragged?.by ?? .zero : .zero
+                                let longer = stretched?.id == card.id ? stretched?.by ?? 0 : 0
                                 CalendarCard(card: card, model: model)
-                                    .frame(width: CGFloat(card.w), height: CGFloat(card.h))
-                                    .offset(x: CGFloat(card.x), y: CGFloat(card.y))
+                                    .frame(width: CGFloat(card.w), height: max(CGFloat(card.h) + longer, 10))
+                                    .overlay(alignment: .bottom) { stretchHandle(card) }
+                                    .opacity(dragged?.id == card.id ? 0.85 : 1)
+                                    .offset(x: CGFloat(card.x) + moved.width, y: CGFloat(card.y) + moved.height)
+                                    .zIndex(dragged?.id == card.id ? 1 : 0)
+                                    .gesture(card.hatched ? nil : move(card, in: column))
                             }
                         }
                         .frame(width: CGFloat(column.w), height: CGFloat(screen.dayHeight))
+                        // A card carried over another day is drawn above that day's own.
+                        .zIndex(column.cards.contains { $0.id == dragged?.id } ? 1 : 0)
                         .overlay(alignment: .leading) {
                             Rectangle().fill(.separator).frame(width: 0.5)
                         }
@@ -304,6 +314,49 @@ struct CalendarTimeGrid: View {
             .onAppear { scroll(reader) }
             .onChange(of: screen.scrollMinute) { _, _ in scroll(reader) }
             .onChange(of: screen.view) { _, _ in scroll(reader) }
+        }
+    }
+
+    private var quarterHour: CGFloat { max(CGFloat(screen.hourHeight) / 4, 1) }
+
+    /// The drag is measured on the screen, not in the card: the card moves under the pointer, and
+    /// its own coordinates would move with it.
+    private func move(_ card: CalendarCardFfi, in column: CalendarColumnFfi) -> some Gesture {
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
+            .onChanged { value in
+                let down = (value.translation.height / quarterHour).rounded() * quarterHour
+                dragged = (card.id, CGSize(width: value.translation.width, height: down))
+            }
+            .onEnded { value in
+                dragged = nil
+                model.drop(
+                    card, from: column.day,
+                    middle: Double(column.x + card.x) + Double(card.w) / 2 + value.translation.width,
+                    down: value.translation.height)
+            }
+    }
+
+    @ViewBuilder
+    private func stretchHandle(_ card: CalendarCardFfi) -> some View {
+        if !card.hatched, card.h >= 20 {
+            Color.clear
+                .frame(height: 6)
+                .contentShape(Rectangle())
+                .onHover { inside in
+                    (inside ? NSCursor.resizeUpDown : NSCursor.arrow).set()
+                }
+                .gesture(
+                    DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                        .onChanged { value in
+                            let down = (value.translation.height / quarterHour).rounded() * quarterHour
+                            stretched = (card.id, down)
+                        }
+                        .onEnded { value in
+                            stretched = nil
+                            model.stretch(card, down: value.translation.height)
+                        }
+                )
+                .accessibilityHidden(true)
         }
     }
 

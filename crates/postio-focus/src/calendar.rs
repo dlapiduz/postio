@@ -56,6 +56,8 @@ pub(crate) struct Calendar {
     pub(crate) popped: bool,
     pub(crate) editor: Option<crate::event_editor::Editor>,
     when_open: Option<WhenOpen>,
+    /// A length dragged out, waiting for the editor the event's detail opens.
+    pub(crate) stretched: Option<String>,
     pub(crate) follow: Option<jiff::Timestamp>,
     pub(crate) undo_follows: Option<jiff::Timestamp>,
     pub(crate) quick: Option<crate::quick_add::Quick>,
@@ -78,6 +80,7 @@ impl Calendar {
             popped: false,
             editor: None,
             when_open: None,
+            stretched: None,
             follow: None,
             undo_follows: None,
             quick: None,
@@ -366,10 +369,18 @@ impl FocusController {
             }
             (CommandId::EditEvent, acted_on) => Some(match (&calendar.open, acted_on) {
                 (Some(detail), _) if editable(detail) => {
-                    calendar.editor = Some(crate::event_editor::Editor::of(detail));
+                    let mut editor = crate::event_editor::Editor::of(detail);
+                    if let Some(length) = calendar.stretched.take() {
+                        editor.lasting(length);
+                    }
+                    calendar.editor = Some(editor);
                     let mut steps = self.read_calendars();
                     steps.extend(self.draw_calendar());
                     steps
+                }
+                (Some(detail), _) if matches!(detail.role, EventRole::Guest { .. }) => {
+                    calendar.editor = Some(crate::event_editor::Editor::noting(detail));
+                    self.draw_calendar()
                 }
                 (Some(_), _) | (None, None) => Vec::new(),
                 (None, Some(entry)) => {
@@ -637,10 +648,20 @@ impl FocusController {
                     )))];
                 }
                 let mut steps = Vec::new();
+                let stretched = calendar.stretched.take();
                 if let Ok(Some(detail)) = answer {
                     let edits = when_open == Some(WhenOpen::Edit) && editable(&detail);
                     if edits {
-                        calendar.editor = Some(crate::event_editor::Editor::of(&detail));
+                        let mut editor = crate::event_editor::Editor::of(&detail);
+                        if let Some(length) = stretched {
+                            editor.lasting(length);
+                        }
+                        calendar.editor = Some(editor);
+                    } else if when_open == Some(WhenOpen::Edit)
+                        && stretched.is_none()
+                        && matches!(detail.role, EventRole::Guest { .. })
+                    {
+                        calendar.editor = Some(crate::event_editor::Editor::noting(&detail));
                     }
                     calendar.open = Some(*detail);
                     if edits {
