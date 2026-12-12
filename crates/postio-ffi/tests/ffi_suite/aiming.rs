@@ -201,17 +201,15 @@ mod through_the_boundary {
 
         session.invoke("flag");
 
+        // Polled: the flag is announced on the test bridge's hub, which this session never hears,
+        // so waiting on its events stalls whenever the last one came before the write.
         let flagged = tokio::time::timeout(
             postio_test_support::scaled(std::time::Duration::from_secs(5)),
             async {
-                loop {
-                    if is_flagged(&database, latest).await {
-                        return true;
-                    }
-                    if session.next_event().await.is_none() {
-                        return is_flagged(&database, latest).await;
-                    }
+                while !is_flagged(&database, latest).await {
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
                 }
+                true
             },
         )
         .await
