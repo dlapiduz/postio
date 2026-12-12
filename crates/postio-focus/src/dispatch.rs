@@ -262,6 +262,7 @@ impl FocusController {
                 | Reply::EventConflict(_)
                 | Reply::ConflictResolved(_)
                 | Reply::Calendars { .. }
+                | Reply::WorkHours(_)
                 | Reply::Invitees { .. }
                 | Reply::CalendarSync { .. }
                 | Reply::CalendarOffers(_)
@@ -685,6 +686,10 @@ impl FocusController {
             }
             Input::ContactCardSwitch(index) => {
                 let steps = self.contact_card_switch(index);
+                self.effects(steps)
+            }
+            Input::CalendarWorkHoursSet(typed) => {
+                let steps = self.work_hours_typed(typed);
                 self.effects(steps)
             }
             Input::CalendarsSettingsOpened => {

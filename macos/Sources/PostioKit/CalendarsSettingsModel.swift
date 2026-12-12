@@ -11,6 +11,7 @@ public protocol CalendarsSettingsEngine: AnyObject {
     func focusCalendarSetShown(_ calendar: Int64, _ shown: Bool)
     func focusCalendarSetReminder(_ calendar: Int64, _ minutes: UInt32?)
     func focusCalendarSetDefaultFor(_ calendar: Int64, _ defaultFor: CalendarDefaultFfi?)
+    func focusCalendarSetWorkHours(_ typed: String)
 }
 
 extension PostioSession: CalendarsSettingsEngine {}
@@ -64,6 +65,10 @@ public final class CalendarsSettingsModel {
 
     public func setDefaultFor(_ calendar: Int64, _ defaultFor: CalendarDefaultFfi?) {
         engine.focusCalendarSetDefaultFor(calendar, defaultFor)
+    }
+
+    public func setWorkHours(_ typed: String) {
+        engine.focusCalendarSetWorkHours(typed)
     }
 
     /// `nil` from `calendarsTurnOffQuestion` means nothing of this account's is synced yet, so

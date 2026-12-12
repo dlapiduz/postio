@@ -47,7 +47,7 @@ fn calendars_are_grouped_by_account_and_numbered_in_the_order_shown() {
         &postio_config::KeyBindings::default(),
         Platform::Freedesktop,
     );
-    let drawn = popover(&calendars(), &addresses(), &keymap);
+    let drawn = popover(&calendars(), &addresses(), (9, 18), &keymap);
     let said: Vec<(String, Vec<KeyNameShown>)> = drawn
         .groups
         .iter()
@@ -108,7 +108,7 @@ fn each_row_says_which_default_it_is_or_that_it_is_read_only() {
         &postio_config::KeyBindings::default(),
         Platform::Freedesktop,
     );
-    let drawn = popover(&with_defaults(), &addresses(), &keymap);
+    let drawn = popover(&with_defaults(), &addresses(), (9, 18), &keymap);
     let notes: Vec<(String, String)> = drawn
         .groups
         .iter()
@@ -128,12 +128,37 @@ fn each_row_says_which_default_it_is_or_that_it_is_read_only() {
 }
 
 #[test]
+fn work_hours_are_two_whole_hours_however_they_are_joined() {
+    use postio_ui::calendar::settings::{read_work_hours, work_hours_text};
+    for (typed, hours) in [
+        ("9-18", (9, 18)),
+        ("8 to 17", (8, 17)),
+        ("7:00\u{2013}15:00", (7, 15)),
+        (" 10 - 16 ", (10, 16)),
+        ("0-24", (0, 24)),
+    ] {
+        assert_eq!(read_work_hours(typed), Ok(hours), "{typed}");
+    }
+    for typed in ["", "18-9", "9", "9-25", "nine to five", "9:30-17", "9-9"] {
+        assert_eq!(
+            read_work_hours(typed),
+            Err(format!(
+                "Postio reads work hours as two whole hours, like 9-18, not \u{201c}{typed}\u{201d}"
+            )),
+            "{typed}"
+        );
+    }
+    assert_eq!(work_hours_text((9, 18)), "9-18");
+}
+
+#[test]
 fn the_settings_pane_offers_a_default_only_on_a_calendar_that_takes_events() {
     let drawn = postio_ui::calendar::settings::settings(
         &with_defaults(),
         &addresses(),
         Vec::new(),
         Vec::new(),
+        (9, 18),
     );
     let rows: Vec<_> = drawn.groups.iter().flat_map(|group| &group.rows).collect();
     let work = rows.iter().find(|row| row.name == "Work").expect("Work");
@@ -171,7 +196,7 @@ fn the_settings_pane_offers_a_default_only_on_a_calendar_that_takes_events() {
 
 #[test]
 fn quick_add_reads_its_marks_from_the_calendars() {
-    let marks = postio_ui::calendar::quick_add::Marks::of(&with_defaults());
+    let marks = postio_ui::calendar::quick_add::Marks::of(&with_defaults(), (9, 18));
     assert_eq!(marks.work, Some(CalendarId::new(2)));
     assert_eq!(marks.outside, Some(CalendarId::new(1)));
 }

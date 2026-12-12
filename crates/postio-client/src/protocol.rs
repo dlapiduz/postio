@@ -219,6 +219,11 @@ define_req! {
     },
     CalendarSync,
     SyncCalendarsNow,
+    WorkHours,
+    SetWorkHours {
+        from: i8,
+        to: i8,
+    },
     SnoozeReminder {
         event: postio_model::ids::EventId,
         starts: jiff::Timestamp,
@@ -827,6 +832,7 @@ pub enum Resp {
     AgendaPage(Vec<postio_model::calendar::AgendaEntry>),
     Calendars(Vec<postio_model::calendar::Calendar>),
     CalendarSync(Vec<postio_model::calendar::CalendarSync>),
+    WorkHours((i8, i8)),
     CalendarOffers(Vec<postio_model::calendar::CalendarOffer>),
     TurnedOn(Result<usize, postio_model::calendar::TurnOnRefusal>),
     OccurrencesIn(Vec<postio_model::calendar::RangeOccurrence>),

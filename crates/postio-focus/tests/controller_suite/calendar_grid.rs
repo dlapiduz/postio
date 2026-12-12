@@ -1394,6 +1394,74 @@ fn settings_shown(effects: &[Effect]) -> Option<postio_ui::calendar::settings::C
         })
 }
 
+fn hours_asked(effects: &[Effect]) -> Option<Ticket> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| matches!(request, Request::WorkHours).then_some(ticket))
+}
+
+#[test]
+fn work_hours_typed_in_settings_are_kept_and_move_what_counts_as_work_time() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::CalendarsSettingsOpened, &NoRows);
+    let (ticket, stamp) = calendars_asked(&opened).expect("the pane reads the calendars");
+    let hours = hours_asked(&opened).expect("and the work hours");
+    let mut list = calendar_list();
+    list[1].default_for = Some(CalendarDefault::WorkHours);
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((list, Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    let read = focus.handle_on(Input::Reply(hours, Reply::WorkHours(Ok((9, 18)))), &NoRows);
+    let pane = settings_shown(&read).expect("the pane is drawn");
+    assert_eq!(pane.work_hours.text, "9-18");
+    assert_eq!(
+        pane.groups[0].rows[1].note,
+        "default 9:00\u{2013}18:00 on weekdays"
+    );
+
+    let unread = focus.handle_on(Input::CalendarWorkHoursSet("late".to_owned()), &NoRows);
+    assert!(asks(&unread).is_empty(), "{unread:?}");
+    let pane = settings_shown(&unread).expect("drawn with why");
+    assert_eq!(
+        (
+            pane.work_hours.text.as_str(),
+            pane.work_hours.error.as_deref()
+        ),
+        (
+            "late",
+            Some("Postio reads work hours as two whole hours, like 9-18, not \u{201c}late\u{201d}")
+        )
+    );
+
+    let typed = focus.handle_on(Input::CalendarWorkHoursSet("7 to 15".to_owned()), &NoRows);
+    let [(ticket, Request::SetWorkHours { from: 7, to: 15 })] = &asks(&typed)[..] else {
+        panic!("one write, got {:?}", asks(&typed));
+    };
+    let kept = focus.handle_on(
+        Input::Reply(*ticket, Reply::WorkHours(Ok((7, 15)))),
+        &NoRows,
+    );
+    let pane = settings_shown(&kept).expect("drawn again");
+    assert_eq!(
+        (
+            pane.work_hours.text.as_str(),
+            pane.work_hours.error.as_deref()
+        ),
+        ("7-15", None)
+    );
+    assert_eq!(
+        pane.groups[0].rows[1].note,
+        "default 7:00\u{2013}15:00 on weekdays"
+    );
+}
+
 #[test]
 fn settings_draws_the_calendars_and_a_chosen_default_is_what_quick_add_proposes() {
     let mut focus = gtk();

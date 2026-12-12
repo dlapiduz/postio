@@ -921,6 +921,7 @@ impl FocusController {
             | Reply::EventConflict(_)
             | Reply::ConflictResolved(_)) => self.grid_reply(reply),
             reply @ Reply::Calendars { .. } => self.calendars_read(reply),
+            Reply::WorkHours(answer) => self.work_hours_read(answer),
             Reply::Invitees { stamp, answer } => self.invitees_read(stamp, answer),
             Reply::ComposeSubject {
                 composition,

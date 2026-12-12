@@ -14,6 +14,7 @@ import Testing
         var shownSet: [(calendar: Int64, shown: Bool)] = []
         var reminderSet: [(calendar: Int64, minutes: UInt32?)] = []
         var defaultForSet: [(calendar: Int64, defaultFor: CalendarDefaultFfi?)] = []
+        var hoursTyped: [String] = []
 
         init(view: CalendarsSettingsFfi) { self.view = view }
 
@@ -31,6 +32,7 @@ import Testing
         func focusCalendarSetDefaultFor(_ calendar: Int64, _ defaultFor: CalendarDefaultFfi?) {
             defaultForSet.append((calendar, defaultFor))
         }
+        func focusCalendarSetWorkHours(_ typed: String) { hoursTyped.append(typed) }
     }
 
     static func syncRow(
@@ -42,7 +44,17 @@ import Testing
     }
 
     static func view(accounts: [CalendarSyncRowFfi] = []) -> CalendarsSettingsFfi {
-        CalendarsSettingsFfi(accounts: accounts, off: [], groups: [], footer: "")
+        CalendarsSettingsFfi(
+            accounts: accounts, off: [], groups: [],
+            workHours: WorkHoursRowFfi(
+                label: "Work hours", text: "9-18", placeholder: "9-18", note: "", error: nil),
+            footer: "")
+    }
+
+    @Test func workHoursGoToTheControllerAsTheyWereTyped() {
+        let (model, engine) = model()
+        model.setWorkHours("8 to 17")
+        #expect(engine.hoursTyped == ["8 to 17"])
     }
 
     private func model(accounts: [CalendarSyncRowFfi] = []) -> (CalendarsSettingsModel, Engine) {
