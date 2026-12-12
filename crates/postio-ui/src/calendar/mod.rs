@@ -264,6 +264,7 @@ pub struct EventView {
     pub calendar: String,
     pub reminders: Vec<String>,
     pub banner: Option<String>,
+    pub private_note: Option<String>,
 }
 
 pub fn event_view(
@@ -321,6 +322,7 @@ pub fn event_view(
             postio_model::calendar::EventRole::Guest { organiser } => Some(guest_banner(organiser)),
             _ => None,
         },
+        private_note: detail.private_note.clone(),
     }
 }
 

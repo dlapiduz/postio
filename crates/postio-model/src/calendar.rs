@@ -236,6 +236,8 @@ pub struct EventDetail {
     pub invitation: Option<crate::ids::MessageId>,
     pub related: Vec<RelatedMail>,
     pub call: Option<String>,
+    /// A guest's own note: kept in the store, never in the object or a message.
+    pub private_note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

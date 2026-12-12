@@ -596,9 +596,17 @@ impl OpenMessage {
                 }
             }
         });
-        page.header_card.connect_copy_code(|code| {
-            if let Some(display) = gtk::gdk::Display::default() {
-                display.clipboard().set_text(&code);
+        page.header_card.connect_copy_code({
+            let weak = weak.clone();
+            move |code| {
+                if let Some(display) = gtk::gdk::Display::default() {
+                    display.clipboard().set_text(&code);
+                    if let Some(page) = weak.upgrade() {
+                        let _ = page
+                            .dialog
+                            .activate_action(crate::chrome::CODE_COPIED_ACTION, None);
+                    }
+                }
             }
         });
         for (button, command) in [(up, CommandId::PrevMessage), (down, CommandId::NextMessage)] {

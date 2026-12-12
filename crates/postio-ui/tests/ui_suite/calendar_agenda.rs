@@ -214,6 +214,7 @@ fn the_open_event_says_when_how_often_who_and_where() {
         invitation: None,
         related: Vec::new(),
         call: None,
+        private_note: None,
     };
 
     let view = event_view(&detail, &jiff::tz::TimeZone::UTC, today());

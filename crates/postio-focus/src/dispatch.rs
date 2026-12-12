@@ -592,6 +592,10 @@ impl FocusController {
                 let steps = self.forward_form_chosen(form);
                 self.effects(steps)
             }
+            Input::CodeCopied => self.effects(vec![feed::Step::Show(Intent::Toast {
+                text: postio_ui::focus_row::CODE_COPIED.to_owned(),
+                kind: ToastKind::Notice,
+            })]),
             Input::ComposerDraft(edit, draft) => {
                 let steps = self.composer_draft(edit, draft);
                 self.effects(steps)
@@ -654,6 +658,14 @@ impl FocusController {
             }
             Input::CalendarPickDay(day) => {
                 let steps = self.grid_pick_day(day);
+                self.effects(steps)
+            }
+            Input::CalendarEventDropped { event, day, minute } => {
+                let steps = self.grid_dropped(event, day, minute);
+                self.effects(steps)
+            }
+            Input::CalendarEventStretched { event, minutes } => {
+                let steps = self.grid_stretched(event, minutes);
                 self.effects(steps)
             }
             Input::CalendarOpenMail(message) => {

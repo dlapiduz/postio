@@ -665,7 +665,7 @@ async fn a_backfilled_body_arrives_byte_for_byte() {
     );
     let attachment_bytes: u64 = stored.attachments.iter().map(|part| part.size).sum();
     assert!(
-        matches!(outcome, BackfillOutcome::Stored { bytes } if bytes < attachment_bytes),
+        matches!(outcome, BackfillOutcome::Stored { bytes, .. } if bytes < attachment_bytes),
         "less crossed the wire than the payload alone would have cost"
     );
 }

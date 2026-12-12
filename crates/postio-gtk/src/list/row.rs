@@ -491,6 +491,7 @@ impl RowWidget {
                 }
                 if let Some(display) = gdk::Display::default() {
                     display.clipboard().set_text(&code);
+                    let _ = row.activate_action(crate::chrome::CODE_COPIED_ACTION, None);
                 }
             }
         });

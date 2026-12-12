@@ -9,7 +9,9 @@ mod today;
 
 pub use files::{SearchFile, search_files};
 pub use search::{search_demo, store_search_blobs};
-pub use threads::{Arrival, deliver_harbor_reply, store_threads_blobs, threads_demo};
+pub use threads::{
+    Arrival, deliver_code, deliver_harbor_reply, land_code_body, store_threads_blobs, threads_demo,
+};
 pub use today::{
     AWAY_SINCE, await_a_reply, away_since_the_new_year, nothing_awaited, record_a_bill,
     scripted_statements, seed_orders_and_flight,
@@ -2509,6 +2511,57 @@ mod tests {
         .await
         .expect("a count");
         assert_eq!(stateless, 0);
+    }
+
+    #[tokio::test]
+    async fn a_code_mail_arrives_as_headers_and_its_body_lands_unread() {
+        let (database, account) = super::seeded(super::Seed::Small).await;
+        let arrival = super::deliver_code(&database, account)
+            .await
+            .expect("the code mail is delivered");
+        let connection = database.connect().await.expect("a connection");
+        let messages = postio_storage::repository::MessageRepository::new(&connection);
+        assert!(
+            messages
+                .body(arrival.message)
+                .await
+                .expect("a read")
+                .and_then(|body| body.text)
+                .is_none(),
+            "a sync stores headers first"
+        );
+        assert_eq!(
+            super::land_code_body(&database, account).await,
+            Ok(Some(arrival.message)),
+            "the body lands for the mail that arrived"
+        );
+        let body = messages
+            .body(arrival.message)
+            .await
+            .expect("a read")
+            .expect("its body is here");
+        assert!(body.text.is_some_and(|text| text.contains("483920")));
+        assert_eq!(
+            super::land_code_body(&database, account).await,
+            Ok(None),
+            "nothing is left waiting"
+        );
+        let state = messages
+            .validation_filing_states(&[arrival.message])
+            .await
+            .expect("a read")
+            .remove(&arrival.message)
+            .expect("stored");
+        assert_eq!(state.mailbox_id, arrival.mailbox);
+        assert_eq!(
+            (state.validation_code, state.checked_at),
+            (None, None),
+            "the body stage is left to find the code"
+        );
+        let again = super::deliver_code(&database, account)
+            .await
+            .expect("a second code mail");
+        assert_ne!(again.message, arrival.message);
     }
 
     #[tokio::test]

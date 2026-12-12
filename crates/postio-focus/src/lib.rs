@@ -182,6 +182,8 @@ pub enum Input {
     },
     ThreadMenuPick(CommandId),
     ForwardFormClicked(postio_model::ForwardForm),
+    /// A copy button put a one-time code on the clipboard.
+    CodeCopied,
     ComposerDraft(DraftEdit, Box<postio_model::Draft>),
     SuggestReply {
         draft: String,
@@ -310,6 +312,17 @@ pub enum Input {
     CalendarWidth(f32),
     CalendarPick(String),
     CalendarPickDay(i32),
+    /// A timed event let go of over another slot, named as its card is.
+    CalendarEventDropped {
+        event: String,
+        day: i32,
+        minute: u16,
+    },
+    /// A timed event whose lower edge was dragged to a new length.
+    CalendarEventStretched {
+        event: String,
+        minutes: u16,
+    },
     /// A related-mail row of Day's panel was chosen.
     CalendarOpenMail(postio_model::ids::MessageId),
     ConflictPick(usize, postio_model::calendar::ConflictSide),
