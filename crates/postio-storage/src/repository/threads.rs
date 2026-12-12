@@ -299,6 +299,7 @@ fn slice(membership: Membership, mailbox: &str) -> String {
 }
 
 const NOTICE_DAY: jiff::SignedDuration = jiff::SignedDuration::from_hours(24);
+const UNDATED_WAIT: jiff::SignedDuration = jiff::SignedDuration::from_hours(14 * 24);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Marked {
@@ -1872,7 +1873,10 @@ impl<'a> ThreadRepository<'a> {
             .iter()
             .map(|(_, inbox)| turso::Value::Integer(inbox.get()))
             .collect();
-        arguments.push(turso::Value::Integer(to_millis(now - NOTICE_DAY)));
+        arguments.extend(
+            [now - NOTICE_DAY, now, now - UNDATED_WAIT]
+                .map(|moment| turso::Value::Integer(to_millis(moment))),
+        );
         let mut rows = sql::all(
             self.connection,
             &Self::explain_needs_you(inboxes.len()),
@@ -1914,6 +1918,11 @@ impl<'a> ThreadRepository<'a> {
                 AND m.answered = 0
                 AND (k.kind <> 'invite' OR (k.answer IS NULL AND k.invite_state = 'open'))
                 AND (k.source <> 'notice' OR m.received_at > ?{since})
+                AND (k.kind = 'no_reply' OR k.due_at IS NULL OR k.due_at > ?{since})
+                AND (k.kind <> 'invite' OR coalesce(k.ends_at, k.starts_at) IS NULL
+                     OR coalesce(k.ends_at, k.starts_at) > ?{now})
+                AND (k.kind IN ('invite', 'no_reply') OR k.due_at IS NOT NULL
+                     OR m.received_at > ?{old})
                 AND NOT EXISTS (
                         SELECT 1 FROM messages reply
                           JOIN mailboxes sent ON sent.id = reply.mailbox_id AND sent.role = 'sent'
@@ -1921,6 +1930,8 @@ impl<'a> ThreadRepository<'a> {
             inboxes_list = placeholders(inboxes, 1),
             member = Membership::Focus.test("m."),
             since = inboxes + 1,
+            now = inboxes + 2,
+            old = inboxes + 3,
         )
     }
 

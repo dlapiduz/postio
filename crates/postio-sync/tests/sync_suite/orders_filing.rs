@@ -140,13 +140,14 @@ async fn the_same_number_at_two_merchants_is_two_orders() {
 
     world.pass(&FocusFiling::default()).await;
 
-    let mut domains: Vec<_> = world
-        .on_the_way(9, 0)
-        .await
-        .into_iter()
-        .map(|order| order.domain)
-        .collect();
-    domains.sort();
+    let domains: Vec<String> = postio_storage::sql::all(
+        &world.connection,
+        "SELECT domain FROM orders WHERE number = '100482' ORDER BY domain",
+        (),
+        |row| postio_storage::sql::RowExt::col(row, 0),
+    )
+    .await
+    .expect("a read");
     assert_eq!(domains, ["harbor.example.test", "lantern.example.test"]);
 }
 

@@ -1,6 +1,12 @@
 use crate::support::{self, Fixture};
 use gtk::prelude::*;
 
+// Today drops a question nobody dated once it is two weeks old, and the fixture's mail is dated
+// at the fixture's hour, not today's.
+fn at_the_fixtures_hour() {
+    postio_model::clock::freeze(support::now().to_zoned_datetime(jiff::tz::TimeZone::UTC));
+}
+
 pub fn mod_3_shows_today_with_its_parts_and_escape_goes_back_to_mail() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;
@@ -53,6 +59,7 @@ async fn today_with_a_question_open_on_it_beside(
             .0
     };
     fixture.ask(message, "Could you send them?").await;
+    at_the_fixtures_hour();
     let (window, _client) = fixture.open().await;
     if other_mail_under_the_cursor {
         support::keys(&window, &["j"]);
@@ -179,6 +186,7 @@ pub fn the_row_under_the_cursor_keeps_the_next_row_in_view() {
                 .await;
             fixture.ask(message, "Could you?").await;
         }
+        at_the_fixtures_hour();
         let (window, _client) = fixture.open().await;
         support::deliver_with(&window, "3", gtk::gdk::ModifierType::CONTROL_MASK);
         assert!(
