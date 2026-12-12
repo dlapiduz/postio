@@ -478,16 +478,18 @@ Linux and shared Rust only. The Mac's tasks (T047, T048, T050, T062, T067, T072'
 
 - [x] T084 [US2] Land `propose_time`: the iTIP `COUNTER` builder, `p` on a guest's event opening a proposal prompt, the controller case and `storyboards/calendar/propose-time.toml`, from `feature/cal-propose-counter` per T060 (partial)
 - [x] T085 [US2] Read the iCalendar `CONFERENCE` property as a call link in `postio_calendar::call_link`, ahead of the location and the notes, with a case in `crates/postio-calendar/` per T060 (partial)
-- [ ] T086 [US3] Tell a scheduling server not to notify the guests when the organiser turns "email the guests" off (`SCHEDULE-AGENT=NONE` on the attendees, or the server's header), with a case in `crates/postio-host/tests/host_suite/calendar_verbs.rs` per T072 (missing)
+- [x] T086 [US3] Tell a scheduling server not to notify the guests when the organiser turns "email the guests" off (`SCHEDULE-AGENT=NONE` on the attendees, or the server's header), with a case in `crates/postio-host/tests/host_suite/calendar_verbs.rs` per T072 (missing)
+  - Withdrawn 2026-12-11, and what was built of it taken out. RFC 6638 gives an organiser no way to change or delete a scheduling object quietly: 3.2.1.2 has the server send `CANCEL` to an attendee whose `SCHEDULE-AGENT` goes from `SERVER` to `CLIENT` or `NONE`, so the quiet copy Postio wrote told every guest the event was cancelled. On a calendar whose server schedules (iCloud, Fastmail) the switch now says the server emails the guests itself and cannot be turned off (`GuestSwitch.fixed`), and the object goes up as it is.
 - [x] T087 [US3] On a guest's event, `v` and `#` offer Propose and Decline rather than the organiser's Move and Delete, with controller cases per T072 (partial)
 - [x] T088 [US3] [US4] Choose a cell of the per-field conflict table with the pointer in `crates/postio-gtk/src/calendar/grid.rs`, with a GTK case per T071 (partial)
 - [x] T089 [US6] `cheat_sheet` (`?`) opens the keyboard sheet in the Calendar contexts, with a controller case and the registry's contexts widened, per T052 (partial)
 
 ## Phase 18: Convergence
 
-Checked against `main` after T084 and T085 landed. T086 is built for moves and for deleting one occurrence.
+Checked against `main` after T084 and T085 landed.
 
-- [ ] T090 [US3] Deleting a whole event on a scheduling server with "email the guests" off sends the `Schedule-Reply: F` header on the DELETE (the dav trait and the queued change carry it), with a case in `crates/postio-dav/` and one in the host, per T086 (partial)
+- [x] T090 [US3] Deleting a whole event on a scheduling server with "email the guests" off sends the `Schedule-Reply: F` header on the DELETE (the dav trait and the queued change carry it), with a case in `crates/postio-dav/` and one in the host, per T086 (partial)
+  - Withdrawn with T086. `Schedule-Reply` is the attendee's header (RFC 6638 8.1: whether the server sends the organiser a `DECLINED` reply when an attendee removes the object); an organiser's delete sends `CANCEL` whatever the request says (3.2.1.3). A guest's delete is a decline in Postio already, so the server's own reply is the one wanted and nothing is left for the header to do.
 
 ## Phase 19: What the 2026-12-11 audit found
 

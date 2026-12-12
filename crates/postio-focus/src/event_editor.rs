@@ -24,6 +24,7 @@ enum Mode {
 pub(crate) struct Editor {
     mode: Mode,
     target: Option<EventTarget>,
+    kept_on: Option<CalendarId>,
     recurs: bool,
     texts: HashMap<EditorField, String>,
     opened: Option<Opened>,
@@ -100,6 +101,7 @@ impl Editor {
         Editor {
             mode: Mode::Edit,
             target: None,
+            kept_on: None,
             recurs: false,
             texts,
             opened: None,
@@ -159,6 +161,7 @@ impl Editor {
                 occurrence: entry.cursor(),
                 recurrence_id: entry.recurrence_id.clone(),
             }),
+            kept_on: Some(entry.calendar),
             recurs: detail.repeat.is_some() || entry.recurrence_id.is_some(),
             opened: Some(Opened {
                 texts: texts.clone(),
@@ -187,6 +190,7 @@ impl Editor {
                 occurrence: entry.cursor(),
                 recurrence_id: entry.recurrence_id.clone(),
             }),
+            kept_on: Some(entry.calendar),
             recurs: entry.recurrence_id.is_some(),
             texts: HashMap::new(),
             opened: None,
@@ -433,6 +437,30 @@ impl Editor {
 }
 
 impl FocusController {
+    fn editor_kept_on(&self) -> Option<CalendarId> {
+        self.calendar
+            .as_ref()
+            .and_then(|calendar| calendar.editor.as_ref())
+            .and_then(|editor| editor.kept_on)
+    }
+
+    fn server_tells(&self, calendar: Option<CalendarId>) -> bool {
+        self.grids
+            .calendars
+            .list
+            .iter()
+            .any(|known| Some(known.id) == calendar && known.schedules)
+    }
+
+    /// A card that names the guests has to know whether their calendar's server emails them.
+    pub(crate) fn calendars_known(&mut self) -> Vec<Step> {
+        if self.grids.calendars.list.is_empty() {
+            self.read_calendars()
+        } else {
+            Vec::new()
+        }
+    }
+
     pub(crate) fn scope_asked(&self) -> bool {
         self.calendar
             .as_ref()
@@ -546,9 +574,18 @@ impl FocusController {
             guests: editor
                 .guests
                 .filter(|_| editor.mode != Mode::Edit)
-                .map(|guests| words::GuestSwitch {
-                    said: words::guests_sentence(guests.count, editor.mode == Mode::Delete),
-                    on: guests.tell,
+                .map(|guests| {
+                    let deleting = editor.mode == Mode::Delete;
+                    let fixed = self.server_tells(editor.kept_on);
+                    words::GuestSwitch {
+                        said: if fixed {
+                            words::server_tells_sentence(guests.count, deleting)
+                        } else {
+                            words::guests_sentence(guests.count, deleting)
+                        },
+                        on: guests.tell || fixed,
+                        fixed,
+                    }
                 }),
             suggestions: editor
                 .offered
@@ -606,6 +643,9 @@ impl FocusController {
     }
 
     pub(crate) fn editor_tell_guests(&mut self, on: bool) -> Vec<Step> {
+        if self.server_tells(self.editor_kept_on()) {
+            return self.draw_calendar();
+        }
         let Some(guests) = self
             .calendar
             .as_mut()
@@ -621,6 +661,7 @@ impl FocusController {
     pub(crate) fn editor_command(&mut self, id: CommandId) -> Option<Vec<Step>> {
         let now = self.now();
         let choices = self.kept_on();
+        let served = self.server_tells(self.editor_kept_on());
         let asks = self.policy.caps.scope_step;
         let calendar = self.calendar.as_mut()?;
         let editor = calendar.editor.as_mut()?;
@@ -699,7 +740,7 @@ impl FocusController {
             }
             let event = editor.target.clone()?;
             let scope = editor.recurs.then_some(editor.scope);
-            let tell_guests = editor.tell_guests();
+            let tell_guests = editor.tell_guests() || (served && editor.guests.is_some());
             let command = match editor.mode {
                 Mode::Move { .. } if editor.proposing.is_some() => match editor.moved_to(now) {
                     Ok((start, _)) => Command::ProposeTime {

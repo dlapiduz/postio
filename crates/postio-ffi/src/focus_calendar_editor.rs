@@ -46,6 +46,7 @@ ffi_record! {
     pub struct GuestSwitchFfi from editor::GuestSwitch {
         pub said: String,
         pub on: bool,
+        pub fixed: bool,
     }
 }
 
