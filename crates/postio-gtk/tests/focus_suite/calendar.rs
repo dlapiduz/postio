@@ -962,10 +962,22 @@ pub fn mod_e_on_a_guest_s_event_says_what_a_guest_may_change() {
 
         support::deliver_with(&window, "e", gtk::gdk::ModifierType::CONTROL_MASK);
         assert!(
-            crate::settle_until(async || view.open_event().is_some()).await,
-            "mod+e on a guest's event opens the event, not the editor"
+            crate::settle_until(async || view.editor().is_open()).await,
+            "mod+e on a guest's event opens what a guest may change"
         );
-        assert!(!view.editor().is_open());
+        let card = view.editor().shown().expect("the note");
+        assert_eq!(card.heading, "Private note");
+        assert_eq!(
+            card.fields
+                .iter()
+                .map(|(field, _)| *field)
+                .collect::<Vec<_>>(),
+            [
+                postio_ui::calendar::editor::EditorField::Remind,
+                postio_ui::calendar::editor::EditorField::Notes
+            ],
+            "the time and the guests are the organiser's"
+        );
         let banner = view.open_event().and_then(|open| open.banner);
         assert!(
             banner
