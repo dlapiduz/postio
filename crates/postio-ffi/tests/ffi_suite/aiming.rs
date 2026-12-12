@@ -150,12 +150,15 @@ mod through_the_boundary {
     /// conversation (#468).
     async fn first_row(session: &Session) -> FocusRowFfi {
         session.open_focus(FocusScopeFfi::Inbox);
-        if let Some(row) = session.focus_row_at(0) {
-            return row;
-        }
+        // The cursor, not the row: a page's rows are readable before the controller places the
+        // cursor, and a verb sent between the two aims at nothing.
         assert!(
-            crate::focus::heard(session, 10, |_| session.focus_row_at(0).is_some()).await,
-            "Focus's first row never arrived"
+            crate::focus::heard(session, 10, |event| matches!(
+                event,
+                postio_ffi::UiEvent::FocusCursor { position: 0, .. }
+            ))
+            .await,
+            "Focus's cursor never reached its first row"
         );
         session.focus_row_at(0).expect("Focus's first row landed")
     }
