@@ -190,9 +190,13 @@ extension MenuPlan {
             switch menu.section {
             case .file:
                 let items = menu.items.map { item in
-                    item.command == Standard.compose
-                        ? Item(command: item.command, title: "New Message", shortcut: item.shortcut)
-                        : item
+                    switch item.command {
+                    case Standard.compose:
+                        Item(command: item.command, title: "New Message", shortcut: item.shortcut)
+                    case Standard.newEvent:
+                        Item(command: item.command, title: "New Event", shortcut: item.shortcut)
+                    default: item
+                    }
                 }
                 bar.append(
                     Menu(
@@ -228,6 +232,7 @@ extension MenuPlan {
         static let undo = "undo"
         static let quit = "quit"
         static let compose = "compose"
+        static let newEvent = "new_event"
     }
 
     static let window = Menu(

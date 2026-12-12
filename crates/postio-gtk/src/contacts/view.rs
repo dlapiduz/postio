@@ -556,6 +556,7 @@ impl ContactsView {
                         button.key.as_ref().map(|key| postio_ui::hints::Hint {
                             key: key.clone(),
                             label: button.label.to_lowercase(),
+                            command: None,
                         })
                     }),
             )

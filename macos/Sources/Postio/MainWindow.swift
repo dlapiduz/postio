@@ -388,6 +388,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         engine.sectionsChanged = { [weak self] in
             guard let self else { return }
             self.sectionsView.rootView = self.sectionControl()
+            self.respell()
         }
         engine.syncLabelChanged = { [weak self] in
             guard let self else { return }
@@ -487,11 +488,9 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         switch identifier {
         case Self.compose:
             let item = NSToolbarItem(itemIdentifier: identifier)
-            item.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: "Compose")
-            item.label = "Compose"
             item.target = self
             item.action = #selector(compose)
-            item.toolTip = composeTip()
+            spellNew(item)
             return item
         case Self.sections:
             let item = NSToolbarItem(itemIdentifier: identifier)
@@ -536,12 +535,16 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     }
 
     @objc private func compose() {
-        engine.run(WritingCommand.compose)
+        engine.run(newCommand(context: engine.mainContext).id)
     }
 
-    private func composeTip() -> String {
-        KeyCapSpelling.cap(engine.session?.binding(for: WritingCommand.compose))
-            .map { "Compose \u{b7} \($0)" } ?? "Compose"
+    private func spellNew(_ item: NSToolbarItem) {
+        let new = newCommand(context: engine.mainContext)
+        let symbol = new.id == WritingCommand.compose ? "square.and.pencil" : "calendar.badge.plus"
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: new.title)
+        item.label = new.title
+        item.toolTip = KeyCapSpelling.cap(engine.session?.binding(for: new.id))
+            .map { "\(new.title) \u{b7} \($0)" } ?? new.title
     }
 
     private func respell() {
@@ -557,7 +560,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
             searchBox.restingPlaceholder = resting
         }
         for item in toolbar.items where item.itemIdentifier == Self.compose {
-            item.toolTip = composeTip()
+            spellNew(item)
         }
     }
 

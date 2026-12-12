@@ -262,6 +262,7 @@ impl FocusController {
                 | Reply::EventConflict(_)
                 | Reply::ConflictResolved(_)
                 | Reply::Calendars { .. }
+                | Reply::Invitees { .. }
                 | Reply::CalendarSync { .. }
                 | Reply::CalendarOffers(_)
                 | Reply::TurnedOn(_)

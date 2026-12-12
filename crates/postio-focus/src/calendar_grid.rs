@@ -339,6 +339,10 @@ impl FocusController {
 
     fn open_conflict(&mut self) -> Option<Vec<Step>> {
         let grid = self.grids.state.as_ref()?;
+        // Month's cursor is a day; the event ringed in the view before it is not under it.
+        if grid.view == GridView::Month {
+            return None;
+        }
         let key = grid.cursor.as_deref()?;
         let entry = grid
             .found

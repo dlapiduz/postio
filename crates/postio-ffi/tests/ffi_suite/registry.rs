@@ -112,3 +112,16 @@ fn the_menus_hold_what_focus_offers_here_and_nothing_else() {
         );
     }
 }
+
+#[test]
+fn new_is_an_event_in_calendar_and_a_message_in_mail() {
+    use postio_ffi::UiContext;
+    for (context, id, title) in [
+        (UiContext::Calendar, "new_event", "New event"),
+        (UiContext::CalendarWindow, "new_event", "New event"),
+        (UiContext::List, "compose", "Compose"),
+    ] {
+        let new = postio_ffi::new_command(context);
+        assert_eq!((new.id.as_str(), new.title.as_str()), (id, title));
+    }
+}

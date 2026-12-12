@@ -304,6 +304,11 @@ pub enum Request {
     Calendars {
         stamp: u64,
     },
+    /// The names typed after "with" in quick add, lowercased, for Contacts to answer.
+    Invitees {
+        names: Vec<String>,
+        stamp: u64,
+    },
     SetCalendarShown {
         calendar: postio_model::ids::CalendarId,
         shown: bool,
@@ -676,6 +681,10 @@ pub enum Reply {
     },
     EventConflict(Result<Option<Box<postio_model::calendar::EventConflict>>, String>),
     ConflictResolved(Result<(), String>),
+    Invitees {
+        stamp: u64,
+        answer: Result<Vec<postio_ui::calendar::quick_add::Invited>, String>,
+    },
     Calendars {
         stamp: u64,
         answer: Result<

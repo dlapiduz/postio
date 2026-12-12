@@ -319,3 +319,25 @@ fn the_keyboard_sheet_opens_from_both_calendar_contexts() {
         );
     }
 }
+
+#[test]
+fn new_makes_an_event_in_calendar_and_a_message_everywhere_else() {
+    let keymap = Keymap::resolve_on(&KeyBindings::default(), Platform::Apple);
+    for context in CALENDAR {
+        assert_eq!(
+            registry::new_in(*context),
+            CommandId::NewEvent,
+            "{context:?}"
+        );
+        for key in ["c", "cmd+n"] {
+            assert_eq!(
+                keymap.command_for(*context, key),
+                Some(postio_core::ActionId::Builtin(CommandId::NewEvent)),
+                "{key} in {context:?}"
+            );
+        }
+    }
+    for context in [Context::List, Context::Reader, Context::Sidebar] {
+        assert_eq!(registry::new_in(context), CommandId::Compose, "{context:?}");
+    }
+}

@@ -30,11 +30,16 @@ public struct CalendarScreen: View {
                     .onChange(of: proxy.size.width) { _, width in model.laidOut(width: width) }
                 }
                 Divider()
-                CalendarFooter(screen: screen)
+                CalendarFooter(screen: screen, run: model.run)
             }
             .background(Color(nsColor: .textBackgroundColor))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Calendar, \(screen.title)")
+            .overlay {
+                if model.editor != nil || model.quickAdd != nil {
+                    CardBackdrop { model.run("back") }
+                }
+            }
             .overlay(alignment: .top) {
                 if let editor = model.editor {
                     EventEditorCardView(model: model, view: editor)
@@ -477,7 +482,7 @@ struct CalendarMonthView: View {
                         let x = column < 4 ? CGFloat(column + 1) * width + 8 : CGFloat(column) * width - 368
                         let lower = row * 2 >= rows
                         let room = lower ? CGFloat(row + 1) * height : proxy.size.height - CGFloat(row) * height
-                        CalendarDayPopoverView(popover: popover, tallest: room - 8)
+                        CalendarDayPopoverView(popover: popover, tallest: room - 8, run: model.run)
                             .frame(width: 360)
                             .frame(height: room, alignment: lower ? .bottom : .top)
                             .offset(x: x, y: lower ? 0 : CGFloat(row) * height)
@@ -543,6 +548,7 @@ struct CalendarMonthCell: View {
 struct CalendarDayPopoverView: View {
     let popover: CalendarDayPopoverFfi
     let tallest: CGFloat
+    let run: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -584,13 +590,9 @@ struct CalendarDayPopoverView: View {
     }
 
     private var keys: some View {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 ForEach(Array(popover.keys.enumerated()), id: \.offset) { _, hint in
-                    HStack(spacing: 5) {
-                        Text(hint.label.prefix(1).uppercased() + String(hint.label.dropFirst()))
-                            .font(.system(size: 12, weight: .medium))
-                        if let cap = KeyCapSpelling.cap(hint.key) { KeyCap(cap) }
-                    }
+                    HintButton(hint, style: .card, run: run)
                 }
             }
     }
@@ -598,14 +600,12 @@ struct CalendarDayPopoverView: View {
 
 struct CalendarFooter: View {
     let screen: CalendarScreenFfi
+    let run: (String) -> Void
 
     var body: some View {
         HStack(spacing: 14) {
             ForEach(Array(screen.footer.enumerated()), id: \.offset) { _, hint in
-                HStack(spacing: 5) {
-                    if let cap = KeyCapSpelling.cap(hint.key) { KeyCap(cap) }
-                    Text(hint.label).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                }
+                HStack(spacing: 0) { HintButton(hint, run: run) }
             }
             Spacer()
             Text(screen.summary).font(.system(size: 11.5)).foregroundStyle(.secondary)

@@ -205,6 +205,23 @@ import Testing
         #expect(close?.shortcut == "⌘W")
     }
 
+    @Test func aNewEventAndTheCalendarsVerbsCanBeFoundWithThePointer() {
+        let bar = MenuPlan.bar(bindings: Keys().bindings)
+        let new = bar.first { $0.section == .file }?.items.first { $0.command == "new_event" }
+        #expect(new?.title == "New Event")
+        #expect(new?.shortcut == "⌘N")
+        let event = bar.first { $0.section == .event }
+        #expect(event?.title == "Event")
+        #expect(event?.items.map(\.command).contains("edit_event") == true)
+        let view = bar.first { $0.section == .view }?.items.compactMap(\.command) ?? []
+        #expect(view.contains("calendar_month") && view.contains("calendar_today"))
+    }
+
+    @Test func theToolbarsNewMakesWhatTheSectionMakes() {
+        #expect(newCommand(context: .calendar).id == "new_event")
+        #expect(newCommand(context: .list).id == "compose")
+    }
+
     @Test func editStartsWithTheEnginesUndoAndTheTextItems() {
         let edit = MenuPlan.bar(bindings: Keys().bindings).first { $0.section == .edit }
         let roles = edit?.items.prefix(6).map(\.role)

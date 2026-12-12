@@ -522,6 +522,7 @@ fn offer_keys(
             postio_ui::hints::Hint {
                 key: "Tab".to_owned(),
                 label: "next free time".to_owned(),
+                command: None,
             },
         );
     }

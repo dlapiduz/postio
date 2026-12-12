@@ -121,6 +121,7 @@ pub fn popover(
     let fixed = |key: &str, label: &str| Hint {
         key: key.to_owned(),
         label: label.to_owned(),
+        command: None,
     };
     let first = crate::hints::key(keymap, CommandId::ToggleCalendar1);
     let last = crate::hints::key(keymap, CommandId::ToggleCalendar9);
