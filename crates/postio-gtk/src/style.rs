@@ -142,6 +142,9 @@ mod tests {
             || rule.starts_with(".focus-outline-cursor ")
             || rule.starts_with(".focus-grid-ringed ")
             || rule.starts_with(".focus-today-row.focus-today-cursor ")
+            || rule.starts_with(".focus-today-chip.tone-accent ")
+            || rule.starts_with(".focus-today-badge.tone-accent ")
+            || rule.starts_with(".focus-today-progress-step.filled ")
             || rule == ".focus-thread-dot { color }"
             || rule.contains(".focus-marker")
             || rule.contains(".focus-has-action:checked")
