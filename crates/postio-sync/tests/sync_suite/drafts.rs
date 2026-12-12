@@ -250,6 +250,38 @@ async fn a_draft_discarded_before_it_was_ever_uploaded_asks_the_server_for_nothi
 }
 
 #[tokio::test]
+async fn a_draft_discarded_while_its_first_upload_is_on_the_wire_leaves_no_copy() {
+    // The discard finds no server copy to name, so nothing queued will remove the one the
+    // upload is about to make.
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, _) = account_with_drafts(&connection).await;
+    let blobs = TempBlobs::new();
+    let backend = a_server("Drafts").await;
+    let drafts = DraftRepository::new(&connection);
+
+    let mut draft = a_draft(&account, "Tide gate interlock");
+    drafts.save_and_sync(&mut draft, at(9)).await.expect("save");
+    backend.set_latency(std::time::Duration::from_millis(100));
+
+    let discarding = async {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        drafts.discard(draft.id, at(10)).await.expect("discard")
+    };
+    let (_, queued) = tokio::join!(
+        drain(&connection, &backend, &blobs.store, &account),
+        discarding
+    );
+    assert!(queued.is_none(), "nothing was recorded to name a copy by");
+
+    assert_eq!(
+        exists(&backend, "Drafts").await,
+        0,
+        "the copy the upload made after the draft was thrown away is removed with it"
+    );
+}
+
+#[tokio::test]
 async fn a_renumbered_drafts_mailbox_is_never_expunged_by_a_stale_uid() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
