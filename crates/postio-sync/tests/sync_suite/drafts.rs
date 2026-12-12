@@ -249,7 +249,7 @@ async fn a_draft_discarded_before_it_was_ever_uploaded_asks_the_server_for_nothi
     assert_eq!(exists(&backend, "Drafts").await, 0);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_draft_discarded_while_its_first_upload_is_on_the_wire_leaves_no_copy() {
     // The discard finds no server copy to name, so nothing queued will remove the one the
     // upload is about to make.
