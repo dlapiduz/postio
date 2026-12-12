@@ -1780,6 +1780,25 @@ async fn the_shadow_lifts_once_the_operation_settles() {
 }
 
 #[tokio::test]
+async fn reading_the_rows_hidden_by_a_queued_removal_does_not_scan_messages() {
+    // Every batch a pass writes asks this; the queue is short and the mailbox is not.
+    let database = postio_storage::test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let sql = HIDDEN_SQL;
+    let plan = postio_storage::test_support::plan(&connection, sql).await;
+    let scans = postio_storage::test_support::counting::scans(&connection, sql).await;
+    assert!(
+        !scans.iter().any(|step| step.starts_with("SCAN messages")),
+        "the read must start from the queue: {plan}"
+    );
+}
+
+const HIDDEN_SQL: &str = "SELECT DISTINCT messages.id
+           FROM messages
+           JOIN operation_queue q ON q.target_kind = 'message' AND q.target_id = messages.id
+          WHERE messages.deleted_locally = 1 AND q.state IN ('pending', 'in_flight')";
+
+#[tokio::test]
 async fn a_resync_does_not_bring_back_a_message_deleted_locally_while_its_removal_is_queued() {
     use postio_model::ids::CrossAccountMoveId;
     use postio_model::{Operation, OperationState};
