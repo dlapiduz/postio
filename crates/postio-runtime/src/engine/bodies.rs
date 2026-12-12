@@ -6,13 +6,22 @@ use super::*;
 /// lives in
 /// durable rows (#318). Candidates over `max_body_bytes` or failed this session are set aside and
 /// count
-/// zero, so the caller stops; `backfill_covered` stops the re-asking.
+/// zero, so the caller stops; `backfill_walk` stops the re-asking.
 pub(super) async fn top_up_backfill(
     parts: &EngineParts,
     store: &Store,
     state: &mut State,
 ) -> usize {
-    if state.backfill_covered {
+    top_up_backfill_at(parts, store, state, std::time::Instant::now()).await
+}
+
+pub(super) async fn top_up_backfill_at(
+    parts: &EngineParts,
+    store: &Store,
+    state: &mut State,
+    now: std::time::Instant,
+) -> usize {
+    if state.backfill_walk.rests(now) {
         return 0;
     }
     let Ok(connection) = store.connect_background().await else {
@@ -32,11 +41,12 @@ pub(super) async fn top_up_backfill(
     mailboxes.sort_by_key(|mailbox| postio_sync::order::sync_priority(mailbox.role));
 
     for mailbox in mailboxes.iter().filter(|mailbox| mailbox.selectable) {
-        let queued = match backfill::seed(
+        let queued = match backfill::seed_at(
             &connection,
             &mut state.backfill,
             mailbox.id,
             parts.backfill.seed_batch,
+            now,
         )
         .await
         {
@@ -110,8 +120,11 @@ pub(super) async fn top_up_backfill(
         }
     }
 
-    state.backfill_covered = true;
-    tracing::debug!("every folder's bodies are local, or set aside");
+    state.backfill_walk = state
+        .backfill
+        .next_retry(now)
+        .map_or(Walk::Covered, Walk::Until);
+    tracing::debug!("every folder's bodies are local, set aside, or waiting out a backoff");
     0
 }
 

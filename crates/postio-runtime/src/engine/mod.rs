@@ -622,10 +622,29 @@ struct State {
     /// `None` until the first connection reports whether the server offers `IDLE`.
     watcher: Option<Watcher>,
     wake: postio_sync::wake::WakeSettle,
-    /// A latch stopping a per-folder query every loop once covered; cleared by a sync that wrote
-    /// and by the link coming up.
-    backfill_covered: bool,
+    /// Stops a per-folder query every loop once nothing is owed; opened by a sync that wrote and
+    /// by the link coming up.
+    backfill_walk: Walk,
     filing: FilingSlot,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Walk {
+    Open,
+    // Nothing left to queue but bodies waiting out a backoff, the first due then: latching here
+    // left them unasked until the link dropped or mail came.
+    Until(std::time::Instant),
+    Covered,
+}
+
+impl Walk {
+    fn rests(self, now: std::time::Instant) -> bool {
+        match self {
+            Walk::Open => false,
+            Walk::Until(due) => now < due,
+            Walk::Covered => true,
+        }
+    }
 }
 
 /// For tests: waits that woke on their own clock rather than on a send or a write.

@@ -747,7 +747,7 @@ async fn eviction_takes_raw_source_before_it_takes_a_payload() {
 
     let budget = store.len_of(&payload).expect("len") + 16;
     let report = store
-        .evict_to_fit(&connection, budget)
+        .evict_to_fit(&connection, budget, std::time::Duration::ZERO)
         .await
         .expect("evict");
 
@@ -785,7 +785,10 @@ async fn eviction_cannot_reach_the_text_that_search_is_made_of() {
         .await
         .expect("store a body");
 
-    let report = store.evict_to_fit(&connection, 0).await.expect("evict");
+    let report = store
+        .evict_to_fit(&connection, 0, std::time::Duration::ZERO)
+        .await
+        .expect("evict");
     assert_eq!(report.removed, 0);
 
     assert_eq!(
@@ -815,7 +818,7 @@ async fn eviction_takes_the_oldest_mail_first() {
 
     let budget = store.len_of(&new).expect("len") + 16;
     store
-        .evict_to_fit(&connection, budget)
+        .evict_to_fit(&connection, budget, std::time::Duration::ZERO)
         .await
         .expect("evict");
 
@@ -835,7 +838,10 @@ async fn an_evicted_payload_puts_its_message_back_to_partial() {
     let message = insert_message_at(&connection, 1_000, None).await;
     attach(&connection, message, &payload, 40_000).await;
 
-    store.evict_to_fit(&connection, 0).await.expect("evict");
+    store
+        .evict_to_fit(&connection, 0, std::time::Duration::ZERO)
+        .await
+        .expect("evict");
 
     assert!(!store.contains(&payload));
     let state: String = postio_storage::sql::one(
@@ -858,6 +864,185 @@ async fn an_evicted_payload_puts_its_message_back_to_partial() {
     assert_eq!(blob, None, "and the row stops claiming bytes it lost");
 }
 
+const GRACE: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+fn age(store: &BlobStore, blob: &BlobId) {
+    let then = std::time::SystemTime::now() - 2 * GRACE;
+    std::fs::File::options()
+        .write(true)
+        .open(store.path_of(blob).expect("the blob's path"))
+        .expect("open the blob")
+        .set_times(std::fs::FileTimes::new().set_modified(then))
+        .expect("age the blob");
+}
+
+async fn a_draft_attaching(connection: &Connection, blob: &BlobId) -> i64 {
+    connection
+        .execute(
+            "INSERT INTO drafts (account_id, kind, subject, body_text, state, created_at, updated_at)
+             VALUES (1, 'reply_all', 'Fwd: statement', '', 'editing', 1, 1)",
+            (),
+        )
+        .await
+        .expect("insert a draft");
+    let draft = connection.last_insert_rowid();
+    connection
+        .execute(
+            "INSERT INTO attachments (draft_id, mime_type, size, blob_id)
+             VALUES (?1, 'application/pdf', 40000, ?2)",
+            bind![draft, blob.as_str()],
+        )
+        .await
+        .expect("insert the draft's attachment");
+    draft
+}
+
+async fn blob_named_by(connection: &Connection, owner: &str, id: i64) -> Option<String> {
+    postio_storage::sql::one(
+        connection,
+        &format!("SELECT blob_id FROM attachments WHERE {owner} = ?1"),
+        [id],
+        |row| postio_storage::sql::RowExt::col(row, 0),
+    )
+    .await
+    .expect("the attachment")
+}
+
+#[tokio::test]
+async fn eviction_leaves_the_bytes_a_draft_names() {
+    // The same file, received once and attached again: one blob, and only the message's copy can
+    // be fetched back.
+    let (_directory, store) = store();
+    let database = database().await;
+    let connection = database.connect().await.expect("checkout");
+
+    let payload = store.put(&vec![b'p'; 40_000]).expect("put");
+    let message = insert_message_at(&connection, 1_000, None).await;
+    attach(&connection, message, &payload, 40_000).await;
+    let draft = a_draft_attaching(&connection, &payload).await;
+    age(&store, &payload);
+
+    let report = store
+        .evict_to_fit(&connection, 0, GRACE)
+        .await
+        .expect("evict");
+
+    assert_eq!(report.removed, 0);
+    assert!(store.contains(&payload), "the draft still has to send it");
+    let named = Some(payload.as_str().to_owned());
+    assert_eq!(blob_named_by(&connection, "draft_id", draft).await, named);
+    assert_eq!(
+        blob_named_by(&connection, "message_id", message).await,
+        named,
+        "and the message loses nothing for bytes that stay"
+    );
+}
+
+#[tokio::test]
+async fn evicting_bytes_clears_every_row_that_names_them() {
+    // A message forwarded as an attachment: one message's raw source is another's payload.
+    let (_directory, store) = store();
+    let database = database().await;
+    let connection = database.connect().await.expect("checkout");
+
+    let shared = store.put(&vec![b'r'; 40_000]).expect("put");
+    insert_message_at(&connection, 1_000, Some(&shared)).await;
+    let carrier = insert_message_at(&connection, 2_000, None).await;
+    attach(&connection, carrier, &shared, 40_000).await;
+    let kept = store.put(&vec![b'k'; 40_000]).expect("put");
+    let other = insert_message_at(&connection, 3_000, None).await;
+    attach(&connection, other, &kept, 40_000).await;
+
+    let budget = store.len_of(&kept).expect("len") + 16;
+    store
+        .evict_to_fit(&connection, budget, std::time::Duration::ZERO)
+        .await
+        .expect("evict");
+
+    assert!(!store.contains(&shared));
+    assert!(store.contains(&kept), "one blob was enough");
+    assert_eq!(
+        blob_named_by(&connection, "message_id", carrier).await,
+        None,
+        "the payload row stops claiming the bytes its raw-source twin lost"
+    );
+}
+
+#[tokio::test]
+async fn eviction_that_cannot_clear_the_rows_removes_no_bytes() {
+    // A row naming a missing blob reads as local and is never fetched again, so the rows go first.
+    let (_directory, store) = store();
+    let database = database().await;
+    let connection = database.connect().await.expect("checkout");
+
+    let payload = store.put(&vec![b'p'; 40_000]).expect("put");
+    let message = insert_message_at(&connection, 1_000, None).await;
+    attach(&connection, message, &payload, 40_000).await;
+    connection
+        .execute(
+            "CREATE TRIGGER the_store_refuses BEFORE UPDATE OF blob_id ON attachments
+             BEGIN SELECT RAISE(ABORT, 'the store refuses'); END",
+            (),
+        )
+        .await
+        .expect("a trigger");
+
+    let evicted = store
+        .evict_to_fit(&connection, 0, std::time::Duration::ZERO)
+        .await;
+
+    assert!(evicted.is_err(), "the pass says it failed");
+    assert!(store.contains(&payload), "the row still names these bytes");
+}
+
+#[tokio::test]
+async fn eviction_leaves_bytes_stored_within_the_grace_period() {
+    // Bytes are stored before the row naming them commits; a download that found them already on
+    // disk is about to name them.
+    let (_directory, store) = store();
+    let database = database().await;
+    let connection = database.connect().await.expect("checkout");
+
+    let payload = store.put(&vec![b'p'; 40_000]).expect("put");
+    let message = insert_message_at(&connection, 1_000, None).await;
+    attach(&connection, message, &payload, 40_000).await;
+
+    let report = store
+        .evict_to_fit(&connection, 0, GRACE)
+        .await
+        .expect("evict");
+
+    assert_eq!(report.removed, 0);
+    assert!(store.contains(&payload));
+    assert!(
+        blob_named_by(&connection, "message_id", message)
+            .await
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn storing_bytes_already_on_disk_makes_them_young_again() {
+    // An orphan the sweep is about to take, and a download of the same bytes that finds them
+    // there: the file is not written again, so only its age can say it is wanted.
+    let (_directory, store) = store();
+    let database = database().await;
+    let connection = database.connect().await.expect("checkout");
+
+    let content = vec![b'p'; 40_000];
+    let blob = store.put(&content).expect("put");
+    age(&store, &blob);
+    assert_eq!(store.put(&content).expect("put again"), blob);
+
+    let report = store
+        .collect_garbage(&connection, GarbageCollection { min_age: GRACE })
+        .await
+        .expect("sweep");
+
+    assert_eq!(report.skipped_too_young, 1);
+    assert!(store.contains(&blob), "its row is about to be written");
+}
+
 #[tokio::test]
 async fn a_store_already_under_its_budget_evicts_nothing() {
     let (_directory, store) = store();
@@ -868,7 +1053,7 @@ async fn a_store_already_under_its_budget_evicts_nothing() {
     insert_message_at(&connection, 1_000, Some(&raw)).await;
 
     let report = store
-        .evict_to_fit(&connection, 100 * 1024 * 1024)
+        .evict_to_fit(&connection, 100 * 1024 * 1024, std::time::Duration::ZERO)
         .await
         .expect("evict");
 
@@ -898,7 +1083,7 @@ async fn signed_mail_keeps_its_raw_source_longest() {
 
     let one = store.len_of(&signed_raw).expect("len") + 16;
     store
-        .evict_to_fit(&connection, 2 * one)
+        .evict_to_fit(&connection, 2 * one, std::time::Duration::ZERO)
         .await
         .expect("evict");
     assert!(
@@ -907,7 +1092,10 @@ async fn signed_mail_keeps_its_raw_source_longest() {
     );
     assert!(store.contains(&payload) && store.contains(&signed_raw));
 
-    store.evict_to_fit(&connection, one).await.expect("evict");
+    store
+        .evict_to_fit(&connection, one, std::time::Duration::ZERO)
+        .await
+        .expect("evict");
     assert!(!store.contains(&payload), "then attachment payloads");
     assert!(
         store.contains(&signed_raw),

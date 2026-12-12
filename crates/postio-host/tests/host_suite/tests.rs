@@ -3172,6 +3172,10 @@ fn a_storage_ceiling_evicts_the_oldest_blobs_over_it_and_keeps_what_fits() {
     let (client, _) = world.frontend(ClientKind::Focus);
     let written = messages_with_blobs(&world, 3, 40_000);
     let blobs = world.host().wiring().blobs.clone();
+    // Downloaded long ago: inside the grace period a blob may be waiting for its row.
+    for blob in &written {
+        crate::reclaim::age_past_the_grace(&blobs, blob);
+    }
 
     let before = world.host().ceiling_passes();
     client.storage_ceiling(None);

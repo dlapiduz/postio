@@ -51,13 +51,7 @@ fn starting_the_idle_passes_reclaims_what_nothing_references() {
 
     // Backdated past `BLOB_GRACE_PERIOD` rather than shortening it, to exercise the real constant:
     // inside that window a healthy blob is indistinguishable from an orphan.
-    let aged = std::time::SystemTime::now() - Duration::from_secs(2 * 60 * 60);
-    std::fs::File::options()
-        .write(true)
-        .open(blobs.path_of(&orphan).expect("the orphan's path"))
-        .expect("open the orphan")
-        .set_times(std::fs::FileTimes::new().set_modified(aged))
-        .expect("age the orphan");
+    age_past_the_grace(&blobs, &orphan);
 
     let host = Host::start(database, blobs.clone(), |wiring| wiring).expect("a host");
     host.start_idle_passes();
@@ -74,6 +68,19 @@ fn starting_the_idle_passes_reclaims_what_nothing_references() {
 
 /// Both blobs are referenced, so this is about eviction, not the garbage collector: a sweep that
 /// takes only what nothing wants would leave both (#862).
+pub(crate) fn age_past_the_grace(
+    blobs: &postio_storage::BlobStore,
+    blob: &postio_model::ids::BlobId,
+) {
+    let aged = std::time::SystemTime::now() - Duration::from_secs(2 * 60 * 60);
+    std::fs::File::options()
+        .write(true)
+        .open(blobs.path_of(blob).expect("the blob's path"))
+        .expect("open the blob")
+        .set_times(std::fs::FileTimes::new().set_modified(aged))
+        .expect("age the blob");
+}
+
 #[test]
 fn starting_the_idle_passes_with_a_ceiling_evicts_down_to_it() {
     let rt = runtime();
@@ -108,6 +115,9 @@ fn starting_the_idle_passes_with_a_ceiling_evicts_down_to_it() {
     });
     let (old, new) = (written[0].clone(), written[1].clone());
     assert!(blobs.contains(&old) && blobs.contains(&new));
+    for blob in &written {
+        age_past_the_grace(&blobs, blob);
+    }
 
     let ceiling = blobs.len_of(&new).expect("len") + 16;
     let host = Host::start(database, blobs.clone(), |wiring| {

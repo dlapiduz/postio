@@ -1886,7 +1886,7 @@ async fn an_evicted_payload_can_be_fetched_again() {
 
     let report = local
         .blobs
-        .evict_to_fit(&local.connection, 0)
+        .evict_to_fit(&local.connection, 0, std::time::Duration::ZERO)
         .await
         .expect("evict");
     assert_eq!(report.removed, 1, "the payload was the only thing to take");
@@ -3329,7 +3329,7 @@ async fn native_whole_fetch_preserves_parts_for_late_memberships() {
     let body = repo.body(first.id).await.unwrap().unwrap();
     local
         .blobs
-        .evict_to_fit(&local.connection, 0)
+        .evict_to_fit(&local.connection, 0, std::time::Duration::ZERO)
         .await
         .unwrap();
     fetch_body(
@@ -3350,7 +3350,7 @@ async fn native_whole_fetch_preserves_parts_for_late_memberships() {
     );
     local
         .blobs
-        .evict_to_fit(&local.connection, 0)
+        .evict_to_fit(&local.connection, 0, std::time::Duration::ZERO)
         .await
         .unwrap();
     let mut payload = request(&local.inbox, first.id, 1, first.size);

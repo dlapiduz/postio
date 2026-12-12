@@ -151,7 +151,7 @@ fn empty_state() -> State {
         failing: Default::default(),
         watcher: None,
         wake: postio_sync::wake::WakeSettle::new(Duration::from_secs(2)),
-        backfill_covered: false,
+        backfill_walk: Walk::Open,
         filing: FilingSlot::default(),
     }
 }
@@ -567,6 +567,78 @@ async fn backfill_progress_carries_what_the_mail_weighs() {
         }
         other => panic!("expected a BackfillProgress, got {other:?}"),
     }
+}
+
+async fn a_message_owing_its_body(
+    database: &Store,
+    parts: &EngineParts,
+) -> postio_model::MessageId {
+    let connection = database.connect().await.expect("checkout");
+    let account = account_of(parts).await;
+    let inbox = postio_storage::test_support::mailbox(&connection, &account, "INBOX").await;
+    let mut message = postio_model::Message::new(account.id, inbox.id, jiff::Timestamp::now());
+    message.size = 500;
+    message.server.uid = Some(postio_model::Uid::new(1));
+    message.server.remote_id = Some(postio_model::RemoteId::new("1:1"));
+    MessageRepository::new(&connection)
+        .create(&mut message)
+        .await
+        .expect("create");
+    message.id
+}
+
+#[tokio::test]
+async fn a_body_waiting_out_its_backoff_is_asked_for_again_when_the_wait_ends() {
+    // The link never dropped and no mail came: nothing else would take the walk up again.
+    let database = postio_storage::test_support::memory().await;
+    let (parts, _events, _directory) = parts_over(database.clone()).await;
+    let message = a_message_owing_its_body(&database, &parts).await;
+    let mut state = empty_state();
+    let t0 = std::time::Instant::now();
+
+    assert_eq!(
+        top_up_backfill_at(&parts, &database, &mut state, t0).await,
+        1
+    );
+    let claim = state.backfill.next_body().expect("the body just queued");
+    assert_eq!(claim.request.message, message);
+    let interrupted = Outcome::Interrupted {
+        reason: "the store was busy".to_owned(),
+    };
+    state.backfill.finished_at(message, interrupted, t0);
+
+    assert_eq!(
+        top_up_backfill_at(&parts, &database, &mut state, t0).await,
+        0,
+        "not while it backs off"
+    );
+    let later = t0 + Duration::from_secs(6);
+    assert_eq!(
+        top_up_backfill_at(&parts, &database, &mut state, later).await,
+        1,
+        "the body is still owed"
+    );
+}
+
+#[tokio::test]
+async fn a_walk_that_finds_nothing_owed_stops_asking() {
+    let database = postio_storage::test_support::memory().await;
+    let (parts, _events, _directory) = parts_over(database.clone()).await;
+    let mut state = empty_state();
+    let t0 = std::time::Instant::now();
+
+    assert_eq!(
+        top_up_backfill_at(&parts, &database, &mut state, t0).await,
+        0
+    );
+
+    a_message_owing_its_body(&database, &parts).await;
+    let later = t0 + Duration::from_secs(600);
+    assert_eq!(
+        top_up_backfill_at(&parts, &database, &mut state, later).await,
+        0,
+        "only a sync pass or the link coming up says there is more"
+    );
 }
 
 /// A drain resets the clock whichever announce function reaches it, so a finished queue does
