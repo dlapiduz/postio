@@ -315,43 +315,59 @@ def open_in_batch() -> dict[int, dict]:
     return {pr["number"]: pr for pr in held}
 
 
+def settle(batches: list[dict], waiting: dict[int, dict]) -> list[tuple[str, int, dict, str]]:
+    """What `--finish` does to each waiting pull request: `kept`, `closed` or `freed`, with the
+    batch that decided it and the head that batch took. Tested by
+    `scripts/tests/test-batch-land-finish.py`."""
+    # The newest batch to carry a pull request speaks for it: walking oldest first let an
+    # abandoned batch free one that a later batch merged, and nothing closed it after.
+    newest: dict[int, tuple[dict, str]] = {}
+    for batch in sorted(batches, key=lambda pr: pr["number"]):
+        for number, batched in constituents(batch).items():
+            newest[number] = (batch, batched)
+    verdicts = []
+    for number, (batch, batched) in sorted(newest.items()):
+        if number not in waiting:
+            continue
+        head = waiting[number].get("headRefOid") or ""
+        if batch["state"] == "MERGED" and head != batched:
+            verdicts.append(("kept", number, batch, batched))
+        elif batch["state"] == "MERGED":
+            verdicts.append(("closed", number, batch, batched))
+        elif batch["state"] == "CLOSED":
+            verdicts.append(("freed", number, batch, batched))
+    return verdicts
+
+
 def finish() -> int:
     batches = gh_json("pr", "list", "--state", "all", "--label", "batch", "--limit", "50",
                       "--json", "number,state,body,mergeCommit")
     waiting = open_in_batch()
-    held = {n for batch in batches if batch["state"] == "OPEN" for n in constituents(batch)}
     done = False
-    for batch in sorted(batches, key=lambda pr: pr["number"]):
-        for number, batched in constituents(batch).items():
-            if number not in waiting:
-                continue
-            head = waiting[number].get("headRefOid") or ""
-            if batch["state"] == "MERGED" and head != batched:
-                # Closing it would drop what was pushed after the batch took its head.
-                gh("pr", "comment", str(number), "--body",
-                   f"Commits after {batched[:7]} did not land in #{batch['number']}; "
-                   "the next batch takes them")
-                gh("pr", "edit", str(number), "--remove-label", "in-batch")
-                print(f"kept #{number} open: it was pushed to after batch #{batch['number']} took it")
-            elif batch["state"] == "MERGED":
-                if not done:
-                    ensure_labels("batched")
-                    done = True
-                sha = ((batch.get("mergeCommit") or {}).get("oid") or "")[:7]
-                gh("pr", "comment", str(number), "--body", f"Landed in #{batch['number']} ({sha})")
-                # `gh pr edit` fails on removing a label the PR lacks, and one queued by hand has
-                # no `ready-for-batch`.
-                stale = [flag for name in ("ready-for-batch", "in-batch")
-                         if name in names(waiting[number]) for flag in ("--remove-label", name)]
-                gh("pr", "edit", str(number), "--add-label", "batched", *stale)
-                gh("pr", "close", str(number))
-                print(f"closed #{number}: landed in #{batch['number']} ({sha})")
-            elif batch["state"] == "CLOSED" and number not in held:
-                gh("pr", "edit", str(number), "--remove-label", "in-batch")
-                print(f"freed #{number}: batch #{batch['number']} closed without merging")
-            else:
-                continue
-            del waiting[number]
+    for verdict, number, batch, batched in settle(batches, waiting):
+        if verdict == "kept":
+            # Closing it would drop what was pushed after the batch took its head.
+            gh("pr", "comment", str(number), "--body",
+               f"Commits after {batched[:7]} did not land in #{batch['number']}; "
+               "the next batch takes them")
+            gh("pr", "edit", str(number), "--remove-label", "in-batch")
+            print(f"kept #{number} open: it was pushed to after batch #{batch['number']} took it")
+        elif verdict == "closed":
+            if not done:
+                ensure_labels("batched")
+                done = True
+            sha = ((batch.get("mergeCommit") or {}).get("oid") or "")[:7]
+            gh("pr", "comment", str(number), "--body", f"Landed in #{batch['number']} ({sha})")
+            # `gh pr edit` fails on removing a label the PR lacks, and one queued by hand has
+            # no `ready-for-batch`.
+            stale = [flag for name in ("ready-for-batch", "in-batch")
+                     if name in names(waiting[number]) for flag in ("--remove-label", name)]
+            gh("pr", "edit", str(number), "--add-label", "batched", *stale)
+            gh("pr", "close", str(number))
+            print(f"closed #{number}: landed in #{batch['number']} ({sha})")
+        else:
+            gh("pr", "edit", str(number), "--remove-label", "in-batch")
+            print(f"freed #{number}: batch #{batch['number']} closed without merging")
     return 0
 
 
