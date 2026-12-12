@@ -177,6 +177,8 @@ impl<'a> Drainer<'a> {
             ..DrainReport::default()
         };
 
+        restore_cancelled(connection, &batch, &plan).await?;
+
         // Settled without a round trip; marked done, not deleted, since undo may still look for
         // them.
         for id in &plan.obsolete {
@@ -190,7 +192,12 @@ impl<'a> Drainer<'a> {
         let mut resync: BTreeSet<i64> = BTreeSet::new();
         let mut threaded = crate::threaded::ThreadArrivals::default();
 
+        // Targets with a step that backed off: what is queued behind it waits for it.
+        let mut waiting: Vec<OperationTarget> = Vec::new();
         for step in &plan.steps {
+            if waiting.contains(&step.target) {
+                continue;
+            }
             // One span per operation: op type and row only, never the payload (mailbox ids and blob
             // keys carry nothing of the message).
             let span = tracing::debug_span!(
@@ -205,6 +212,7 @@ impl<'a> Drainer<'a> {
                 Ok::<_, crate::drain::SyncError>(match outcome {
                     Pending::Settled(outcome) => outcome,
                     Pending::Send(op) => {
+                        self.mark_in_flight(connection, step, now, &op).await?;
                         self.send(connection, &op, &capabilities, &mut resync, &mut threaded)
                             .await
                     }
@@ -234,6 +242,7 @@ impl<'a> Drainer<'a> {
             tracing::debug!(outcome = ?outcome, "operation settled");
             drop(_entered);
             let applied = matches!(outcome, Outcome::Applied);
+            let backs_off = matches!(outcome, Outcome::Retry { .. });
             let failed_before = report.failed.len();
             self.settle(connection, account, step, outcome, now, &mut report)
                 .await?;
@@ -243,11 +252,40 @@ impl<'a> Drainer<'a> {
                 settle_delete(connection, mailbox, applied).await?;
                 report.mailboxes_changed = true;
             }
+            if backs_off && report.failed.len() == failed_before {
+                waiting.push(step.target);
+            }
         }
 
         report.needs_resync = resync.into_iter().map(MailboxId::new).collect();
         report.thread_arrivals = threaded;
         Ok(report)
+    }
+
+    /// A crash on the wire leaves the row `in_flight`, which the coalescer reads as "the server may
+    /// have it": never cancelled against, or chained with, a later row.
+    async fn mark_in_flight(
+        &self,
+        connection: &Connection,
+        step: &Step,
+        now: jiff::Timestamp,
+        op: &ResolvedOp<'_>,
+    ) -> Result<()> {
+        if !matches!(
+            op,
+            ResolvedOp::SetFlags { .. }
+                | ResolvedOp::ClearFlags { .. }
+                | ResolvedOp::Move { .. }
+                | ResolvedOp::Expunge { .. }
+                | ResolvedOp::Purge { .. }
+        ) {
+            return Ok(());
+        }
+        let queue = OperationQueueRepository::new(connection);
+        for id in &step.rows {
+            if_still_queued(queue.mark_in_flight(*id, now).await)?;
+        }
+        Ok(())
     }
 
     async fn run(
@@ -337,6 +375,7 @@ impl<'a> Drainer<'a> {
                 destination,
                 ids,
                 message,
+                head,
             } => (
                 *mailbox,
                 self.move_and_adopt(
@@ -345,7 +384,7 @@ impl<'a> Drainer<'a> {
                     ids,
                     destination,
                     *destination_mailbox,
-                    *message,
+                    message.map(|message| (message, *head)),
                 )
                 .await
                 .map(|_mapping| {
@@ -440,21 +479,36 @@ impl<'a> Drainer<'a> {
         ids: &[RemoteId],
         destination: &str,
         landed: MailboxId,
-        message: Option<MessageId>,
+        message: Option<(MessageId, OperationId)>,
     ) -> std::result::Result<Vec<UidMapping>, BackendError> {
         let mapping = self.backend.move_messages(path, ids, destination).await?;
-        if let (Some(message), [landing]) = (message, mapping.as_slice())
-            && let Err(error) = MessageRepository::new(connection)
+        if let (Some((message, after)), [landing]) = (message, mapping.as_slice()) {
+            let identity = landing.destination_remote_id();
+            let adopted = MessageRepository::new(connection)
                 .adopt_moved_identity(
                     message,
                     landed,
                     landing.destination,
                     landing.uid_validity,
-                    &landing.destination_remote_id(),
+                    &identity,
                 )
-                .await
-        {
-            tracing::warn!(%error, "could not record where the moved message landed");
+                .await;
+            match adopted {
+                // The person moved it on meanwhile: the next move out of `landed` is the one
+                // that needs the copy's identity.
+                Ok(false) => {
+                    if let Err(error) = OperationQueueRepository::new(connection)
+                        .give_source_after(message, after, landed, &identity)
+                        .await
+                    {
+                        tracing::warn!(%error, "could not hand on where the moved message landed");
+                    }
+                }
+                Ok(true) => {}
+                Err(error) => {
+                    tracing::warn!(%error, "could not record where the moved message landed");
+                }
+            }
         }
         Ok(mapping)
     }
@@ -745,6 +799,7 @@ impl<'a> Drainer<'a> {
                         OperationTarget::Message(id) => Some(id),
                         _ => None,
                     },
+                    head: step.head(),
                 }
             }
             Operation::Expunge { .. } => ResolvedOp::Expunge {
@@ -930,6 +985,7 @@ enum ResolvedOp<'a> {
         destination: String,
         ids: Vec<RemoteId>,
         message: Option<MessageId>,
+        head: OperationId,
     },
     CrossAccountCopy {
         saga: CrossAccountMoveId,
@@ -1035,6 +1091,42 @@ fn if_still_queued(written: postio_storage::Result<()>) -> postio_storage::Resul
         }) => Ok(()),
         written => written,
     }
+}
+
+/// A round trip that cancels never reached the server, so the message still has the identity its
+/// first row snapshotted. The local half cleared it; give it back to the row, or failing that to
+/// the next move out of that folder, before the rows are settled so a crash replays all of it.
+async fn restore_cancelled(
+    connection: &Connection,
+    batch: &[postio_storage::repository::QueuedOperation],
+    plan: &crate::coalesce::Plan,
+) -> Result<()> {
+    let queue = OperationQueueRepository::new(connection);
+    for row in batch.iter().filter(|row| plan.obsolete.contains(&row.id)) {
+        let (OperationTarget::Message(message), Some(from), Some(identity)) =
+            (row.target, row.mailbox_id, row.source_remote_id.as_ref())
+        else {
+            continue;
+        };
+        if !matches!(
+            row.operation,
+            Operation::Move { .. } | Operation::Delete { .. }
+        ) {
+            continue;
+        }
+        let Some((validity, uid)) = postio_account::backend::identity::wire(identity) else {
+            continue;
+        };
+        let restored = MessageRepository::new(connection)
+            .adopt_moved_identity(message, from, uid, validity, identity)
+            .await?;
+        if !restored {
+            queue
+                .give_source_after(message, row.id, from, identity)
+                .await?;
+        }
+    }
+    Ok(())
 }
 
 fn vanished_if_untouched(untouched: bool) -> Outcome {

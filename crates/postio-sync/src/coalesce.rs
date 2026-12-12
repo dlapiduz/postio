@@ -86,7 +86,7 @@ impl Fold {
     }
 
     fn push(&mut self, queued: &QueuedOperation) {
-        if !foldable(&queued.operation) {
+        if !foldable(&queued.operation) || may_have_reached_the_server(queued) {
             // Not idempotent: nothing before it may be rewritten in its light, nothing after pulled
             // back across it.
             self.steps.push(Step {
@@ -131,6 +131,12 @@ impl Fold {
     fn finish(self) -> (Vec<Step>, Vec<OperationId>) {
         (self.steps, self.obsolete)
     }
+}
+
+/// A row that was in flight when the process died, or backed off after an answer that never came,
+/// may be applied already; folding it with another row would cancel or chain over that.
+fn may_have_reached_the_server(queued: &QueuedOperation) -> bool {
+    queued.state == postio_model::OperationState::InFlight || queued.attempts > 0
 }
 
 fn foldable(operation: &Operation) -> bool {

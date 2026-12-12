@@ -83,8 +83,9 @@ impl OperationRange {
 pub enum OperationState {
     #[default]
     Pending,
-    /// A row left here by a crash is not known to have failed, so the drainer returns it to
-    /// `Pending` on start and relies on idempotent operations.
+    /// Written before the operation goes on the wire. A row left here by a crash is not known to
+    /// have failed, so the next pass sends it again (operations are idempotent) and never folds
+    /// another row into it.
     InFlight,
     /// Applied on the server. Kept briefly so undo can still find it.
     Done,

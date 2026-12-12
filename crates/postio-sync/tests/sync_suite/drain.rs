@@ -1118,3 +1118,287 @@ fn a_failed_operation_says_what_did_not_happen_then_why() {
         "Not moved \u{2014} the message is no longer in the local store"
     );
 }
+
+async fn read(connection: &Connection, local: &Local, seen: bool, when: jiff::Timestamp) {
+    let row = MessageRepository::new(connection)
+        .get(local.message)
+        .await
+        .expect("a read")
+        .expect("the message");
+    postio_storage::actions::set_flag(connection, local.account, &[&row], &Flag::Seen, seen, when)
+        .await
+        .expect("flagged");
+}
+
+async fn relocate(
+    connection: &Connection,
+    local: &Local,
+    from: MailboxId,
+    to: MailboxId,
+    when: jiff::Timestamp,
+) {
+    postio_storage::actions::relocate(
+        connection,
+        local.account,
+        &[(from, vec![local.message])].into_iter().collect(),
+        to,
+        postio_storage::actions::Relocation::Move,
+        when,
+    )
+    .await
+    .expect("moved");
+}
+
+fn later(seconds: i64) -> jiff::Timestamp {
+    at(10) + jiff::SignedDuration::from_secs(seconds)
+}
+
+#[tokio::test]
+async fn a_change_waits_behind_an_earlier_one_of_its_message_that_is_backing_off() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let local = local(&connection).await;
+    let backend = server().await;
+
+    read(&connection, &local, true, at(9)).await;
+    backend.inject_after(1, Fault::Io("network is unreachable".to_owned()));
+    let first = Drainer::new(&backend)
+        .drain(&connection, local.account, at(10))
+        .await
+        .expect("drain");
+    assert_eq!(first.deferred, 1);
+
+    // Taken back inside the backoff.
+    read(&connection, &local, false, later(1)).await;
+    let inside = Drainer::new(&backend)
+        .drain(&connection, local.account, later(1))
+        .await
+        .expect("drain");
+    assert!(inside.is_idle(), "it must not run ahead: {inside:?}");
+
+    Drainer::new(&backend)
+        .drain(&connection, local.account, later(3))
+        .await
+        .expect("drain");
+    assert!(
+        !server_flags(&backend, INBOX, 1)
+            .await
+            .expect("the message")
+            .is_seen(),
+        "the server ends where the person left it"
+    );
+}
+
+#[tokio::test]
+async fn a_move_taken_back_inside_its_backoff_never_reaches_the_server() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let local = local(&connection).await;
+    let backend = server().await;
+
+    relocate(&connection, &local, local.inbox, local.archive, at(9)).await;
+    backend.inject_after(1, Fault::Io("network is unreachable".to_owned()));
+    let first = Drainer::new(&backend)
+        .drain(&connection, local.account, at(10))
+        .await
+        .expect("drain");
+    assert_eq!(first.deferred, 1);
+
+    relocate(&connection, &local, local.archive, local.inbox, later(1)).await;
+    for when in [later(1), later(3)] {
+        Drainer::new(&backend)
+            .drain(&connection, local.account, when)
+            .await
+            .expect("drain");
+    }
+
+    assert_eq!(count(&backend, ARCHIVE).await, 0);
+    assert_eq!(count(&backend, INBOX).await, 1);
+}
+
+#[tokio::test]
+async fn a_move_and_its_undo_leave_the_message_able_to_carry_what_follows() {
+    // The two moves cancel, so the server never hears of either, and the local row must still
+    // name the message it has had all along.
+    enum Then {
+        ReadBefore,
+        ReadAfter,
+        FileAgain,
+    }
+    for (name, then) in [
+        ("a flag before", Then::ReadBefore),
+        ("a flag after", Then::ReadAfter),
+        ("a second move after", Then::FileAgain),
+    ] {
+        let database = test_support::memory().await;
+        let connection = database.connect().await.expect("checkout");
+        let local = local(&connection).await;
+        let backend = server().await;
+
+        if let Then::ReadBefore = then {
+            read(&connection, &local, true, at(9)).await;
+        }
+        relocate(&connection, &local, local.inbox, local.archive, at(9)).await;
+        relocate(&connection, &local, local.archive, local.inbox, at(9)).await;
+        match then {
+            Then::ReadBefore => {}
+            Then::ReadAfter => read(&connection, &local, true, at(9)).await,
+            Then::FileAgain => {
+                relocate(&connection, &local, local.inbox, local.trash, at(9)).await;
+            }
+        }
+
+        let report = Drainer::new(&backend)
+            .drain(&connection, local.account, at(10))
+            .await
+            .expect("drain");
+
+        assert!(report.failed.is_empty(), "{name}: {report:?}");
+        match then {
+            Then::FileAgain => {
+                assert_eq!(
+                    count(&backend, TRASH).await,
+                    1,
+                    "{name}: it reached the trash"
+                );
+            }
+            _ => assert!(
+                server_flags(&backend, INBOX, 1)
+                    .await
+                    .expect("the message")
+                    .is_seen(),
+                "{name}: the flag reached the server"
+            ),
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_undo_made_while_the_move_is_on_the_wire_moves_it_back() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let person = database.connect().await.expect("a second checkout");
+    let local = local(&connection).await;
+    let backend = server().await;
+    backend.set_latency(std::time::Duration::from_secs(5));
+
+    relocate(&connection, &local, local.inbox, local.archive, at(9)).await;
+    let drainer = Drainer::new(&backend);
+    let drained = drainer.drain(&connection, local.account, at(10));
+    let undone = async {
+        tokio::time::sleep(std::time::Duration::from_secs(7)).await;
+        relocate(&person, &local, local.archive, local.inbox, at(10)).await;
+    };
+    let (first, ()) = tokio::join!(drained, undone);
+    assert_eq!(first.expect("drain").applied, 1);
+
+    Drainer::new(&backend)
+        .drain(&connection, local.account, later(60))
+        .await
+        .expect("drain");
+
+    assert_eq!(
+        count(&backend, INBOX).await,
+        1,
+        "back where the person put it"
+    );
+    assert_eq!(count(&backend, ARCHIVE).await, 0);
+}
+
+#[tokio::test]
+async fn an_undo_after_an_answer_that_never_came_is_not_folded_into_the_original() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let local = local(&connection).await;
+    let backend = server().await;
+
+    read(&connection, &local, true, at(9)).await;
+    backend.inject_after(1, Fault::Timeout);
+    let first = Drainer::new(&backend)
+        .drain(&connection, local.account, at(10))
+        .await
+        .expect("drain");
+    assert_eq!(first.deferred, 1);
+    // The server had taken it before the answer was lost.
+    backend
+        .store_flags(
+            INBOX,
+            &[postio_model::RemoteId::new("1707000000:1")],
+            &postio_account::backend::FlagChange::Add(flags("\\Seen")),
+        )
+        .await
+        .expect("applied");
+
+    read(&connection, &local, false, later(1)).await;
+    Drainer::new(&backend)
+        .drain(&connection, local.account, later(3))
+        .await
+        .expect("drain");
+
+    assert!(
+        !server_flags(&backend, INBOX, 1)
+            .await
+            .expect("the message")
+            .is_seen(),
+        "the undo reached a server that had applied the original"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_row_is_marked_before_its_operation_goes_on_the_wire() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let watcher = database.connect().await.expect("a second checkout");
+    let local = local(&connection).await;
+    let backend = server().await;
+    backend.set_latency(std::time::Duration::from_secs(5));
+
+    read(&connection, &local, true, at(9)).await;
+    let drainer = Drainer::new(&backend);
+    let drained = drainer.drain(&connection, local.account, at(10));
+    let watched = async {
+        tokio::time::sleep(std::time::Duration::from_secs(7)).await;
+        OperationQueueRepository::new(&watcher)
+            .get(postio_model::OperationId::new(1))
+            .await
+            .expect("get")
+            .expect("the row")
+            .state
+    };
+    let (_, state) = tokio::join!(drained, watched);
+
+    assert_eq!(state, OperationState::InFlight);
+}
+
+#[tokio::test]
+async fn a_flag_queued_behind_a_move_that_backs_off_waits_for_it() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let local = local(&connection).await;
+    let backend = server().await;
+
+    relocate(&connection, &local, local.inbox, local.archive, at(9)).await;
+    read(&connection, &local, true, at(9)).await;
+    backend.inject_after(1, Fault::Io("network is unreachable".to_owned()));
+
+    let first = Drainer::new(&backend)
+        .drain(&connection, local.account, at(10))
+        .await
+        .expect("drain");
+    assert_eq!(
+        first.obsolete, 0,
+        "the flag is not settled as a vanished message"
+    );
+
+    Drainer::new(&backend)
+        .drain(&connection, local.account, later(3))
+        .await
+        .expect("drain");
+    assert!(
+        server_flags(&backend, ARCHIVE, 1)
+            .await
+            .expect("the message, archived")
+            .is_seen(),
+        "and it arrived read"
+    );
+}
