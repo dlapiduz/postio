@@ -133,8 +133,8 @@ impl Fold {
     }
 }
 
-/// A row that was in flight when the process died, or backed off after an answer that never came,
-/// may be applied already; folding it with another row would cancel or chain over that.
+// A row that was in flight when the process died, or backed off after an answer that never came,
+// may be applied already; folding it with another row would cancel or chain over that.
 fn may_have_reached_the_server(queued: &QueuedOperation) -> bool {
     queued.state == postio_model::OperationState::InFlight || queued.attempts > 0
 }

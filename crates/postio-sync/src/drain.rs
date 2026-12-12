@@ -262,8 +262,8 @@ impl<'a> Drainer<'a> {
         Ok(report)
     }
 
-    /// A crash on the wire leaves the row `in_flight`, which the coalescer reads as "the server may
-    /// have it": never cancelled against, or chained with, a later row.
+    // A crash on the wire leaves the row `in_flight`, which the coalescer reads as "the server may
+    // have it": never cancelled against, or chained with, a later row.
     async fn mark_in_flight(
         &self,
         connection: &Connection,
@@ -1093,9 +1093,9 @@ fn if_still_queued(written: postio_storage::Result<()>) -> postio_storage::Resul
     }
 }
 
-/// A round trip that cancels never reached the server, so the message still has the identity its
-/// first row snapshotted. The local half cleared it; give it back to the row, or failing that to
-/// the next move out of that folder, before the rows are settled so a crash replays all of it.
+// A round trip that cancels never reached the server, so the message still has the identity its
+// first row snapshotted. The local half cleared it; give it back to the row, or failing that to
+// the next move out of that folder, before the rows are settled so a crash replays all of it.
 async fn restore_cancelled(
     connection: &Connection,
     batch: &[postio_storage::repository::QueuedOperation],
