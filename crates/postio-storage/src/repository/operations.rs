@@ -5,8 +5,8 @@
 //! operation needs no migration.
 
 use postio_model::{
-    AccountId, MailboxId, MessageId, Operation, OperationId, OperationRange, OperationState,
-    OperationTarget, RemoteId,
+    AccountId, FlagSet, MailboxId, MessageId, ModSeq, Operation, OperationId, OperationRange,
+    OperationState, OperationTarget, RemoteId,
 };
 
 use super::{MessageSet, from_millis, require_persisted, to_millis, unknown_enum};
@@ -486,6 +486,50 @@ impl<'a> OperationQueueRepository<'a> {
     pub async fn mark_done(&self, id: OperationId, at: jiff::Timestamp) -> Result<()> {
         self.set_state(id, OperationState::Done, at, None, false)
             .await
+    }
+
+    /// Marks `rows` done in the transaction that reads `message`'s `MODSEQ`, so a sync pass wrote
+    /// either before (and is seen here) or after (and finds the rows settled, so merges nothing).
+    /// `false`, with nothing written, when a pass stored a `MODSEQ` above `read_at`: it read the
+    /// server after their change and merged them over what it found. With `server`, those flags are
+    /// written as a pass would write them now. A row already gone is skipped.
+    pub async fn settle_unless_rewritten(
+        &self,
+        rows: &[OperationId],
+        message: MessageId,
+        read_at: ModSeq,
+        server: Option<&FlagSet>,
+        at: jiff::Timestamp,
+    ) -> Result<bool> {
+        sql::in_scope(self.connection, |scope| async move {
+            let stored = sql::scalar(
+                &scope,
+                "SELECT coalesce(mod_seq, 0) FROM messages WHERE id = ?1",
+                [message.get()],
+            )
+            .await?;
+            if stored.max(0) as u64 > read_at.get() {
+                return Ok(false);
+            }
+            let queue = OperationQueueRepository::new(&scope);
+            for id in rows {
+                match queue.mark_done(*id, at).await {
+                    Ok(())
+                    | Err(Error::NotFound {
+                        entity: "operation",
+                        ..
+                    }) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            if let Some(flags) = server {
+                super::MessageRepository::new(&scope)
+                    .apply_server_flags(&[(message, flags.clone())])
+                    .await?;
+            }
+            Ok(true)
+        })
+        .await
     }
 
     pub async fn mark_failed(
