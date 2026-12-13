@@ -892,6 +892,65 @@ async fn rows_in(connection: &Connection, mailbox: postio_model::MailboxId) -> u
         .expect("a count")
 }
 
+fn landed_at(uid: u32) -> postio_storage::repository::ServerCopyLocation {
+    postio_storage::repository::ServerCopyLocation {
+        remote_id: postio_model::RemoteId::new(format!("1:{uid}")),
+        uid: postio_model::Uid::new(uid),
+        uid_validity: postio_model::UidValidity::new(1),
+    }
+}
+
+#[tokio::test]
+async fn recording_a_new_copy_queues_the_removal_of_the_copy_it_replaces() {
+    // The removal names the account: one naming the draft would fold a later save into itself.
+    #[derive(Debug, Clone, Copy)]
+    enum Before {
+        NeverUploaded,
+        Uploaded,
+        Discarded,
+    }
+    let cases = [
+        (Before::NeverUploaded, false, None),
+        (Before::Uploaded, false, Some("1:7")),
+        (Before::Discarded, true, Some("1:8")),
+    ];
+    for (before, gone, removes) in cases {
+        let database = test_support::memory().await;
+        let connection = database.connect().await.expect("checkout");
+        let (account, mailbox) = account_with_drafts(&connection).await;
+        let drafts = DraftRepository::new(&connection);
+        let draft = match before {
+            Before::NeverUploaded => drafts.save(&mut a_draft(account.id)).await.expect("save"),
+            Before::Uploaded => uploaded(&connection, account.id, 7, 1).await,
+            Before::Discarded => {
+                let id = drafts.save(&mut a_draft(account.id)).await.expect("save");
+                drafts.delete(id).await.expect("discard");
+                id
+            }
+        };
+
+        let replaced = drafts
+            .replace_server_copy(account.id, draft, mailbox, Some(&landed_at(8)), at(1))
+            .await
+            .expect("record");
+
+        assert_eq!(replaced.draft_gone, gone, "{before:?}");
+        let removal = replaced.removal.as_ref();
+        assert_eq!(
+            removal.map(|row| row.operation.clone()),
+            removes.map(|copy| Operation::DiscardDraft {
+                mailbox,
+                remote_id: postio_model::RemoteId::new(copy),
+            }),
+            "{before:?}"
+        );
+        assert!(
+            removal.is_none_or(|row| row.target == OperationTarget::Account(account.id)),
+            "{before:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_draft_this_client_uploaded_does_not_come_back_as_a_message() {
     let database = test_support::memory().await;

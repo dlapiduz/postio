@@ -6,8 +6,8 @@
 
 use postio_model::{
     AccountId, Attachment, AttachmentId, BlobId, Disposition, Draft, DraftId, DraftKind,
-    DraftState, EmailAddress, IdentityId, LabelId, MailboxRole, MessageBody, MessageId, ModSeq,
-    Operation, OperationTarget, RemoteId, RfcMessageId, ServerIdentifiers, ThreadId, Uid,
+    DraftState, EmailAddress, IdentityId, LabelId, MailboxId, MailboxRole, MessageBody, MessageId,
+    ModSeq, Operation, OperationTarget, RemoteId, RfcMessageId, ServerIdentifiers, ThreadId, Uid,
     UidValidity,
 };
 
@@ -20,6 +20,14 @@ pub struct ServerCopyLocation {
 }
 
 use super::{OperationQueueRepository, QueuedOperation, from_millis};
+
+/// What [`DraftRepository::replace_server_copy`] queued to take off the server.
+#[derive(Debug)]
+pub struct Replaced {
+    /// The draft was discarded while its copy was uploaded, so `removal` names that copy.
+    pub draft_gone: bool,
+    pub removal: Option<QueuedOperation>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CancelSendOutcome {
@@ -601,6 +609,56 @@ impl<'a> DraftRepository<'a> {
             )
             .await?;
             Ok(())
+        })
+        .await
+    }
+
+    /// [`set_server_copy`](Self::set_server_copy) and, in the same transaction, a queued
+    /// [`Operation::DiscardDraft`] for the copy it replaces, or for `copy` itself when the draft has
+    /// gone: held only in memory, a crash or a failed removal left that copy on the server for good.
+    /// The removal names the account, not the draft, since a later save of the draft would fold into
+    /// a discard naming it.
+    pub async fn replace_server_copy(
+        &self,
+        account: AccountId,
+        id: DraftId,
+        mailbox: MailboxId,
+        copy: Option<&ServerCopyLocation>,
+        at: jiff::Timestamp,
+    ) -> Result<Replaced> {
+        sql::in_scope(self.connection, |scope| async move {
+            let previous: Option<Option<String>> = sql::first(
+                &scope,
+                "SELECT remote_id FROM drafts WHERE id = ?1",
+                [id.get()],
+                |row| row.col(0),
+            )
+            .await?;
+            let (draft_gone, stale) =
+                match DraftRepository::new(&scope).set_server_copy(id, copy).await {
+                    Ok(()) => (false, previous.flatten().map(RemoteId::new)),
+                    Err(Error::NotFound {
+                        entity: "draft", ..
+                    }) => (true, copy.map(|copy| copy.remote_id.clone())),
+                    Err(error) => return Err(error),
+                };
+            let removal = match stale {
+                Some(remote_id) => Some(
+                    OperationQueueRepository::new(&scope)
+                        .enqueue(
+                            account,
+                            OperationTarget::Account(account),
+                            &Operation::DiscardDraft { mailbox, remote_id },
+                            at,
+                        )
+                        .await?,
+                ),
+                None => None,
+            };
+            Ok(Replaced {
+                draft_gone,
+                removal,
+            })
         })
         .await
     }
