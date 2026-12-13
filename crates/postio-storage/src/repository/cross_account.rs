@@ -227,29 +227,35 @@ impl<'a> CrossAccountMoveRepository<'a> {
         id: CrossAccountMoveId,
         remote_id: Option<&RemoteId>,
     ) -> Result<()> {
-        self.transition(id, MovePhase::Confirmed).await?;
-        let Some(remote_id) = remote_id else {
-            return Ok(());
-        };
-        sql::execute(
-            self.connection,
-            "UPDATE cross_account_moves SET confirmed_remote_id = ?2 WHERE id = ?1",
-            bind![id.get(), remote_id.as_str()],
-        )
-        .await?;
+        // One scope: a replay of a `confirmed` saga writes nothing, so a phase committed without
+        // its identity would stay that way.
+        sql::in_scope(self.connection, |scope| async move {
+            let sagas = CrossAccountMoveRepository::new(&scope);
+            sagas.transition(id, MovePhase::Confirmed).await?;
+            let Some(remote_id) = remote_id else {
+                return Ok(());
+            };
+            sql::execute(
+                &scope,
+                "UPDATE cross_account_moves SET confirmed_remote_id = ?2 WHERE id = ?1",
+                bind![id.get(), remote_id.as_str()],
+            )
+            .await?;
 
-        // Also onto the row the user is looking at (ADR 0026, #531); the confirmation is a whole
-        // identity, since `APPENDUID` carries UIDVALIDITY too.
-        // Without it the target's next sync finds no row by `find_by_remote_id` and creates a
-        // second one, and an inverse saga has no coordinate for the copy it must remove.
-        sql::execute(
-            self.connection,
-            "UPDATE messages SET remote_id = ?2
-              WHERE id = (SELECT target_message_id FROM cross_account_moves WHERE id = ?1)",
-            bind![id.get(), remote_id.as_str()],
-        )
-        .await?;
-        Ok(())
+            // Also onto the row the user is looking at (ADR 0026, #531); the confirmation is a
+            // whole identity, since `APPENDUID` carries UIDVALIDITY too.
+            // Without it the target's next sync finds no row by `find_by_remote_id` and creates a
+            // second one, and an inverse saga has no coordinate for the copy it must remove.
+            sql::execute(
+                &scope,
+                "UPDATE messages SET remote_id = ?2
+                  WHERE id = (SELECT target_message_id FROM cross_account_moves WHERE id = ?1)",
+                bind![id.get(), remote_id.as_str()],
+            )
+            .await?;
+            Ok(())
+        })
+        .await
     }
 }
 
@@ -324,6 +330,56 @@ mod tests {
             sagas.transition(id, MovePhase::Copying).await.is_err(),
             "done is terminal; a saga never runs backwards"
         );
+    }
+
+    #[tokio::test]
+    async fn a_confirmation_that_cannot_write_the_row_leaves_the_phase_unconfirmed() {
+        // A torn confirmation is the saga at `confirmed` with no identity on the copy: replays
+        // see `confirmed` and write nothing, and undo then has no coordinate to remove.
+        let database = test_support::memory().await;
+        let connection = database.connect().await.expect("checkout");
+        let sagas = CrossAccountMoveRepository::new(&connection);
+        let id = a_saga(&connection).await;
+        let saga = sagas.get(id).await.expect("read").expect("the saga");
+        let mut copy = postio_model::Message::new(
+            saga.target_account.expect("a target"),
+            saga.target_mailbox.expect("a mailbox"),
+            jiff::Timestamp::now(),
+        );
+        let copy_id = crate::repository::MessageRepository::new(&connection)
+            .create(&mut copy)
+            .await
+            .expect("the provisional copy");
+        sql::execute(
+            &connection,
+            "UPDATE cross_account_moves SET target_message_id = ?1 WHERE id = ?2",
+            bind![copy_id.get(), id.get()],
+        )
+        .await
+        .expect("name the copy");
+        sql::execute(
+            &connection,
+            "CREATE TRIGGER refuse_identity BEFORE UPDATE OF remote_id ON messages
+             BEGIN SELECT RAISE(ABORT, 'refused'); END",
+            (),
+        )
+        .await
+        .expect("a trigger that fails the row write");
+
+        assert!(
+            sagas
+                .confirm(id, Some(&RemoteId::new("1:4242")))
+                .await
+                .is_err()
+        );
+
+        let saga = sagas.get(id).await.expect("read").expect("the saga");
+        assert_eq!(
+            saga.phase,
+            MovePhase::Copying,
+            "the phase moved though the identity did not"
+        );
+        assert_eq!(saga.confirmed_remote_id, None);
     }
 
     #[tokio::test]
