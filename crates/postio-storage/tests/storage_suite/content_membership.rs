@@ -325,7 +325,10 @@ async fn evicting_shared_blobs_cannot_restore_missing_bytes_on_a_late_membership
     .await
     .unwrap();
     postio_storage::test_support::counting::record();
-    blobs.evict_to_fit(&connection, 0).await.unwrap();
+    blobs
+        .evict_to_fit(&connection, 0, std::time::Duration::ZERO)
+        .await
+        .unwrap();
     // Forgetting one physical blob must seek its references, not scan all
     // contents for every eviction candidate.
     for query in postio_storage::test_support::counting::recorded()

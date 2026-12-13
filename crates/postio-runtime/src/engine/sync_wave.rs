@@ -728,7 +728,7 @@ pub(super) async fn settle_pass(
             if summary.changed() {
                 // A sync changes the set of messages missing a body, and new mail arrives above
                 // wherever the backwards walk had reached.
-                state.backfill_covered = false;
+                state.backfill_walk = Walk::Open;
                 match backfill::seed(
                     connection,
                     &mut state.backfill,

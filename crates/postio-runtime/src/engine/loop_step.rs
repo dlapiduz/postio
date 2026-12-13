@@ -47,7 +47,7 @@ pub(super) fn run(
                 failing: Default::default(),
                 watcher: None,
                 wake: postio_sync::wake::WakeSettle::new(parts.watch.wake_settle),
-                backfill_covered: false,
+                backfill_walk: Walk::Open,
                 filing,
             };
             let mut ticker = tokio::time::interval(POLL_INTERVAL);
@@ -215,7 +215,7 @@ pub(super) fn run(
                     && nothing_asked(&inbox)
                     && state.supervisor.link().is_online()
                     && state.backfill.is_idle()
-                    && !state.backfill_covered
+                    && !state.backfill_walk.rests(std::time::Instant::now())
                     && !has_queued_work(&parts, &store).await
                     && top_up_backfill(&parts, &store, &mut state).await > 0
                 {
@@ -298,7 +298,7 @@ pub(super) fn came_up(state: &mut State) -> bool {
 pub(super) async fn handle_link_transition(parts: &EngineParts, store: &Store, state: &mut State) {
     if came_up(state) {
         // A link just up is when bodies set aside while it was down are worth offering again.
-        state.backfill_covered = false;
+        state.backfill_walk = Walk::Open;
         state.backfill.reconnected();
         let outcome = drain(parts, store, state).await;
         announce_drain(parts, &outcome).await;

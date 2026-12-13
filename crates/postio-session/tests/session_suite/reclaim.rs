@@ -180,6 +180,16 @@ async fn store_with_messages(
 async fn a_store_over_its_ceiling_loses_its_least_wanted_blobs() {
     let (database, blobs, written) = store_with_messages(3, 40_000).await;
     assert_eq!(blob_files(&blobs).len(), 3);
+    // Inside the grace period a blob may be waiting for its row, and the pass leaves it.
+    let downloaded = std::time::SystemTime::now() - 2 * postio_session::BLOB_GRACE_PERIOD;
+    for blob in &written {
+        std::fs::File::options()
+            .write(true)
+            .open(blobs.path_of(blob).expect("the blob's path"))
+            .expect("open the blob")
+            .set_times(std::fs::FileTimes::new().set_modified(downloaded))
+            .expect("age the blob");
+    }
 
     let budget = blobs.len_of(&written[2]).expect("len") + 16;
     let report = postio_session::enforce_storage_ceiling(&database, &blobs, Some(budget))
