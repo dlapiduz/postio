@@ -240,8 +240,12 @@ async fn save(
         .set_server_copy(draft, location.as_ref())
         .await
     {
-        // The draft was discarded mid-upload: the copy just made is orphaned, so flag the folder.
+        // The draft was discarded mid-upload: no discard row names the copy just made, so it is
+        // removed here; a failed removal leaves the folder flagged.
         resync.insert(mailbox.get());
+        if let (postio_storage::Error::NotFound { .. }, Some(copy)) = (&error, &location) {
+            let _ = remove(backend, capabilities, path, &copy.remote_id).await;
+        }
         return Outcome::Obsolete {
             reason: format!("the draft went away while it was being uploaded: {error}"),
         };
