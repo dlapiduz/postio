@@ -165,7 +165,12 @@ pub async fn set_flag(
     let messages = MessageRepository::new(transaction);
     let queue = OperationQueueRepository::new(transaction);
     for message in rows {
-        let mut flags = message.flags.clone();
+        // The stored flags, not the caller's earlier read: a pass may have written another client's
+        // flag since, and writing the old set back drops a change nothing fetches again.
+        let mut flags = match messages.flags_of(message.id).await? {
+            Some(stored) => stored,
+            None => message.flags.clone(),
+        };
         if wanted {
             flags.insert(flag.clone());
         } else {
