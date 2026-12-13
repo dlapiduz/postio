@@ -545,8 +545,8 @@ async fn a_backed_off_operation_is_skipped_until_its_time() {
         .expect("pending");
     assert_eq!(
         ready.iter().map(|queued| queued.id).collect::<Vec<_>>(),
-        vec![second.id],
-        "the deferred row is not due yet"
+        Vec::<postio_model::OperationId>::new(),
+        "the deferred row is not due yet, and what is queued behind it for the message waits"
     );
 
     let later = queue
@@ -654,29 +654,14 @@ async fn an_operation_left_in_flight_by_a_crash_is_retried_rather_than_dropped()
         .await
         .expect("in flight");
 
-    assert!(
+    assert_eq!(
         queue
             .pending(fixture.account.id, at(10))
             .await
             .expect("pending")
-            .is_empty(),
-        "it is somebody else's now"
-    );
-
-    let recovered = queue
-        .requeue_in_flight(fixture.account.id, at(11))
-        .await
-        .expect("requeue");
-
-    assert_eq!(recovered, 1);
-    assert_eq!(
-        queue
-            .pending(fixture.account.id, at(11))
-            .await
-            .expect("pending")
             .len(),
         1,
-        "the server may or may not have applied it; operations are idempotent"
+        "the server may or may not have applied it; operations are idempotent, so it goes again"
     );
 }
 

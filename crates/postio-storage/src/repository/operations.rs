@@ -330,7 +330,8 @@ impl<'a> OperationQueueRepository<'a> {
     }
 
     /// Ascending id is enqueue order. A row whose backoff has not elapsed is skipped and keeps its
-    /// place.
+    /// place, and so is every later row of its message: one overtaking it would be applied first
+    /// and the earlier one replayed over it. A row left `in_flight` by a crash is due again.
     pub async fn pending(
         &self,
         account_id: AccountId,
@@ -340,22 +341,51 @@ impl<'a> OperationQueueRepository<'a> {
             self.connection,
             &format!(
                 "SELECT {COLUMNS} FROM operation_queue
-              WHERE account_id = ?1 AND state = ?2
-                AND (next_attempt_at IS NULL OR next_attempt_at <= ?3)
+              WHERE account_id = ?1 AND state IN ('pending', 'in_flight')
+                AND (next_attempt_at IS NULL OR next_attempt_at <= ?2)
+                AND NOT EXISTS (
+                    SELECT 1 FROM operation_queue earlier
+                     WHERE earlier.target_kind = 'message'
+                       AND operation_queue.target_kind = 'message'
+                       AND earlier.target_id = operation_queue.target_id
+                       AND earlier.id < operation_queue.id
+                       AND earlier.state = 'pending' AND earlier.attempts > 0
+                       AND earlier.next_attempt_at > ?2)
               ORDER BY id"
             ),
         )
         .await?;
         sql::mapped(
             &mut statement,
-            bind![
-                account_id.get(),
-                OperationState::Pending.as_str(),
-                to_millis(now)
-            ],
+            bind![account_id.get(), to_millis(now)],
             read_queued,
         )
         .await
+    }
+
+    /// Names the server copy for the first later `Move` or `Delete` of `message` out of `from` that
+    /// has no snapshot of its own: a local move clears the live row's identity, so a move queued
+    /// after it snapshots nothing, and the drainer learns the identity only when an earlier
+    /// operation settles. Returns whether a row took it.
+    pub async fn give_source_after(
+        &self,
+        message: MessageId,
+        after: OperationId,
+        from: MailboxId,
+        remote_id: &RemoteId,
+    ) -> Result<bool> {
+        let changed = sql::execute(
+            self.connection,
+            "UPDATE operation_queue SET source_remote_id = ?1
+              WHERE id = (SELECT min(id) FROM operation_queue
+                           WHERE target_kind = 'message' AND target_id = ?2 AND id > ?3
+                             AND op_type IN ('move', 'delete') AND mailbox_id = ?4
+                             AND source_remote_id IS NULL
+                             AND state IN ('pending', 'in_flight'))",
+            bind![remote_id.as_str(), message.get(), after.get(), from.get()],
+        )
+        .await?;
+        Ok(changed > 0)
     }
 
     /// The earliest by id; in practice a target has one `pending`/`in_flight` row. Used by
