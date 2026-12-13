@@ -103,6 +103,8 @@ pub struct Order {
     pub arrival: Option<String>,
     pub latest: MessageId,
     pub dismissed_at: Option<jiff::Timestamp>,
+    /// The subject of its latest mail: what an order with no number is told apart by.
+    pub subject: Option<String>,
 }
 
 #[cfg(test)]

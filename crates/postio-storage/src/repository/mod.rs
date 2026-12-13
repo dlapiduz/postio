@@ -70,7 +70,7 @@ pub use cross_account::{
     CrossAccountMove, CrossAccountMoveRepository, MovePhase, NewCrossAccountMove,
 };
 pub use digests::{DigestRepository, OpenDelivery};
-pub use drafts::{CancelSendOutcome, DraftRepository, ServerCopyLocation};
+pub use drafts::{CancelSendOutcome, DraftRepository, Replaced, ServerCopyLocation};
 pub use egress::EgressLogRepository;
 pub use embeddings::{EmbeddingRepository, Kept};
 pub use expiry::{Expired, ExpiryRepository};

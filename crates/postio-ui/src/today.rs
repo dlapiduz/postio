@@ -367,23 +367,11 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
         },
     ]);
     if !on_the_way.is_empty() {
-        let today_count = inputs
-            .orders
-            .iter()
-            .filter(|order| order.status == OrderStatus::OutForDelivery)
-            .count();
-        let subtitle = if today_count > 0 {
-            format!(
-                "{} in transit \u{b7} {today_count} out today",
-                inputs.orders.len()
-            )
-        } else {
-            format!("{} in transit", inputs.orders.len())
-        };
+        let parcels = Parcels::of(inputs.orders);
         parts.push(TodayPart {
             kind: PartKind::OnTheWay,
             column: PartKind::OnTheWay.column(),
-            subtitle,
+            subtitle: parcels.said(|moving| format!("{moving} in transit")),
             note: String::new(),
             rows: on_the_way,
             empty: "",
@@ -493,39 +481,32 @@ fn build_header(inputs: &Inputs, events: &[&AgendaEntry], coming: &[&ComingUp]) 
     }
 
     if !inputs.orders.is_empty() {
-        let out = inputs
-            .orders
-            .iter()
-            .filter(|order| order.status == OrderStatus::OutForDelivery)
-            .count();
-        let label = if out > 0 {
-            format!(
-                "{} \u{b7} {out} out today",
-                plural(inputs.orders.len(), "package", "packages")
-            )
-        } else {
-            plural(inputs.orders.len(), "package", "packages")
-        };
+        let parcels = Parcels::of(inputs.orders);
         glance.push(GlanceChip {
             kind: GlanceKind::Package,
-            label,
-            tone: if out > 0 {
+            label: parcels.said(|moving| plural(moving, "package", "packages")),
+            tone: if parcels.out > 0 || parcels.moving == 0 {
                 BadgeTone::Success
             } else {
                 BadgeTone::Accent
             },
         });
-        if out > 0 {
-            highlights.push(format!(
+        highlights.push(if parcels.out > 0 {
+            format!(
                 "{} out for delivery",
-                plural(out, "package", "packages")
-            ));
-        } else {
-            highlights.push(format!(
+                plural(parcels.out, "package", "packages")
+            )
+        } else if parcels.moving > 0 {
+            format!(
                 "{} on the way",
-                plural(inputs.orders.len(), "package", "packages")
-            ));
-        }
+                plural(parcels.moving, "package", "packages")
+            )
+        } else {
+            format!(
+                "{} delivered",
+                plural(parcels.delivered, "package", "packages")
+            )
+        });
     }
 
     if !inputs.bills.is_empty() {
@@ -644,6 +625,47 @@ fn brief_rows(brief: &Brief) -> Vec<TodayRow> {
     rows
 }
 
+/// What has arrived is not in transit: each is counted for what it is.
+struct Parcels {
+    moving: usize,
+    out: usize,
+    delivered: usize,
+}
+
+impl Parcels {
+    fn of(orders: &[Order]) -> Parcels {
+        let count = |status| orders.iter().filter(|order| order.status == status).count();
+        let delivered = count(OrderStatus::Delivered);
+        Parcels {
+            moving: orders.len() - delivered,
+            out: count(OrderStatus::OutForDelivery),
+            delivered,
+        }
+    }
+
+    fn said(&self, moving: impl Fn(usize) -> String) -> String {
+        let mut said = Vec::new();
+        if self.moving > 0 {
+            said.push(moving(self.moving));
+        }
+        if self.out > 0 {
+            said.push(format!("{} out today", self.out));
+        }
+        if self.delivered > 0 {
+            said.push(format!("{} delivered", self.delivered));
+        }
+        said.join(" \u{b7} ")
+    }
+}
+
+/// What a notice says it is about, where its subject says: `Delivered 2 items: Clothing` names
+/// the clothing. A subject with no such part names nothing.
+fn about(subject: &str) -> Option<&str> {
+    let (_, named) = subject.split_once(": ")?;
+    let named = named.trim();
+    (!named.is_empty()).then_some(named)
+}
+
 fn order_rows(
     orders: &[Order],
     readings: &std::collections::HashMap<OrderId, String>,
@@ -670,9 +692,10 @@ fn order_rows(
             };
             TodayRow {
                 key: RowKey::Order(order.id, order.latest),
-                title: match &order.number {
-                    Some(number) => format!("{merchant} \u{b7} order {number}"),
-                    None => merchant.to_owned(),
+                title: match (&order.number, order.subject.as_deref().and_then(about)) {
+                    (Some(number), _) => format!("{merchant} \u{b7} order {number}"),
+                    (None, Some(about)) => format!("{merchant} \u{b7} {about}"),
+                    (None, None) => merchant.to_owned(),
                 },
                 detail: match arrival {
                     Some(arrival) => format!("{} \u{b7} {arrival}", status_words(order.status)),

@@ -159,6 +159,7 @@ mod tests {
                     latest: MessageId::new(55),
                     arrival: None,
                     dismissed_at: None,
+                    subject: None,
                 }]),
                 bills: Ok(Vec::new()),
                 follow_ups: Ok(Vec::new()),

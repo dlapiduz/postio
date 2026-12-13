@@ -528,6 +528,7 @@ fn parcel() -> postio_model::Order {
         latest: MessageId::new(55),
         arrival: None,
         dismissed_at: None,
+        subject: None,
     }
 }
 

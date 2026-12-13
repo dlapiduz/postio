@@ -777,25 +777,15 @@ async fn confirm_sent_copy(
         }
     }
 
-    let _ = DraftRepository::new(connection).delete(job.draft).await;
-    remove_drafts_copy(backend, resync, job).await;
-}
-
-/// Best-effort: a copy left behind is reconciled by a resync of that folder, which beats a second
-/// delivery.
-async fn remove_drafts_copy(backend: &dyn MailBackend, resync: &mut BTreeSet<i64>, job: &SendJob) {
-    let Some((mailbox, path, copy)) = &job.drafts_copy else {
-        return;
-    };
-    let Ok(capabilities) = backend.capabilities().await else {
-        resync.insert(mailbox.get());
-        return;
-    };
-    match crate::drafts::remove(backend, &capabilities, path, copy).await {
-        Ok(crate::drafts::Removal::Removed | crate::drafts::Removal::Gone) => {}
-        _ => {
-            resync.insert(mailbox.get());
-        }
+    // `discard` queues the copy's removal with the delete, so a crash or a refusal here leaves
+    // it queued rather than in the Drafts mailbox for good.
+    let removal = DraftRepository::new(connection)
+        .discard(job.draft, jiff::Timestamp::now())
+        .await;
+    if let (Ok(Some(removal)), Some((_, path, _))) = (removal, &job.drafts_copy)
+        && let Ok(capabilities) = backend.capabilities().await
+    {
+        crate::drafts::remove_now(connection, backend, &capabilities, resync, path, &removal).await;
     }
 }
 
