@@ -2487,3 +2487,47 @@ async fn a_send_queued_again_under_an_attempt_that_gives_up_still_goes_out() {
     .await;
     assert_eq!(report.applied, 1, "{report:?}");
 }
+
+#[tokio::test]
+async fn a_drafts_copy_a_send_could_not_remove_goes_on_a_later_pass() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, _sent_mailbox) = account_with_sent(&connection).await;
+    test_support::mailbox(&connection, &account, "Drafts").await;
+    let backend = MockBackend::builder()
+        .mailbox(MockMailbox::new("Sent"))
+        .mailbox(MockMailbox::new("Drafts"))
+        .build();
+    backend.connect().await.expect("connect");
+    let tokens = a_password_source(&account).await;
+    let blobs = TempBlobs::new();
+    let smtp = |connector| SmtpContext {
+        connector,
+        tokens: &tokens,
+        blobs: &blobs.store,
+    };
+
+    let mut draft = a_draft(&account, "grace@example.net");
+    DraftRepository::new(&connection)
+        .save_and_sync(&mut draft, at(8))
+        .await
+        .expect("save and queue the draft");
+    let connector = ScriptedConnector::new(accepting_script());
+    drain_one(&connection, &backend, smtp(&connector), account.id).await;
+    queue_the_send(&connection, &mut draft).await;
+    // Calls in the send's pass: CAPABILITY, the Sent copy, CAPABILITY, then the Drafts STORE.
+    backend.inject_after(3, postio_account::backend::Fault::Io("reset".to_owned()));
+    let connector = ScriptedConnector::new(accepting_script());
+    drain_one(&connection, &backend, smtp(&connector), account.id).await;
+    assert_eq!(backend.status("Drafts").await.expect("status").exists, 1);
+
+    let connector = ScriptedConnector::new(accepting_script());
+    drain_one(&connection, &backend, smtp(&connector), account.id).await;
+
+    assert_eq!(
+        backend.status("Drafts").await.expect("status").exists,
+        0,
+        "the draft does not outlive the message it became, though the first removal failed"
+    );
+    assert_eq!(backend.status("Sent").await.expect("status").exists, 1);
+}

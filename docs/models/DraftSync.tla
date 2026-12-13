@@ -3,8 +3,8 @@
 (* Keeping the server's Drafts folder in step with one local draft:        *)
 (* `postio-sync::drafts` (`resolve_save`, `save`, `remove`), the           *)
 (* `DraftRepository` calls that queue its work (`save_and_sync`,           *)
-(* `discard`, `set_server_copy`), and the hand-over of `send.rs`           *)
-(* (`remove_drafts_copy`).                                                 *)
+(* `discard`, `replace_server_copy`), and the hand-over of `send.rs`       *)
+(* (`confirm_sent_copy`).                                                  *)
 (*                                                                         *)
 (* One action per durable write or wire exchange, in the order the code    *)
 (* makes them. The queue row stays pending while the drainer works on it,  *)
@@ -21,22 +21,25 @@
 (* cannot put older server text over newer local text.                     *)
 (*                                                                         *)
 (* Guards are what the properties rest on. Those set TRUE in the .cfg are  *)
-(* built; the three FALSE ones are not (see FINDINGS), and with them FALSE *)
-(* the properties NoCopyAfterSend, NothingForgotten and NothingLost fail.  *)
-(* Those three are left out of the .cfg's checked list.                    *)
+(* built. FindsLandedAppend is not (see FINDINGS), and with it FALSE       *)
+(* NothingLost fails, so NothingLost is left out of the .cfg's list.       *)
 (*                                                                         *)
-(* FINDINGS (as built)                                                     *)
-(*  PreviousRemovalDurable: the id of the replaced copy lives only in      *)
-(*   memory between `set_server_copy` and `remove`; a crash there, or a    *)
-(*   failed removal (`Err(_)` arm: flag the folder, `Applied`), leaves the *)
-(*   old version on the server for good.                                   *)
-(*  FindsLandedAppend: an append that was interrupted, or a crash before   *)
-(*   `set_server_copy`, may have landed; the retry appends again.          *)
-(*  SendRemovalDurable: `send.rs` deletes the draft row, then removes its  *)
-(*   Drafts copy best-effort; a crash or a failure between leaves it.      *)
-(*  RemovesOrphanOnDiscard was missing too and is now built: a discard     *)
-(*   while an upload is on the wire made `set_server_copy` fail, and the   *)
-(*   copy just appended was abandoned.                                     *)
+(* FINDINGS                                                                *)
+(*  FindsLandedAppend, not built: an append that was interrupted, or a     *)
+(*   crash before the copy is recorded, may have landed; the retry appends *)
+(*   again.                                                                *)
+(*  Built since this model was written, each missing at first:             *)
+(*  RemovesOrphanOnDiscard: a discard while an upload is on the wire left  *)
+(*   the copy just appended abandoned.                                     *)
+(*  PreviousRemovalDurable: the replaced (or orphaned) copy's id lived     *)
+(*   only in memory until `remove`; a crash there, or a failed removal,    *)
+(*   left it on the server for good. It is now queued in the write that    *)
+(*   records the new copy, then tried at once.                             *)
+(*  SendRemovalDurable: `send.rs` deleted the draft row, then removed its  *)
+(*   Drafts copy best-effort. `discard` now queues the removal with the    *)
+(*   delete, then it is tried at once.                                     *)
+(* A removal tried at once that succeeds is settled; the model leaves it   *)
+(* queued, and its second run finds the copy gone.                         *)
 (*                                                                         *)
 (*   java -cp tla2tools.jar tlc2.TLC -config DraftSync.cfg DraftSync.tla   *)
 (***************************************************************************)
@@ -55,7 +58,7 @@ CONSTANTS
     DiscardQueuesRemoval,   \* `discard` queues `DiscardDraft` naming the copy
     ClearsStray,            \* `set_server_copy` deletes a row a sync pass made for the copy
     RemovesOrphanOnDiscard, \* `save` removes the copy it appended when the draft is gone
-    PreviousRemovalDurable, \* the replaced copy is queued for removal with the write that replaces it
+    PreviousRemovalDurable, \* the replaced or orphaned copy is queued for removal in the write that records
     FindsLandedAppend,      \* a retry finds an append that landed without being recorded
     SendRemovalDurable      \* the sent draft's Drafts copy is queued for removal in the delete
 
@@ -176,8 +179,8 @@ AppendFails ==
     /\ UNCHANGED <<draft, ver, rid, dq, sendq, jver, jprev, got, jc, View,
                    forgot, interfered, crashes, others, syncs>>
 
-\* `DraftRepository::set_server_copy`: the row names the new copy, in one write; a draft that
-\* is gone makes it fail and the step is `Obsolete`.
+\* `DraftRepository::replace_server_copy`: the row names the new copy, in one write; a draft
+\* that is gone makes the step `Obsolete`.
 Record ==
     /\ pc = "appended"
     /\ IF draft = "live"
@@ -186,18 +189,25 @@ Record ==
             /\ dq' = IF PreviousRemovalDurable /\ jprev # 0 THEN dq \cup {jprev} ELSE dq
             /\ pc' = "recorded"
        ELSE /\ pc' = IF RemovesOrphanOnDiscard THEN "orphan" ELSE "settling"
-            /\ UNCHANGED <<rid, local, dq>>
+            /\ dq' = IF PreviousRemovalDurable /\ RemovesOrphanOnDiscard THEN dq \cup {got} ELSE dq
+            /\ UNCHANGED <<rid, local>>
     /\ UNCHANGED <<draft, ver, rows, sendq, step, jver, jprev, got, jc, Server,
                    snap, snapOk, Ghost, Counts>>
 
-\* `remove` of the copy `save` just appended, when `set_server_copy` found the draft gone.
+\* `remove` of the copy `save` just appended, when the draft was found gone.
 OrphanRemove ==
     /\ pc = "orphan"
-    /\ srv' = Del(got) /\ pc' = "settling"
-    /\ UNCHANGED <<Store, step, jver, jprev, got, jc, nextId, View, Ghost, Counts>>
+    /\ \/ /\ srv' = Del(got) /\ pc' = "settling"
+          /\ UNCHANGED <<lost, faults>>
+       \/ /\ faults < MaxFaults
+          /\ pc' = "settling" /\ faults' = faults + 1
+          /\ lost' = IF PreviousRemovalDurable THEN lost ELSE lost \cup {got}
+          /\ UNCHANGED srv
+    /\ UNCHANGED <<Store, step, jver, jprev, got, jc, nextId, View, forgot, interfered,
+                   crashes, others, syncs>>
 
-\* `remove(previous)`: store `\Deleted`, expunge. A failure flags the folder and settles
-\* `Applied`; nothing queues the removal again.
+\* `remove(previous)`: store `\Deleted`, expunge. A failure settles `Applied`; as built before
+\* PreviousRemovalDurable, nothing queued the removal again.
 RemovePrevious ==
     /\ pc = "recorded"
     /\ \/ /\ srv' = Del(jprev) /\ pc' = "settling"
@@ -247,7 +257,8 @@ SendResolve ==
     /\ jc' = rid /\ pc' = "sresolved"
     /\ UNCHANGED <<Store, step, jver, jprev, got, Server, View, Ghost, Counts>>
 
-\* `DraftRepository::delete` after the submission is accepted.
+\* `DraftRepository::discard` after the submission is accepted (a bare `delete` before
+\* SendRemovalDurable).
 SendDelete ==
     /\ pc = "sresolved"
     /\ draft' = "sent" /\ sendq' = FALSE /\ rid' = 0
@@ -255,7 +266,7 @@ SendDelete ==
     /\ pc' = "sdeleted"
     /\ UNCHANGED <<ver, rows, step, jver, jprev, got, jc, Server, View, Ghost, Counts>>
 
-\* `remove_drafts_copy`: best-effort.
+\* The removal tried at once (`drafts::remove_now`).
 SendRemove ==
     /\ pc = "sdeleted"
     /\ \/ srv' = Del(jc) /\ UNCHANGED faults
@@ -273,7 +284,7 @@ Crash ==
     /\ crashes' = crashes + 1
     /\ pc' = "idle" /\ step' = 0
     /\ rows' = IF Stepping THEN rows + step ELSE rows
-    /\ IF pc \in {"appended", "orphan"}
+    /\ IF pc = "appended" \/ (pc = "orphan" /\ ~PreviousRemovalDurable)
        THEN IF FindsLandedAppend
             THEN srv' = Del(got) /\ lost' = lost
             ELSE srv' = srv /\ lost' = lost \cup {got}

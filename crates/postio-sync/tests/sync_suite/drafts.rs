@@ -172,6 +172,66 @@ async fn editing_a_draft_replaces_its_copy_rather_than_adding_one() {
 }
 
 #[tokio::test]
+async fn a_replaced_copy_the_server_would_not_remove_goes_on_a_later_pass() {
+    // Calls in the second pass: CAPABILITY, APPEND, then the old copy's STORE and EXPUNGE.
+    for (refused, fails_at) in [("STORE", 2), ("EXPUNGE", 3)] {
+        let database = test_support::memory().await;
+        let connection = database.connect().await.expect("checkout");
+        let (account, _) = account_with_drafts(&connection).await;
+        let blobs = TempBlobs::new();
+        let backend = MockBackend::builder()
+            .capabilities(["IMAP4rev1", "UIDPLUS"])
+            .mailbox(MockMailbox::new("Drafts"))
+            .build();
+        backend.connect().await.expect("connect");
+        let drafts = DraftRepository::new(&connection);
+
+        let mut draft = a_draft(&account, "Tide gate interlock");
+        drafts.save_and_sync(&mut draft, at(9)).await.expect("save");
+        drain(&connection, &backend, &blobs.store, &account).await;
+        draft.body.text = Some("A second thought.".to_owned());
+        drafts
+            .save_and_sync(&mut draft, at(10))
+            .await
+            .expect("save");
+        backend.inject_after(
+            fails_at,
+            postio_account::backend::Fault::Io("reset".to_owned()),
+        );
+        drain(&connection, &backend, &blobs.store, &account).await;
+        assert_eq!(exists(&backend, "Drafts").await, 2, "{refused} refused");
+        let queued = OperationQueueRepository::new(&connection)
+            .pending(account.id, at(11))
+            .await
+            .expect("the queue");
+        assert!(
+            matches!(queued.as_slice(), [row] if matches!(row.operation, Operation::DiscardDraft { .. })),
+            "{refused} refused: the removal is queued, as a crash would also leave it: {queued:?}"
+        );
+
+        drain(&connection, &backend, &blobs.store, &account).await;
+
+        assert_eq!(exists(&backend, "Drafts").await, 1, "{refused} refused");
+        let kept = drafts.get(draft.id).await.expect("get").expect("the draft");
+        let uid = kept.server.uid.expect("the draft names its copy");
+        assert_eq!(
+            backend
+                .fetch_headers(
+                    "Drafts",
+                    &postio_account::backend::UidSet::single(uid),
+                    None,
+                    &postio_account::cancel::CancelToken::new(),
+                )
+                .await
+                .expect("fetch")
+                .len(),
+            1,
+            "{refused} refused: the copy left is the one the draft names"
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_run_of_autosaves_costs_one_round_trip() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");

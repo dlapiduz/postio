@@ -1,5 +1,6 @@
 //! Keeps the Drafts mailbox in step with the composer: append the new text, then remove the old
-//! copy, never the reverse, so a failed append loses nothing.
+//! copy, never the reverse, so a failed append loses nothing. The removal is queued with the new
+//! copy's record, so it outlives a crash or a refusal.
 //! `SaveDraft` carries no message; bytes are built here at drain time, which is also why queued
 //! saves fold. `DiscardDraft` carries its own `RemoteId`, since the local row is gone.
 //! No search: with no `UidPlus` the mailbox is flagged for resync instead of guessing which message
@@ -9,21 +10,26 @@ use std::collections::BTreeSet;
 
 use postio_account::backend::{AppendMessage, Capabilities, Capability, FlagChange, MailBackend};
 use postio_model::ids::DraftId;
-use postio_model::{Flag, FlagSet, MailboxId, OutgoingAttachment, RemoteId, outgoing};
+use postio_model::{
+    AccountId, Flag, FlagSet, MailboxId, Operation, OutgoingAttachment, RemoteId, outgoing,
+};
 use postio_storage::BlobStore;
 use postio_storage::Connection;
-use postio_storage::repository::{AccountRepository, DraftRepository, MailboxRepository};
+use postio_storage::repository::{
+    AccountRepository, DraftRepository, MailboxRepository, OperationQueueRepository,
+    QueuedOperation,
+};
 
 use crate::drain::{Outcome, Result};
 
 #[derive(Debug, Clone)]
 pub(crate) enum DraftJob {
     Save {
+        account: AccountId,
         draft: DraftId,
         mailbox: MailboxId,
         path: String,
         raw: Vec<u8>,
-        previous: Option<RemoteId>,
     },
     Discard {
         mailbox: MailboxId,
@@ -104,11 +110,11 @@ pub(crate) async fn resolve_save(
     let built = outgoing::build_draft(&draft, identity, &attachments, None);
 
     Ok(ResolvedDraft::Ready(Box::new(DraftJob::Save {
+        account: draft.account_id,
         draft: draft_id,
         mailbox,
         path: folder.path,
         raw: built.raw,
-        previous: server_copy(&draft),
     })))
 }
 
@@ -141,22 +147,21 @@ pub(crate) async fn run(
 ) -> Outcome {
     match job {
         DraftJob::Save {
+            account,
             draft,
             mailbox,
             path,
             raw,
-            previous,
         } => {
             save(
                 connection,
                 backend,
                 capabilities,
                 resync,
-                *draft,
+                (*account, *draft),
                 *mailbox,
                 path,
                 raw,
-                previous.clone(),
             )
             .await
         }
@@ -203,11 +208,10 @@ async fn save(
     backend: &dyn MailBackend,
     capabilities: &Capabilities,
     resync: &mut BTreeSet<i64>,
-    draft: DraftId,
+    (account, draft): (AccountId, DraftId),
     mailbox: MailboxId,
     path: &str,
     raw: &[u8],
-    previous: Option<RemoteId>,
 ) -> Outcome {
     let append = AppendMessage::new(raw.to_vec()).with_flags(draft_flags());
     let landed = match backend.append(path, &append).await {
@@ -236,39 +240,60 @@ async fn save(
             None
         }
     };
-    if let Err(error) = DraftRepository::new(connection)
-        .set_server_copy(draft, location.as_ref())
-        .await
-    {
-        // The draft was discarded mid-upload: no discard row names the copy just made, so it is
-        // removed here; a failed removal leaves the folder flagged.
-        resync.insert(mailbox.get());
-        if let (postio_storage::Error::NotFound { .. }, Some(copy)) = (&error, &location) {
-            let _ = remove(backend, capabilities, path, &copy.remote_id).await;
+    let replaced = DraftRepository::new(connection)
+        .replace_server_copy(
+            account,
+            draft,
+            mailbox,
+            location.as_ref(),
+            jiff::Timestamp::now(),
+        )
+        .await;
+    let replaced = match replaced {
+        Ok(replaced) => replaced,
+        // Nothing names the copy just made; the folder's next pass shows it.
+        Err(error) => {
+            resync.insert(mailbox.get());
+            return Outcome::Obsolete {
+                reason: format!("the new copy could not be recorded: {error}"),
+            };
         }
+    };
+    if let Some(removal) = &replaced.removal {
+        remove_now(connection, backend, capabilities, resync, path, removal).await;
+    }
+    if replaced.draft_gone {
         return Outcome::Obsolete {
-            reason: format!("the draft went away while it was being uploaded: {error}"),
+            reason: "the draft went away while it was being uploaded".to_owned(),
         };
     }
+    Outcome::Applied
+}
 
-    let Some(previous) = previous else {
-        return Outcome::Applied;
+// Runs a queued `DiscardDraft` at once, so a save leaves one copy when it settles. A removal that
+// fails stays queued for the drainer's next pass, as a crash would leave it.
+pub(crate) async fn remove_now(
+    connection: &Connection,
+    backend: &dyn MailBackend,
+    capabilities: &Capabilities,
+    resync: &mut BTreeSet<i64>,
+    path: &str,
+    removal: &QueuedOperation,
+) {
+    let Operation::DiscardDraft { mailbox, remote_id } = &removal.operation else {
+        return;
     };
-    // A renumbered mailbox makes the old identity stale; the adapter knows (#543), so the removal
-    // comes back as a resync answer.
-    match remove(backend, capabilities, path, &previous).await {
-        Ok(Removal::Removed | Removal::Gone) => Outcome::Applied,
+    match remove(backend, capabilities, path, remote_id).await {
+        Ok(Removal::Removed | Removal::Gone) => {}
         Ok(Removal::Marked) => {
             resync.insert(mailbox.get());
-            Outcome::Applied
         }
-        // The new copy is up: failing now would retry the save and upload the text twice, so flag
-        // the folder.
-        Err(_) => {
-            resync.insert(mailbox.get());
-            Outcome::Applied
-        }
+        Err(_) => return,
     }
+    // A removal that did go and is run again finds the copy gone and settles obsolete.
+    let _ = OperationQueueRepository::new(connection)
+        .mark_done(removal.id, jiff::Timestamp::now())
+        .await;
 }
 
 pub(crate) enum Removal {
