@@ -624,7 +624,9 @@ pub async fn enforce_storage_ceiling(
         return Ok(None);
     };
     let connection = database.connect_background().await?;
-    let report = blobs.evict_to_fit(&connection, budget).await?;
+    let report = blobs
+        .evict_to_fit(&connection, budget, BLOB_GRACE_PERIOD)
+        .await?;
     if report.removed > 0 {
         tracing::info!(
             removed = report.removed,

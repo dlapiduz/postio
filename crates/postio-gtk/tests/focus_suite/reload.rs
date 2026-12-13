@@ -248,6 +248,16 @@ pub fn editing_the_ceiling_live_evicts_a_running_stores_oldest_blobs() {
                 written.push(blob);
             }
         }
+        // Downloaded long ago: inside the grace period a blob may be waiting for its row.
+        let downloaded = std::time::SystemTime::now() - 2 * postio_session::BLOB_GRACE_PERIOD;
+        for blob in &written {
+            std::fs::File::options()
+                .write(true)
+                .open(blobs.path_of(blob).expect("the blob's path"))
+                .expect("open the blob")
+                .set_times(std::fs::FileTimes::new().set_modified(downloaded))
+                .expect("age the blob");
+        }
         let (_window, _directory, path) = crate::settings::open_under(&fixture, "").await;
         assert!(crate::settings::watched(), "the config is watched");
         assert!(

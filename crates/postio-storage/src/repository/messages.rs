@@ -572,6 +572,7 @@ impl<'a> MessageRepository<'a> {
             report.shadowed_by_pending = before - batch.len();
 
             let unacknowledged = unacknowledged_flag_changes(&transaction).await?;
+            let hidden_in_place = hidden_by_pending_operation(&transaction).await?;
 
             // Pre-fetch candidate matches in bulk so a sync batch pays a handful of batched
             // lookups instead of three sequential SELECTs per message.
@@ -662,6 +663,9 @@ impl<'a> MessageRepository<'a> {
                             message.flags = with_unacknowledged(&message.flags, changes);
                             report.flags_preserved += 1;
                         }
+                        // A purge or cross-account move hides the row in place, so the shadow
+                        // above never sees it; the write would otherwise unhide it.
+                        message.sync.deleted_locally = hidden_in_place.contains(&id);
                         // Labels are local-only: nothing on the wire carries them, so an empty set
                         // means this sync has nothing to say, not that the server says none (#780).
                         // A set a sync supplies wins.
@@ -1295,6 +1299,17 @@ impl<'a> MessageRepository<'a> {
             },
         )
         .await
+    }
+
+    pub async fn flags_of(&self, id: MessageId) -> Result<Option<FlagSet>> {
+        let stored: Option<String> = sql::first(
+            self.connection,
+            "SELECT flags FROM messages WHERE id = ?1",
+            [id.get()],
+            |row| row.col(0),
+        )
+        .await?;
+        Ok(stored.map(|text| parse_flags(&text)))
     }
 
     /// `all_unbounded` for the reason [`uids_in`](Self::uids_in) gives.
@@ -3359,6 +3374,24 @@ async fn shadowed_by_pending_operation(
     .await?;
     let rows = sql::mapped(&mut statement, (), |row| {
         Ok((MailboxId::new(row.col::<i64>(0)?), row.col(1)?))
+    })
+    .await?;
+    Ok::<_, Error>(rows.into_iter().collect())
+}
+
+/// Rows hidden in place (`deleted_locally`) whose removal is still queued. A row hidden with no open
+/// operation is unhidden by the next pass that fetches it: that operation was given up on.
+async fn hidden_by_pending_operation(connection: &Connection) -> Result<BTreeSet<MessageId>> {
+    let mut statement = sql::statement(
+        connection,
+        "SELECT DISTINCT messages.id
+           FROM messages
+           JOIN operation_queue q ON q.target_kind = 'message' AND q.target_id = messages.id
+          WHERE messages.deleted_locally = 1 AND q.state IN ('pending', 'in_flight')",
+    )
+    .await?;
+    let rows = sql::mapped(&mut statement, (), |row| {
+        Ok(MessageId::new(row.col::<i64>(0)?))
     })
     .await?;
     Ok::<_, Error>(rows.into_iter().collect())

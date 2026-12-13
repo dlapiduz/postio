@@ -1,6 +1,6 @@
 # Gotchas: sync, IMAP and accounts
 
-- **A pending local change outranks the server until it settles.** Resync hides messages with an undrained move or delete and replays queued flags; only `pending` and `in_flight` count. A new operation type must decide what an unacknowledged one does. Test with a second client changing a different flag, or the pass fetches nothing.
+- **A pending local change outranks the server until it settles.** Resync hides messages with an undrained move or delete and replays queued flags; only `pending` and `in_flight` count. A new operation type must decide what an unacknowledged one does (a purge hides its row in place, so the move shadow never saw it; `docs/models/Resync.tla`). Test with a second client changing a different flag, or the pass fetches nothing.
 - **A bulk verb that depends on row state enqueues only rows that disagree.** The queue is the undo set; an agreeing row would let `u` undo what never happened.
 - **io-imap keeps only the last untagged `* SEARCH` line.** `existing_uids` checks the listing against `EXISTS`; `SORT` and `THREAD` share the bug. When `crates/postio-account/tests/account_suite/io_imap_search_defect.rs` fails, upstream fixed it: delete the workarounds.
 - **QRESYNC: decide from `CAPABILITY` after login, not the `* ENABLED` echo.** Take expunges from `SELECT`'s `vanished_earlier`, not `FETCH (VANISHED)`. An empty capability list after login is an error. Do not use `watch::ImapMailboxWatch`.

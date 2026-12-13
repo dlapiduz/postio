@@ -12,7 +12,8 @@ use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime};
 
 use crate::sql::{self, RowExt as _};
 use crate::store::Connection;
@@ -33,13 +34,15 @@ const TEMPORARY: &str = "tmp";
 
 const CHUNK: usize = seal::CHUNK;
 
-/// Cheap to clone. Blobs are immutable; the atomic rename that publishes each one is the only
-/// coordination.
+/// Cheap to clone. Blobs are immutable; a writer publishes one by atomic rename.
 #[derive(Debug, Clone)]
 pub struct BlobStore {
     root: PathBuf,
     temporary: PathBuf,
     keys: BlobKeys,
+    // Held while a writer finds or publishes a blob and while eviction or the sweep ages and
+    // removes one: a file judged old is not unlinked under a writer about to name it.
+    presence: Arc<Mutex<()>>,
 }
 
 impl BlobStore {
@@ -55,6 +58,7 @@ impl BlobStore {
             root,
             temporary,
             keys: keys.clone(),
+            presence: Arc::new(Mutex::new(())),
         })
     }
 
@@ -115,6 +119,7 @@ impl BlobStore {
             keys: self.keys.clone(),
             state: State::Deciding(temporary),
             probe: Vec::new(),
+            presence: Arc::clone(&self.presence),
         })
     }
 
@@ -223,14 +228,18 @@ impl BlobStore {
     /// `messages` columns (ADR 0020), and losing text would shrink search silently.
     /// Oldest first by `received_at`, not LRU: blobs are immutable and atime is unusable.
     ///
+    /// Left alone: a blob stored within `min_age` (its row may not be written yet), and one a
+    /// draft or a cross-account move names (it cannot be fetched back).
+    ///
     /// # Errors
     ///
     /// [`Error::Io`] if a blob cannot be deleted, or a database error. A partial pass keeps what it
-    /// freed.
+    /// freed, and a blob whose rows could not be cleared keeps its file.
     pub async fn evict_to_fit(
         &self,
         connection: &Connection,
         budget: u64,
+        min_age: Duration,
     ) -> Result<EvictionReport> {
         let mut report = EvictionReport::default();
         let store = self.clone();
@@ -247,25 +256,24 @@ impl BlobStore {
             return Ok(report);
         }
 
-        for candidate in evictable(connection).await? {
+        for blob in evictable(connection).await? {
             if occupied <= budget {
                 break;
             }
-            let Ok(path) = self.path_of(&candidate.blob) else {
+            let Ok(path) = self.path_of(&blob) else {
                 continue;
             };
-            let size = run_blocking(move || {
-                let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-                match std::fs::remove_file(&path) {
-                    Ok(()) => Ok(size),
-                    // Already gone (concurrent collection or a manual tidy): carry on and clear
-                    // the row.
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(size),
-                    Err(source) => Err(Error::Io { path, source }),
-                }
-            })
-            .await?;
-            candidate.forget(connection).await?;
+            // Rows first: a row naming a missing file reads as local and is never fetched again,
+            // where a file no row names is only an orphan for the sweep.
+            if is_young(&path, min_age) || !forget(connection, &blob).await? {
+                continue;
+            }
+            let presence = Arc::clone(&self.presence);
+            let removed =
+                run_blocking(move || remove_if_still_old(&presence, path, min_age)).await?;
+            let Some(size) = removed else {
+                continue;
+            };
             occupied = occupied.saturating_sub(size);
             report.removed += 1;
             report.bytes_reclaimed += size;
@@ -294,6 +302,7 @@ impl BlobStore {
                 if referenced.contains(id.as_str()) {
                     continue;
                 }
+                let _present = held(&store.presence);
                 if !is_older_than(&path, options.min_age) {
                     report.skipped_too_young += 1;
                     continue;
@@ -400,74 +409,62 @@ pub struct GarbageReport {
     pub skipped_too_young: usize,
 }
 
-#[derive(Debug)]
-struct Evictable {
-    blob: BlobId,
-    reference: Reference,
-}
-
-#[derive(Debug, Clone, Copy)]
-enum Reference {
-    RawSource,
-    Payload,
-}
-
-impl Evictable {
-    async fn forget(&self, connection: &Connection) -> Result<()> {
-        match self.reference {
-            Reference::RawSource => {
-                // The file is shared by every reference to this blob key.
-                // Clear ownership and the reader projection together.
-                sql::execute(
-                    connection,
-                    "UPDATE message_contents SET raw_blob_id = NULL WHERE raw_blob_id = ?1",
-                    [self.blob.as_str()],
-                )
-                .await?;
-                sql::execute(
-                    connection,
-                    "UPDATE messages SET raw_blob_id = NULL WHERE raw_blob_id = ?1",
-                    [self.blob.as_str()],
-                )
-                .await?;
-            }
-            Reference::Payload => {
-                sql::execute(
-                    connection,
-                    "UPDATE message_contents SET body_state = 'partial'
-                      WHERE namespace IS NULL AND body_state IN ('partial','full')
-                        AND id IN (SELECT m.content_id FROM messages m
-                                   JOIN attachments a ON a.message_id = m.id WHERE a.blob_id = ?1)",
-                    [self.blob.as_str()],
-                )
-                .await?;
-                sql::execute(
-                    connection,
-                    "UPDATE messages SET body_state = 'partial'
-                      WHERE body_state = 'full' AND id IN
-                        (SELECT message_id FROM attachments WHERE blob_id = ?1)",
-                    [self.blob.as_str()],
-                )
-                .await?;
-                sql::execute(
-                    connection,
-                    "UPDATE message_content_parts SET blob_id = NULL WHERE blob_id = ?1",
-                    [self.blob.as_str()],
-                )
-                .await?;
-                sql::execute(
-                    connection,
-                    "UPDATE attachments SET blob_id = NULL WHERE blob_id = ?1",
-                    [self.blob.as_str()],
-                )
-                .await?;
-            }
+// `false`, with nothing written, when a row eviction may not clear names the blob: a draft's
+// attachment or a cross-account move's source cannot be fetched back (ADR 0017).
+// Every evictable row naming it is cleared, whichever one made it a candidate: the file is one.
+async fn forget(connection: &Connection, blob: &BlobId) -> Result<bool> {
+    let blob = blob.clone();
+    sql::in_scope(connection, |transaction| async move {
+        let held = sql::scalar(
+            &transaction,
+            "SELECT EXISTS (SELECT 1 FROM attachments WHERE blob_id = ?1 AND draft_id IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM cross_account_moves WHERE raw_blob_id = ?1)",
+            [blob.as_str()],
+        )
+        .await?;
+        if held != 0 {
+            return Ok(false);
         }
-        Ok(())
+        for statement in [
+            "UPDATE message_contents SET raw_blob_id = NULL WHERE raw_blob_id = ?1",
+            "UPDATE messages SET raw_blob_id = NULL WHERE raw_blob_id = ?1",
+            "UPDATE message_contents SET body_state = 'partial'
+              WHERE namespace IS NULL AND body_state IN ('partial','full')
+                AND id IN (SELECT m.content_id FROM messages m
+                           JOIN attachments a ON a.message_id = m.id WHERE a.blob_id = ?1)",
+            "UPDATE messages SET body_state = 'partial'
+              WHERE body_state = 'full' AND id IN
+                (SELECT message_id FROM attachments WHERE blob_id = ?1)",
+            "UPDATE message_content_parts SET blob_id = NULL WHERE blob_id = ?1",
+            "UPDATE attachments SET blob_id = NULL WHERE blob_id = ?1 AND message_id IS NOT NULL",
+        ] {
+            sql::execute(&transaction, statement, [blob.as_str()]).await?;
+        }
+        Ok(true)
+    })
+    .await
+}
+
+// `None` when a writer stored these bytes again after their rows were cleared and is about to
+// name them.
+fn remove_if_still_old(
+    presence: &Mutex<()>,
+    path: PathBuf,
+    min_age: Duration,
+) -> Result<Option<u64>> {
+    let _present = held(presence);
+    if is_young(&path, min_age) {
+        return Ok(None);
+    }
+    let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    match std::fs::remove_file(&path) {
+        Ok(()) => Ok(Some(size)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Some(size)),
+        Err(source) => Err(Error::Io { path, source }),
     }
 }
 
-async fn evictable(connection: &Connection) -> Result<Vec<Evictable>> {
+async fn evictable(connection: &Connection) -> Result<Vec<BlobId>> {
     let raw = |signed: bool| {
         let sql = format!(
             "SELECT id, raw_blob_id FROM messages
@@ -478,10 +475,7 @@ async fn evictable(connection: &Connection) -> Result<Vec<Evictable>> {
         );
         async move {
             sql::all(connection, &sql, (), |row| {
-                Ok(Evictable {
-                    reference: Reference::RawSource,
-                    blob: BlobId::new(row.col::<String>(1)?),
-                })
+                Ok(BlobId::new(row.col::<String>(1)?))
             })
             .await
         }
@@ -495,12 +489,7 @@ async fn evictable(connection: &Connection) -> Result<Vec<Evictable>> {
               WHERE a.blob_id IS NOT NULL
               ORDER BY m.received_at ASC, a.id ASC",
             (),
-            |row| {
-                Ok(Evictable {
-                    reference: Reference::Payload,
-                    blob: BlobId::new(row.col::<String>(1)?),
-                })
-            },
+            |row| Ok(BlobId::new(row.col::<String>(1)?)),
         )
         .await?,
     );
@@ -572,6 +561,7 @@ pub struct BlobWriter {
     keys: BlobKeys,
     state: State,
     probe: Vec<u8>,
+    presence: Arc<Mutex<()>>,
 }
 
 /// The header names the codec, which cannot be chosen until enough bytes show whether the payload
@@ -649,8 +639,10 @@ impl BlobWriter {
         let id = BlobId::new(self.hasher.finalize().to_hex().to_string());
         let destination = path_of(&self.root, &id)?;
 
-        // Already stored, and identical by construction: drop what was just written.
-        if destination.exists() {
+        let _present = held(&self.presence);
+        // Already stored, and identical by construction: drop what was just written. Made young
+        // again, because only its age tells the sweep and eviction a row is about to name it.
+        if destination.exists() && renewed(&destination) {
             return Ok(id);
         }
 
@@ -851,6 +843,23 @@ fn is_older_than(path: &Path, age: Duration) -> bool {
         .ok()
         .and_then(|modified| modified.elapsed().ok())
         .is_some_and(|elapsed| elapsed >= age)
+}
+
+// A missing file is not young: clearing the rows that name it is the repair.
+fn is_young(path: &Path, min_age: Duration) -> bool {
+    path.exists() && !is_older_than(path, min_age)
+}
+
+fn held(presence: &Mutex<()>) -> MutexGuard<'_, ()> {
+    presence.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn renewed(path: &Path) -> bool {
+    File::options()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.set_modified(SystemTime::now()))
+        .is_ok()
 }
 
 fn shard_name(path: &Path) -> Option<&str> {

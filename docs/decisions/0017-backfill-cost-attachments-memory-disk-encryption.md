@@ -1,6 +1,6 @@
 # ADR 0017 — What "download everything" costs, and the four axes that pay for it
 
-- **Status:** Accepted (2026-08-26); amended 2026-10-14 (new mail's attachments fetch on arrival) and 2026-11-22 (spec 016). Page compression, contentless FTS and SQLCipher went with the engine ([ADR 0038](0038-the-store-is-turso-not-sqlcipher.md)); bodies live in rows ([ADR 0020](0020-where-message-bodies-live.md)).
+- **Status:** Accepted (2026-08-26); amended 2026-10-14 (new mail's attachments fetch on arrival), 2026-11-22 (spec 016) and 2026-12-12 (rows and bytes). Page compression, contentless FTS and SQLCipher went with the engine ([ADR 0038](0038-the-store-is-turso-not-sqlcipher.md)); bodies live in rows ([ADR 0020](0020-where-message-bodies-live.md)).
 - **Decision:** backfill splits into a text axis and a payload axis. The text axis is [ADR 0016](0016-full-mailbox-backfill-by-default.md)'s "every message's body": headers and every `text/*` part, to completion, by default. The payload axis (attachment bytes) is governed separately and defaults to on demand.
 
 ## Rules
@@ -15,6 +15,7 @@
 - **Dictionaries** are not built: a lost dictionary makes blobs unreadable. Build one only if a real account's payload-to-text ratio is below about 3:1.
 - **Partial indexes.** A `WHERE` on an index in `schema.rs` must be a constraint, never a size optimisation; the planner will not read a partial index.
 - **Budget.** `[storage] max_bytes` evicts blobs, oldest first: unsigned raw source, payloads, then signed raw source; never text, drafts or the queue. Eviction needs no secure erase.
+- **Rows and bytes.** A row naming a blob whose file is gone reads as local and is never fetched again, so nothing may leave one. Eviction clears every evictable row naming a blob before it removes the file, and leaves a blob that a draft or a cross-account move names. Neither eviction nor the sweep takes a blob inside the grace period (one hour), and storing bytes already on disk makes the file young again, because bytes land before the row that names them. Checked in `docs/models/BlobStore.tla`.
 - **Encryption.** The local store is a complete replica, so at-rest encryption is required (ADR 0014). The `search_budget` bench is baselined against a fully backfilled store, not a seeded fixture.
 - First run states the download size (from `BODYSTRUCTURE`) before spending it. `pause_on_metered` stays.
 

@@ -56,10 +56,7 @@ pub(crate) async fn copy(
     if let Some(rfc) = saga.rfc_message_id.as_deref() {
         match backend.find_by_message_id(&target_path, rfc).await {
             Ok(Some(uid)) => {
-                return match sagas.confirm(saga_id, Some(&uid)).await {
-                    Ok(()) => Outcome::Applied,
-                    Err(error) => failed(format!("could not record the confirmation: {error}")),
-                };
+                return confirm_found(backend, &sagas, saga_id, &target_path, &uid).await;
             }
             Ok(None) => {}
             Err(error) => {
@@ -118,10 +115,7 @@ pub(crate) async fn copy(
     if let Some(rfc) = saga.rfc_message_id.as_deref()
         && let Ok(Some(uid)) = backend.find_by_message_id(&target_path, rfc).await
     {
-        return match sagas.confirm(saga_id, Some(&uid)).await {
-            Ok(()) => Outcome::Applied,
-            Err(error) => failed(format!("could not record the confirmation: {error}")),
-        };
+        return confirm_found(backend, &sagas, saga_id, &target_path, &uid).await;
     }
     if let Err(error) = sagas.transition(saga_id, MovePhase::Unconfirmed).await {
         return failed(format!("could not record the unconfirmed append: {error}"));
@@ -131,6 +125,34 @@ pub(crate) async fn copy(
          nothing was deleted — check the destination folder"
             .to_owned(),
     )
+}
+
+// SEARCH matches a copy flagged `\Deleted` and not yet expunged, which proves nothing: the next
+// EXPUNGE takes it, perhaps the only copy once the other side gave its own up.
+async fn confirm_found(
+    backend: &dyn MailBackend,
+    sagas: &CrossAccountMoveRepository<'_>,
+    saga_id: CrossAccountMoveId,
+    target_path: &str,
+    uid: &postio_model::RemoteId,
+) -> Outcome {
+    if let Err(error) = backend
+        .store_flags(
+            target_path,
+            std::slice::from_ref(uid),
+            &postio_account::backend::FlagChange::Remove(deleted_flag()),
+        )
+        .await
+    {
+        return Outcome::Retry {
+            reason: format!("could not keep the destination copy: {error}"),
+            after: None,
+        };
+    }
+    match sagas.confirm(saga_id, Some(uid)).await {
+        Ok(()) => Outcome::Applied,
+        Err(error) => failed(format!("could not record the confirmation: {error}")),
+    }
 }
 
 pub(crate) async fn remove(

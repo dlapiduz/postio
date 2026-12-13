@@ -792,6 +792,16 @@ impl Backfill {
         self.progress.in_flight = 0;
     }
 
+    /// When the first body still backing off at `now` may be offered again, if any is: the queue
+    /// can be empty with bodies still owed.
+    pub fn next_retry(&self, now: std::time::Instant) -> Option<std::time::Instant> {
+        self.interrupted
+            .values()
+            .map(|(_, retry_at)| *retry_at)
+            .filter(|retry_at| now < *retry_at)
+            .min()
+    }
+
     /// Link is up: interrupted messages are offered again now, whatever is left of their backoff.
     pub fn reconnected(&mut self) {
         self.interrupted.clear();
@@ -866,6 +876,24 @@ pub async fn seed(
     mailbox_id: MailboxId,
     limit: u32,
 ) -> Result<usize> {
+    seed_at(
+        connection,
+        backfill,
+        mailbox_id,
+        limit,
+        std::time::Instant::now(),
+    )
+    .await
+}
+
+/// [`seed`] at a given moment: a body interrupted and still backing off at `now` is not queued.
+pub async fn seed_at(
+    connection: &Connection,
+    backfill: &mut Backfill,
+    mailbox_id: MailboxId,
+    limit: u32,
+    now: std::time::Instant,
+) -> Result<usize> {
     if MailboxRepository::new(connection)
         .backfill_excluded(mailbox_id)
         .await?
@@ -881,7 +909,7 @@ pub async fn seed(
         let read = candidates.len();
         let queued = candidates
             .into_iter()
-            .filter(|candidate| backfill.enqueue(candidate.clone().into()))
+            .filter(|candidate| backfill.enqueue_at(candidate.clone().into(), now))
             .count();
         // A batch that queued nothing (over the cap, or set aside) stays `body_state <> 'full'`;
         // walk past it to reach older mail (#318).
