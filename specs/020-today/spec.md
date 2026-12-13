@@ -100,6 +100,18 @@ row.
   Mail, undoable), and when nothing has been heard of it for 30 days. Its
   mail is never deleted and stays where filtering put it; only the Today
   row goes.
+- **A delivery whose notice was deleted is done** (the maintainer,
+  2026-12-12): a delivered order leaves once its latest mail is in the
+  Trash. An order still on its way stays whatever became of its mail: people
+  who delete shipping notices as they read them still want the parcel
+  watched.
+- **What arrived is not in transit**: the part and the header count what is
+  still moving, what is out today and what was delivered, each for what it
+  is ("1 in transit · 5 delivered").
+- **An order with no number is told apart by what its mail names**: the
+  part of its latest subject after the colon ("Delivered 2 items: Clothing,
+  Swimwear" is "Clothing, Swimwear"). A subject that names nothing adds
+  nothing.
 - **A receipt is not on the way** (the maintainer, 2026-12-11): an order
   whose only mail is a confirmation that says nothing about arrival is not
   shown. It appears when its mail says when it arrives or that it shipped.
