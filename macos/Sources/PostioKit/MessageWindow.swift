@@ -66,6 +66,9 @@ public final class MessageWindowModel {
     public private(set) var displayed: Int64?
     public private(set) var view: FocusMessageViewFfi?
     public private(set) var document: FocusReaderDocumentFfi?
+    /// Incremented whenever `.bodyLoaded` arrives for the open message so `WKWebView` reloads even
+    /// when `document.html` is unchanged (e.g., an inline `cid:` image just finished downloading).
+    public private(set) var bodyRevision: UInt64 = 0
     /// Drawn out of sight until its body is drawn (`bodyDrawn`), so `j` never shows a header over
     /// the last body.
     public private(set) var incoming: Screen?
@@ -553,6 +556,7 @@ public final class MessageWindowModel {
 
     public func bodyLanded(_ message: Int64) {
         guard place != nil, shown == message else { return }
+        bodyRevision &+= 1
         read(message, keepingScroll: displayed == message)
     }
 
