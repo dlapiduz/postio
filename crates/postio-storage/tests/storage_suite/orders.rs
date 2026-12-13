@@ -737,6 +737,92 @@ async fn orders_come_newest_first_and_a_page_at_a_time() {
 }
 
 #[tokio::test]
+async fn a_delivered_order_leaves_with_its_deleted_notice_and_one_on_its_way_stays() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let shop = Shop {
+        account: account.id,
+        inbox,
+    };
+    let mut trash = test_support::mailbox(&connection, &account, "Deleted Messages").await;
+    trash.role = postio_model::MailboxRole::Trash;
+    postio_storage::repository::MailboxRepository::new(&connection)
+        .update(&trash)
+        .await
+        .expect("a trash folder");
+    let (arrived, notice) = record(
+        &connection,
+        &shop,
+        "harbor.example.test",
+        Some("100482"),
+        OrderStatus::Delivered,
+        at(9, 7),
+    )
+    .await;
+    let (coming, dispatch) = record(
+        &connection,
+        &shop,
+        "harbor.example.test",
+        Some("100777"),
+        OrderStatus::Shipped,
+        at(9, 7),
+    )
+    .await;
+    assert_eq!(listed(&connection, at(9, 8)).await, [arrived, coming]);
+
+    for mail in [notice, dispatch] {
+        postio_storage::sql::execute(
+            &connection,
+            "UPDATE messages SET mailbox_id = ?2 WHERE id = ?1",
+            [mail.get(), trash.id.get()],
+        )
+        .await
+        .expect("deleted");
+    }
+
+    assert_eq!(
+        listed(&connection, at(9, 8)).await,
+        [coming],
+        "a parcel still on its way is watched whatever became of its mail"
+    );
+}
+
+#[tokio::test]
+async fn an_order_carries_the_subject_of_its_latest_mail() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let shop = shop(&connection).await;
+    let mut mail = Message::new(shop.account, shop.inbox, at(9, 7));
+    mail.subject = Some("Delivered 2 items: Clothing, Swimwear".to_owned());
+    let id = MessageRepository::new(&connection)
+        .create(&mut mail)
+        .await
+        .expect("a message");
+    OrderRepository::new(&connection)
+        .record(&event(
+            &shop,
+            id,
+            "harbor.example.test",
+            None,
+            OrderStatus::Delivered,
+            at(9, 7),
+        ))
+        .await
+        .expect("recorded");
+
+    let orders = OrderRepository::new(&connection)
+        .on_the_way(at(9, 8), 10)
+        .await
+        .expect("a read");
+
+    assert_eq!(
+        orders[0].subject.as_deref(),
+        Some("Delivered 2 items: Clothing, Swimwear")
+    );
+}
+
+#[tokio::test]
 async fn an_order_stays_when_its_message_was_filtered() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");

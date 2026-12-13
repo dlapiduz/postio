@@ -13,11 +13,16 @@ const DAY_MILLIS: i64 = 24 * 60 * 60 * 1000;
 const NO_NEWS_MILLIS: i64 = 30 * DAY_MILLIS;
 
 const ON_THE_WAY: &str = "SELECT o.id, o.account_id, o.domain, o.number, o.dismissed_at,
-        o.latest_message_id, o.latest_status, o.latest_sent_at, o.latest_arrival, f.name
+        o.latest_message_id, o.latest_status, o.latest_sent_at, o.latest_arrival, f.name,
+        m.subject
    FROM orders o
    LEFT JOIN recipients f
      ON f.message_id = o.latest_message_id AND f.kind = 'from' AND f.position = 0
+   LEFT JOIN messages m ON m.id = o.latest_message_id
+   LEFT JOIN mailboxes b ON b.id = m.mailbox_id
   WHERE o.dismissed_at IS NULL
+    AND (o.latest_status != 'delivered'
+         OR (b.role IS NOT 'trash' AND coalesce(m.deleted_locally, 0) = 0))
     AND o.latest_sent_at > ?3
     AND o.latest_status NOT IN ('cancelled', 'returned')
     AND (o.latest_status NOT IN ('delivered', 'out-for-delivery') OR o.latest_sent_at > ?1)
@@ -168,8 +173,8 @@ impl<'a> OrderRepository<'a> {
     }
 
     /// Newest first, and only what spec 020 D5 keeps on the way: a day after delivery, 30 days
-    /// after its latest news, a bare confirmation or a superseded unnumbered order is gone. None
-    /// of them touches its mail.
+    /// after its latest news, a bare confirmation, a superseded unnumbered order or a delivery
+    /// whose notice the person deleted is gone. None of them touches its mail.
     pub async fn on_the_way(&self, now: jiff::Timestamp, limit: u32) -> Result<Vec<Order>> {
         sql::all(
             self.connection,
@@ -191,6 +196,7 @@ impl<'a> OrderRepository<'a> {
                     status: status(&row.text(6)?)?,
                     status_at: from_millis(row.col(7)?),
                     arrival: row.opt_text(8)?,
+                    subject: row.opt_text(10)?,
                 })
             },
         )

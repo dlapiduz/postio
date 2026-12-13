@@ -287,6 +287,7 @@ fn parcel(id: i64, status: postio_model::OrderStatus, number: Option<&str>) -> p
         latest: postio_model::MessageId::new(100 + id),
         arrival: None,
         dismissed_at: None,
+        subject: None,
     }
 }
 
@@ -322,6 +323,77 @@ fn on_the_way_is_a_part_only_while_an_order_is_on_its_way() {
         kinds,
         [PartKind::NeedsYou, PartKind::Calendar, PartKind::OnTheWay]
     );
+}
+
+#[test]
+fn what_has_arrived_is_counted_apart_from_what_is_still_moving() {
+    use postio_model::OrderStatus::{Delivered, OutForDelivery, Shipped};
+    let said = |orders: &[postio_model::Order]| {
+        let screen = with_orders(orders);
+        (
+            part(&screen, PartKind::OnTheWay).subtitle.clone(),
+            screen
+                .header
+                .glance
+                .iter()
+                .find(|chip| chip.kind == today::GlanceKind::Package)
+                .map(|chip| chip.label.clone())
+                .unwrap_or_default(),
+        )
+    };
+    assert_eq!(
+        said(&[
+            parcel(1, Shipped, Some("1")),
+            parcel(2, Delivered, None),
+            parcel(3, Delivered, None),
+        ]),
+        (
+            "1 in transit \u{b7} 2 delivered".to_owned(),
+            "1 package \u{b7} 2 delivered".to_owned()
+        )
+    );
+    assert_eq!(
+        said(&[
+            parcel(1, Shipped, Some("1")),
+            parcel(2, OutForDelivery, Some("2")),
+        ]),
+        (
+            "2 in transit \u{b7} 1 out today".to_owned(),
+            "2 packages \u{b7} 1 out today".to_owned()
+        )
+    );
+    assert_eq!(
+        said(&[parcel(2, Delivered, None)]),
+        ("1 delivered".to_owned(), "1 delivered".to_owned()),
+        "nothing is in transit once everything has arrived"
+    );
+}
+
+#[test]
+fn an_order_with_no_number_is_told_apart_by_what_its_mail_says_it_is() {
+    use postio_model::OrderStatus::Delivered;
+    let about = |subject: Option<&str>, number: Option<&str>| {
+        let mut order = parcel(1, Delivered, number);
+        order.subject = subject.map(str::to_owned);
+        part(&with_orders(&[order]), PartKind::OnTheWay).rows[0]
+            .title
+            .clone()
+    };
+    assert_eq!(
+        about(Some("Delivered 2 items: Clothing, Swimwear"), None),
+        "lamp-shop.example.test \u{b7} Clothing, Swimwear"
+    );
+    assert_eq!(
+        about(Some("Your order has been delivered"), None),
+        "lamp-shop.example.test",
+        "a subject that names nothing adds nothing"
+    );
+    assert_eq!(
+        about(Some("Order 4821: order shipped"), Some("4821")),
+        "lamp-shop.example.test \u{b7} order 4821",
+        "a number already tells it apart"
+    );
+    assert_eq!(about(Some("Delivered: "), None), "lamp-shop.example.test");
 }
 
 #[test]
