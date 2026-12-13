@@ -864,3 +864,160 @@ async fn ids_for(
     }
     ids
 }
+
+async fn the_first_message(connection: &Connection, inbox: &Mailbox) -> postio_model::MessageId {
+    MessageRepository::new(connection)
+        .by_uid(
+            inbox.id,
+            postio_model::Generation::new(VALIDITY),
+            Uid::new(1),
+        )
+        .await
+        .expect("read")
+        .expect("the message")
+        .id
+}
+
+// The read reaches the server, another client marks the message unread, and a pass reads that
+// while the read's row is still open, before `then`; the read is answered last.
+async fn a_read_answered_after_a_pass(
+    connection: &Checkout,
+    pass: &Checkout,
+    backend: &MockBackend,
+    inbox: &Mailbox,
+    account: AccountId,
+    then: impl FnOnce(),
+) -> postio_sync::DrainReport {
+    use postio_account::backend::FlagChange;
+
+    read_locally_and_enqueue(
+        connection,
+        account,
+        the_first_message(connection, inbox).await,
+    )
+    .await;
+    backend.answer_next_store_after(std::time::Duration::from_secs(5));
+    let drainer = postio_sync::Drainer::new(backend);
+    let drained = drainer.drain(connection, account, jiff::Timestamp::now());
+    let elsewhere = async {
+        // POSTIO-NOT-A-WAIT: orders the other client after the STORE; every caller pauses the clock.
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        let seen: FlagSet = std::iter::once(Flag::Seen).collect();
+        backend
+            .store_flags(INBOX, &[rid(1)], &FlagChange::Remove(seen))
+            .await
+            .expect("the other client marks it unread");
+        resync_mailbox(pass, backend, inbox, &CancelToken::new(), |_| {})
+            .await
+            .expect("a pass while the read is answered");
+        then();
+    };
+    let (drained, ()) = tokio::join!(drained, elsewhere);
+    drained.expect("drain")
+}
+
+async fn seen_here_and_there(
+    connection: &Connection,
+    backend: &MockBackend,
+    inbox: &Mailbox,
+) -> (bool, bool) {
+    let here = MessageRepository::new(connection)
+        .get(the_first_message(connection, inbox).await)
+        .await
+        .expect("read")
+        .expect("the message")
+        .flags
+        .contains(&Flag::Seen);
+    let there = backend
+        .fetch_headers(
+            INBOX,
+            &postio_account::backend::UidSet::single(Uid::new(1)),
+            None,
+            &CancelToken::new(),
+        )
+        .await
+        .expect("fetch")
+        .into_iter()
+        .any(|message| message.flags.contains(&Flag::Seen));
+    (here, there)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pass_while_a_read_is_answered_does_not_outlast_the_other_clients_change() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let pass = database.connect().await.expect("a second checkout");
+    let (account, inbox) = local(&connection).await;
+    let backend = server_with_messages(1).await;
+    bootstrap(&connection, &backend, &inbox).await;
+
+    let drained =
+        a_read_answered_after_a_pass(&connection, &pass, &backend, &inbox, account, || {}).await;
+    assert_eq!(drained.applied, 1);
+    resync_mailbox(&connection, &backend, &inbox, &CancelToken::new(), |_| {})
+        .await
+        .expect("the next pass");
+
+    assert_eq!(
+        seen_here_and_there(&connection, &backend, &inbox).await,
+        (false, false),
+        "the row kept the read that the pass merged over the other client's change"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_that_cannot_be_confirmed_goes_again_rather_than_disagree() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let pass = database.connect().await.expect("a second checkout");
+    let (account, inbox) = local(&connection).await;
+    let backend = server_with_messages(1).await;
+    bootstrap(&connection, &backend, &inbox).await;
+
+    let drained =
+        a_read_answered_after_a_pass(&connection, &pass, &backend, &inbox, account, || {
+            backend.fail_all(Fault::Timeout);
+        })
+        .await;
+    assert_eq!((drained.applied, drained.deferred), (0, 1));
+    backend.clear_faults();
+    let again = postio_sync::Drainer::new(&backend)
+        .drain(
+            &connection,
+            account,
+            jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1),
+        )
+        .await
+        .expect("drain");
+
+    assert_eq!(again.applied, 1);
+    assert_eq!(
+        seen_here_and_there(&connection, &backend, &inbox).await,
+        (true, true),
+        "the read went again, so the server and the row agree"
+    );
+}
+
+#[tokio::test]
+async fn a_read_no_pass_overtook_asks_the_server_nothing_more() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = local(&connection).await;
+    let backend = server_with_messages(1).await;
+    bootstrap(&connection, &backend, &inbox).await;
+    read_locally_and_enqueue(
+        &connection,
+        account,
+        the_first_message(&connection, &inbox).await,
+    )
+    .await;
+    let fetches = backend.header_fetches().len();
+
+    let drained = postio_sync::Drainer::new(&backend)
+        .drain(&connection, account, jiff::Timestamp::now())
+        .await
+        .expect("drain");
+
+    assert_eq!(drained.applied, 1);
+    assert_eq!(backend.header_fetches().len(), fetches);
+}

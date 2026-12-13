@@ -5,10 +5,12 @@
 //! A vanished message is detected by a `STORE` that updates nothing. Once SMTP accepts a send it is
 //! never retried or reported failed.
 
-use postio_account::backend::{BackendError, Capabilities, FlagChange, MailBackend, UidMapping};
+use postio_account::backend::{
+    BackendError, Capabilities, FlagChange, MailBackend, UidMapping, UidSet,
+};
 use postio_model::ids::CrossAccountMoveId;
 use postio_model::{
-    AccountId, Flag, FlagSet, Mailbox, MailboxId, MessageId, Operation, OperationId,
+    AccountId, Flag, FlagSet, Mailbox, MailboxId, MessageId, ModSeq, Operation, OperationId,
     OperationTarget, RemoteId,
 };
 use postio_storage::BlobStore;
@@ -205,6 +207,8 @@ impl<'a> Drainer<'a> {
                 op = step.operation.op_type(),
                 target = step.target.id()
             );
+            // A flag change confirmed against its row is settled in that check's transaction.
+            let mut settled_here = false;
             let outcome = async {
                 let outcome = self
                     .run(connection, step, &capabilities, &mut resync)
@@ -213,8 +217,33 @@ impl<'a> Drainer<'a> {
                     Pending::Settled(outcome) => outcome,
                     Pending::Send(op) => {
                         self.mark_in_flight(connection, step, now, &op).await?;
-                        self.send(connection, &op, &capabilities, &mut resync, &mut threaded)
-                            .await
+                        let outcome = self
+                            .send(connection, &op, &capabilities, &mut resync, &mut threaded)
+                            .await;
+                        match (&op, outcome) {
+                            (
+                                ResolvedOp::SetFlags {
+                                    path,
+                                    ids,
+                                    watched: Some(watched),
+                                    ..
+                                }
+                                | ResolvedOp::ClearFlags {
+                                    path,
+                                    ids,
+                                    watched: Some(watched),
+                                    ..
+                                },
+                                Outcome::Applied,
+                            ) => {
+                                let confirmed = self
+                                    .confirm_flags(connection, step, path, ids, *watched, now)
+                                    .await?;
+                                settled_here = confirmed.is_none();
+                                confirmed.unwrap_or(Outcome::Applied)
+                            }
+                            (_, outcome) => outcome,
+                        }
                     }
                 })
             };
@@ -244,8 +273,12 @@ impl<'a> Drainer<'a> {
             let applied = matches!(outcome, Outcome::Applied);
             let backs_off = matches!(outcome, Outcome::Retry { .. });
             let failed_before = report.failed.len();
-            self.settle(connection, account, step, outcome, now, &mut report)
-                .await?;
+            if settled_here {
+                report.applied += step.rows.len();
+            } else {
+                self.settle(connection, account, step, outcome, now, &mut report)
+                    .await?;
+            }
             if let Operation::DeleteMailbox { mailbox } = step.operation
                 && (applied || report.failed.len() > failed_before)
             {
@@ -286,6 +319,67 @@ impl<'a> Drainer<'a> {
             if_still_queued(queue.mark_in_flight(*id, now).await)?;
         }
         Ok(())
+    }
+
+    // A pass that wrote the row while this STORE was answered merged the still-open rows over what
+    // the server held, perhaps another client's later change, and recorded that change as seen, so
+    // nothing would fetch it again (docs/models/Resync.tla). `None` once the rows are settled.
+    async fn confirm_flags(
+        &self,
+        connection: &Connection,
+        step: &Step,
+        path: &str,
+        ids: &[RemoteId],
+        watched: Watched,
+        now: jiff::Timestamp,
+    ) -> Result<Option<Outcome>> {
+        let [id] = ids else {
+            return Ok(Some(Outcome::Applied));
+        };
+        let Some((_, uid)) = postio_account::backend::identity::wire(id) else {
+            return Ok(Some(Outcome::Applied));
+        };
+        let queue = OperationQueueRepository::new(connection);
+        let mut read_at = watched.read_at;
+        let mut server = None;
+        for _ in 0..CONFIRM_TRIES {
+            if queue
+                .settle_unless_rewritten(&step.rows, watched.message, read_at, server.as_ref(), now)
+                .await?
+            {
+                return Ok(None);
+            }
+            let fetched = self
+                .backend
+                .fetch_headers(
+                    path,
+                    &UidSet::single(uid),
+                    None,
+                    &postio_account::cancel::CancelToken::new(),
+                )
+                .await;
+            let current = match fetched {
+                Ok(fetched) => fetched.into_iter().find(|message| &message.remote_id == id),
+                // Left open, the rows go again; the server and the row then agree.
+                Err(error) => {
+                    return Ok(Some(Outcome::Retry {
+                        reason: format!("the change could not be confirmed: {error}"),
+                        after: None,
+                    }));
+                }
+            };
+            // Gone from the server: the next pass takes the row away.
+            let Some(current) = current else {
+                return Ok(Some(Outcome::Applied));
+            };
+            // Without a MODSEQ nothing can be newer than this answer, so it stands.
+            read_at = current.mod_seq.unwrap_or(ModSeq::new(u64::MAX));
+            server = Some(current.flags);
+        }
+        Ok(Some(Outcome::Retry {
+            reason: "a sync kept rewriting the message while its change was confirmed".to_owned(),
+            after: None,
+        }))
     }
 
     async fn run(
@@ -351,6 +445,7 @@ impl<'a> Drainer<'a> {
                 path,
                 ids,
                 flags,
+                ..
             } => (
                 *mailbox,
                 self.store(path, ids, FlagChange::Add(flags.clone()))
@@ -362,6 +457,7 @@ impl<'a> Drainer<'a> {
                 path,
                 ids,
                 flags,
+                ..
             } => (
                 *mailbox,
                 self.store(path, ids, FlagChange::Remove(flags.clone()))
@@ -726,7 +822,7 @@ impl<'a> Drainer<'a> {
                             .await?
                             .and_then(|row| row.source_remote_id)
                     }
-                    _ => left.map(|(_, remote_id)| remote_id),
+                    _ => left.as_ref().map(|(_, remote_id)| remote_id.clone()),
                 };
                 match snapshot.or(message.server.remote_id.clone()) {
                     Some(remote_id) => vec![remote_id],
@@ -756,18 +852,29 @@ impl<'a> Drainer<'a> {
             ));
         }
 
+        // Only a STORE on the row's own server copy: one queued ahead of a move goes to where the
+        // message was, and its row hears from where it went.
+        let watched = match (step.target, &message, &left) {
+            (OperationTarget::Message(id), Some(message), None) => Some(Watched {
+                message: id,
+                read_at: message.server.mod_seq.unwrap_or_default(),
+            }),
+            _ => None,
+        };
         let op = match &step.operation {
             Operation::SetFlags { flags } => ResolvedOp::SetFlags {
                 mailbox,
                 path: source.path,
                 ids,
                 flags: flags.clone(),
+                watched,
             },
             Operation::ClearFlags { flags } => ResolvedOp::ClearFlags {
                 mailbox,
                 path: source.path,
                 ids,
                 flags: flags.clone(),
+                watched,
             },
             Operation::Move { to: dest, .. } | Operation::Delete { trash: dest, .. } => {
                 let destination = match mailboxes.get(*dest).await? {
@@ -964,6 +1071,14 @@ impl<'a> Drainer<'a> {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct Watched {
+    message: MessageId,
+    read_at: ModSeq,
+}
+
+const CONFIRM_TRIES: usize = 3;
+
 #[derive(Debug)]
 enum ResolvedOp<'a> {
     SetFlags {
@@ -971,12 +1086,14 @@ enum ResolvedOp<'a> {
         path: String,
         ids: Vec<RemoteId>,
         flags: FlagSet,
+        watched: Option<Watched>,
     },
     ClearFlags {
         mailbox: MailboxId,
         path: String,
         ids: Vec<RemoteId>,
         flags: FlagSet,
+        watched: Option<Watched>,
     },
     Move {
         mailbox: MailboxId,

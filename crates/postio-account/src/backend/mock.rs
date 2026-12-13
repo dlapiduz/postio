@@ -331,6 +331,7 @@ struct State {
     expunge_keeps_mod_seq: bool,
     holds: Vec<Hold>,
     parked: usize,
+    store_answer_delay: Option<Duration>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -540,6 +541,13 @@ impl MockBackend {
         state.persistent_fault = None;
         state.body_fault = None;
         state.faults.clear();
+    }
+
+    /// The next STORE is applied at once and answered `after` later: the stretch in which the
+    /// server holds the change and the client does not know it yet. `set_latency` delays before
+    /// anything happens.
+    pub fn answer_next_store_after(&self, after: Duration) {
+        self.state().store_answer_delay = Some(after);
     }
 
     pub fn set_latency(&self, latency: Duration) {
@@ -949,6 +957,7 @@ impl MockBackendBuilder {
                 chunk_size: self.chunk_size,
                 holds: Vec::new(),
                 parked: 0,
+                store_answer_delay: None,
             })),
             notify: Arc::new(Notify::new()),
             released: Arc::new(Notify::new()),
@@ -1225,6 +1234,10 @@ impl MailBackend for MockBackend {
         };
 
         self.notify.notify_waiters();
+        let answer = self.state().store_answer_delay.take();
+        if let Some(after) = answer {
+            tokio::time::sleep(after).await;
+        }
         Ok(updates)
     }
 
