@@ -13,6 +13,8 @@ import time
 from datetime import date
 from pathlib import Path
 
+import mac_inputs
+
 SCRIPTS = Path(__file__).resolve().parent.parent
 FIELDS = (
     "number,title,state,isDraft,baseRefName,headRefName,mergeable,"
@@ -20,8 +22,6 @@ FIELDS = (
 )
 # Not CANCELLED: a cancelled run was superseded or never ran, and the batch runs everything anyway.
 FAILED = {"FAILURE", "ERROR", "TIMED_OUT"}
-# What the Mac builds besides the workspace packages postio-ffi reaches.
-MAC_PATHS = ("macos/", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml")
 # `--finish` and `--abandon` read a batch's constituents, and the head merged of each, back from
 # this line of its body.
 MARKER = re.compile(r"<!-- batch:((?: \d+@[0-9a-f]+)*) -->")
@@ -131,35 +131,6 @@ def merge(tree: Path, pr: dict, merged: list[dict]) -> str | None:
     return f"it collides with {' and '.join(against) or 'main'} in {files}"
 
 
-def mac_trigger(tree: Path) -> str | None:
-    """A path the batch changes that the Mac app is built from; `None` when there is none."""
-    touched = sorted(changed(tree, "HEAD"))
-    for path in touched:
-        if path.startswith("macos/") or path in MAC_PATHS:
-            return path
-    if not (tree / "Cargo.toml").exists():
-        return None
-    # `--no-deps` reads manifests only: nothing is resolved, fetched or built.
-    asked = run("cargo", "metadata", "--format-version", "1", "--no-deps", cwd=tree, check=False)
-    if asked.returncode != 0:
-        return "the workspace, which cargo metadata could not read"
-    packages = {package["name"]: package for package in json.loads(asked.stdout)["packages"]}
-    reached, queue = set(), ["postio-ffi"]
-    while queue:
-        name = queue.pop()
-        if name in reached or name not in packages:
-            continue
-        reached.add(name)
-        queue += [d["name"] for d in packages[name]["dependencies"] if d.get("kind") != "dev"]
-    root = tree.resolve()
-    for name in sorted(reached):
-        directory = Path(packages[name]["manifest_path"]).resolve().parent.relative_to(root)
-        for path in touched:
-            if path.startswith(f"{directory.as_posix()}/"):
-                return path
-    return None
-
-
 def mac_checks(tree: Path, trigger: str | None) -> str:
     """Run the Mac's checks if the batch needs them; what to say of them in the PR."""
     if trigger is None:
@@ -264,7 +235,7 @@ def land(numbers: list[int], dry_run: bool) -> int:
     print(f"{branch} in {tree}:")
     for pr in merged:
         print(f"    #{pr['number']} {pr['title']}")
-    trigger = mac_trigger(tree)
+    trigger = mac_inputs.trigger(tree, sorted(changed(tree, "HEAD")))
     if dry_run:
         if trigger:
             print(f"it touches {trigger}: the Mac build and full suite would run first.")

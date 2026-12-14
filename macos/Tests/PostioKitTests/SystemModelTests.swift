@@ -126,7 +126,9 @@ private func json(_ schema: GenerationSchema) throws -> [String: Any] {
             try JSONSerialization.jsonObject(with: Data(answer.utf8)) as? [String: Any])
         #expect(["question", "none"].contains(parsed["kind"] as? String ?? ""), "\(answer)")
     }
+}
 
+@Suite struct SystemModelMeasurements {
     @Test(.enabled(if: appleIntelligenceIsOn()))
     func theMacsModelIsMeasuredAgainstTheDetector() throws {
         guard #available(macOS 26.0, *) else { return }

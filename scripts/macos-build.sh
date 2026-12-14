@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build the macOS application: cargo builds a staticlib, `uniffi-bindgen` reads its metadata, the
+# Build the macOS application: cargo builds the dylib, `uniffi-bindgen` reads its metadata, the
 # generated Swift and module map land where
 # SwiftPM expects them, `swift build` links, and `macos-bundle.sh` assembles a `.app`. The order
 # matters.
 #
 # Usage:
 #   scripts/macos-build.sh              # library, bindings, swift build
-#   scripts/macos-build.sh --lib-only   # stop after the bindings
+#   scripts/macos-build.sh --lib-only   # library, bindings and tokens
 #   scripts/macos-build.sh --release
 set -euo pipefail
 
@@ -39,40 +39,20 @@ TARGET_DIR="${CARGO_TARGET_DIR:-target}"
 # that only runs this script never meets the scripts that install them.
 scripts/install-shims.sh
 
-echo "--- cargo: postio-ffi ---"
-# `POSTIO_FFI_FEATURES=demo` builds the demo stores in, for `macos-shot.sh`. Never for a shipped
-# bundle.
-FEATURE_ARGS=""
-if [ -n "${POSTIO_FFI_FEATURES:-}" ]; then
-    FEATURE_ARGS="--features $POSTIO_FFI_FEATURES"
-fi
-# The crate types the app links and the generator reads, asked for here rather than in the manifest,
-# so a workspace build elsewhere does not write them.
-# shellcheck disable=SC2086  # deliberate: see CARGO_PROFILE_ARGS above
-cargo rustc -p postio-ffi --lib --crate-type staticlib,cdylib $CARGO_PROFILE_ARGS $FEATURE_ARGS
-
-# The attachment indexer runs in a process of its own beside the executable; without it the app
-# refuses to read PDFs.
-echo "--- cargo: postio-extract-helper ---"
-# shellcheck disable=SC2086  # deliberate: see CARGO_PROFILE_ARGS above
-cargo build -p postio-extract-helper --bin postio-extract-helper $CARGO_PROFILE_ARGS
-
-# The agent's entry point (ADR 0010): an MCP client launches `postio-mcp`, which hands the call to
-# the app over agents/mcp.sock (#1845).
-echo "--- cargo: postio-mcp ---"
-# shellcheck disable=SC2086  # deliberate: see CARGO_PROFILE_ARGS above
-cargo build -p postio-mcp --bin postio-mcp $CARGO_PROFILE_ARGS
-
 # Bindings are generated every time, so generator and `uniffi` runtime match (#571); two targets
 # because SwiftPM cannot have a module map and Swift sources in one.
-echo "--- bindings ---"
+echo "--- cargo: postio-ffi and Swift bindings ---"
 GENERATED=$(mktemp -d)
 trap 'rm -rf "$GENERATED"' EXIT
 # shellcheck disable=SC2086  # deliberate: see CARGO_PROFILE_ARGS above
 scripts/ffi-bindgen.sh $CARGO_PROFILE_ARGS "$GENERATED" >/dev/null
 
-C_TARGET=macos/Sources/postio_ffiFFI
-SWIFT_TARGET=macos/Sources/PostioFFI
+BINDINGS=macos/Sources
+if [ "${POSTIO_SWIFT_TESTS:-}" = 1 ]; then
+    BINDINGS=macos/.build/tests/bindings
+fi
+C_TARGET=$BINDINGS/postio_ffiFFI
+SWIFT_TARGET=$BINDINGS/PostioFFI
 mkdir -p "$C_TARGET" "$SWIFT_TARGET"
 # Only a file whose bytes changed is written: a rewrite bumps the mtime and SwiftPM rebuilds
 # everything downstream.
@@ -93,10 +73,22 @@ echo "  -> $C_TARGET, $SWIFT_TARGET"
 echo "--- tokens ---"
 DESIGN=${POSTIO_DESIGN_SYSTEM:-$(ls -d Design/_ds/industry-*/styles.css 2>/dev/null | head -1)}
 if [ -n "$DESIGN" ] && [ -f "$DESIGN" ]; then
-    mkdir -p macos/Sources/PostioKit/Generated
-    cargo run -q -p postio-ui --bin postio-tokens -- \
-        "$DESIGN" "$GENERATED/Tokens.swift"
-    place "$GENERATED/Tokens.swift" macos/Sources/PostioKit/Generated/Tokens.swift
+    # The std-only generator is a separate cargo build with a different feature set.
+    TOKENS=macos/Sources/PostioKit/Generated/Tokens.swift
+    STAMP=macos/.build/tokens.sha256
+    mkdir -p "$(dirname "$TOKENS")" macos/.build
+    digest() {
+        if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+    }
+    digest "$DESIGN" crates/postio-ui/src/{tokens,bin/postio-tokens}.rs \
+        crates/postio-ui/data/reader-tokens.css > "$GENERATED/inputs"
+    stamped() { cat "$GENERATED/inputs"; digest "$TOKENS"; }
+    if [ ! -f "$TOKENS" ] || [ ! -f "$STAMP" ] || ! stamped | cmp -s - "$STAMP"; then
+        cargo run -q -p postio-ui --bin postio-tokens -- \
+            "$DESIGN" "$GENERATED/Tokens.swift"
+        place "$GENERATED/Tokens.swift" "$TOKENS"
+        stamped > "$STAMP"
+    fi
 else
     echo "  no design system found; skipping (the application will not build)" >&2
 fi
@@ -108,10 +100,15 @@ if [ "$LIB_ONLY" = 1 ]; then
     exit 0
 fi
 
+# The app ships both executables. A Swift test links only the library.
+echo "--- cargo: attachment helper and MCP ---"
+# shellcheck disable=SC2086
+cargo build -p postio-extract-helper -p postio-mcp --bins $CARGO_PROFILE_ARGS
+
 echo "--- swift build ---"
 # The library search path is here, not in Package.swift: the manifest would need `.unsafeFlags`,
 # which bars the package from being a dependency.
-LIB_DIR="$REPO_ROOT/$TARGET_DIR/$PROFILE"
+LIB_DIR=$(cd "$TARGET_DIR/$PROFILE" && pwd)
 SWIFT_CONFIG=$([ "$PROFILE" = release ] && echo release || echo debug)
 # `--with-tests` builds the test bundle in the same pass so `scripts/macos-test.sh` only runs it.
 BUILD_TESTS=()

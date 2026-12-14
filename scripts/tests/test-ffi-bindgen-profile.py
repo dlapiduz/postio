@@ -18,6 +18,7 @@ Exit status: 0 all cases behaved, 1 otherwise.
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -73,6 +74,62 @@ def generate(*args: str) -> tuple[int, list[str], str]:
         return done.returncode, calls, done.stderr
 
 
+def mac_build(script: str, *args: str) -> list[str]:
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp).resolve()
+        patience.run(["git", "init", "-q", str(repo)], check=True, timeout=30)
+        tools = repo / "scripts"
+        tools.mkdir()
+        for name in ("macos-build.sh", "macos-test.sh"):
+            shutil.copy(SCRIPTS / name, tools / name)
+        for name, body in {
+            "install-shims.sh": "exit 0",
+            "ffi-bindgen.sh": 'touch "${!#}"/postio_ffi{FFI.h,FFI.modulemap,.swift}',
+            "cargo": 'echo "cargo $*" >> "$CALLS"; if [[ "$*" == *postio-tokens* ]]; then touch "${!#}"; fi',
+            "xcrun": "echo 26.0",
+            "swift": 'echo "swift $*" >> "$CALLS"',
+        }.items():
+            (tools / name).write_text("#!/usr/bin/env bash\n" + body + "\n")
+            (tools / name).chmod(0o755)
+        style = repo / "styles.css"
+        parser = repo / "crates/postio-ui/src/tokens.rs"
+        emitter = parser.with_name("bin") / "postio-tokens.rs"
+        palette = repo / "crates/postio-ui/data/reader-tokens.css"
+        emitter.parent.mkdir(parents=True)
+        palette.parent.mkdir(parents=True)
+        for source in (style, parser, emitter, palette):
+            source.touch()
+        target = repo / "artifacts"
+        (target / "debug").mkdir(parents=True)
+        log = repo / "calls"
+        env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}", CALLS=str(log),
+                   CARGO_TARGET_DIR=str(target), POSTIO_DESIGN_SYSTEM=str(style))
+        app = repo / "macos/Sources/PostioFFI/postio_ffi.swift"
+        app.parent.mkdir(parents=True)
+        app.write_text("app bindings")
+        result = patience.run(["bash", str(tools / script), *args], env=env, text=True,
+                              capture_output=True, timeout=30)
+        calls = log.read_text().replace(str(target), "$TARGET").splitlines() if log.exists() else []
+        case(f"{script} {' '.join(args)} succeeds", result.returncode == 0, result.stderr)
+        if script == "macos-test.sh":
+            test = repo / "macos/.build/tests/bindings/PostioFFI/postio_ffi.swift"
+            case("testing leaves the app's bindings and Swift build intact",
+                 test.is_file() and app.read_text() == "app bindings"
+                 and any("--scratch-path .build/tests/swift" in c for c in calls), str(calls))
+        else:
+            output = repo / "macos/Sources/PostioKit/Generated/Tokens.swift"
+            for changed in (None, style, parser, emitter, palette, output):
+                if changed:
+                    changed.write_text("revised")
+                log.write_text("")
+                result = patience.run(["bash", str(tools / script), "--lib-only"], env=env,
+                                      capture_output=True, text=True, timeout=30)
+                action = f"regenerates on a change to {changed.name}" if changed else "reuses unchanged output"
+                case(f"the token generator {action}", result.returncode == 0
+                     and ("postio-tokens" in log.read_text()) == bool(changed), result.stderr)
+        return calls
+
+
 def main() -> int:
     status, calls, err = generate("--release")
     builds = [c for c in calls if c.startswith("rustc")]
@@ -80,6 +137,9 @@ def main() -> int:
     case("--release generates", status == 0, f"exit {status}: {err}")
     case("--release builds the library in release, and nothing in debug",
          bool(builds) and all("--release" in c.split() for c in builds),
+         f"cargo was asked: {calls}")
+    case("a release keeps both forms of the library",
+         any("staticlib,cdylib" in c.split() for c in builds),
          f"cargo was asked: {calls}")
     case("--release runs the generator in release, on the release library",
          bool(runs) and all("--release" in c.split() and "/release/libpostio_ffi" in c for c in runs),
@@ -90,6 +150,28 @@ def main() -> int:
          status == 0 and calls and not any("--release" in c.split() for c in calls)
          and any("/debug/libpostio_ffi" in c for c in calls),
          f"exit {status}, cargo was asked: {calls}, {err}")
+
+    case("a debug build emits only the library the Mac loads",
+         any("--crate-type cdylib" in c and "staticlib" not in c for c in calls),
+         f"cargo was asked: {calls}")
+    case("the build leaves generated Swift out of the formatter",
+         any("generate" in c.split() and "--no-format" in c.split() for c in calls),
+         f"cargo was asked: {calls}")
+
+    calls = mac_build("macos-build.sh")
+    case("the app builds both helpers and links the selected target",
+         all(any(name in c for c in calls) for name in ("postio-extract-helper", "postio-mcp"))
+         and any("swift build" in c and "-L$TARGET/debug" in c for c in calls), str(calls))
+    for args in ((), ("--fast", "--filter", "DraftTests")):
+        calls = mac_build("macos-test.sh", *args)
+        case("tests generate tokens without building the app's companion binaries",
+             any("postio-tokens" in c for c in calls) and not any(c.startswith("cargo build ") for c in calls),
+             str(calls))
+        swift = next((c for c in calls if c.startswith("swift test ")), "")
+        case("only fast tests skip measurements, and keep the requested filter",
+             "-L$TARGET/debug" in swift and "--fast" not in swift
+             and ("--skip SystemModelMeasurements" in swift) == bool(args)
+             and (not args or "--filter DraftTests" in swift), swift)
 
     if FAILURES:
         print("\nFAILED:", *FAILURES, sep="\n  ")
