@@ -126,6 +126,7 @@ impl Inner {
 
             req @ (Req::Page(..)
             | Req::Count(..)
+            | Req::Counts(..)
             | Req::Rows(..)
             | Req::RowsIn(..)
             | Req::Mailboxes(..)

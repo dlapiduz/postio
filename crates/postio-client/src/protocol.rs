@@ -94,6 +94,8 @@ define_req! {
     },
     Page(PageRequest),
     Count(ListScope),
+    /// One round for a list of places, so a bar of many folders is not a request per folder.
+    Counts(Vec<ListScope>),
     Rows(Vec<MessageId>),
     RowsIn(ListScope, Vec<MessageId>),
     /// Said before the list re-reads.
@@ -803,6 +805,8 @@ pub enum Resp {
     Stopped,
     Page(ListPage),
     Count(u32),
+    /// One per scope asked, in order; `None` where that scope could not be counted.
+    Counted(Vec<Option<u32>>),
     Rows(Vec<MessageSummary>),
     Thread(Option<Box<postio_model::ThreadView>>),
     Split(postio_model::ThreadId),

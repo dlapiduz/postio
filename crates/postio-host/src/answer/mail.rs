@@ -16,6 +16,10 @@ impl Inner {
                 .list_count(scope)
                 .await
                 .map_or_else(Resp::Failed, Resp::Count),
+            Req::Counts(scopes) => store
+                .list_counts(scopes)
+                .await
+                .map_or_else(Resp::Failed, Resp::Counted),
             Req::Rows(ids) => store
                 .message_rows(ids)
                 .await

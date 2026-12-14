@@ -831,6 +831,10 @@ impl MailStore for Client {
         Box::pin(self.read(Req::Count(scope), "a count", only!(Resp::Count)))
     }
 
+    fn list_counts(&self, scopes: Vec<ListScope>) -> Read<'_, Vec<Option<u32>>> {
+        Box::pin(self.read(Req::Counts(scopes), "counts", only!(Resp::Counted)))
+    }
+
     fn message_rows(&self, ids: Vec<MessageId>) -> Read<'_, Vec<MessageSummary>> {
         Box::pin(self.read(Req::Rows(ids), "rows", only!(Resp::Rows)))
     }
