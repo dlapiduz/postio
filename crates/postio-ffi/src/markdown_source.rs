@@ -105,16 +105,10 @@ pub struct RemoteImageFfi {
     pub host: String,
 }
 
-#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
-pub enum RemoteAttachFfi {
-    Attached {
-        draft: i64,
-        attachments: Vec<crate::AttachmentFfi>,
-        content_id: String,
-    },
-    Refused {
-        words: String,
-    },
+#[derive(uniffi::Object)]
+pub struct DownloadedImage {
+    pub(crate) href: postio_body::WebHref,
+    pub(crate) part: postio_model::Attachment,
 }
 
 #[uniffi::export]

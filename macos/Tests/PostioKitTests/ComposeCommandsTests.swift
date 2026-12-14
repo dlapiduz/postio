@@ -113,21 +113,64 @@ import Testing
         #expect(composer.editorNotice == remoteImageWords().none)
     }
 
-    @Test func aRefusalIsSaidOnTheRowAndAnAttachedPictureReplacesTheImage() {
+    @Test(arguments: ["unlink", "discard", "close", "edit"])
+    func anObsoleteDownloadCannotWriteADraft(_ action: String) async {
+        let (composer, href) = withRemoteImage()
+        let before = composer.draft
+        let download = composer.download(href) {
+            switch action {
+            case "unlink": composer.unlinkRemote(href)
+            case "discard": await composer.discard { _ in nil }
+            case "close": composer.cancelDownloads()
+            default: composer.bodyHtml = "<p>Replaced</p>"
+            }
+        } attach: { draft, _ in
+            Issue.record("A late picture must never reach the store")
+            return InlineImageFfi(draft: draft, contentId: "plan@postio", alt: "")
+        }
+        #expect(download != nil)
+        await download?.value
+        #expect(composer.draft == before)
+        #expect(composer.remoteStates.isEmpty)
+        #expect(!composer.changingAttachments)
+    }
+
+    @Test func aDownloadUsesTheLatestSavedRowAndLeavesAutosaveFree() async {
         let (composer, href) = withRemoteImage()
         #expect(composer.remoteImages.map(\.host) == ["example.com"])
         #expect(composer.remoteWarning(key: "⌃⌥I") == remoteImagesWarning(count: 1, key: "⌃⌥I"))
-        composer.settleRemote(href, .refused(words: "Couldn't download from example.com"))
+        let refused = composer.download(href) { () throws -> Void in
+            throw ComposeError.Refused(message: "Couldn't download from example.com")
+        } attach: { draft, _ in
+            Issue.record("A refusal has no attachment")
+            return InlineImageFfi(draft: draft, contentId: "", alt: "")
+        }
+        await refused?.value
         #expect(composer.remoteStates[href] == .refused("Couldn't download from example.com"))
 
-        let attachments = [AttachmentFfi(id: 3, filename: "plan.png", mimeType: "image/png", size: "40 KB")]
-        composer.bodyHtml? += "<p>typed while it downloaded</p>"
-        composer.settleRemote(href, .attached(draft: 7, attachments: attachments, contentId: "plan@postio"))
+        let download = composer.download(href) {
+            #expect(composer.changingAttachments)
+            await composer.enqueueWrite {
+                var first = composer.edited
+                first.id = 7
+                #expect(composer.recordSave(first))
+            }.value
+            composer.subject = "Latest"
+            composer.bodyHtml? += "<p>typed while it downloaded</p>"
+        } attach: { snapshot, _ in
+            #expect(snapshot.id == 7)
+            #expect(snapshot.subject == "Latest")
+            #expect(snapshot.bodyHtml?.contains("typed while it downloaded") == true)
+            var saved = snapshot
+            saved.attachments = [AttachmentFfi(id: 3, filename: "plan.png", mimeType: "image/png", size: "40 KB")]
+            return InlineImageFfi(draft: saved, contentId: "plan@postio", alt: "Plan")
+        }
+        await download?.value
         #expect(composer.remoteImages.isEmpty)
         #expect(composer.remoteStates.isEmpty)
         #expect(composer.attachments.map(\.filename) == ["plan.png"])
         #expect(composer.bodyHtml?.contains("postio-cid:plan%40postio") == true)
-        #expect(composer.bodyHtml?.contains("typed while it downloaded") == true, "the download keeps what was typed")
+        #expect(composer.bodyHtml?.contains("typed while it downloaded") == true)
         #expect(composer.remoteWarning(key: "⌃⌥I") == nil)
     }
 

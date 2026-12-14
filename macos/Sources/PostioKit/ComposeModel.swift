@@ -470,27 +470,62 @@ public final class ComposeModel: Identifiable {
             noticeUndoes = false
             return
         }
-        remoteStates[target] = .downloading
-        let draft = edited
-        Task { @MainActor [weak self] in
-            let answer = await session.attachRemoteImage(draft, href: target, key: key)
-            self?.settleRemote(target, answer)
+        let id = draft.id
+        download(target) {
+            try await session.downloadRemoteImage(id, href: target, key: key)
+        } attach: { draft, image in
+            try await session.attachDownloadedImage(draft, image)
         }
     }
 
-    func settleRemote(_ href: String, _ answer: RemoteAttachFfi) {
-        switch answer {
-        case let .refused(words):
-            remoteStates[href] = .refused(words)
-        case let .attached(id, attachments, contentId):
-            remoteStates[href] = nil
-            draft.id = id
-            draft.attachments = attachments
-            rewriteBody(attachRemoteImageInto(html: bodyHtml ?? "", href: href, contentId: contentId))
+    @ObservationIgnored private var downloads: [String: UUID] = [:]
+
+    @discardableResult
+    func download<Picture>(
+        _ href: String,
+        fetch: @escaping @MainActor () async throws -> Picture,
+        attach: @escaping @MainActor (DraftFfi, Picture) async throws -> InlineImageFfi
+    ) -> Task<Void, Never>? {
+        guard !sent, !isFinishing, downloads[href] == nil, remoteImages.contains(where: { $0.href == href }) else {
+            return nil
         }
+        let token = UUID()
+        downloads[href] = token
+        remoteStates[href] = .downloading
+        return Task { [weak self] in
+            // Never put a network wait ahead of autosave. Only the local attachment needs
+            // a draft snapshot, taken after earlier writes have returned the stored row.
+            let fetched: Result<Picture, Error>
+            do { fetched = .success(try await fetch()) }
+            catch { fetched = .failure(error) }
+            guard let self, downloads[href] == token else { return }
+            await enqueueWrite { [self] in
+                guard downloads[href] == token else { return }
+                defer { downloads[href] = nil }
+                guard !sent, !isFinishing, remoteImages.contains(where: { $0.href == href }) else {
+                    remoteStates[href] = nil
+                    return
+                }
+                do {
+                    let inserted = try await attach(edited, fetched.get())
+                    draft = inserted.draft
+                    remoteStates[href] = nil
+                    rewriteBody(attachRemoteImageInto(
+                        html: bodyHtml ?? "", href: href, contentId: inserted.contentId))
+                } catch {
+                    remoteStates[href] = .refused(Self.refusal(error))
+                }
+            }.value
+        }
+    }
+
+    func cancelDownloads() {
+        for href in downloads.keys { remoteStates[href] = nil }
+        downloads.removeAll()
     }
 
     public func unlinkRemote(_ href: String) {
+        downloads[href] = nil
         remoteStates[href] = nil
         rewriteBody(unlinkRemoteImage(html: bodyHtml ?? "", href: href))
     }
@@ -710,6 +745,7 @@ public final class ComposeModel: Identifiable {
     }
 
     public func discard(through discard: @escaping @MainActor (Int64) async -> String?) async {
+        cancelDownloads()
         await finish { draft in
             guard draft.id != 0 else { return nil }
             return await discard(draft.id)
@@ -742,7 +778,10 @@ public final class ComposeModel: Identifiable {
 
     private var attachmentWrites = 0
 
-    public var changingAttachments: Bool { attachmentWrites > 0 }
+    public var changingAttachments: Bool {
+        attachmentWrites > 0 || (remoteStates.values.contains(.downloading)
+            && remoteImages.contains { remoteStates[$0.href] == .downloading })
+    }
 
     private static func refusal(_ error: Error) -> String {
         if case let ComposeError.Refused(message) = error { return message }

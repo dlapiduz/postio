@@ -213,7 +213,7 @@ pub use list::{RowFfi, ScopeFfi};
 pub use logging::start_logging;
 pub use mailbox::{MailboxFfi, MailboxRoleFfi};
 pub use markdown_source::{
-    MarkdownClosedFfi, MarkdownEditFfi, MarkdownSource, RemoteAttachFfi, RemoteImageFfi,
+    DownloadedImage, MarkdownClosedFfi, MarkdownEditFfi, MarkdownSource, RemoteImageFfi,
     RemoteImageWordsFfi, attach_remote_image_into, in_markdown_view_for_now, markdown_quote_mark,
     markdown_source_strip, remote_image_words, remote_images, remote_images_warning,
     unlink_remote_image,

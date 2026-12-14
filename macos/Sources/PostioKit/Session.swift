@@ -915,9 +915,14 @@ public final class PostioSession {
         try inner.insertInlineImage(draft: draft, bytes: bytes, mimeType: mimeType)
     }
 
-    public func attachRemoteImage(_ draft: DraftFfi, href: String, key: String) async -> RemoteAttachFfi {
+    func downloadRemoteImage(_ draft: Int64, href: String, key: String) async throws -> DownloadedImage {
         let inner = inner
-        return await Task.detached { inner.attachRemoteImage(draft: draft, href: href, key: key) }.value
+        return try await Task.detached { try inner.downloadRemoteImage(draft: draft, href: href, key: key) }.value
+    }
+
+    func attachDownloadedImage(_ draft: DraftFfi, _ image: DownloadedImage) async throws -> InlineImageFfi {
+        let inner = inner
+        return try await Task.detached { try inner.attachDownloadedImage(draft: draft, image: image) }.value
     }
 
     public func resolveDraftCid(draft: Int64, contentId: String) -> InlinePart? {

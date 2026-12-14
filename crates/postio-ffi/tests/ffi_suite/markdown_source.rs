@@ -56,14 +56,11 @@ fn a_remote_image_typed_as_markdown_is_listed_until_made_a_link() {
 async fn a_refused_download_leaves_the_draft_and_says_why() {
     let session = crate::focus::inbox_of(&["First"]).await;
     let draft = session.new_draft().await.expect("a draft");
-    let answer = session
-        .attach_remote_image(draft, "not an address".to_owned(), "⌃⌥I".to_owned())
-        .await;
-    match answer {
-        postio_ffi::RemoteAttachFfi::Refused { words } => {
-            assert!(words.contains("isn't a picture"), "{words}")
-        }
-        other => panic!("attached from no address: {other:?}"),
-    }
+    let refusal = session
+        .download_remote_image(draft.id, "not an address".to_owned(), "⌃⌥I".to_owned())
+        .await
+        .err()
+        .expect("an invalid address cannot yield a picture");
+    assert!(refusal.to_string().contains("isn't a picture"), "{refusal}");
     session.shutdown();
 }

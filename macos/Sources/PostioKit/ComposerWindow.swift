@@ -54,6 +54,7 @@ public final class ComposerWindow {
             return .save(composition)
         case .focusCloseSurface(.composer):
             guard isOpen else { return nil }
+            model?.cancelDownloads()
             isOpen = false
             return .close
         case let .focusForwardChooser(view):
@@ -115,6 +116,7 @@ public final class ComposerWindow {
     }
 
     public func show(_ draft: DraftFfi) {
+        model?.cancelDownloads()
         made += 1
         model = ComposeModel(id: made, draft: draft)
     }
@@ -152,6 +154,7 @@ public final class ComposerWindow {
 
     public func closedByToolkit() -> Bool {
         guard isOpen else { return false }
+        model?.cancelDownloads()
         isOpen = false
         return true
     }
