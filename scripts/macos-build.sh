@@ -6,7 +6,7 @@
 #
 # Usage:
 #   scripts/macos-build.sh              # library, bindings, swift build
-#   scripts/macos-build.sh --lib-only   # stop after the bindings
+#   scripts/macos-build.sh --lib-only   # library, bindings and tokens
 #   scripts/macos-build.sh --release
 set -euo pipefail
 
@@ -38,18 +38,6 @@ TARGET_DIR="${CARGO_TARGET_DIR:-target}"
 # `.cargo/config.toml` names `postio-cc` and `postio-linker` as bare programs (#1101); a session
 # that only runs this script never meets the scripts that install them.
 scripts/install-shims.sh
-
-# The attachment indexer runs in a process of its own beside the executable; without it the app
-# refuses to read PDFs.
-echo "--- cargo: postio-extract-helper ---"
-# shellcheck disable=SC2086  # deliberate: see CARGO_PROFILE_ARGS above
-cargo build -p postio-extract-helper --bin postio-extract-helper $CARGO_PROFILE_ARGS
-
-# The agent's entry point (ADR 0010): an MCP client launches `postio-mcp`, which hands the call to
-# the app over agents/mcp.sock (#1845).
-echo "--- cargo: postio-mcp ---"
-# shellcheck disable=SC2086  # deliberate: see CARGO_PROFILE_ARGS above
-cargo build -p postio-mcp --bin postio-mcp $CARGO_PROFILE_ARGS
 
 # Bindings are generated every time, so generator and `uniffi` runtime match (#571); two targets
 # because SwiftPM cannot have a module map and Swift sources in one.
@@ -96,10 +84,15 @@ if [ "$LIB_ONLY" = 1 ]; then
     exit 0
 fi
 
+# The app ships both executables. A Swift test links only the library.
+echo "--- cargo: attachment helper and MCP ---"
+# shellcheck disable=SC2086
+cargo build -p postio-extract-helper -p postio-mcp --bins $CARGO_PROFILE_ARGS
+
 echo "--- swift build ---"
 # The library search path is here, not in Package.swift: the manifest would need `.unsafeFlags`,
 # which bars the package from being a dependency.
-LIB_DIR="$REPO_ROOT/$TARGET_DIR/$PROFILE"
+LIB_DIR=$(cd "$TARGET_DIR/$PROFILE" && pwd)
 SWIFT_CONFIG=$([ "$PROFILE" = release ] && echo release || echo debug)
 # `--with-tests` builds the test bundle in the same pass so `scripts/macos-test.sh` only runs it.
 BUILD_TESTS=()

@@ -18,6 +18,7 @@ Exit status: 0 all cases behaved, 1 otherwise.
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -73,6 +74,35 @@ def generate(*args: str) -> tuple[int, list[str], str]:
         return done.returncode, calls, done.stderr
 
 
+def mac_build(script: str, *args: str) -> list[str]:
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp).resolve()
+        patience.run(["git", "init", "-q", str(repo)], check=True, timeout=30)
+        tools = repo / "scripts"
+        tools.mkdir()
+        for name in ("macos-build.sh", "macos-test.sh"):
+            shutil.copy(SCRIPTS / name, tools / name)
+        for name, body in {
+            "install-shims.sh": "exit 0",
+            "ffi-bindgen.sh": 'touch "${!#}"/postio_ffi{FFI.h,FFI.modulemap,.swift}',
+            "cargo": 'echo "cargo $*" >> "$CALLS"; if [[ "$*" == *postio-tokens* ]]; then touch "${!#}"; fi',
+            "xcrun": "echo 26.0",
+            "swift": 'echo "swift $*" >> "$CALLS"',
+        }.items():
+            (tools / name).write_text("#!/usr/bin/env bash\n" + body + "\n")
+            (tools / name).chmod(0o755)
+        target = repo / "artifacts"
+        (target / "debug").mkdir(parents=True)
+        log = repo / "calls"
+        env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}", CALLS=str(log),
+                   CARGO_TARGET_DIR=str(target), POSTIO_DESIGN_SYSTEM=str(tools / script))
+        result = patience.run(["bash", str(tools / script), *args], env=env, text=True,
+                              capture_output=True, timeout=30)
+        calls = log.read_text().replace(str(target), "$TARGET").splitlines() if log.exists() else []
+        case(f"{script} {' '.join(args)} succeeds", result.returncode == 0, result.stderr)
+        return calls
+
+
 def main() -> int:
     status, calls, err = generate("--release")
     builds = [c for c in calls if c.startswith("rustc")]
@@ -100,6 +130,21 @@ def main() -> int:
     case("the build leaves generated Swift out of the formatter",
          any("generate" in c.split() and "--no-format" in c.split() for c in calls),
          f"cargo was asked: {calls}")
+
+    calls = mac_build("macos-build.sh")
+    case("the app builds both helpers and links the selected target",
+         all(any(name in c for c in calls) for name in ("postio-extract-helper", "postio-mcp"))
+         and any("swift build" in c and "-L$TARGET/debug" in c for c in calls), str(calls))
+    for args in ((), ("--fast", "--filter", "DraftTests")):
+        calls = mac_build("macos-test.sh", *args)
+        case("tests generate tokens without building the app's companion binaries",
+             any("postio-tokens" in c for c in calls) and not any(c.startswith("cargo build ") for c in calls),
+             str(calls))
+        swift = next((c for c in calls if c.startswith("swift test ")), "")
+        case("only fast tests skip measurements, and keep the requested filter",
+             "-L$TARGET/debug" in swift and "--fast" not in swift
+             and ("--skip SystemModelMeasurements" in swift) == bool(args)
+             and (not args or "--filter DraftTests" in swift), swift)
 
     if FAILURES:
         print("\nFAILED:", *FAILURES, sep="\n  ")

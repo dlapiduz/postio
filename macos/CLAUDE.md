@@ -5,12 +5,13 @@ Swift over the same Rust engine, through the UniFFI boundary in `crates/postio-f
 ## Build loops (the wrong one wastes minutes)
 
 ```bash
-scripts/macos-build.sh --lib-only    # Rust changed (crates/): cargo, then regenerate bindings
-cd macos && swift build              # Swift changed (macos/Sources): seconds, no cargo
-scripts/macos-build.sh               # both, or unsure: the whole chain
-scripts/macos-bundle.sh              # assemble Postio.app
+scripts/macos-build.sh               # incremental app build, including edits to Swift
+scripts/macos-bundle.sh              # assemble Postio.app with its helper binaries
 open macos/build/Postio.app
-scripts/macos-test.sh                # Swift tests with the library linked; runs macos-build.sh --lib-only first
+scripts/macos-build.sh --lib-only    # library, bindings and tokens for Swift
+scripts/macos-test.sh --fast         # skip the six on-device model measurements
+scripts/macos-test.sh --filter ReaderEgressTests
+scripts/macos-test.sh                # full suite, including model measurements
 ```
 
 `scripts/ffi-bindgen.sh` writes `macos/Sources/PostioFFI/` and `macos/Sources/postio_ffiFFI/` on every build; they are gitignored products, never edited (uniffi checksums are verified at startup, so a skew is a launch-time `fatalError`).
