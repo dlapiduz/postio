@@ -24,7 +24,19 @@ public final class AddAccountModel: Identifiable {
     public private(set) var step: Step = .address
 
     public var address = "" {
-        didSet { refreshHint() }
+        didSet {
+            guard address != oldValue else { return }
+            password = ""
+            clientId = ""
+            clientSecret = ""
+            problem = nil
+            hint = address.contains("@") ? providerHint(address: address) : nil
+            route = hint?.route ?? .imap
+            imapHost = hint?.imapHost ?? ""
+            smtpHost = hint?.smtpHost ?? ""
+            imapPort = Int(hint?.imapPort ?? 993)
+            smtpPort = Int(hint?.smtpPort ?? 465)
+        }
     }
     public private(set) var hint: ProviderHintFfi?
     public var route: RouteFfi = .imap
@@ -63,13 +75,21 @@ public final class AddAccountModel: Identifiable {
         hint?.verdict ?? "Type an email address to begin."
     }
 
+    private var imap: ServerFfi? {
+        ServerFfi(host: imapHost, checkedPort: imapPort, security: .tls)
+    }
+
+    private var smtp: ServerFfi? {
+        ServerFfi(host: smtpHost, checkedPort: smtpPort, security: .tls)
+    }
+
     /// Shallow on purpose: the server is the authority on whether an address exists.
     public var canContinue: Bool {
         switch step {
-        case .address: address.contains("@") && !address.hasSuffix("@")
+        case .address: looksLikeAnAddress(address: address)
         case .credentials:
             switch route {
-            case .imap: !password.isEmpty && !imapHost.isEmpty && !smtpHost.isEmpty
+            case .imap: !password.isEmpty && imap != nil && smtp != nil
             case .outlook, .gmail: !clientId.trimmingCharacters(in: .whitespaces).isEmpty
             case .localStore: true
             }
@@ -99,9 +119,6 @@ public final class AddAccountModel: Identifiable {
         problem = nil
         switch step {
         case .address:
-            // The route is whatever is selected; putting the suggestion back here discarded the
-            // person's choice.
-            prefill()
             step = route == .localStore ? .store : .credentials
         case .credentials: step = .store
         case .store: break
@@ -125,14 +142,14 @@ public final class AddAccountModel: Identifiable {
     public func finish(through session: PostioSession?) async -> Bool {
         switch route {
         case .imap:
-            guard let session, !finishing else { return false }
+            guard let session, !finishing, let imap, let smtp else { return false }
             let account = NewAccountFfi(
                 address: address,
                 name: "",
                 password: password,
                 login: address,
-                imap: ServerFfi(host: imapHost, port: UInt16(clamping: imapPort), security: .tls),
-                smtp: ServerFfi(host: smtpHost, port: UInt16(clamping: smtpPort), security: .tls)
+                imap: imap,
+                smtp: smtp
             )
             finishing = true
             let complaint = await Task.detached { session.connectAccount(account) }.value
@@ -190,19 +207,5 @@ public final class AddAccountModel: Identifiable {
         session?.cancelSignIn()
         signingIn = false
         signInMessage = ""
-    }
-
-    private func refreshHint() {
-        hint = address.contains("@") ? providerHint(address: address) : nil
-        if let hint { route = hint.route }
-    }
-
-    /// Empty when nothing is known: a guessed host dials somebody else's server.
-    private func prefill() {
-        guard let hint else { return }
-        if imapHost.isEmpty { imapHost = hint.imapHost }
-        if smtpHost.isEmpty { smtpHost = hint.smtpHost }
-        imapPort = Int(hint.imapPort)
-        smtpPort = Int(hint.smtpPort)
     }
 }

@@ -62,6 +62,49 @@ import Testing
         #expect(model.imapPort > 0, "a port field showing 0 asks an unanswerable question")
     }
 
+    @Test func backKeepsCustomPortsUntilTheAddressChanges() {
+        let model = AddAccountModel()
+        model.address = unknown
+        model.next()
+        model.imapHost = "in.ostwald.invalid"
+        model.imapPort = 1993
+        model.smtpHost = "out.ostwald.invalid"
+        model.smtpPort = 1465
+        model.password = "test"
+        model.clientId = "test-client"
+        model.clientSecret = "test-secret"
+        model.back()
+        model.next()
+        #expect(model.imapPort == 1993)
+        #expect(model.smtpPort == 1465)
+        #expect(model.canContinue)
+
+        model.back()
+        model.address = "ada@hollis.invalid"
+        model.next()
+        #expect(model.imapHost.isEmpty && model.smtpHost.isEmpty)
+        #expect(model.password.isEmpty && model.clientId.isEmpty && model.clientSecret.isEmpty)
+        #expect(!model.canContinue)
+    }
+
+    @Test func aMistypedPortCannotBecomeAnotherPort() {
+        let model = AddAccountModel()
+        model.address = unknown
+        model.next()
+        model.imapHost = "in.ostwald.invalid"
+        model.smtpHost = "out.ostwald.invalid"
+        model.password = "test"
+        for bad in [-1, 0, 65536] {
+            model.imapPort = bad
+            #expect(!model.canContinue)
+            model.imapPort = 993
+            model.smtpPort = bad
+            #expect(!model.canContinue)
+            model.smtpPort = 465
+            #expect(model.canContinue)
+        }
+    }
+
     @Test func aRouteSomebodyPickedIsTheRouteTheyGet() {
         // The address suggests a route; a click on another is the person deciding, so `next` must
         // not put the suggestion back.

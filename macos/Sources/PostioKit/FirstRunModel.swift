@@ -1,6 +1,14 @@
 import Foundation
 import PostioFFI
 
+extension ServerFfi {
+    init?(host: String, checkedPort: Int, security: SecurityFfi) {
+        let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !host.isEmpty, let port = UInt16(exactly: checkedPort), port != 0 else { return nil }
+        self.init(host: host, port: port, security: security)
+    }
+}
+
 /// The looking-up and the proof are the boundary's (shared onboarding with the desktop); this holds
 /// when to look an address up, when `Connect` may be pressed, and what a refusal does to the form.
 /// The boundary arrives as three closures so those decisions are tested without a network or store.
@@ -26,14 +34,14 @@ public final class FirstRunModel {
     /// the old domain's servers.
     public var address = "" {
         didSet {
-            guard address != oldValue else { return }
+            let updated = address.trimmingCharacters(in: .whitespaces)
+            guard updated != oldValue.trimmingCharacters(in: .whitespaces) else { return }
             problem = nil
-            if login.isEmpty || login == oldValue { login = address }
-            if discovered != nil, address != lookedUp {
-                discovered = nil
-                lookedUp = nil
-                if !editing { clearServers() }
-            }
+            login = updated
+            password = ""
+            discovered = nil
+            lookedUp = nil
+            clearServers()
         }
     }
 
@@ -100,13 +108,19 @@ public final class FirstRunModel {
 
     public var signsInWithBrowser: Bool { discovered?.browserSignIn ?? false }
 
+    private var imap: ServerFfi? {
+        ServerFfi(host: imapHost, checkedPort: imapPort, security: imapSecurity)
+    }
+
+    private var smtp: ServerFfi? {
+        ServerFfi(host: smtpHost, checkedPort: smtpPort, security: smtpSecurity)
+    }
+
     public var canConnect: Bool {
         guard phase == .account, !lookingUp, !signsInWithBrowser,
               looksLikeAnAddress(address: address), !password.isEmpty
         else { return false }
-        if discovered == nil { return true }
-        return !imapHost.trimmingCharacters(in: .whitespaces).isEmpty
-            && !smtpHost.trimmingCharacters(in: .whitespaces).isEmpty
+        return discovered == nil || (imap != nil && smtp != nil)
     }
 
     /// Called when the field is left, never per keystroke: each lookup is DNS and HTTPS to the
@@ -132,7 +146,7 @@ public final class FirstRunModel {
 
     public func connect() async {
         if discovered == nil { await lookUp() }
-        guard canConnect else { return }
+        guard canConnect, let imap, let smtp else { return }
         problem = nil
         phase = .connecting
         let account = NewAccountFfi(
@@ -140,8 +154,8 @@ public final class FirstRunModel {
             name: name,
             password: password,
             login: login,
-            imap: ServerFfi(host: imapHost, port: UInt16(clamping: imapPort), security: imapSecurity),
-            smtp: ServerFfi(host: smtpHost, port: UInt16(clamping: smtpPort), security: smtpSecurity)
+            imap: imap,
+            smtp: smtp
         )
         if let complaint = await connectAccount(account) {
             problem = complaint

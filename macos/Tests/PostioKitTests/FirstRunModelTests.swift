@@ -140,6 +140,24 @@ import Testing
         #expect(model.login == "ada@hollis.invalid", "the login follows the address it was")
     }
 
+    @Test func aNewAddressClearsCredentialsAndCustomServerDetails() async {
+        let boundary = Boundary(card: Self.found())
+        let model = boundary.model()
+        model.address = address
+        await model.lookUp()
+        model.editing = true
+        model.login = "custom-login"
+        model.password = "test"
+        model.smtpPort = 65536
+        await model.connect()
+        #expect(boundary.connected.isEmpty)
+        model.address = "ada@hollis.invalid"
+        #expect(model.login == model.address)
+        #expect(model.password.isEmpty)
+        #expect(model.imapHost.isEmpty && model.smtpHost.isEmpty)
+        #expect(!model.canConnect)
+    }
+
     @Test func connectNeedsAnAddressAPasswordAndServers() async {
         let boundary = Boundary(card: Self.nothing())
         let model = boundary.model()
