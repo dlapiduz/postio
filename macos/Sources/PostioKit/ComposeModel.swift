@@ -49,13 +49,14 @@ public final class ComposeModel: Identifiable {
     public private(set) var sent = false
 
     public internal(set) var savedAt: Date?
-
-    func markSent() { sent = true }
+    @ObservationIgnored private var pendingWrite: Task<Void, Never>?
+    public private(set) var isFinishing = false
 
     public var heading: String { composerTitle(kind: draft.kind) }
 
     public var savedWords: String? {
-        savedAt.map { draftSavedWords(at: Int64($0.timeIntervalSince1970 * 1000)) }
+        guard !isDirty else { return nil }
+        return savedAt.map { draftSavedWords(at: Int64($0.timeIntervalSince1970 * 1000)) }
     }
 
     public var summary: String { draftSummary(draft: edited) }
@@ -251,7 +252,8 @@ public final class ComposeModel: Identifiable {
 
     public var sendsRich: Bool { rich }
 
-    public var marksApply: Bool { rich && !isHandedOff }
+    public var bodyEditable: Bool { !isHandedOff && !isFinishing && !sent }
+    public var marksApply: Bool { rich && bodyEditable }
 
     /// Reported by the editing bridge on selection changes and edits, so a toolbar toggle reflects
     /// the document rather than guessing.
@@ -469,27 +471,64 @@ public final class ComposeModel: Identifiable {
             noticeUndoes = false
             return
         }
-        remoteStates[target] = .downloading
-        let draft = edited
-        Task { @MainActor [weak self] in
-            let answer = await session.attachRemoteImage(draft, href: target, key: key)
-            self?.settleRemote(target, answer)
+        let id = draft.id
+        download(target) {
+            try await session.downloadRemoteImage(id, href: target, key: key)
+        } attach: { draft, image in
+            try await session.attachDownloadedImage(draft, image)
         }
     }
 
-    func settleRemote(_ href: String, _ answer: RemoteAttachFfi) {
-        switch answer {
-        case let .refused(words):
-            remoteStates[href] = .refused(words)
-        case let .attached(id, attachments, contentId):
-            remoteStates[href] = nil
-            draft.id = id
-            draft.attachments = attachments
-            rewriteBody(attachRemoteImageInto(html: bodyHtml ?? "", href: href, contentId: contentId))
+    @ObservationIgnored private var downloads: [String: UUID] = [:]
+
+    @discardableResult
+    func download<Picture>(
+        _ href: String,
+        fetch: @escaping @MainActor () async throws -> Picture,
+        attach: @escaping @MainActor (DraftFfi, Picture) async throws -> InlineImageFfi
+    ) -> Task<Void, Never>? {
+        guard !sent, !isFinishing, downloads[href] == nil, remoteImages.contains(where: { $0.href == href }) else {
+            return nil
         }
+        let token = UUID()
+        downloads[href] = token
+        remoteStates[href] = .downloading
+        return Task { [weak self] in
+            // Never put a network wait ahead of autosave. Only the local attachment needs
+            // a draft snapshot, taken after earlier writes have returned the stored row.
+            let fetched: Result<Picture, Error>
+            do { fetched = .success(try await fetch()) }
+            catch { fetched = .failure(error) }
+            guard let self, downloads[href] == token else { return }
+            await enqueueWrite { [self] in
+                guard downloads[href] == token else { return }
+                defer { downloads[href] = nil }
+                guard !sent, !isFinishing, remoteImages.contains(where: { $0.href == href }) else {
+                    remoteStates[href] = nil
+                    return
+                }
+                attachmentWrites += 1
+                defer { attachmentWrites -= 1 }
+                do {
+                    let inserted = try await attach(edited, fetched.get())
+                    draft = inserted.draft
+                    remoteStates[href] = nil
+                    rewriteBody(attachRemoteImageInto(
+                        html: bodyHtml ?? "", href: href, contentId: inserted.contentId))
+                } catch {
+                    remoteStates[href] = .refused(Self.refusal(error))
+                }
+            }.value
+        }
+    }
+
+    func cancelDownloads() {
+        for href in downloads.keys { remoteStates[href] = nil }
+        downloads.removeAll()
     }
 
     public func unlinkRemote(_ href: String) {
+        downloads[href] = nil
         remoteStates[href] = nil
         rewriteBody(unlinkRemoteImage(html: bodyHtml ?? "", href: href))
     }
@@ -607,30 +646,52 @@ public final class ComposeModel: Identifiable {
         wantsImage = true
     }
 
-    public func insertImage(_ bytes: Data, mimeType: String, through session: PostioSession?) {
+    public func insertImage(
+        _ bytes: Data, mimeType: String, through session: PostioSession?,
+        ready: (@MainActor (InlineImageFfi) -> Void)? = nil
+    ) {
         guard let session, marksApply else { return }
-        do {
-            took(try session.insertImage(bytes, mimeType: mimeType, into: edited))
-        } catch {
-            status = error.localizedDescription
-        }
+        queueImage(ready: ready) { try session.insertImage(bytes, mimeType: mimeType, into: $0) }
     }
 
     public func insertImage(from file: URL, through session: PostioSession?) {
-        let bytes: Data
-        do {
-            bytes = try Data(contentsOf: file)
-        } catch {
-            // The name is not in the sentence: it is the user's, and a status line is screenshotted.
-            status = "That picture could not be read."
-            return
+        guard let session, marksApply else { return }
+        queueImage { snapshot in
+            let unreadable = ComposeError.Refused(message: "That picture could not be read.")
+            guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                  let handle = try? FileHandle(forReadingFrom: file) else { throw unreadable }
+            defer { try? handle.close() }
+            guard let size = try? handle.seekToEnd() else { throw unreadable }
+            let limit = maxAttachmentBytes()
+            guard size <= limit else {
+                let shown = ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .binary)
+                throw ComposeError.Refused(message: "That picture exceeds the \(shown) attachment limit.")
+            }
+            // The file can grow after the size check. Never pass a partial image to the store.
+            guard (try? handle.seek(toOffset: 0)) != nil,
+                  let bytes = try? handle.read(upToCount: Int(size) + 1),
+                  bytes.count == Int(size) else { throw unreadable }
+            guard let mime = MimeType.ofImage(bytes) else {
+                throw ComposeError.Refused(message: "That file is not an image. Use Attach file to send it alongside.")
+            }
+            return try session.insertImage(bytes, mimeType: mime, into: snapshot)
         }
-        insertImage(bytes, mimeType: MimeType.ofImage(bytes) ?? MimeType.of(file), through: session)
+    }
+
+    private func queueImage(
+        ready: (@MainActor (InlineImageFfi) -> Void)? = nil,
+        _ insert: @escaping @Sendable (DraftFfi) throws -> InlineImageFfi
+    ) {
+        changeAttachments { [self] in
+            let snapshot = edited
+            let inserted = try await Task.detached(priority: .userInitiated) { try insert(snapshot) }.value
+            ready?(inserted)
+            took(inserted)
+        }
     }
 
     public func took(_ inserted: InlineImageFfi) {
         draft = inserted.draft
-        syncFromDraft()
         imagesAsked += 1
         imageRequest = ImageRequest(
             contentId: inserted.contentId, alt: inserted.alt,
@@ -676,94 +737,125 @@ public final class ComposeModel: Identifiable {
         showsCopyFields.toggle()
     }
 
-    /// `sent`, not a state of its own: the window must not autosave on its way out, which
-    /// `onDisappear` would otherwise do, putting the discarded draft back.
-    public func discard(through session: PostioSession) {
-        if id != 0 || draft.id != 0 {
-            session.discardDraft(draft.id)
+    // The first write assigns the row. Take each snapshot only after its predecessor returns.
+    @discardableResult
+    func enqueueWrite(_ action: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = pendingWrite
+        let task = Task {
+            await previous?.value
+            await action()
         }
-        sent = true
-        status = nil
+        pendingWrite = task
+        return task
+    }
+
+    @discardableResult
+    private func finish(_ action: @escaping @MainActor (DraftFfi) async -> String?) -> Task<Void, Never>? {
+        guard !isFinishing, !sent else { return nil }
+        // Send keeps a pending download as the link already shown in the warning.
+        cancelDownloads()
+        isFinishing = true
+        return enqueueWrite { [self] in
+            defer { isFinishing = false }
+            status = await action(edited)
+            sent = status == nil
+        }
+    }
+
+    public func discard(through discard: @escaping @MainActor (Int64) async -> String?) async {
+        await finish { draft in
+            guard draft.id != 0 else { return nil }
+            return await discard(draft.id)
+        }?.value
     }
 
     public var isDirty: Bool { edited != draft }
 
-    /// `save` is idempotent on the id: a composer that forgot it would insert a new row on every
-    /// autosave.
     public func save(through session: PostioSession) {
-        _ = save { session.saveDraft($0) }
+        enqueueWrite { [self] in
+            guard !sent else { return }
+            let snapshot = edited
+            let saved = await Task.detached(priority: .userInitiated) { session.saveDraft(snapshot) }.value
+            _ = recordSave(saved)
+        }
     }
 
     public static let notSaved = "This draft could not be saved."
 
-    @discardableResult
-    public func save(with write: (DraftFfi) -> DraftFfi?) -> Bool {
-        guard let saved = write(edited) else {
+    func recordSave(_ saved: DraftFfi?) -> Bool {
+        guard let saved else {
             status = Self.notSaved
             return false
         }
-        draft.id = saved.id
-        draft.attachments = saved.attachments
-        draft.path = saved.path
-        draft.to = saved.to
-        draft.cc = saved.cc
-        draft.bcc = saved.bcc
-        draft.subject = saved.subject
-        draft.body = saved.body
-        draft.bodyHtml = saved.bodyHtml
-        draft.rich = saved.rich
-        draft.remindAt = saved.remindAt
-        draft.labels = saved.labels
-        draft.account = saved.account
-        draft.from = saved.from
-        status = nil
+        draft = saved
+        savedAt = Date()
+        if status == Self.notSaved { status = nil }
         return true
     }
 
-    /// Each is stored as it is taken and the draft saved, so an attachment survives the window
-    /// closing. A file that will not attach stops that file only, and says which.
-    public func attach(_ files: [URL], through session: PostioSession?) {
-        guard let session, !files.isEmpty else { return }
-        var refused: [String] = []
-        for file in files {
-            do {
-                draft = try session.attach(file, to: edited)
-                syncFromDraft()
-            } catch {
-                refused.append("\(file.lastPathComponent): \(error.localizedDescription)")
-            }
-        }
-        status = refused.isEmpty ? nil : refused.joined(separator: "\n")
+    private var attachmentWrites = 0
+
+    public var changingAttachments: Bool { attachmentWrites > 0 }
+
+    private static func refusal(_ error: Error) -> String {
+        if case let ComposeError.Refused(message) = error { return message }
+        return "The attachment could not be stored."
     }
 
-    /// Every refusal `send` makes is made here too, by the boundary: being refused at 8am tomorrow,
-    /// when nobody is watching, is worse than now.
-    public func send(at when: Int64, through session: PostioSession?) {
-        guard let session else { return }
-        if let complaint = session.sendDraftLater(edited, at: when) {
-            status = complaint
-            return
+    private func changeAttachments(_ change: @escaping @MainActor () async throws -> Void) {
+        guard !sent, !isFinishing else { return }
+        attachmentWrites += 1
+        enqueueWrite { [self] in
+            defer { attachmentWrites -= 1 }
+            do {
+                try await change()
+            } catch {
+                status = Self.refusal(error)
+            }
         }
-        status = nil
-        sent = true
+    }
+
+    public func attach(_ files: [URL], through session: PostioSession?) {
+        guard let session, !files.isEmpty else { return }
+        changeAttachments { [self] in
+            var refused: [String] = []
+            for file in files {
+                let snapshot = edited
+                do {
+                    draft = try await Task.detached(priority: .userInitiated) {
+                        try session.attach(file, to: snapshot)
+                    }.value
+                } catch {
+                    refused.append("\(file.lastPathComponent): \(Self.refusal(error))")
+                }
+            }
+            status = refused.isEmpty ? nil : refused.joined(separator: "\n")
+        }
+    }
+
+    /// `when` is epoch milliseconds. A refusal keeps the window open for correction.
+    public func send(at when: Int64? = nil, through session: PostioSession?) {
+        guard let session, !changingAttachments else { return }
+        finish { draft in
+            await Task.detached(priority: .userInitiated) {
+                if let when { return session.sendDraftLater(draft, at: when) }
+                return session.sendDraft(draft)
+            }.value
+        }
     }
 
     public func detach(_ attachment: AttachmentFfi, through session: PostioSession?) {
         guard let session else { return }
-        do {
-            draft = try session.detach(attachment.id, from: edited)
-            syncFromDraft()
+        changeAttachments { [self] in
+            let snapshot = edited
+            draft = try await Task.detached(priority: .userInitiated) {
+                try session.detach(attachment.id, from: snapshot)
+            }.value
             status = nil
-        } catch {
-            status = error.localizedDescription
         }
     }
 
     public var attachments: [AttachmentFfi] { draft.attachments }
-
-    /// Only what the store owns (the id and attachments): a save that overwrote the subject
-    /// somebody was halfway through is unforgivable.
-    private func syncFromDraft() {}
 
     public private(set) var handedOffTo: String?
 
@@ -816,17 +908,5 @@ public final class ComposeModel: Identifiable {
             // and a failed read that dropped the hand-off would strand it.
             status = error.localizedDescription
         }
-    }
-
-    /// A local write that `postio-sync` drains when there is a network. A refusal is the one case
-    /// the window must stay open, because the words are in it.
-    public func send(through session: PostioSession) -> Bool {
-        if let complaint = session.sendDraft(edited) {
-            status = complaint
-            return false
-        }
-        sent = true
-        status = nil
-        return true
     }
 }

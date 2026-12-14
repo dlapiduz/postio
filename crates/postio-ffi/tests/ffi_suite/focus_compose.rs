@@ -40,6 +40,34 @@ async fn c_and_e_open_the_composer_through_the_controller() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_previous_save_arrives_before_the_mail_link_replaces_the_composer() {
+    let session = inbox_of(&["First"]).await;
+    cursor_on_the_first_row(&session).await;
+    session.invoke("compose");
+    assert!(composer_opened(&session).await.is_some());
+    session.focus_composer_edited();
+    let next = session.new_draft().await.expect("a second draft");
+    session.focus_open_draft(next);
+    let mut saving = false;
+    assert!(
+        heard(&session, 5, |event| match event {
+            UiEvent::FocusSaveDraft { composition: 1 } => {
+                saving = true;
+                false
+            }
+            UiEvent::FocusOpenDraft { .. } => true,
+            _ => false,
+        })
+        .await
+    );
+    assert!(
+        saving,
+        "the old draft lost the text written before autosave"
+    );
+    session.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn esc_saves_at_once_and_the_toast_says_the_draft_was_kept() {
     let session = inbox_of(&["First"]).await;
     cursor_on_the_first_row(&session).await;

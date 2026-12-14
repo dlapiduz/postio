@@ -144,6 +144,7 @@ public struct ComposeView: View {
             if !model.attachments.isEmpty { attachments }
             let remote = model.remoteImages
             if !remote.isEmpty { remoteRows(remote) }
+            if model.changingAttachments { statusRow("Updating attachments…") }
             if let status = model.status { statusRow(status) }
             if let warning = model.remoteWarning(key: remoteKey ?? "") { statusRow(warning) }
             Divider()
@@ -815,6 +816,10 @@ private struct Requests: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .disabled(model.isFinishing)
+            .onChange(of: model.sent) { _, sent in
+                if sent { close() }
+            }
             .onChange(of: model.wantsLink) { _, wanted in
                 guard wanted else { return }
                 model.wantsLink = false
@@ -850,7 +855,6 @@ private struct Requests: ViewModifier {
                     Button(preset.label) {
                         model.send(at: preset.when, through: session)
                         schedule = []
-                        if model.sent { close() }
                     }
                 }
                 Button("Cancel", role: .cancel) { schedule = [] }
@@ -885,8 +889,11 @@ private struct Requests: ViewModifier {
                 titleVisibility: .visible
             ) {
                 Button("Discard", role: .destructive) {
-                    model.discard(through: session)
-                    close()
+                    Task {
+                        await model.discard { id in
+                            await Task.detached(priority: .userInitiated) { session.discardDraft(id) }.value
+                        }
+                    }
                 }
                 Button("Keep writing", role: .cancel) {}
             } message: {

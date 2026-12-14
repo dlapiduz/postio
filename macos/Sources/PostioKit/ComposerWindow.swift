@@ -10,7 +10,6 @@ public protocol ComposerEngine: AnyObject {
     func focusTranslateReply(draft: DraftFfi)
     func focusRewrite(style: RewriteStyleFfi, selected: String?, draft: DraftFfi?)
     func focusNewerMessages(_ ids: [Int64]) -> [NewerMessageFfi]
-    func focusSurfaceOpened(_ kind: SurfaceKindFfi)
     func focusSurfaceClosed(_ kind: SurfaceKindFfi)
 }
 
@@ -25,6 +24,7 @@ extension PostioSession: ComposerEngine {}
 public final class ComposerWindow {
     public enum Change: Equatable {
         case open(ComposerKindFfi, Int64?)
+        case present
         case save(UInt64)
         case close
         case threadChanged
@@ -46,10 +46,15 @@ public final class ComposerWindow {
         case let .focusComposer(kind, message):
             isOpen = true
             return .open(kind, message)
+        case let .focusOpenDraft(draft):
+            show(draft)
+            isOpen = true
+            return .present
         case let .focusSaveDraft(composition):
             return .save(composition)
         case .focusCloseSurface(.composer):
             guard isOpen else { return nil }
+            model?.cancelDownloads()
             isOpen = false
             return .close
         case let .focusForwardChooser(view):
@@ -111,14 +116,9 @@ public final class ComposerWindow {
     }
 
     public func show(_ draft: DraftFfi) {
+        model?.cancelDownloads()
         made += 1
         model = ComposeModel(id: made, draft: draft)
-    }
-
-    public func open(own draft: DraftFfi) {
-        show(draft)
-        isOpen = true
-        engine.focusSurfaceOpened(.composer)
     }
 
     public func couldNotOpen() {
@@ -132,24 +132,29 @@ public final class ComposerWindow {
         engine.focusComposerEdited()
     }
 
-    /// Kept when the store has the draft now; not when it was sent or discarded, or never written
-    /// down; the sentence when the write failed.
-    public func save(_ composition: UInt64, through write: (DraftFfi) -> DraftFfi?) {
-        guard let model, !model.sent else {
-            engine.focusDraftSaved(composition, kept: false, error: nil)
-            return
+    @discardableResult
+    public func save(
+        _ composition: UInt64,
+        through write: @escaping @MainActor (DraftFfi) async -> DraftFfi?
+    ) -> Task<Void, Never> {
+        guard let model else {
+            return Task { [engine] in engine.focusDraftSaved(composition, kept: false, error: nil) }
         }
-        if model.isDirty, !model.save(with: write) {
-            engine.focusDraftSaved(composition, kept: false, error: ComposeModel.notSaved)
-            return
+        return model.enqueueWrite { [engine] in
+            if !model.sent, model.isDirty {
+                let saved = await write(model.edited)
+                if !model.recordSave(saved) {
+                    engine.focusDraftSaved(composition, kept: false, error: ComposeModel.notSaved)
+                    return
+                }
+            }
+            engine.focusDraftSaved(composition, kept: !model.sent && model.draft.id != 0, error: nil)
         }
-        let kept = model.draft.id != 0
-        if kept { model.savedAt = Date() }
-        engine.focusDraftSaved(composition, kept: kept, error: nil)
     }
 
     public func closedByToolkit() -> Bool {
         guard isOpen else { return false }
+        model?.cancelDownloads()
         isOpen = false
         return true
     }

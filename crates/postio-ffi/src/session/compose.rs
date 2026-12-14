@@ -21,6 +21,16 @@ impl Session {
         blocking(self.mailto_draft(to, cc, bcc, subject, body))
     }
 
+    pub fn focus_open_draft(&self, draft: crate::DraftFfi) {
+        // A mail link can arrive between a keystroke and autosave. Both events must use
+        // the same queue so the old composer is still there when its save arrives.
+        self.focus_surface_opened(crate::SurfaceKindFfi::Composer);
+        let _ = self
+            .local
+            .0
+            .try_send(crate::UiEvent::FocusOpenDraft { draft });
+    }
+
     #[uniffi::method(name = "replyDraft")]
     pub fn reply_draft_ffi(&self, message: i64, all: bool) -> Option<crate::DraftFfi> {
         blocking(self.reply_draft(message, all))
@@ -56,18 +66,29 @@ impl Session {
         blocking(self.insert_inline_image(draft, bytes, mime_type))
     }
 
-    /// One picture in draft `draft`'s own body, by its `Content-ID`, for the composer's
-    /// `postio-cid:` handler. `nil` is a broken picture, never a fetch.
-    #[uniffi::method(name = "attachRemoteImage")]
-    pub fn attach_remote_image_ffi(
+    /// Fetch only the selected picture. The draft may be edited or discarded during the request.
+    #[uniffi::method(name = "downloadRemoteImage")]
+    pub fn download_remote_image_ffi(
         &self,
-        draft: crate::DraftFfi,
+        draft: i64,
         href: String,
         key: String,
-    ) -> crate::RemoteAttachFfi {
-        blocking(self.attach_remote_image(draft, href, key))
+    ) -> Result<std::sync::Arc<crate::DownloadedImage>, crate::ComposeError> {
+        blocking(self.download_remote_image(draft, href, key))
     }
 
+    pub fn attach_downloaded_image(
+        &self,
+        draft: crate::DraftFfi,
+        image: std::sync::Arc<crate::DownloadedImage>,
+    ) -> Result<crate::InlineImageFfi, crate::ComposeError> {
+        let client = self.client().ok_or_else(|| crate::ComposeError::Refused {
+            message: "There is no store to put a picture in.".to_owned(),
+        })?;
+        blocking(self.save_inline(client, draft, image.part.clone(), Some(&image.href)))
+    }
+
+    /// One picture in this draft, by its `Content-ID`. A missing part never triggers a fetch.
     #[uniffi::method(name = "resolveDraftCid")]
     pub fn resolve_draft_cid_ffi(
         &self,
@@ -421,6 +442,16 @@ impl Session {
             .map_err(|error| crate::ComposeError::Refused {
                 message: error.to_string(),
             })?;
+        self.save_inline(client, edited, attachment, None).await
+    }
+
+    async fn save_inline(
+        &self,
+        client: postio_client::Client,
+        mut edited: crate::DraftFfi,
+        attachment: postio_model::Attachment,
+        remote: Option<&postio_body::WebHref>,
+    ) -> Result<crate::InlineImageFfi, crate::ComposeError> {
         let alt = attachment
             .filename
             .clone()
@@ -429,12 +460,19 @@ impl Session {
             .content_id
             .as_deref()
             .and_then(postio_body::ContentId::parse)
-            .map(|id| id.as_str().to_owned())
             .ok_or_else(|| crate::ComposeError::Refused {
                 message: "The picture could not be given a name the message can refer to."
                     .to_owned(),
             })?;
-
+        if let Some(href) = remote {
+            let mut document = postio_body::parse(edited.body_html.as_deref().unwrap_or_default());
+            if !edited.rich || !document.attach_remote(href, &content_id) {
+                return Err(crate::ComposeError::Refused {
+                    message: "That picture is no longer in the message.".to_owned(),
+                });
+            }
+            edited.body_html = Some(document.editor_html());
+        }
         let mut draft = self
             .rehydrate_via_client(&client, &edited)
             .await
@@ -445,64 +483,44 @@ impl Session {
         let draft = self.write_draft(&client, draft, &edited).await?;
         Ok(crate::InlineImageFfi {
             draft,
-            content_id,
+            content_id: content_id.as_str().to_owned(),
             alt,
         })
     }
 
-    pub async fn attach_remote_image(
+    pub async fn download_remote_image(
         &self,
-        edited: crate::DraftFfi,
+        draft: i64,
         href: String,
         key: String,
-    ) -> crate::RemoteAttachFfi {
-        let refused =
-            |refusal: &postio_ui::compose::RemoteRefusal| crate::RemoteAttachFfi::Refused {
-                words: postio_ui::compose::remote_refusal_with_key(
-                    refusal,
-                    &postio_ui::compose::remote_host(&href),
-                    &key,
-                ),
-            };
-        let unreachable = |why: &str| {
-            refused(&postio_ui::compose::RemoteRefusal::Unreachable(
-                why.to_owned(),
+    ) -> Result<std::sync::Arc<crate::DownloadedImage>, crate::ComposeError> {
+        let refused = |reason: postio_ui::compose::RemoteRefusal| crate::ComposeError::Refused {
+            message: postio_ui::compose::remote_refusal_with_key(
+                &reason,
+                &postio_ui::compose::remote_host(&href),
+                &key,
+            ),
+        };
+        let web = postio_body::WebHref::parse(&href)
+            .ok_or_else(|| refused(postio_ui::compose::RemoteRefusal::NotAnImage))?;
+        let client = self.client().ok_or_else(|| {
+            refused(postio_ui::compose::RemoteRefusal::Unreachable(
+                "the store is not open".to_owned(),
             ))
-        };
-        let Some(client) = self.client() else {
-            return unreachable("the store is not open");
-        };
-        let id = postio_model::ids::DraftId::new(edited.id);
-        let attachment = match client.attach_remote_image(id, href.clone()).await {
-            Ok(Ok(attachment)) => attachment,
-            Ok(Err(refusal)) => return refused(&refusal),
-            Err(_) => return unreachable("the store did not answer"),
-        };
-        let (Some(content_id), Some(web)) = (
-            attachment
-                .content_id
-                .as_deref()
-                .and_then(postio_body::ContentId::parse),
-            postio_body::WebHref::parse(&href),
-        ) else {
-            return refused(&postio_ui::compose::RemoteRefusal::NotAnImage);
-        };
-        let mut document = postio_body::parse(edited.body_html.as_deref().unwrap_or_default());
-        document.attach_remote(&web, &content_id);
-        let mut edited = edited;
-        edited.body_html = Some(document.editor_html());
-        let Some(mut draft) = self.rehydrate_via_client(&client, &edited).await else {
-            return unreachable("this draft is no longer in the store");
-        };
-        draft.attachments.push(attachment);
-        match self.write_draft(&client, draft, &edited).await {
-            Ok(draft) => crate::RemoteAttachFfi::Attached {
-                draft: draft.id,
-                attachments: draft.attachments,
-                content_id: content_id.as_str().to_owned(),
-            },
-            Err(_) => unreachable("the draft could not be saved"),
-        }
+        })?;
+        let part = client
+            .attach_remote_image(postio_model::ids::DraftId::new(draft), href.clone())
+            .await
+            .map_err(|_| {
+                refused(postio_ui::compose::RemoteRefusal::Unreachable(
+                    "the store did not answer".to_owned(),
+                ))
+            })?
+            .map_err(refused)?;
+        Ok(std::sync::Arc::new(crate::DownloadedImage {
+            href: web,
+            part,
+        }))
     }
 
     pub async fn resolve_draft_cid(

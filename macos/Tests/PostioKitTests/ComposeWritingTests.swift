@@ -15,7 +15,6 @@ import Testing
         func focusComposerDraft(edit: DraftEditFfi, draft: DraftFfi) {}
         func focusNewerMessages(_ ids: [Int64]) -> [NewerMessageFfi] { [] }
         func focusDraftSaved(_ composition: UInt64, kept: Bool, error: String?) {}
-        func focusSurfaceOpened(_ kind: SurfaceKindFfi) {}
         func focusSurfaceClosed(_ kind: SurfaceKindFfi) {}
         func focusSuggestReply(draft: DraftFfi) { replies.append(draft) }
         func focusTranslateReply(draft: DraftFfi) { translations.append(draft) }
