@@ -50,6 +50,17 @@ fn a_file_that_is_not_there_is_refused_without_naming_it() {
 }
 
 #[test]
+fn a_directory_is_refused_without_showing_the_store_path() {
+    let (blobs, scratch) = a_store();
+    let refusal = attach_file(&blobs, scratch.path(), "application/octet-stream").unwrap_err();
+    assert!(refusal.contains("Choose a file"), "{refusal}");
+    assert!(
+        !refusal.contains(&*scratch.path().to_string_lossy()),
+        "{refusal}"
+    );
+}
+
+#[test]
 fn something_far_too_large_is_refused_before_its_bytes_are_copied() {
     let (blobs, scratch) = a_store();
     let path = scratch.path().join("enormous.img");
