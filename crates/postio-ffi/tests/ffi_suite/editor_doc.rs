@@ -152,6 +152,36 @@ fn pasted_markdown_crosses_as_its_constructs() {
 }
 
 #[test]
+fn removing_an_inline_pictures_row_takes_the_picture_out_of_the_body() {
+    let doc = EditorDoc::new();
+    doc.load("<p>before</p>".into());
+    let end = doc.text().encode_utf16().count() as u32;
+    doc.select(end, end);
+    doc.insert_image("plan@postio.invalid".into(), "plan.png".into())
+        .expect("a picture at the caret");
+    assert!(
+        doc.html().contains("plan%40postio.invalid"),
+        "{}",
+        doc.html()
+    );
+
+    let removed = doc
+        .remove_image("plan@postio.invalid".into())
+        .expect("the body held it");
+
+    assert!(
+        !doc.html().contains("plan%40postio.invalid"),
+        "{}",
+        doc.html()
+    );
+    assert!(removed.can_undo, "taking it out is one undoable edit");
+    assert!(
+        doc.remove_image("plan@postio.invalid".into()).is_none(),
+        "a picture already gone changes nothing"
+    );
+}
+
+#[test]
 fn code_language_crosses_the_caret_and_the_change_both_ways() {
     let doc = EditorDoc::new();
     doc.load("<p>prose</p><pre data-postio-lang=\"rust\"><code>let x;</code></pre>".into());

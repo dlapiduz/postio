@@ -75,6 +75,15 @@ pub struct AttachmentFfi {
     pub mime_type: String,
     /// How big, said the way a person thinks about it — `1.8 MB`.
     pub size: String,
+    /// The picture the body shows for this part, if it is one.
+    #[uniffi(default = None)]
+    pub inline_content_id: Option<String>,
+}
+
+/// An inline picture's row: "In the message · 12 KB".
+#[uniffi::export]
+pub fn inline_attachment_note(size: String) -> String {
+    postio_ui::compose::inline_attachment_note(&size)
 }
 
 /// A picture put into a draft's body (#1571): the draft with the part on it, and the part's
@@ -133,6 +142,10 @@ pub(crate) fn to_ffi(draft: &Draft, from: String, path: String) -> DraftFfi {
                     .unwrap_or_else(|| "(unnamed)".to_owned()),
                 mime_type: attachment.mime_type.clone(),
                 size: postio_ui::format::human_size(attachment.size),
+                inline_content_id: (attachment.disposition
+                    == postio_model::attachment::Disposition::Inline)
+                    .then(|| attachment.content_id.clone())
+                    .flatten(),
             })
             .collect(),
         remind_at: draft.remind_at.map(|at| at.as_millisecond()),
@@ -296,15 +309,19 @@ pub fn composer_title(kind: DraftKindFfi) -> String {
     postio_ui::compose::title(kind.into()).to_owned()
 }
 
-/// What will be sent, counted: "Plain text · 58 words".
+/// What will be sent, counted: "Plain text · 58 words". `markdown` is the Markdown view, which
+/// names the mode being typed in instead.
 #[uniffi::export]
-pub fn draft_summary(draft: DraftFfi) -> String {
+pub fn draft_summary(draft: DraftFfi, markdown: bool) -> String {
     let base = Draft::new(postio_model::AccountId::new(draft.account));
     let mut built = from_ffi(base, &draft);
     // What will be sent: a draft turned Plain keeps its marks for the way
     // back, and `send_draft` drops them, so the footer must too.
     if !built.rich {
         built.body.html = None;
+    }
+    if markdown {
+        return postio_ui::compose::markdown_summary(&built);
     }
     postio_ui::compose::summary(&built)
 }

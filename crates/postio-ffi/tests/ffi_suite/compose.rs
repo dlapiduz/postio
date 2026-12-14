@@ -177,6 +177,10 @@ async fn taking_an_attachment_off_leaves_the_rest_alone() {
 
     assert_eq!(left.attachments.len(), 1);
     assert_eq!(left.attachments[0].filename, "two.txt");
+    assert_eq!(
+        left.attachments[0].inline_content_id, None,
+        "a file is not in the body"
+    );
 }
 
 const PIXELS: &[u8] = b"\x89PNG\r\n\x1a\nnot really a picture";
@@ -201,6 +205,16 @@ async fn inserting_an_image_puts_a_part_on_the_draft_and_a_picture_at_the_caret(
         "and the draft was saved, so the picture survives the window closing"
     );
     assert_eq!(inserted.alt, "inline-image.png", "{inserted:?}");
+    let row = &inserted.draft.attachments[0];
+    assert_eq!(
+        row.inline_content_id.as_deref(),
+        Some(inserted.content_id.as_str()),
+        "the row knows its picture, so removing one removes both"
+    );
+    assert_eq!(
+        postio_ffi::inline_attachment_note(row.size.clone()),
+        format!("In the message \u{b7} {}", row.size)
+    );
     let content_id = inserted.content_id.clone();
     let part = session
         .resolve_draft_cid(inserted.draft.id, content_id.clone())
@@ -571,7 +585,7 @@ fn the_composers_words_are_postio_uis() {
         labels: Vec::new(),
     };
     assert_eq!(
-        postio_ffi::draft_summary(draft.clone()),
+        postio_ffi::draft_summary(draft.clone(), false),
         "Plain text \u{b7} 6 words"
     );
     // Turned Plain, the draft keeps its marks for the way back but sending drops them; the footer
@@ -580,11 +594,16 @@ fn the_composers_words_are_postio_uis() {
     switched.body_html = Some("<p>Hi <strong>Ada</strong>,</p>".to_owned());
     switched.rich = false;
     assert_eq!(
-        postio_ffi::draft_summary(switched.clone()),
+        postio_ffi::draft_summary(switched.clone(), false),
         "Plain text \u{b7} 6 words"
     );
     switched.rich = true;
-    assert!(postio_ffi::draft_summary(switched).starts_with("Rich text"));
+    assert!(postio_ffi::draft_summary(switched.clone(), false).starts_with("Rich text"));
+    assert_eq!(
+        postio_ffi::draft_summary(switched, true),
+        "Markdown \u{b7} 2 words",
+        "the Markdown view names the mode being typed in"
+    );
     let at = jiff::Timestamp::now().as_millisecond();
     assert!(postio_ffi::draft_saved_words(at).starts_with("Draft saved locally "));
     assert_eq!(postio_ffi::remind_meaning(None), "Remind if no reply");

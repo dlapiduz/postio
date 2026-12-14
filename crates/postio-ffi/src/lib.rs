@@ -81,7 +81,8 @@ pub use agent_access::{
 pub use compose::{
     AttachmentFfi, ComposeError, DraftFfi, DraftKindFfi, DraftLabelFfi, InlineImageFfi, PastedFfi,
     QuoteFoldFfi, composer_title, draft_saved_words, draft_summary, fold_quote,
-    max_attachment_bytes, outgoing_shape, recipient_summary, remind_meaning, remind_presets,
+    inline_attachment_note, max_attachment_bytes, outgoing_shape, recipient_summary,
+    remind_meaning, remind_presets,
 };
 pub use contacts::{ContactFfi, ContactKindFfi, ExternalContactFfi, RecipientSuggestionFfi};
 pub use conversation::{
