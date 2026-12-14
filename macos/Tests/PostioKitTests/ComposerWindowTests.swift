@@ -209,6 +209,29 @@ import Testing
         #expect(session.draft(id)?.attachments.count == 1)
     }
 
+    @Test func removingAnInlinePicturesRowTakesThePictureOutOfTheBody() async throws {
+        let session = try PostioSession.openDemo("small")
+        defer { session.shutdown() }
+        let model = ComposeModel(id: 1, draft: try #require(session.newDraft()))
+        model.rich = true
+        let surface = ComposeSurfaceModel(model: model)
+        surface.load("<p>Plan:</p>")
+        model.insertImage(Data([1, 2, 3]), mimeType: "image/png", through: session)
+        await model.enqueueWrite {}.value
+        let picture = try #require(model.imageRequest)
+        surface.insertImage(contentId: picture.contentId, alt: picture.alt)
+        let row = try #require(model.attachments.first)
+        #expect(row.inlineContentId == picture.contentId)
+        #expect(model.bodyHtml?.contains("postio-cid:") == true)
+
+        model.detach(row, through: session)
+        await model.enqueueWrite {}.value
+
+        #expect(model.bodyHtml?.contains("postio-cid:") == false, "\(model.bodyHtml ?? "")")
+        #expect(model.attachments.isEmpty)
+        #expect(session.draft(model.draft.id)?.attachments.isEmpty == true)
+    }
+
     @Test func aPictureMustMatchItsBytesAndFitBeforeTheDraftIsWritten() async throws {
         let session = try PostioSession.openDemo("small")
         defer { session.shutdown() }

@@ -59,7 +59,7 @@ public final class ComposeModel: Identifiable {
         return savedAt.map { draftSavedWords(at: Int64($0.timeIntervalSince1970 * 1000)) }
     }
 
-    public var summary: String { draftSummary(draft: edited) }
+    public var summary: String { draftSummary(draft: edited, markdown: sourceShown) }
 
     public var remindAt: Int64?
 
@@ -297,6 +297,7 @@ public final class ComposeModel: Identifiable {
     public private(set) var suggestionUndo: SuggestionUndo?
 
     @ObservationIgnored public var selectionReader: (() -> String?)?
+    @ObservationIgnored public var imageRemover: ((String) -> Void)?
 
     func takeSuggestion(_ paragraphs: [String], replacing: ReplacingFfi) {
         guard !sourceShown, !isHandedOff else { return }
@@ -846,6 +847,8 @@ public final class ComposeModel: Identifiable {
 
     public func detach(_ attachment: AttachmentFfi, through session: PostioSession?) {
         guard let session else { return }
+        // Before the write takes its snapshot, so the saved body does not point at a part it lost.
+        if let contentId = attachment.inlineContentId { imageRemover?(contentId) }
         changeAttachments { [self] in
             let snapshot = edited
             draft = try await Task.detached(priority: .userInitiated) {

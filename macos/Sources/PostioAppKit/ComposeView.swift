@@ -569,13 +569,14 @@ public struct ComposeView: View {
         HStack(spacing: 8) {
             ForEach(model.attachments, id: \.id) { attachment in
                 HStack(spacing: 8) {
-                    Image(systemName: "doc")
+                    Image(systemName: attachment.inlineContentId == nil ? "doc" : "photo")
                     VStack(alignment: .leading, spacing: 1) {
                         Text(attachment.filename)
                             .font(.system(size: 12.5, design: .monospaced))
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Text(attachment.size)
+                        Text(attachment.inlineContentId == nil
+                            ? attachment.size : inlineAttachmentNote(size: attachment.size))
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                     }

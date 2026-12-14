@@ -55,6 +55,18 @@ import Testing
         #expect(model.summary == "Plain text \u{b7} 5 words")
     }
 
+    @Test func theMarkdownViewNamesItsModeInTheSubtitle() {
+        var draft = Self.draft(kind: .new, to: "", body: "Here are the numbers.")
+        draft.bodyHtml = "<p>Here are the numbers.</p>"
+        draft.rich = true
+        let model = ComposeModel(id: 1, draft: draft)
+        #expect(model.summary.hasPrefix("Rich text"))
+        model.toggleSource()
+        #expect(model.summary == "Markdown \u{b7} 4 words")
+        model.toggleSource()
+        #expect(model.summary.hasPrefix("Rich text"))
+    }
+
     @Test func aReplysLabelsAreTheThreadsUntilOneIsTakenOff() {
         var reply = Self.draft(kind: .replyAll)
         reply.labels = [DraftLabelFfi(id: 4, name: "Harbor"), DraftLabelFfi(id: 9, name: "Atlas")]
