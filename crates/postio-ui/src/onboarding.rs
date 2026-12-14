@@ -250,12 +250,7 @@ pub fn write_sync_window_at(
     let original = postio_config::Config::read_text_from_path(path)?;
     let patched =
         postio_config::sync::patch_initial_sync_messages(&original, window.message_count())?;
-    postio_config::save::write_atomically(path, &patched).map_err(|source| {
-        postio_config::ConfigError::Write {
-            path: path.to_owned(),
-            source,
-        }
-    })
+    postio_config::Config::write_text_to_path(&patched, path)
 }
 
 /// The inverse of `configure`: a repair asks for a password, so it offers the settings the

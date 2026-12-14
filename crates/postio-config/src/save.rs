@@ -2,31 +2,79 @@
 //! rename, so an in-place write would be invisible to the running app. Both frontends save through
 //! here.
 
+use std::io::Write;
 use std::path::Path;
 
-/// The watcher is built to see exactly this shape of save, so the panel's edits reach the app the
-/// way `$EDITOR`'s do.
+fn staged(path: &Path, text: &str) -> std::io::Result<tempfile::NamedTempFile> {
+    let parent = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    file.write_all(text.as_bytes())?;
+    Ok(file)
+}
+
+/// Replaces the contents in one rename, following an existing config symlink.
 pub fn write_atomically(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+    let target = if path.is_symlink() {
+        path.canonicalize()?
+    } else {
+        path.to_owned()
+    };
+    staged(&target, text)?.persist(&target)?;
+    Ok(())
+}
+
+pub(crate) fn seed(path: &Path, text: &str) -> std::io::Result<bool> {
+    match staged(path, text)?.persist_noclobber(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error.error),
     }
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("config.toml");
-    let tmp = path.with_file_name(format!(".{name}.tmp"));
-    std::fs::write(&tmp, text)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
-    }
-    std::fs::rename(&tmp, path)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_save_does_not_clobber_a_neighboring_scratch_file() {
+        let folder = tempfile::tempdir().expect("config folder");
+        let dir = folder.path();
+        let path = dir.join("config.toml");
+        let other = dir.join(".config.toml.tmp");
+        std::fs::write(&other, "in progress").expect("another save");
+        write_atomically(&path, "[ui]\n").expect("save");
+        assert_eq!(std::fs::read_to_string(&path).expect("new file"), "[ui]\n");
+        assert_eq!(
+            std::fs::read_to_string(&other).expect("other file"),
+            "in progress"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saving_through_a_link_keeps_the_managed_config_in_place() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let folder = tempfile::tempdir().expect("config folder");
+        let dir = folder.path();
+        let target = dir.join("managed.toml");
+        let path = dir.join("config.toml");
+        std::fs::write(&target, "# original\n").expect("managed file");
+        symlink("managed.toml", &path).expect("link");
+        write_atomically(&path, "[ui]\n").expect("save");
+        assert!(path.is_symlink());
+        assert_eq!(
+            std::fs::read_to_string(&target).expect("managed file"),
+            "[ui]\n"
+        );
+        assert_eq!(
+            target.metadata().expect("mode").permissions().mode() & 0o777,
+            0o600
+        );
+    }
 
     #[test]
     fn write_atomically_replaces_the_file_and_cleans_up_the_scratch_file() {

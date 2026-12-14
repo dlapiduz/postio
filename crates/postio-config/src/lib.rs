@@ -198,8 +198,10 @@ impl Config {
             Ok(_) => Ok(false),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
                 let text = format!("{STARTER_HEADER}\n{}", Self::default().to_toml_string()?);
-                Self::write_text_to_path(&text, path)?;
-                Ok(true)
+                save::seed(path, &text).map_err(|source| ConfigError::Write {
+                    path: path.to_owned(),
+                    source,
+                })
             }
             Err(source) => Err(ConfigError::Write {
                 path: path.to_path_buf(),
@@ -210,27 +212,10 @@ impl Config {
 
     /// Creates parent directories and sets `0600` on Unix.
     pub fn write_text_to_path(text: &str, path: &Path) -> Result<()> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|source| ConfigError::Write {
-                path: parent.to_path_buf(),
-                source,
-            })?;
-        }
-        std::fs::write(path, text).map_err(|source| ConfigError::Write {
-            path: path.to_path_buf(),
+        save::write_atomically(path, text).map_err(|source| ConfigError::Write {
+            path: path.to_owned(),
             source,
-        })?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(
-                |source| ConfigError::Write {
-                    path: path.to_path_buf(),
-                    source,
-                },
-            )?;
-        }
-        Ok(())
+        })
     }
 
     /// The settings panel surfaces these so the user moves the value into the keyring instead of

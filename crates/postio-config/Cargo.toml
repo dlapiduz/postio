@@ -13,6 +13,7 @@ jiff = { workspace = true }
 notify = "8.2.2"
 postio-model.workspace = true
 serde = { workspace = true }
+tempfile.workspace = true
 thiserror = { workspace = true }
 toml = { workspace = true }
 toml_edit = "0.25"

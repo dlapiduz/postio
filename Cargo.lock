@@ -5616,6 +5616,7 @@ dependencies = [
  "postio-model",
  "postio-workspace-hack",
  "serde",
+ "tempfile",
  "thiserror",
  "toml",
  "toml_edit",
