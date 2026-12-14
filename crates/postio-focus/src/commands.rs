@@ -565,7 +565,7 @@ impl FocusController {
                 && self
                     .results
                     .as_ref()
-                    .is_some_and(results::Results::found_nothing)
+                    .is_some_and(results::Results::can_clear_filters)
             {
                 return true;
             }

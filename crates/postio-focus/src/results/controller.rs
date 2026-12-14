@@ -173,7 +173,7 @@ impl FocusController {
                 .and_then(|command| postio_ui::hints::key(self.bar.keymap(), command));
         }
         view.ringed = results.found_nothing();
-        if results.found_nothing()
+        if results.can_clear_filters()
             && let Some(key) = postio_ui::hints::key(self.bar.keymap(), CommandId::BackToWords)
         {
             view.hint = words::CLEARS_FILTERS.to_owned();
@@ -358,7 +358,7 @@ impl FocusController {
                     let at = results.none.as_ref().map_or(0, |none| none.focus);
                     Some(self.pick_way_out(at))
                 }
-                CommandId::BackToWords => {
+                CommandId::BackToWords if results.can_clear_filters() => {
                     Some(self.results_edit(postio_search::edit::Edit::ClearFilters))
                 }
                 _ => None,

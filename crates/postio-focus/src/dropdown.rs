@@ -593,12 +593,12 @@ pub(crate) fn words(
     if landed.found() > 0 {
         sections.push(show_all_section(landed, None, keymap));
     } else {
-        let terms = query.map_or(1, |query| {
-            query.filters().count() + query.text_terms().count()
-        });
         let mut section = show_all_section(landed, None, keymap);
         let row = &mut section.rows[0];
-        row.title = vec![Run::styled(words::nothing_matches(terms), RunStyle::Strong)];
+        row.title = vec![Run::styled(
+            words::no_results_title(query),
+            RunStyle::Strong,
+        )];
         row.detail = vec![Run::plain(words::NOTHING_DETAIL)];
         sections.push(section);
     }
