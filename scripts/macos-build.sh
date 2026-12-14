@@ -73,10 +73,21 @@ echo "  -> $C_TARGET, $SWIFT_TARGET"
 echo "--- tokens ---"
 DESIGN=${POSTIO_DESIGN_SYSTEM:-$(ls -d Design/_ds/industry-*/styles.css 2>/dev/null | head -1)}
 if [ -n "$DESIGN" ] && [ -f "$DESIGN" ]; then
-    mkdir -p macos/Sources/PostioKit/Generated
-    cargo run -q -p postio-ui --bin postio-tokens -- \
-        "$DESIGN" "$GENERATED/Tokens.swift"
-    place "$GENERATED/Tokens.swift" macos/Sources/PostioKit/Generated/Tokens.swift
+    # The std-only generator is a separate cargo build with a different feature set.
+    TOKENS=macos/Sources/PostioKit/Generated/Tokens.swift
+    STAMP=macos/.build/tokens.sha256
+    mkdir -p "$(dirname "$TOKENS")" macos/.build
+    digest() {
+        if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+    }
+    digest "$DESIGN" crates/postio-ui/src/{tokens,bin/postio-tokens}.rs > "$GENERATED/inputs"
+    stamped() { cat "$GENERATED/inputs"; digest "$TOKENS"; }
+    if [ ! -f "$TOKENS" ] || [ ! -f "$STAMP" ] || ! stamped | cmp -s - "$STAMP"; then
+        cargo run -q -p postio-ui --bin postio-tokens -- \
+            "$DESIGN" "$GENERATED/Tokens.swift"
+        place "$GENERATED/Tokens.swift" "$TOKENS"
+        stamped > "$STAMP"
+    fi
 else
     echo "  no design system found; skipping (the application will not build)" >&2
 fi

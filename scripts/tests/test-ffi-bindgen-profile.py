@@ -91,11 +91,17 @@ def mac_build(script: str, *args: str) -> list[str]:
         }.items():
             (tools / name).write_text("#!/usr/bin/env bash\n" + body + "\n")
             (tools / name).chmod(0o755)
+        style = repo / "styles.css"
+        parser = repo / "crates/postio-ui/src/tokens.rs"
+        emitter = parser.with_name("bin") / "postio-tokens.rs"
+        emitter.parent.mkdir(parents=True)
+        for source in (style, parser, emitter):
+            source.touch()
         target = repo / "artifacts"
         (target / "debug").mkdir(parents=True)
         log = repo / "calls"
         env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}", CALLS=str(log),
-                   CARGO_TARGET_DIR=str(target), POSTIO_DESIGN_SYSTEM=str(tools / script))
+                   CARGO_TARGET_DIR=str(target), POSTIO_DESIGN_SYSTEM=str(style))
         app = repo / "macos/Sources/PostioFFI/postio_ffi.swift"
         app.parent.mkdir(parents=True)
         app.write_text("app bindings")
@@ -108,6 +114,17 @@ def mac_build(script: str, *args: str) -> list[str]:
             case("testing leaves the app's bindings and Swift build intact",
                  test.is_file() and app.read_text() == "app bindings"
                  and any("--scratch-path .build/tests/swift" in c for c in calls), str(calls))
+        else:
+            output = repo / "macos/Sources/PostioKit/Generated/Tokens.swift"
+            for changed in (None, style, parser, emitter, output):
+                if changed:
+                    changed.write_text("revised")
+                log.write_text("")
+                result = patience.run(["bash", str(tools / script), "--lib-only"], env=env,
+                                      capture_output=True, text=True, timeout=30)
+                action = f"regenerates on a change to {changed.name}" if changed else "reuses unchanged output"
+                case(f"the token generator {action}", result.returncode == 0
+                     and ("postio-tokens" in log.read_text()) == bool(changed), result.stderr)
         return calls
 
 
