@@ -1,5 +1,5 @@
 use postio_model::mailbox::MailboxRole;
-use postio_model::{AccountId, MailboxId};
+use postio_model::{AccountId, FocusScope, MailboxId};
 use postio_runtime::store::{ListScope, LocalStore, MailStore, PageRequest};
 use postio_storage::seed::{seed_large, thread_seeded_messages};
 use postio_storage::test_support;
@@ -22,6 +22,47 @@ fn request(scope: ListScope, offset: u32, limit: u32) -> PageRequest {
         offset,
         limit,
     }
+}
+
+#[tokio::test]
+async fn folder_counts_share_a_read_without_changing_their_meaning() {
+    let (store, account, inbox, _database) = store(200, 4).await;
+    let folders = store.mailboxes(account).await.unwrap();
+    let drafts = folders
+        .iter()
+        .find(|folder| folder.role == MailboxRole::Drafts)
+        .unwrap()
+        .id;
+    let scopes: Vec<_> = folders
+        .into_iter()
+        .filter(|folder| folder.role != MailboxRole::Drafts)
+        .map(|folder| ListScope::Mailbox(folder.id))
+        .chain([ListScope::Mailbox(inbox)])
+        .collect();
+    let mut expected = Vec::new();
+    for scope in &scopes {
+        expected.push(store.list_count(*scope).await.ok());
+    }
+    assert!(expected.len() >= 5 && expected.iter().all(Option::is_some));
+    let counts = test_support::counting::counted_async(|| async {
+        assert_eq!(store.list_counts(scopes).await.unwrap(), expected);
+    })
+    .await;
+    assert_eq!(counts.statements, 1, "{counts:?}");
+
+    let mixed = vec![
+        ListScope::Mailbox(drafts),
+        ListScope::Focus(FocusScope::Inbox),
+        ListScope::Mailbox(MailboxId::new(i64::MAX)),
+        ListScope::Mailbox(inbox),
+        ListScope::Outbox(account),
+    ];
+    let mut expected = Vec::new();
+    for scope in &mixed {
+        expected.push(store.list_count(*scope).await.ok());
+    }
+    assert_eq!(expected.iter().filter(|count| count.is_none()).count(), 1);
+    assert_eq!(store.list_counts(mixed).await.unwrap(), expected);
 }
 
 #[tokio::test]

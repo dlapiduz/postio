@@ -275,6 +275,17 @@ pub trait MailStore: Send + Sync {
 
     fn list_count(&self, scope: ListScope) -> Read<'_, u32>;
 
+    /// One result per scope, in request order. A missing or unreadable place has no count.
+    fn list_counts(&self, scopes: Vec<ListScope>) -> Read<'_, Vec<Option<u32>>> {
+        Box::pin(async move {
+            let mut counts = Vec::with_capacity(scopes.len());
+            for scope in scopes {
+                counts.push(self.list_count(scope).await.ok());
+            }
+            Ok(counts)
+        })
+    }
+
     /// For search hits, which no `ListScope` describes: ranked, cross-folder, no offset. The caller
     /// pages by slicing the ids. No total comes back; ids the store no longer knows are dropped, so
     /// the answer may be shorter than the request.

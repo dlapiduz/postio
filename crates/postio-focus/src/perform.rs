@@ -1115,29 +1115,48 @@ async fn places(client: &Client) -> Result<PlacesRead, String> {
     use postio_ui::places as rules;
     let accounts = client.accounts().await.map_err(|error| error.to_string())?;
     let enabled: Vec<_> = accounts.iter().filter(|account| account.enabled).collect();
+    let mut folders = Vec::with_capacity(enabled.len());
+    for account in &enabled {
+        folders.push(client.mailboxes(account.id).await.unwrap_or_default());
+    }
+    let views = [
+        (MailboxRole::Snoozed, FocusScope::Snoozed),
+        (MailboxRole::Flagged, FocusScope::Flagged),
+    ];
+    let scopes = enabled
+        .iter()
+        .zip(&folders)
+        .flat_map(|(account, mailboxes)| {
+            mailboxes
+                .iter()
+                .map(|mailbox| match mailbox.role {
+                    MailboxRole::Inbox => ListScope::Focus(FocusScope::Inbox),
+                    _ => ListScope::Mailbox(mailbox.id),
+                })
+                .chain([ListScope::Outbox(account.id)])
+        })
+        .chain(views.map(|(_, scope)| ListScope::Focus(scope)))
+        .collect();
+    let mut counts = client
+        .list_counts(scopes)
+        .await
+        .unwrap_or_default()
+        .into_iter();
     let mut read = PlacesRead::default();
     let mut owners = Vec::new();
-    for account in &enabled {
-        for mailbox in client.mailboxes(account.id).await.unwrap_or_default() {
+    for (account, mailboxes) in enabled.iter().zip(folders) {
+        for mailbox in mailboxes {
             read.messages += searched(&mailbox);
             owners.push((mailbox.id, account.address.address.clone()));
             read.folders.push((mailbox.id, rules::place_name(&mailbox)));
             read.places.push(rules::mailbox_place(&mailbox));
             let mut entry = rules::mailbox_entry(&mailbox);
-            let scope = if mailbox.role == MailboxRole::Inbox {
-                ListScope::Focus(FocusScope::Inbox)
-            } else {
-                ListScope::Mailbox(mailbox.id)
-            };
-            if let Ok(conversations) = client.list_count(scope).await {
+            if let Some(conversations) = counts.next().flatten() {
                 entry.count = Some(conversations.to_string());
             }
             read.entries.push(entry);
         }
-        let waiting = client
-            .list_count(ListScope::Outbox(account.id))
-            .await
-            .unwrap_or(0);
+        let waiting = counts.next().flatten().unwrap_or(0);
         if waiting > 0 {
             read.entries.push(rules::outbox_entry(account.id, waiting));
         }
@@ -1153,12 +1172,8 @@ async fn places(client: &Client) -> Result<PlacesRead, String> {
         read.contacts
             .extend(client.correspondents(account.id).await.unwrap_or_default());
     }
-    for (role, scope) in [
-        (MailboxRole::Snoozed, FocusScope::Snoozed),
-        (MailboxRole::Flagged, FocusScope::Flagged),
-    ] {
-        let held = client.list_count(ListScope::Focus(scope)).await.ok();
-        let view = rules::view_entry(role, held);
+    for (role, _) in views {
+        let view = rules::view_entry(role, counts.next().flatten());
         read.entries.retain(|entry| entry.go != view.go);
         read.entries.push(view);
     }
@@ -1256,15 +1271,19 @@ async fn folders(client: &Client) -> Result<crate::FoldersRead, String> {
     for account in accounts.iter().filter(|account| account.enabled) {
         folders.extend(client.mailboxes(account.id).await.unwrap_or_default());
     }
-    let mut conversations = Vec::new();
-    for folder in folders
-        .iter()
-        .filter(|folder| postio_ui::pickers::is_destination(folder))
-    {
-        if let Ok(held) = client.list_count(ListScope::Mailbox(folder.id)).await {
-            conversations.push((folder.id, held));
-        }
-    }
+    let destinations = || {
+        folders
+            .iter()
+            .filter(|folder| postio_ui::pickers::is_destination(folder))
+    };
+    let scopes = destinations()
+        .map(|folder| ListScope::Mailbox(folder.id))
+        .collect();
+    let counts = client.list_counts(scopes).await.unwrap_or_default();
+    let conversations = destinations()
+        .zip(counts)
+        .filter_map(|(folder, count)| count.map(|n| (folder.id, n)))
+        .collect();
     let recent = client.move_recent().await.unwrap_or_default();
     Ok(crate::FoldersRead {
         folders,
@@ -1539,5 +1558,123 @@ mod tests {
         let mut aimed = postio_core::state::AppState::new();
         aimed.adopt(aim.clone());
         assert_eq!(aimed.viewing(), Some(&viewing));
+    }
+
+    fn accounts_and_folders(many: i64) -> Vec<Resp> {
+        use postio_model::{Account, AccountId, EmailAddress, Mailbox};
+        let accounts = (1..=3)
+            .map(|id| {
+                let mut account = Account::new(
+                    "",
+                    EmailAddress::new(None::<&str>, format!("ada{id}@example.com")),
+                );
+                account.id = AccountId::new(id);
+                account.enabled = id != 3;
+                account
+            })
+            .collect();
+        let folders = |id| {
+            Resp::Mailboxes(
+                (0..=many)
+                    .map(|n| {
+                        let mut folder = Mailbox::new(AccountId::new(id), format!("F{n}"), None);
+                        folder.id = MailboxId::new(id * 1000 + n);
+                        folder.counts.total = 7;
+                        if n == 0 {
+                            folder.role = MailboxRole::Inbox;
+                        }
+                        folder
+                    })
+                    .collect(),
+            )
+        };
+        vec![Resp::Accounts(accounts), folders(1), folders(2)]
+    }
+
+    #[test]
+    fn the_move_picker_counts_only_destinations_in_one_request() {
+        let mut answers = accounts_and_folders(200);
+        let mut counts = vec![Some(1); 400];
+        counts[199] = None;
+        answers.extend([Resp::Counted(counts), Resp::MoveRecent(Vec::new())]);
+        let (client, transport) = client(answers);
+        let read = now(folders(&client)).unwrap();
+        let requests = transport.asked.lock().unwrap();
+        let destinations = (1001..=1200).chain(2001..=2200).map(MailboxId::new);
+        assert_eq!(
+            requests[3],
+            Req::Counts(destinations.clone().map(ListScope::Mailbox).collect())
+        );
+        assert_eq!(
+            read.conversations,
+            destinations
+                .filter(|id| id.get() != 1200)
+                .map(|id| (id, 1))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn the_bar_preserves_the_order_and_fallback_of_a_failed_count() {
+        use postio_model::AccountId;
+        let mut answers = accounts_and_folders(2);
+        answers.push(Resp::Counted(vec![
+            Some(5),
+            Some(41),
+            None,
+            Some(2),
+            Some(5),
+            Some(9),
+            Some(8),
+            Some(0),
+            Some(3),
+            None,
+        ]));
+        for _ in 0..2 {
+            answers.extend([
+                Resp::LabelCounts(Vec::new()),
+                Resp::Labels(Vec::new()),
+                Resp::Correspondents(Vec::new()),
+            ]);
+        }
+        let (client, transport) = client(answers);
+        let read = now(places(&client)).unwrap();
+        let folder = |id| ListScope::Mailbox(MailboxId::new(id));
+        let inbox = ListScope::Focus(FocusScope::Inbox);
+        assert_eq!(
+            transport.asked.lock().unwrap()[3],
+            Req::Counts(vec![
+                inbox,
+                folder(1001),
+                folder(1002),
+                ListScope::Outbox(AccountId::new(1)),
+                inbox,
+                folder(2001),
+                folder(2002),
+                ListScope::Outbox(AccountId::new(2)),
+                ListScope::Focus(FocusScope::Snoozed),
+                ListScope::Focus(FocusScope::Flagged),
+            ])
+        );
+        assert_eq!(read.owners.len(), 6);
+        let counts = read
+            .entries
+            .iter()
+            .map(|entry| entry.count.as_deref())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            counts,
+            [
+                Some("5"),
+                Some("41"),
+                Some("7"),
+                Some("2"),
+                Some("5"),
+                Some("9"),
+                Some("8"),
+                Some("3"),
+                None
+            ]
+        );
     }
 }

@@ -437,6 +437,48 @@ impl LocalStore {
         }
     }
 
+    async fn read_list_counts(
+        &self,
+        scopes: Vec<ListScope>,
+    ) -> Result<Vec<Option<u32>>, StoreError> {
+        let folders: Vec<_> = scopes
+            .iter()
+            .filter_map(|scope| match scope {
+                ListScope::Mailbox(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        let mut seen = HashMap::new();
+        if !folders.is_empty()
+            && let Ok(counts) = self
+                .read(move |connection| async move {
+                    Ok(ThreadRepository::new(&connection)
+                        .conversation_counts(&folders)
+                        .await?)
+                })
+                .await
+        {
+            seen.extend(
+                counts
+                    .into_iter()
+                    .map(|(id, n)| (ListScope::Mailbox(id), Some(n))),
+            );
+        }
+        // Drafts and combined views have their own rules. A failed batch also falls back here.
+        let mut counts = Vec::with_capacity(scopes.len());
+        for scope in scopes {
+            let count = if let Some(&held) = seen.get(&scope) {
+                held
+            } else {
+                let held = self.read_list_count(scope).await.ok();
+                seen.insert(scope, held);
+                held
+            };
+            counts.push(count);
+        }
+        Ok(counts)
+    }
+
     async fn read_thread_page(&self, request: PageRequest) -> Result<ThreadPage, StoreError> {
         if matches!(request.scope, ListScope::Unified) {
             return self.read_unified_page(request).await;
@@ -962,6 +1004,10 @@ impl MailStore for LocalStore {
 
     fn list_count(&self, scope: ListScope) -> Read<'_, u32> {
         Box::pin(self.read_list_count(scope))
+    }
+
+    fn list_counts(&self, scopes: Vec<ListScope>) -> Read<'_, Vec<Option<u32>>> {
+        Box::pin(self.read_list_counts(scopes))
     }
 
     fn rows_in(&self, scope: ListScope, ids: Vec<MessageId>) -> Read<'_, ListRows> {
