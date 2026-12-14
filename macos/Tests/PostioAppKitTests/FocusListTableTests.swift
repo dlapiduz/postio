@@ -149,6 +149,25 @@ struct FocusListTableTests {
         #expect(table.cellsCreated == 1)
     }
 
+    @Test func reuseKeepsTheActionSymbolAndUpdatesItsShortcutAndSelection() throws {
+        let cell = FocusRowCell()
+        cell.show(FocusRowModel(Self.row(1, marked: true)) { _ in "r" }, picked: false)
+        let reply = try #require(cell.accessibilityChildren()?.first as? FocusActionButton)
+        let icon = try #require(cell.subviews.compactMap { $0 as? NSImageView }.first { !$0.isHidden })
+        let image = try #require(icon.image)
+        #expect(!cell.isAccessibilitySelected())
+        cell.show(FocusRowModel(Self.row(2, marked: true)) { _ in "e" }, picked: true)
+        #expect(icon.image === image)
+        #expect(cell.isAccessibilitySelected())
+        #expect(reply.accessibilityLabel()?.contains("key e") == true)
+        var changed = Self.row(2, marked: true)
+        changed.marker?.actions = [FocusRowActionFfi(command: "snooze", label: "Snooze")]
+        cell.show(FocusRowModel(changed) { _ in "b" }, picked: false)
+        #expect(icon.image !== image)
+        #expect(!cell.isAccessibilitySelected())
+        #expect(reply.accessibilityLabel()?.contains("Snooze") == true)
+    }
+
     @Test func theCursorOpensOnTheFirstRow() {
         let table = Self.table([Self.row(1), Self.row(2)])
         #expect(table.cursor == 0)
@@ -185,7 +204,7 @@ struct FocusListTableTests {
         table.tableView.layoutSubtreeIfNeeded()
         let cell = table.tableView(table.tableView, viewFor: nil, row: 0) as? FocusRowCell
         #expect(cell?.codeButton.isHidden == false)
-        let reused = try! #require(table.cell(reusing: cell))
+        let reused = table.cell(reusing: cell)
         reused.show(
             FocusRowModel(Self.row(2), binding: { _ in nil }), picked: false, cursor: false)
         #expect(reused.codeButton.isHidden == true)

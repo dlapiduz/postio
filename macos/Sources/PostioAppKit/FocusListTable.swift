@@ -491,6 +491,7 @@ final class FocusRowCell: NSView {
     private let chevron = NSImageView()
     private let clip = NSImageView()
     private let markerIcon = NSImageView()
+    private var markerSymbol: String?
     private var noteLabel: NSTextField?
     private var noteIcon: NSImageView?
     private var cursor = false
@@ -526,6 +527,7 @@ final class FocusRowCell: NSView {
         if shown?.id != row?.id || shown?.validationCode != row?.validationCode {
             codeButton.cancelPress()
         }
+        if shown == nil || picked != self.picked { setAccessibilitySelected(picked) }
         shown = row
         self.picked = picked
         self.cursor = cursor
@@ -533,7 +535,10 @@ final class FocusRowCell: NSView {
         markerIcon.isHidden = row?.marker == nil
         if let marker = row?.marker {
             let symbol = FocusRowModel.Marker.symbol(for: actions.first?.command)
-            markerIcon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            if symbol != markerSymbol {
+                markerIcon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+                markerSymbol = symbol
+            }
             markerIcon.contentTintColor = marker.automated ? .secondaryLabelColor : .controlAccentColor
         }
         showNote(row?.marker?.note)
@@ -563,7 +568,6 @@ final class FocusRowCell: NSView {
             codeButton.run = nil
         }
         setAccessibilityLabel(row?.accessibilityLabel ?? "Loading")
-        setAccessibilitySelected(picked)
         needsLayout = true
         needsDisplay = true
     }
@@ -933,12 +937,13 @@ final class FocusActionButton: NSView {
     private var outlined = false
     private var hovered = false { didSet { needsDisplay = true } }
     // nil cancels tracking on cell reuse, even if a drag returns over the same label.
-    private var pressInside: Bool? { didSet { needsDisplay = true } }
+    private var pressInside: Bool? { didSet { if oldValue != pressInside { needsDisplay = true } } }
     var run: (() -> Void)?
 
     override var isFlipped: Bool { true }
 
     func configure(label: String, cap: String?, outlined: Bool) {
+        guard self.label != label || self.cap != cap || self.outlined != outlined else { return }
         self.label = label
         self.cap = cap
         self.outlined = outlined
