@@ -59,13 +59,15 @@ public final class NoResultsModel {
 public struct NoResultsView: View {
     @Environment(\.colorScheme) private var scheme
     let model: NoResultsModel
+    let query: SearchQueryModel
 
-    public init(model: NoResultsModel) {
+    public init(model: NoResultsModel, query: SearchQueryModel) {
         self.model = model
+        self.query = query
     }
 
     public static let width: CGFloat = 560
-    public static let top: CGFloat = 70
+    public static let top: CGFloat = 40
 
     public static func command(_ number: UInt32) -> String { "pick_relaxation_\(number)" }
 
@@ -75,27 +77,35 @@ public struct NoResultsView: View {
 
     public var body: some View {
         if let view = model.view {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(view.title)
-                    .font(.system(size: 20, weight: .bold))
-                    .accessibilityAddTraits(.isHeader)
-                Text(view.body)
-                    .font(.system(size: 14))
-                    .lineSpacing(14 * 0.55 - 4)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !view.relaxations.isEmpty || view.counting != nil {
-                    ways(view)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(view.title)
+                        .font(.system(size: 21, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(view.body)
+                        .font(.system(size: 14))
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !view.relaxations.isEmpty || view.counting != nil {
+                        ways(view)
+                    }
+                    if !query.chips.isEmpty, let title = commandTitle(id: "back_to_words", context: .results) {
+                        Button(title, action: query.clearFilters)
+                            .buttonStyle(.bordered)
+                    }
+                    Text(view.searched)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(view.searched)
-                    .font(.system(size: 12.5))
-                    .lineSpacing(12.5 * 0.55 - 3)
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, Self.top)
+                .frame(maxWidth: Self.width, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
-            .frame(width: Self.width, alignment: .leading)
-            .padding(.top, Self.top)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .accessibilityElement(children: .contain)
         }
     }
@@ -132,7 +142,7 @@ public struct NoResultsView: View {
                     Text(way.label).font(.system(size: 13.5)).foregroundStyle(.primary)
                     Text(way.query)
                         .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         // One line so every way out is 50 tall; a long query tightens, then gives
                         // up its middle, and the whole query is the tooltip and what a screen
                         // reader hears.
@@ -160,7 +170,7 @@ public struct NoResultsView: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ChromeButtonStyle())
         .accessibilityLabel("\(way.number), \(way.label), \(way.query), \(way.count)")
     }
 }

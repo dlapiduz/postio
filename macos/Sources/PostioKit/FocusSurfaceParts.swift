@@ -2,11 +2,13 @@ import SwiftUI
 
 public struct FocusDefaultButton: View {
     let title: String
+    let symbol: String?
     let cap: String?
     let action: () -> Void
 
-    public init(_ title: String, cap: String?, action: @escaping () -> Void) {
+    public init(_ title: String, symbol: String? = nil, cap: String?, action: @escaping () -> Void) {
         self.title = title
+        self.symbol = symbol
         self.cap = cap
         self.action = action
     }
@@ -14,6 +16,7 @@ public struct FocusDefaultButton: View {
     public var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
+                if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
                 Text(title).font(.system(size: 13.5, weight: .bold))
                 if let cap { FilledKeyCap(cap) }
             }

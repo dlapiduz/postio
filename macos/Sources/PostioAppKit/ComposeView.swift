@@ -11,10 +11,10 @@ public struct ComposeView: View {
     private let edited: () -> Void
     private let close: () -> Void
 
-    @FocusState private var focus: Field?
+    @FocusState private var focus: ComposeField?
     @Environment(\.undoManager) private var undoManager
     @FocusState private var chooserFocus: Bool
-    /// A web view is not a SwiftUI field, so `focus = .body` reached only the plain editor.
+    // AppKit gives the native rich editor first responder separately.
     @State private var richKeyboard = 0
     @State private var askingForLink = false
     @State private var confirmingDiscard = false
@@ -22,39 +22,6 @@ public struct ComposeView: View {
     @State private var schedule: [SchedulePresetFfi] = []
     @State private var reminders: [SchedulePresetFfi] = []
     @State private var linkAddress = ""
-
-    private enum Field: Hashable {
-        case to, cc, bcc, subject, body
-
-        var ordered: ComposeField {
-            switch self {
-            case .to: return .to
-            case .cc: return .cc
-            case .bcc: return .bcc
-            case .subject: return .subject
-            case .body: return .body
-            }
-        }
-
-        init(_ field: ComposeField) {
-            switch field {
-            case .to: self = .to
-            case .cc: self = .cc
-            case .bcc: self = .bcc
-            case .subject: self = .subject
-            case .body: self = .body
-            }
-        }
-
-        var recipient: RecipientField? {
-            switch self {
-            case .to: return .to
-            case .cc: return .cc
-            case .bcc: return .bcc
-            default: return nil
-            }
-        }
-    }
 
     enum Metrics {
         static let rowHeight: CGFloat = 42
@@ -118,7 +85,7 @@ public struct ComposeView: View {
                     .zIndex(model.suggesting == .bcc ? 1 : 0)
             }
             Divider()
-            row("Subject") {
+            row("Subject", field: .subject) {
                 TextField("", text: Bindable(model).subject)
                     .textFieldStyle(.plain)
                     .font(.system(size: Metrics.valueSize, weight: .semibold))
@@ -141,6 +108,12 @@ public struct ComposeView: View {
             }
             if model.rich { formatBar }
             bodyEditor
+                .overlay(alignment: .top) {
+                    if focus == .body {
+                        Rectangle().fill(.tint.opacity(0.7)).frame(height: 2)
+                            .allowsHitTesting(false)
+                    }
+                }
             if !model.attachments.isEmpty { attachments }
             let remote = model.remoteImages
             if !remote.isEmpty { remoteRows(remote) }
@@ -208,16 +181,25 @@ public struct ComposeView: View {
             confirmingDiscard: $confirmingDiscard, attach: attach, insertImage: insertImage))
     }
 
-    private func row<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
-        HStack(spacing: 0) {
+    private func row<Value: View>(
+        _ label: String, field: ComposeField? = nil, @ViewBuilder value: () -> Value
+    ) -> some View {
+        let active = field != nil && focus == field
+        return HStack(spacing: 0) {
             Text(label)
-                .font(.system(size: Metrics.labelSize))
-                .foregroundStyle(.secondary)
+                .font(.system(size: Metrics.labelSize, weight: active ? .semibold : .regular))
+                .foregroundStyle(active ? Color.primary : Color.secondary)
                 .frame(width: Metrics.labelWidth, alignment: .leading)
             value()
         }
         .padding(.horizontal, Metrics.inset)
         .frame(height: Metrics.rowHeight)
+        .background(active ? Color.accentColor.opacity(0.055) : .clear)
+        .overlay(alignment: .leading) {
+            if active {
+                Capsule().fill(.tint).frame(width: 3, height: 24).padding(.leading, 6)
+            }
+        }
     }
 
     private var fromRow: some View {
@@ -226,19 +208,22 @@ public struct ComposeView: View {
                 .font(.system(size: Metrics.valueSize))
                 .lineLimit(1)
             Spacer(minLength: 12)
-            Menu {
-                ForEach(accounts.filter(\.enabled), id: \.id) { account in
-                    Button(account.address) { model.choose(account: account) }
+            let senders = accounts.filter(\.enabled)
+            if senders.count > 1 {
+                Menu {
+                    ForEach(senders, id: \.id) { account in
+                        Button(account.address) { model.choose(account: account) }
+                    }
+                } label: {
+                    Text(fromAddress).font(.system(size: 13))
                 }
-            } label: {
-                Text(fromAddress)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityLabel("Write from")
+            } else {
+                Text(fromAddress).foregroundStyle(.secondary).lineLimit(1)
+                    .truncationMode(.middle).help(fromAddress)
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .disabled(accounts.filter(\.enabled).count < 2)
-            .accessibilityLabel("Write from")
         }
         .accessibilityElement(children: .contain)
     }
@@ -286,9 +271,9 @@ public struct ComposeView: View {
     }
 
     private func recipientRow(
-        _ label: String, field: Field, text: Binding<String>, hint: Bool
+        _ label: String, field: ComposeField, text: Binding<String>, hint: Bool
     ) -> some View {
-        row(label) {
+        row(label, field: field) {
             TextField("", text: text)
                 .textFieldStyle(.plain)
                 .font(.system(size: Metrics.valueSize))
@@ -303,11 +288,16 @@ public struct ComposeView: View {
                 }
             if hint {
                 Button { model.toggleCopyFields() } label: {
-                    Text(copyHint)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Text("Cc \u{b7} Bcc").font(.system(size: 12.5, weight: .medium))
+                        if let key = cap("copy_fields") { KeyCap(key) }
+                        Image(systemName: "chevron.down").font(.system(size: 9))
+                    }
+                    .padding(.horizontal, 6)
+                    .frame(height: 26)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ChromeButtonStyle())
                 .accessibilityLabel("Show the Cc and Bcc fields")
             }
         }
@@ -320,10 +310,10 @@ public struct ComposeView: View {
     }
 
     /// At the top it is handled and goes nowhere, rather than leaving the composer.
-    private func stepBack(from field: Field) -> KeyPress.Result {
+    private func stepBack(from field: ComposeField) -> KeyPress.Result {
         model.dismissSuggestions()
-        if let previous = field.ordered.previous(showingCopyFields: model.showsCopyFields) {
-            focus = Field(previous)
+        if let previous = field.previous(showingCopyFields: model.showsCopyFields) {
+            focus = previous
         }
         return .handled
     }
@@ -332,11 +322,6 @@ public struct ComposeView: View {
         guard model.suggesting != nil else { return .ignored }
         act()
         return .handled
-    }
-
-    private var copyHint: String {
-        let cap = KeyCapSpelling.cap(session.binding(for: "copy_fields"))
-        return cap.map { "Cc \u{b7} Bcc \($0)" } ?? "Cc \u{b7} Bcc"
     }
 
     /// The chord, not the list's bare `h`, which is a letter being typed here.
@@ -543,9 +528,10 @@ public struct ComposeView: View {
     private func quoteFold(_ fold: QuoteFoldFfi) -> some View {
         Button { session.invoke("expand_quoted") } label: {
             HStack(spacing: 8) {
-                Text("\u{25b8} \(fold.summary)")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium))
+                Image(systemName: "text.quote").foregroundStyle(.secondary)
+                Text(fold.summary).font(.system(size: 13)).lineLimit(1)
+                    .truncationMode(.middle).help(fold.summary)
                 Spacer(minLength: 4)
                 if let cap = expandQuotedCap { KeyCap(cap) }
             }
@@ -554,7 +540,7 @@ public struct ComposeView: View {
             .background(RoundedRectangle(cornerRadius: 6).fill(.quaternary.opacity(0.6)))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ChromeButtonStyle())
         .padding(.leading, 5)
         .padding(.bottom, 8)
         .accessibilityLabel("\(fold.summary). Show the quoted text")
@@ -658,8 +644,9 @@ public struct ComposeView: View {
 
     private func statusRow(_ status: String) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle")
-            Text(status)
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange).accessibilityHidden(true)
+            Text(status).fixedSize(horizontal: false, vertical: true)
             Spacer()
         }
         .font(.callout)
@@ -687,7 +674,7 @@ public struct ComposeView: View {
                                 ? Color(nsColor: PostioTokens.colorAccent) : Color.primary
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ChromeButtonStyle())
                 .help(tooltip(mark.title, mark.command))
                 .accessibilityLabel(mark.title)
                 .disabled(!model.marksApply)
@@ -700,7 +687,17 @@ public struct ComposeView: View {
 
     private var footer: some View {
         HStack(spacing: 6) {
-            FocusVerbButton("Attach", cap: cap("attach_file")) { attach() }
+            Button(action: attach) {
+                HStack(spacing: 5) {
+                    Label("Attach", systemImage: "paperclip")
+                    if let cap = cap("attach_file") { KeyCap(cap) }
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(ChromeButtonStyle())
+            .help(tooltip("Attach", "attach_file"))
             Menu {
                 ForEach(remindPresets(), id: \.when) { preset in
                     Button(preset.label) { model.remindAt = preset.when }
@@ -710,7 +707,7 @@ public struct ComposeView: View {
                     Button("Don\u{2019}t remind") { model.remindAt = nil }
                 }
             } label: {
-                Text(model.remindWords).font(.system(size: 13.5, weight: .semibold))
+                Text(model.remindWords).font(.system(size: 13, weight: .medium))
                 .padding(.horizontal, 8)
                 .frame(height: 28)
                 .background(
@@ -719,7 +716,7 @@ public struct ComposeView: View {
                 )
             }
             .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
+            .menuIndicator(.visible)
             .fixedSize()
             .accessibilityLabel(model.remindWords)
             // Beside the menu, not in its label: a menu's label is drawn as text and drops a keycap.
@@ -748,8 +745,8 @@ public struct ComposeView: View {
                 .padding(.leading, 4)
         }
         .padding(.horizontal, Metrics.inset - 8)
-        .frame(height: 48)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(minHeight: 44)
+        .background(.bar)
     }
 
     /// In the setter rather than an `onChange`: that runs after the body is drawn, and the rich

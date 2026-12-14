@@ -221,7 +221,7 @@ private struct ResultsPane: View {
                 ResultsTableRepresentable(table: table)
                     .overlay {
                         if let none {
-                            NoResultsView(model: none)
+                            NoResultsView(model: none, query: query)
                                 .background(Color(nsColor: .textBackgroundColor))
                         }
                     }

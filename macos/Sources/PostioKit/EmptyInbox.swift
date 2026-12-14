@@ -31,37 +31,37 @@ public struct EmptyInbox: View {
     }
 
     public var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 9) {
             Image(systemName: "tray")
-                .font(.system(size: 26, weight: .regular))
+                .symbolRenderingMode(.hierarchical)
+                .font(.system(size: 36, weight: .regular))
                 .foregroundStyle(.secondary)
-                .padding(.bottom, 2)
+                .padding(.bottom, 5)
                 .accessibilityHidden(true)
             Text(words.heading)
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(size: 21, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
             ForEach(words.lines, id: \.self) { line in
                 Text(line)
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
             }
             if !words.shortcuts.isEmpty {
-                HStack(spacing: 14) {
+                HStack(spacing: 8) {
                     ForEach(words.shortcuts, id: \.command) { shortcut in
                         Button { run(shortcut.command) } label: {
                             HStack(spacing: 5) {
-                                if let cap = shortcut.cap { KeyCap(cap) }
                                 Text(shortcut.words)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.secondary)
+                                if let cap = shortcut.cap { KeyCap(cap) }
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.bordered)
                         .accessibilityLabel(
                             shortcut.cap.map { "\(shortcut.words), key \($0)" } ?? shortcut.words)
                     }
                 }
-                .padding(.top, 4)
+                .padding(.top, 10)
             }
         }
         .multilineTextAlignment(.center)

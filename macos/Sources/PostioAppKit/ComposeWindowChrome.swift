@@ -75,7 +75,7 @@ struct ComposeTitle: View {
     var body: some View {
         VStack(spacing: 1) {
             Text(model.heading)
-                .font(.system(size: 13.5, weight: .bold))
+                .font(.system(size: 13, weight: .semibold))
             if let saved = model.savedWords {
                 Text(saved)
                     .font(.system(size: 12))
@@ -98,12 +98,12 @@ struct ComposeTrailing: View {
                     Button(preset.label) { sendAt(preset.when) }
                 }
             } label: {
-                Text("Send later").font(.system(size: 13.5, weight: .semibold))
+                Text("Send later").font(.system(size: 13, weight: .medium))
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
             .accessibilityLabel("Send later")
-            FocusDefaultButton("Send", cap: sendCap, action: send)
+            FocusDefaultButton("Send", symbol: "paperplane.fill", cap: sendCap, action: send)
         }
         .padding(.trailing, 4)
     }

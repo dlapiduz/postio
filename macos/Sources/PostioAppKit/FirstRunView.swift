@@ -20,26 +20,28 @@ public struct FirstRunView: View {
     }
 
     public var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                Divider()
-                VStack(alignment: .leading, spacing: PostioTokens.space6) {
-                    switch model.phase {
-                    case .account, .connecting: account
-                    case .syncWindow, .finished: syncWindow
+        GeometryReader { proxy in
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        header
+                        switch model.phase {
+                        case .account, .connecting: account
+                        case .syncWindow, .finished: syncWindow
+                        }
                     }
+                    .frame(maxWidth: 540)
+                    .padding(.horizontal, 24)
+                    .padding(.top, min(max(22, (proxy.size.height - 460) / 4), 88))
+                    .padding(.bottom, 28)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(PostioTokens.space8)
+                .onChange(of: model.problem) { _, problem in
+                    if problem != nil { scroll.scrollTo("account-actions") }
+                }
             }
-            .background(Color(nsColor: AppSurface.background))
-            // `--color-divider` is ink at 16%, in whichever ink the appearance draws text.
-            .overlay(Rectangle().strokeBorder(Color.primary.opacity(0.16), lineWidth: 1))
-            .frame(maxWidth: 640)
-            .padding(PostioTokens.space8)
-            .frame(maxWidth: .infinity)
         }
-        .background(Color(nsColor: AppSurface.sidebar))
+        .background(.background)
         .onAppear { focus = .name }
         .onChange(of: focus) { left, _ in
             // Leaving the field is the deliberate step that looks it up: each lookup goes to the
@@ -52,25 +54,26 @@ public struct FirstRunView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("ADD ACCOUNT")
-                .font(.system(size: 15, weight: .semibold).width(.condensed))
-                .tracking(2.5)
-                .foregroundStyle(.secondary)
+        HStack(spacing: 14) {
+            Image(systemName: "envelope.fill")
+                .font(.system(size: 32, weight: .medium))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+            Text("Add account")
+                .font(.system(size: 24, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
             Spacer()
-            Text("step \(model.counter)")
-                .font(.system(.callout, design: .monospaced))
+            Text("Step \(model.counter)")
+                .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("Step \(model.counter)")
         }
-        .padding(.horizontal, PostioTokens.space8)
-        .padding(.vertical, PostioTokens.space6)
     }
 
     private var account: some View {
-        VStack(alignment: .leading, spacing: PostioTokens.space6) {
+        VStack(alignment: .leading, spacing: 16) {
             labelled("Your name") {
-                TextField("", text: $model.name, prompt: Text("Ada Lovelace"))
+                TextField("", text: $model.name, prompt: Text("Ada Moreno"))
                     .textContentType(.name)
                     .focused($focus, equals: .name)
                     .onSubmit { focus = .address }
@@ -100,9 +103,19 @@ public struct FirstRunView: View {
                     .font(.callout)
                     .padding(PostioTokens.space3)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: PostioTokens.radiusSm))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background(Color.orange.opacity(0.1), in: .rect(cornerRadius: 8))
+                    .accessibilityAddTraits(.updatesFrequently)
             }
-            HStack(spacing: PostioTokens.space6) {
+            Divider()
+            HStack(spacing: 12) {
+                Button("Other ways to add an account…", action: otherWays)
+                    .buttonStyle(.link)
+                Spacer(minLength: 0)
+                if !model.editing, model.discovered != nil, !model.signsInWithBrowser {
+                    Button("Edit manually") { model.editing = true }
+                        .buttonStyle(.bordered)
+                }
                 if !model.signsInWithBrowser {
                     Button {
                         Task { await model.connect() }
@@ -116,22 +129,14 @@ public struct FirstRunView: View {
                             Text("Connect")
                         }
                     }
-                    .buttonStyle(ReaderButtonStyle(.primary))
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!model.canConnect)
                     .help("Sign in, and only then save the account")
                 }
-                if !model.editing, model.discovered != nil, !model.signsInWithBrowser {
-                    Button("Edit manually") { model.editing = true }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 13, weight: .semibold).width(.condensed))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Other ways to add an account…", action: otherWays)
-                    .buttonStyle(.link)
-                    .font(.callout)
             }
+            .id("account-actions")
             .disabled(model.phase == .connecting)
         }
         .textFieldStyle(.roundedBorder)
@@ -152,7 +157,7 @@ public struct FirstRunView: View {
                 VStack(alignment: .leading, spacing: PostioTokens.space3) {
                     HStack(alignment: .firstTextBaseline, spacing: PostioTokens.space3) {
                         Image(systemName: card.found ? "checkmark" : "questionmark.circle")
-                            .foregroundStyle(Color(nsColor: PostioTokens.colorAccent))
+                            .foregroundStyle(.tint)
                         Text(card.heading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -231,16 +236,17 @@ public struct FirstRunView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Sign in with your browser…", action: otherWays)
-                    .buttonStyle(ReaderButtonStyle(.primary))
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
             }
         }
     }
 
     private var syncWindow: some View {
-        VStack(alignment: .leading, spacing: PostioTokens.space6) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline, spacing: PostioTokens.space3) {
                 Image(systemName: "checkmark")
-                    .foregroundStyle(Color(nsColor: PostioTokens.colorAccent))
+                    .foregroundStyle(.tint)
                 Text("\(model.address) is connected.")
             }
             Text("How far back should Postio fetch?")
@@ -262,9 +268,12 @@ public struct FirstRunView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            Divider()
             Button("Start sync") { model.startSync() }
-                .buttonStyle(ReaderButtonStyle(.primary))
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
@@ -275,7 +284,7 @@ public struct FirstRunView: View {
     private func labelled<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: PostioTokens.space2) {
             Text(title)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 13, weight: .medium))
             content()
                 .controlSize(.large)
         }
@@ -285,8 +294,7 @@ public struct FirstRunView: View {
         content()
             .padding(PostioTokens.space6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.03))
-            .overlay(Rectangle().strokeBorder(Color.primary.opacity(0.16), lineWidth: 1))
+            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 10))
     }
 
     private func line(_ label: String, _ value: String) -> some View {

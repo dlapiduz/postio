@@ -5,9 +5,9 @@ import Testing
 @testable import PostioKit
 
 @MainActor
-func measured(_ view: some View, width: CGFloat) -> CGSize {
+func measured(_ view: some View, width: CGFloat, height: CGFloat? = nil) -> CGSize {
     let renderer = ImageRenderer(content: view)
-    renderer.proposedSize = ProposedViewSize(width: width, height: nil)
+    renderer.proposedSize = ProposedViewSize(width: width, height: height)
     var result = CGSize.zero
     renderer.render { size, _ in result = size }
     return result

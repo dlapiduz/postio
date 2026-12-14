@@ -3,6 +3,11 @@ import Testing
 @testable import PostioAppKit
 
 @Suite struct ComposeFieldOrderTests {
+    @Test func theVisibleFieldAlsoOwnsAddressCompletion() {
+        #expect(ComposeField.order(showingCopyFields: true).map(\.recipient) == [.to, .cc, .bcc, nil, nil])
+        #expect(ComposeField.order(showingCopyFields: false).compactMap(\.recipient) == [.to])
+    }
+
     @Test func shiftTabFromTheBodyGoesToTheSubject() {
         #expect(ComposeField.body.previous(showingCopyFields: false) == .subject)
     }
