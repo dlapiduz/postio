@@ -155,7 +155,7 @@ public final class FirstRunModel {
     public func startSync() {
         guard phase == .syncWindow else { return }
         problem = writeWindow(window)
-        phase = .finished
+        if problem == nil { phase = .finished }
     }
 
     private func clearServers() {

@@ -258,6 +258,12 @@ public struct FirstRunView: View {
             }
             .pickerStyle(.radioGroup)
             .labelsHidden()
+            if let problem = model.problem {
+                Label(problem, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
             Text("Older mail stays on the server: nothing there is moved or deleted.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -265,6 +271,10 @@ public struct FirstRunView: View {
             Button("Start sync") { model.startSync() }
                 .buttonStyle(ReaderButtonStyle(.primary))
                 .keyboardShortcut(.defaultAction)
+        }
+        // VoiceOver focus stays on Start sync when the write fails.
+        .onChange(of: model.problem) { _, now in
+            if let now { AccessibilityNotification.Announcement(now).post() }
         }
     }
 
