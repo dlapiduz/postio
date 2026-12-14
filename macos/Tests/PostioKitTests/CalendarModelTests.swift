@@ -121,6 +121,38 @@ struct CalendarModelTests {
         #expect(regular.height == wide.height)
     }
 
+    @Test func aTallEventUsesItsRoomForTheWholeTitleWithoutStretchingShortEvents() {
+        var card = Self.card("1@1")
+        card.narrow = true
+        card.w = 80
+        card.lines = [.title(text: "Design review"), .time(text: "10:00 AM–11:30 AM")]
+        let event = CalendarCard(card: card, model: CalendarModel(engine: Engine()))
+        let short = measured(event.caption, width: 68, height: 34)
+        let tall = measured(event.caption, width: 68, height: 84)
+        #expect(short.height <= 34)
+        #expect(tall.height > short.height + 12)
+        #expect(tall.width <= 68)
+        card.w = 46
+        let overlap = CalendarCard(card: card, model: event.model)
+        let halfLane = measured(overlap.caption, width: 34, height: 84)
+        #expect(halfLane.height <= 34)
+    }
+
+    @Test func aBusyDayStaysInsideItsMonthCellInAShortWindow() {
+        let items = (1...3).map {
+            CalendarMonthItemFfi(id: "\($0)", time: "11:30 AM", title: "Budget and forecast", colour: "#2f8a68")
+        }
+        let cell = CalendarMonthCellFfi(
+            day: 20724, label: "28", inMonth: true, today: true, weekend: false, items: items,
+            more: "+2 more", loadPermille: 125, cursor: true, accessible: "September 28, five events")
+        let day = CalendarMonthCell(cell: cell, model: CalendarModel(engine: Engine()))
+        for height in [56.0, 96.0, 145.0] {
+            let size = measured(day, width: 114, height: height)
+            #expect(size.width <= 114)
+            #expect(size.height <= height)
+        }
+    }
+
     @Test func aDraggedCardLandsOnTheQuarterHourItWasLetGoOver() {
         let engine = Engine()
         let model = CalendarModel(engine: engine)
