@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
 use postio_body::projection::{AtomicKind, LINE_BREAK, PrefixKind};
-use postio_body::{ContentId, EditIntent, Language, LineKind, Run, Task, Unit, parse};
+use postio_body::{Alignment, ContentId, EditIntent, Language, LineKind, Run, Task, Unit, parse};
 use postio_ui::editor::keys::KeyEdit;
 use postio_ui::editor::session::{BufferPatch, EditorSession};
 
@@ -143,6 +143,26 @@ pub struct EditorLineFfi {
     pub list_depth: u32,
     pub quote_depth: u32,
     pub ends_block: bool,
+    #[uniffi(default = None)]
+    pub cell: Option<EditorCellFfi>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CellAlignmentFfi {
+    None,
+    Left,
+    Center,
+    Right,
+}
+
+/// A table's columns are measured across all its rows, so each cell names its table by where the
+/// table starts. Row 0 is the header.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct EditorCellFfi {
+    pub table_utf16: u32,
+    pub row: u32,
+    pub column: u32,
+    pub alignment: CellAlignmentFfi,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -349,6 +369,32 @@ impl EditorDoc {
             .then(|| change(&mut inner))
     }
 
+    /// `None` when the caret is in no table cell.
+    pub fn table_picker(&self) -> Option<FormatPickerViewFfi> {
+        use postio_ui::table_picker::{COMMANDS, TITLE, acts_on, aligns};
+        let inner = self.lock();
+        let (row, column) = inner.session.cell_at_caret()?;
+        let alignment = inner.session.alignment_at_caret().unwrap_or_default();
+        Some(FormatPickerViewFfi {
+            title: TITLE.to_owned(),
+            acts_on: acts_on(row, column),
+            groups: vec![FormatGroupFfi {
+                title: String::new(),
+                rows: COMMANDS
+                    .iter()
+                    .map(|command| FormatRowFfi {
+                        command: command.to_string(),
+                        title: postio_core::registry::get(*command).title.to_owned(),
+                        sequence: None,
+                        in_force: aligns(*command) == Some(alignment),
+                        unavailable: None,
+                    })
+                    .collect(),
+            }],
+            empty: None,
+        })
+    }
+
     pub fn format_picker(&self, filter: String) -> FormatPickerViewFfi {
         use postio_ui::format_picker::{FormatPicker, caret_of, in_force};
         let inner = self.lock();
@@ -512,8 +558,41 @@ fn styled(inner: &Inner, patches: Vec<BufferPatch>, dirty: Range<u32>) -> Editor
             });
         }
         let ends: Vec<u32> = projection.block_ends_in(dirty.clone()).collect();
+        let mut tables: Vec<(Vec<u32>, u32)> = Vec::new();
         for line in projection.lines_in(dirty.clone()) {
             let end = line.text_start + line.len;
+            let cell = match line.style.kind {
+                LineKind::Cell {
+                    row,
+                    column,
+                    alignment,
+                } => {
+                    let table = &line.path[..line.path.len() - 2];
+                    let start = match tables.iter().find(|(path, _)| path == table) {
+                        Some((_, start)) => *start,
+                        None => {
+                            let start = projection
+                                .lines()
+                                .find(|first| first.path.starts_with(table))
+                                .map_or(line.start, |first| first.start);
+                            tables.push((table.to_vec(), start));
+                            start
+                        }
+                    };
+                    Some(EditorCellFfi {
+                        table_utf16: utf16(start),
+                        row,
+                        column,
+                        alignment: match alignment {
+                            Alignment::None => CellAlignmentFfi::None,
+                            Alignment::Left => CellAlignmentFfi::Left,
+                            Alignment::Center => CellAlignmentFfi::Center,
+                            Alignment::Right => CellAlignmentFfi::Right,
+                        },
+                    })
+                }
+                _ => None,
+            };
             lines.push(EditorLineFfi {
                 start_utf16: utf16(line.start),
                 end_utf16: utf16(end),
@@ -525,6 +604,7 @@ fn styled(inner: &Inner, patches: Vec<BufferPatch>, dirty: Range<u32>) -> Editor
                 list_depth: line.style.list_depth,
                 quote_depth: line.style.quote_depth,
                 ends_block: ends.contains(&end),
+                cell,
             });
         }
     }

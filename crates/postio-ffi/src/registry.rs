@@ -244,6 +244,17 @@ pub const INTERCEPTED: &[postio_core::CommandId] = {
         C::PasteMarkdown,
         C::CodeLanguage,
         C::Formatting,
+        // The table picker's rows: `ComposeCommands.tableRows`, edits of the cell at the caret.
+        C::TableRowBelow,
+        C::TableRowAbove,
+        C::TableColumnRight,
+        C::TableColumnLeft,
+        C::TableDeleteRow,
+        C::TableDeleteColumn,
+        C::TableAlignLeft,
+        C::TableAlignCenter,
+        C::TableAlignRight,
+        C::TableDelete,
         // The panels for a vCard: a file is read or written only through a
         // panel the user used, which this frontend presents (spec 011 S11).
         C::ContactsImport,

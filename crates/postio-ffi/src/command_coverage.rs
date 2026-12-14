@@ -18,16 +18,6 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
         "specs/011-focus-contacts",
     ),
     (CommandId::ContactsToggleDeleted, "specs/011-focus-contacts"),
-    (CommandId::TableRowBelow, "#2438"),
-    (CommandId::TableRowAbove, "#2438"),
-    (CommandId::TableColumnRight, "#2438"),
-    (CommandId::TableColumnLeft, "#2438"),
-    (CommandId::TableDeleteRow, "#2438"),
-    (CommandId::TableDeleteColumn, "#2438"),
-    (CommandId::TableAlignLeft, "#2438"),
-    (CommandId::TableAlignCenter, "#2438"),
-    (CommandId::TableAlignRight, "#2438"),
-    (CommandId::TableDelete, "#2438"),
 ];
 
 // Pre-built Focus controller states so checking all commands avoids rebuilding the keymap per id.

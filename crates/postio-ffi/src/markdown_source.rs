@@ -71,14 +71,6 @@ pub fn markdown_source_strip(key: String, narrow: bool) -> String {
     postio_ui::compose::source_strip(&key, narrow)
 }
 #[uniffi::export]
-pub fn in_markdown_view_for_now(command: String, key: String) -> Option<String> {
-    let id = command.parse::<postio_core::CommandId>().ok()?;
-    Some(postio_ui::compose::in_markdown_view_for_now(
-        postio_core::registry::get(id).title,
-        &key,
-    ))
-}
-#[uniffi::export]
 pub fn markdown_quote_mark() -> String {
     source::QUOTE_LINE.to_string()
 }
