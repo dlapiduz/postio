@@ -57,13 +57,12 @@ pub fn a_pasted_image_becomes_an_inline_attachment_and_renders_at_the_caret() {
     let stored: Rc<RefCell<HashMap<String, Vec<u8>>>> = Rc::new(RefCell::new(HashMap::new()));
     composer.connect_inline_image({
         let stored = stored.clone();
-        move |bytes, _mime, then| {
+        move |bytes, mime, then| {
             let content_id = format!("pasted-{}@postio.invalid", stored.borrow().len() + 1);
             stored
                 .borrow_mut()
                 .insert(content_id.clone(), bytes.clone());
-            let mut attachment =
-                Attachment::new(MessageId::UNASSIGNED, "image/png", bytes.len() as u64);
+            let mut attachment = Attachment::new(MessageId::UNASSIGNED, mime, bytes.len() as u64);
             attachment.filename = Some("pasted-image.png".to_owned());
             attachment.disposition = Disposition::Inline;
             attachment.content_id = Some(content_id);
@@ -158,11 +157,16 @@ pub fn a_pasted_image_becomes_an_inline_attachment_and_renders_at_the_caret() {
     // The chooser path: `gtk::FileDialog` does not open headlessly, so only the half after it is
     // asserted.
     let directory = tempfile::tempdir().expect("a directory");
-    let image = directory.path().join("gauge.png");
+    let image = directory.path().join("gauge.jpg");
     std::fs::write(&image, png_bytes()).expect("write the image");
 
     let before = composer.test_attachment_count();
     composer.test_insert_image_file(&image);
+    assert_eq!(
+        composer.test_attachment_count(),
+        before,
+        "file IO runs off the GTK thread"
+    );
     settle("the chosen image to be inlined", || {
         composer.test_attachment_count() > before
     });
@@ -185,11 +189,13 @@ pub fn a_pasted_image_becomes_an_inline_attachment_and_renders_at_the_caret() {
          declaration is all the recipient's client has to go on"
     );
 
-    let text = directory.path().join("notes.txt");
+    let text = directory.path().join("notes.png");
     std::fs::write(&text, b"not a picture").expect("write the text file");
     let count = composer.test_attachment_count();
     composer.test_insert_image_file(&text);
-    settle("the refusal to be said", || !composer.status().is_empty());
+    settle("the refusal to be said", || {
+        composer.status().contains("Attach file")
+    });
 
     assert_eq!(
         composer.test_attachment_count(),
@@ -202,4 +208,12 @@ pub fn a_pasted_image_becomes_an_inline_attachment_and_renders_at_the_caret() {
          person with a file and no way to send it: {}",
         composer.status()
     );
+    let large = directory.path().join("presentation.png");
+    let file = std::fs::File::create(&large).unwrap();
+    file.set_len(100 * 1024 * 1024 + 1).unwrap();
+    composer.test_insert_image_file(&large);
+    settle("the chooser to explain the limit", || {
+        composer.status().contains("100 MB")
+    });
+    assert_eq!(composer.test_attachment_count(), count);
 }

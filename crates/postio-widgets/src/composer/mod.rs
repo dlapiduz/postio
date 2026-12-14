@@ -2373,30 +2373,34 @@ impl Composer {
                     let Ok(file) = result else {
                         return;
                     };
-                    composer.insert_image_file(&file);
+                    composer.insert_files(vec![file], false);
                 }
             ),
         );
     }
 
-    fn insert_image_file(&self, file: &gio::File) {
-        let bytes = match file.load_contents(gio::Cancellable::NONE) {
-            Ok((bytes, _)) => bytes,
-            Err(error) => {
-                self.set_status(&format!("That image could not be read: {error}"));
-                return;
+    fn insert_files(&self, files: Vec<gio::File>, dropped: bool) {
+        let generation = self.generation();
+        let weak = self.downgrade();
+        glib::spawn_future_local(async move {
+            for file in files {
+                let source = file.clone();
+                // POSTIO-GLIB-SAFE: query and read on the GIO pool, including for network mounts.
+                let result = gio::spawn_blocking(move || read_picture(&source, dropped)).await;
+                let Some(composer) = weak
+                    .upgrade()
+                    .filter(|draft| draft.generation() == generation)
+                else {
+                    return;
+                };
+                match result {
+                    Ok(Ok(Some((bytes, mime)))) => composer.add_inline_image(bytes, &mime),
+                    Ok(Ok(None)) => composer.add_file(&file),
+                    Ok(Err(reason)) => composer.set_status(&reason),
+                    Err(_) => composer.set_status("That picture could not be read."),
+                }
             }
-        };
-        // From the file, not the extension: a `.png` that is a JPEG would be declared wrongly to
-        // the recipient.
-        let mime = gio::content_type_guess(file.basename().as_deref(), Some(bytes.as_ref()))
-            .0
-            .to_string();
-        if !mime.starts_with("image/") {
-            self.set_status("That file is not an image. Use Attach file to send it alongside.");
-            return;
-        }
-        self.add_inline_image(bytes.to_vec(), &mime);
+        });
     }
 
     fn open_file_chooser(&self) {
@@ -3023,17 +3027,12 @@ impl Composer {
                 let Ok(list) = value.get::<gdk::FileList>() else {
                     return false;
                 };
-                let mut handled = false;
-                for file in list.files() {
-                    match dropped_image(&file) {
-                        Some((bytes, mime_type)) => {
-                            composer.add_inline_image(bytes, &mime_type);
-                        }
-                        None => composer.add_file(&file),
-                    }
-                    handled = true;
+                let files = list.files();
+                if files.is_empty() {
+                    return false;
                 }
-                handled
+                composer.insert_files(files, true);
+                true
             }
         ));
         imp.body.widget().add_controller(body_drop);
@@ -3977,7 +3976,7 @@ impl Composer {
     #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn test_insert_image_file(&self, path: &std::path::Path) {
-        self.insert_image_file(&gio::File::for_path(path));
+        self.insert_files(vec![gio::File::for_path(path)], false);
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -4127,24 +4126,49 @@ fn pretty_binding(binding: &str) -> String {
         .join("+")
 }
 
-/// The type comes from the shared-mime-info sniff, not the extension; past the size cap the file is
-/// attached, not inlined.
-fn dropped_image(file: &gio::File) -> Option<(Vec<u8>, String)> {
+fn read_picture(file: &gio::File, dropped: bool) -> Result<Option<(Vec<u8>, String)>, String> {
+    use std::io::Read;
     const INLINE_CAP: u64 = 10 * 1024 * 1024;
+    let unreadable = || "That picture could not be read.".to_owned();
     let info = file
         .query_info(
-            "standard::content-type,standard::size",
+            "standard::type,standard::content-type,standard::size",
             gio::FileQueryInfoFlags::NONE,
             gio::Cancellable::NONE,
         )
-        .ok()?;
-    let mime_type = info.content_type()?.to_string();
-    if !mime_type.starts_with("image/") || info.size() as u64 > INLINE_CAP {
-        return None;
+        .map_err(|_| unreadable())?;
+    if info.file_type() != gio::FileType::Regular {
+        return Err("Choose a file to attach.".to_owned());
     }
-    let path = file.path()?;
-    let bytes = std::fs::read(path).ok()?;
-    Some((bytes, mime_type))
+    let size = u64::try_from(info.size()).map_err(|_| unreadable())?;
+    postio_ui::compose::check_attachment_size(size)?;
+    if dropped
+        && (size > INLINE_CAP
+            || !info
+                .content_type()
+                .is_some_and(|mime| mime.starts_with("image/")))
+    {
+        return Ok(None);
+    }
+    let mut bytes = Vec::with_capacity(size as usize);
+    file.read(gio::Cancellable::NONE)
+        .map_err(|_| unreadable())?
+        .into_read()
+        .take(size + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| unreadable())?;
+    if bytes.len() as u64 != size {
+        return Err("That file changed size. Try again.".to_owned());
+    }
+    // A JPEG named .png must still be declared as a JPEG to the recipient.
+    let mime = gio::content_type_guess(None::<&std::path::Path>, Some(bytes.as_slice())).0;
+    if mime.starts_with("image/") {
+        Ok(Some((bytes, mime.to_string())))
+    } else if dropped {
+        Ok(None)
+    } else {
+        Err("That file is not an image. Use Attach file to send it alongside.".to_owned())
+    }
 }
 
 fn holds(focus: &gtk::Widget, widget: &gtk::Widget) -> bool {
