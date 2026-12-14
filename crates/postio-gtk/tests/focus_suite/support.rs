@@ -1,9 +1,17 @@
+use postio_account::secret::MemorySecretStore;
 use postio_host::Host;
 use postio_model::{Account, EmailAddress, MailboxId, Message, MessageId, ThreadId};
+use postio_session::Wiring;
 use postio_storage::repository::{MessageRepository, ThreadingRepository};
 use postio_storage::{BlobStore, Store, test_support};
 use std::any::Any;
 use std::cell::RefCell;
+use std::sync::Arc;
+
+pub fn isolated(wiring: Wiring) -> Wiring {
+    // Even removing a fake calendar tries to delete its password from the platform keyring.
+    wiring.with_secrets(Arc::new(MemorySecretStore::new()))
+}
 
 thread_local! {
     static KEPT: RefCell<Vec<Box<dyn Any>>> = RefCell::new(Vec::new());
@@ -137,14 +145,12 @@ impl Fixture {
     }
 
     pub fn host_telling(&self) -> (Host, postio_core::bridge::EventSink) {
-        let blobs = BlobStore::open(self.blobs.path().to_path_buf(), &test_support::blob_keys())
-            .expect("a blob store");
         let sink = std::rc::Rc::new(RefCell::new(None));
-        let host = Host::start(self.database.clone(), blobs, {
+        let host = Host::start(self.database.clone(), self.blob_store(), {
             let sink = std::rc::Rc::clone(&sink);
             move |wiring| {
                 sink.replace(Some(wiring.events.clone()));
-                wiring
+                isolated(wiring)
             }
         })
         .expect("a host");
@@ -158,9 +164,7 @@ impl Fixture {
     }
 
     pub fn host(&self) -> Host {
-        let blobs = BlobStore::open(self.blobs.path().to_path_buf(), &test_support::blob_keys())
-            .expect("a blob store");
-        Host::start(self.database.clone(), blobs, |wiring| wiring).expect("a host")
+        Host::start(self.database.clone(), self.blob_store(), isolated).expect("a host")
     }
 }
 
@@ -177,22 +181,16 @@ impl NoAccount {
         }
     }
 
-    /// Overrides the secrets store as well as the backend: `Wiring::new`'s default reaches the
-    /// platform keyring, which no default-suite test may touch.
     pub fn host_signing_in_to(&self, backend: postio_account::backend::MockBackend) -> Host {
         let blobs = BlobStore::open(self.blobs.path().to_path_buf(), &test_support::blob_keys())
             .expect("a blob store");
         Host::start(self.database.clone(), blobs, move |wiring| {
-            wiring
-                .with_secrets(std::sync::Arc::new(
-                    postio_account::secret::MemorySecretStore::new(),
-                ))
-                .with_mail(postio_session::MailOverride {
-                    backend: std::sync::Arc::new(backend),
-                    smtp: std::sync::Arc::new(postio_smtp::transport::ScriptedConnector::new(
-                        postio_smtp::transport::SmtpScript::new("220 ready"),
-                    )),
-                })
+            isolated(wiring).with_mail(postio_session::MailOverride {
+                backend: std::sync::Arc::new(backend),
+                smtp: std::sync::Arc::new(postio_smtp::transport::ScriptedConnector::new(
+                    postio_smtp::transport::SmtpScript::new("220 ready"),
+                )),
+            })
         })
         .expect("a host")
     }
@@ -371,11 +369,12 @@ impl Fixture {
 
     pub async fn open_wired(
         &self,
-        configure: impl FnOnce(postio_session::Wiring) -> postio_session::Wiring,
+        configure: impl FnOnce(Wiring) -> Wiring,
     ) -> (postio_gtk::window::FocusWindow, postio_client::Client) {
-        let blobs = BlobStore::open(self.blobs.path().to_path_buf(), &test_support::blob_keys())
-            .expect("a blob store");
-        let host = Host::start(self.database.clone(), blobs, configure).expect("a host");
+        let host = Host::start(self.database.clone(), self.blob_store(), |wiring| {
+            configure(isolated(wiring))
+        })
+        .expect("a host");
         self.open_on(host, None).await
     }
 
