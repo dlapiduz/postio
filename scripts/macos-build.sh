@@ -80,7 +80,8 @@ if [ -n "$DESIGN" ] && [ -f "$DESIGN" ]; then
     digest() {
         if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi
     }
-    digest "$DESIGN" crates/postio-ui/src/{tokens,bin/postio-tokens}.rs > "$GENERATED/inputs"
+    digest "$DESIGN" crates/postio-ui/src/{tokens,bin/postio-tokens}.rs \
+        crates/postio-ui/data/reader-tokens.css > "$GENERATED/inputs"
     stamped() { cat "$GENERATED/inputs"; digest "$TOKENS"; }
     if [ ! -f "$TOKENS" ] || [ ! -f "$STAMP" ] || ! stamped | cmp -s - "$STAMP"; then
         cargo run -q -p postio-ui --bin postio-tokens -- \
