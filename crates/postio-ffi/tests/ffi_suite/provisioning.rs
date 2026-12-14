@@ -40,7 +40,22 @@ async fn an_address_at_a_known_provider_is_recognised_and_says_which() {
         "and says so in a sentence: {}",
         hint.verdict
     );
-    assert!(!hint.imap_host.is_empty(), "and it knows where to connect");
+    assert!(!hint.imap.host.is_empty(), "and it knows where to connect");
+}
+
+#[test]
+fn an_account_suggestion_preserves_each_servers_connection_method() {
+    for preset in postio_account::discovery::presets() {
+        let Some(domain) = preset.domains().first() else {
+            continue;
+        };
+        let address = format!("ada@{domain}");
+        let shown = postio_session::onboarding::shown(&preset.settings_for(&address));
+        let hint = provider_hint(address);
+        assert_eq!(hint.imap, (&shown.imap).into());
+        assert_eq!(hint.smtp, (&shown.smtp).into());
+        assert_eq!(hint.login, shown.login);
+    }
 }
 
 #[test]
@@ -51,7 +66,7 @@ fn an_address_nobody_recognises_falls_to_imap_and_says_so() {
 
     assert_eq!(hint.route, RouteFfi::Imap);
     assert!(
-        hint.imap_host.is_empty(),
+        hint.imap.host.is_empty(),
         "no host is guessed from the domain"
     );
     assert!(

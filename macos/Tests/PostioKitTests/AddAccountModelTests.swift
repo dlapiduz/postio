@@ -56,10 +56,26 @@ import Testing
         model.next()
         let hint = providerHint(address: unknown)
 
-        #expect(model.imapHost == hint.imapHost)
-        #expect(model.imapPort == Int(hint.imapPort))
-        #expect(model.smtpPort == Int(hint.smtpPort))
+        #expect(model.imapHost == hint.imap.host)
+        #expect(model.imapPort == Int(hint.imap.port))
+        #expect(model.smtpPort == Int(hint.smtp.port))
         #expect(model.imapPort > 0, "a port field showing 0 asks an unanswerable question")
+    }
+
+    @Test func aCustomLoginAndDeliveryMethodReachTheAccount() throws {
+        let model = AddAccountModel()
+        model.address = unknown
+        model.next()
+        model.imapHost = "imap.ostwald.invalid"
+        model.smtpHost = "smtp.ostwald.invalid"
+        model.smtpPort = 587
+        model.smtpSecurity = .startTls
+        model.login = " username "
+        model.password = "test"
+        let account = try #require(model.credentials)
+        #expect(account.login == "username")
+        #expect(account.smtp.port == 587 && account.smtp.security == .startTls)
+        #expect(account.imap.security == .tls)
     }
 
     @Test func backKeepsCustomPortsUntilTheAddressChanges() {

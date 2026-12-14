@@ -16,14 +16,9 @@ pub struct ProviderHintFfi {
     pub verdict: String,
     pub provider: String,
     pub route: RouteFfi,
-    /// The IMAP host, empty when nothing is known: deriving `imap.<domain>` is the guess that dials
-    /// somebody else's server.
-    pub imap_host: String,
-    /// The IMAP port, defaulted to the implicit-TLS one rather than zero.
-    pub imap_port: u16,
-    /// The SMTP host, empty when nothing is known — see `imap_host`.
-    pub smtp_host: String,
-    pub smtp_port: u16,
+    pub imap: ServerFfi,
+    pub smtp: ServerFfi,
+    pub login: String,
     /// Whether this provider wants an app password rather than the account's
     /// own — the difference between "wrong password" and "not that password".
     pub requires_app_password: bool,
@@ -45,10 +40,17 @@ pub fn provider_hint(address: String) -> ProviderHintFfi {
             },
             provider: domain,
             route: RouteFfi::Imap,
-            imap_host: String::new(),
-            imap_port: 993,
-            smtp_host: String::new(),
-            smtp_port: 465,
+            imap: ServerFfi {
+                host: String::new(),
+                port: 993,
+                security: SecurityFfi::Tls,
+            },
+            smtp: ServerFfi {
+                host: String::new(),
+                port: 465,
+                security: SecurityFfi::Tls,
+            },
+            login: address,
             requires_app_password: false,
         };
     };
@@ -78,14 +80,14 @@ pub fn provider_hint(address: String) -> ProviderHintFfi {
         format!("{domain} is {name}.")
     };
 
+    let settings = postio_session::onboarding::shown(&preset.settings_for(&address));
     ProviderHintFfi {
         verdict,
         provider: name,
         route,
-        imap_host: preset.imap_host().to_owned(),
-        imap_port: preset.imap_port(),
-        smtp_host: preset.smtp_host().to_owned(),
-        smtp_port: preset.smtp_port(),
+        imap: (&settings.imap).into(),
+        smtp: (&settings.smtp).into(),
+        login: settings.login,
         requires_app_password: preset.requires_app_password(),
     }
 }
@@ -139,8 +141,7 @@ ffi_enum! {
 
 ffi_record! {
     pub struct ServerFfi from &postio_ui::onboarding::Server {
-        /// Hostname, **empty when nothing is known** -- see
-        /// [`ProviderHintFfi::imap_host`].
+        /// Empty when the address has no known provider.
         pub host: String => clone,
         pub port: u16,
         pub security: SecurityFfi => into,

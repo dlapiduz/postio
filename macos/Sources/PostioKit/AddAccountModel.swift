@@ -32,15 +32,19 @@ public final class AddAccountModel: Identifiable {
             problem = nil
             hint = address.contains("@") ? providerHint(address: address) : nil
             route = hint?.route ?? .imap
-            imapHost = hint?.imapHost ?? ""
-            smtpHost = hint?.smtpHost ?? ""
-            imapPort = Int(hint?.imapPort ?? 993)
-            smtpPort = Int(hint?.smtpPort ?? 465)
+            imapHost = hint?.imap.host ?? ""
+            smtpHost = hint?.smtp.host ?? ""
+            imapPort = Int(hint?.imap.port ?? 993)
+            smtpPort = Int(hint?.smtp.port ?? 465)
+            imapSecurity = hint?.imap.security ?? .tls
+            smtpSecurity = hint?.smtp.security ?? .tls
+            login = hint?.login ?? address
         }
     }
     public private(set) var hint: ProviderHintFfi?
     public var route: RouteFfi = .imap
 
+    public var login = ""
     public var password = ""
     public var clientId = ""
     public var clientSecret = ""
@@ -48,8 +52,10 @@ public final class AddAccountModel: Identifiable {
     public private(set) var signInMessage = ""
     public var imapHost = ""
     public var imapPort = 993
+    public var imapSecurity: SecurityFfi = .tls
     public var smtpHost = ""
     public var smtpPort = 465
+    public var smtpSecurity: SecurityFfi = .tls
 
     public var storePath: String
     public var format: Format = .maildir
@@ -76,11 +82,11 @@ public final class AddAccountModel: Identifiable {
     }
 
     private var imap: ServerFfi? {
-        ServerFfi(host: imapHost, checkedPort: imapPort, security: .tls)
+        ServerFfi(host: imapHost, checkedPort: imapPort, security: imapSecurity)
     }
 
     private var smtp: ServerFfi? {
-        ServerFfi(host: smtpHost, checkedPort: smtpPort, security: .tls)
+        ServerFfi(host: smtpHost, checkedPort: smtpPort, security: smtpSecurity)
     }
 
     /// Shallow on purpose: the server is the authority on whether an address exists.
@@ -89,7 +95,7 @@ public final class AddAccountModel: Identifiable {
         case .address: looksLikeAnAddress(address: address)
         case .credentials:
             switch route {
-            case .imap: !password.isEmpty && imap != nil && smtp != nil
+            case .imap: credentials != nil
             case .outlook, .gmail: !clientId.trimmingCharacters(in: .whitespaces).isEmpty
             case .localStore: true
             }
@@ -137,20 +143,25 @@ public final class AddAccountModel: Identifiable {
 
     public private(set) var finishing = false
 
+    var credentials: NewAccountFfi? {
+        let login = login.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let imap, let smtp, !login.isEmpty, !password.isEmpty else { return nil }
+        return NewAccountFfi(
+            address: address.trimmingCharacters(in: .whitespacesAndNewlines),
+            name: "",
+            password: password,
+            login: login,
+            imap: imap,
+            smtp: smtp
+        )
+    }
+
     /// The password route signs in first and writes only if that works: a wrong password otherwise
     /// became an account that failed every sync.
     public func finish(through session: PostioSession?) async -> Bool {
         switch route {
         case .imap:
-            guard let session, !finishing, let imap, let smtp else { return false }
-            let account = NewAccountFfi(
-                address: address,
-                name: "",
-                password: password,
-                login: address,
-                imap: imap,
-                smtp: smtp
-            )
+            guard let session, !finishing, let account = credentials else { return false }
             finishing = true
             let complaint = await Task.detached { session.connectAccount(account) }.value
             finishing = false

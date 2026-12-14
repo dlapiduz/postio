@@ -143,33 +143,22 @@ public struct AddAccountSheet: View {
         switch model.route {
         case .imap:
             VStack(alignment: .leading, spacing: PostioTokens.space4) {
-                labelled("Password") {
-                    SecureField("", text: $model.password)
-                        .textFieldStyle(.roundedBorder)
-                        .accessibilityLabel("Password")
-                }
                 HStack(spacing: PostioTokens.space3) {
-                    labelled("Incoming (IMAP)") {
-                        TextField("imap.example.com", text: $model.imapHost)
+                    labelled("Login") {
+                        TextField("Username", text: $model.login)
                             .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel("Login")
                     }
-                    labelled("Port") {
-                        TextField("", value: $model.imapPort, format: .number.grouping(.never))
+                    labelled("Password") {
+                        SecureField("", text: $model.password)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 70)
-                    }
-                }
-                HStack(spacing: PostioTokens.space3) {
-                    labelled("Outgoing (SMTP)") {
-                        TextField("smtp.example.com", text: $model.smtpHost)
-                            .textFieldStyle(.roundedBorder)
-                    }
-                    labelled("Port") {
-                        TextField("", value: $model.smtpPort, format: .number.grouping(.never))
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 70)
+                            .accessibilityLabel("Password")
                     }
                 }
+                server("Incoming (IMAP)", "imap.example.com", host: $model.imapHost,
+                       port: $model.imapPort, security: $model.imapSecurity)
+                server("Outgoing (SMTP)", "smtp.example.com", host: $model.smtpHost,
+                       port: $model.smtpPort, security: $model.smtpSecurity)
                 Text("The password goes to your login Keychain, never to config.toml.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -234,6 +223,33 @@ public struct AddAccountSheet: View {
         case .localStore:
             Text("Choose the store on the next step.")
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private func server(
+        _ title: String, _ example: String, host: Binding<String>,
+        port: Binding<Int>, security: Binding<SecurityFfi>
+    ) -> some View {
+        HStack(spacing: PostioTokens.space3) {
+            labelled(title) {
+                TextField(example, text: host)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel(title)
+            }
+            labelled("Port") {
+                TextField("", value: port, format: .number.grouping(.never))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 70)
+                    .accessibilityLabel("\(title) port")
+            }
+            labelled("Security") {
+                Picker("\(title) security", selection: security) {
+                    Text("TLS").tag(SecurityFfi.tls)
+                    Text("STARTTLS").tag(SecurityFfi.startTls)
+                }
+                .labelsHidden()
+                .frame(width: 124)
+            }
         }
     }
 
