@@ -80,15 +80,19 @@ mod tests {
 
     #[test]
     fn mod_z_undoes_in_a_digest_and_in_filtered() {
-        // Archiving a whole digest and restoring from Filtered are each one undoable action, so the
-        // undo key has to reach them there too.
-        let (mut resolver, _) = resolver(Keymap::defaults());
-        for context in [KeyContext::Digest, KeyContext::Filtered] {
-            assert_eq!(
-                press(&mut resolver, "ctrl+z", context),
-                Outcome::Command("undo".into()),
-                "mod+z (ctrl+z here) undoes in {context:?}"
-            );
+        use postio_config::paths::Platform;
+        for (platform, key) in [
+            (Platform::Freedesktop, "ctrl+z"),
+            (Platform::Apple, "cmd+z"),
+        ] {
+            let (mut resolver, _) = resolver(&Keymap::resolve_on(&Default::default(), platform));
+            for context in [KeyContext::Digest, KeyContext::Filtered] {
+                assert_eq!(
+                    press(&mut resolver, key, context),
+                    Outcome::Command("undo".into()),
+                    "{key} undoes in {context:?}"
+                );
+            }
         }
     }
 }
