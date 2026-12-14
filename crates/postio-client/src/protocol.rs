@@ -889,7 +889,7 @@ pub enum Resp {
     Draft(Option<Box<Draft>>),
     SendFailure(Option<String>),
     Signature(Option<postio_model::SignatureId>),
-    Attached(Option<postio_model::Attachment>),
+    Attached(postio_model::Attachment),
     RemoteImage(Result<postio_model::Attachment, postio_ui::compose::RemoteRefusal>),
     Bytes(Option<Vec<u8>>),
     Found(Option<Found>),

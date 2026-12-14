@@ -33,6 +33,19 @@ mod tests {
     }
 }
 
+pub const LARGEST_ATTACHMENT: u64 = 100 * 1024 * 1024;
+
+pub fn check_attachment_size(size: u64) -> Result<(), String> {
+    if size > LARGEST_ATTACHMENT {
+        return Err(format!(
+            "That file is {} and Postio will not attach anything over {}.",
+            crate::format::human_size(size),
+            crate::format::human_size(LARGEST_ATTACHMENT),
+        ));
+    }
+    Ok(())
+}
+
 pub const REWRITE_NEEDS_A_MODEL: &str =
     "A rewrite needs a model: turn rewrite on under [focus.model] in config.toml";
 

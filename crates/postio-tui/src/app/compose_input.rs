@@ -93,7 +93,13 @@ impl App {
                 let typed = prompt.value().trim().to_owned();
                 self.path_prompt = None;
                 if !typed.is_empty() {
-                    return vec![Effect::Attach(crate::paths::expand(&typed)), Effect::Redraw];
+                    return vec![
+                        Effect::Attach {
+                            generation: self.compositions,
+                            path: crate::paths::expand(&typed),
+                        },
+                        Effect::Redraw,
+                    ];
                 }
             }
             KeyCode::Tab => {
@@ -119,7 +125,10 @@ impl App {
         let mut effects = Vec::new();
         for item in postio_ui::paste::classify(pasted) {
             match item {
-                postio_ui::paste::PasteItem::File(path) => effects.push(Effect::Attach(path)),
+                postio_ui::paste::PasteItem::File(path) => effects.push(Effect::Attach {
+                    generation: self.compositions,
+                    path,
+                }),
                 postio_ui::paste::PasteItem::Unreadable { path, reason } => {
                     let name = crate::paths::name_of(&path);
                     effects.extend(self.say(&format!("Could not attach {name}: {reason}")));
@@ -214,7 +223,9 @@ impl App {
             },
             // A terminal's own paste carries text only, so this is the one place the clipboard is
             // read.
-            "insert_image" => vec![Effect::ReadClipboardImage],
+            "insert_image" => vec![Effect::ReadClipboardImage {
+                generation: self.compositions,
+            }],
             "attach_file" => {
                 self.path_prompt = Some(tui_input::Input::default());
                 vec![Effect::Redraw]

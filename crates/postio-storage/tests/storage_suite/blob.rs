@@ -205,6 +205,20 @@ impl Read for FailsHalfway {
 }
 
 #[test]
+fn an_attachment_whose_size_changed_never_publishes_a_blob() {
+    let (_directory, store) = store();
+    for expected in [3, 5] {
+        let result = store.put_reader_with_len(&b"mail"[..], Some(expected));
+        assert!(
+            result.is_err(),
+            "the file no longer contains {expected} bytes"
+        );
+    }
+    assert!(blob_files(&store).is_empty());
+    assert_eq!(store.purge_temporary().unwrap(), 0);
+}
+
+#[test]
 fn a_write_that_fails_partway_leaves_nothing_behind() {
     let (_directory, store) = store();
 

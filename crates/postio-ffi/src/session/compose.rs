@@ -380,21 +380,17 @@ impl Session {
         path: String,
         mime_type: String,
     ) -> Result<crate::DraftFfi, crate::ComposeError> {
-        let (Some(client), Some((_, blobs))) = (self.client(), self.store_and_blobs()) else {
+        let Some(client) = self.client() else {
             return Err(crate::ComposeError::Refused {
                 message: "There is no store to attach a file to.".to_owned(),
             });
         };
-        // `Client::attach_as` drops the refusal sentence, so keep `attach_file` directly off the
-        // async runtime.
-        let attachment = tokio::task::spawn_blocking(move || {
-            postio_session::attaching::attach_file(&blobs, std::path::Path::new(&path), &mime_type)
-        })
-        .await
-        .map_err(|error| crate::ComposeError::Refused {
-            message: error.to_string(),
-        })?
-        .map_err(|message| crate::ComposeError::Refused { message })?;
+        let attachment = client
+            .attach_as(path.into(), Some(mime_type))
+            .await
+            .map_err(|error| crate::ComposeError::Refused {
+                message: error.to_string(),
+            })?;
 
         let mut draft = self
             .rehydrate_via_client(&client, &edited)
@@ -414,21 +410,17 @@ impl Session {
         bytes: Vec<u8>,
         mime_type: String,
     ) -> Result<crate::InlineImageFfi, crate::ComposeError> {
-        let (Some(client), Some((_, blobs))) = (self.client(), self.store_and_blobs()) else {
+        let Some(client) = self.client() else {
             return Err(crate::ComposeError::Refused {
                 message: "There is no store to put a picture in.".to_owned(),
             });
         };
-        // `Client::inline_image` drops the refusal sentence, so keep `inline_image` directly off
-        // the async runtime.
-        let attachment = tokio::task::spawn_blocking(move || {
-            postio_session::attaching::inline_image(&blobs, &bytes, &mime_type)
-        })
-        .await
-        .map_err(|error| crate::ComposeError::Refused {
-            message: error.to_string(),
-        })?
-        .map_err(|message| crate::ComposeError::Refused { message })?;
+        let attachment = client
+            .inline_image(bytes, mime_type)
+            .await
+            .map_err(|error| crate::ComposeError::Refused {
+                message: error.to_string(),
+            })?;
         let alt = attachment
             .filename
             .clone()

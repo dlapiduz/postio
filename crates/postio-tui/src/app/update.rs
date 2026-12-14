@@ -124,14 +124,6 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             (Ok(_), _) => app.say("The draft closed while it was in the editor"),
             (Err(reason), _) => app.say(&format!("The editor did not save: {reason}")),
         },
-        Input::ClipboardImage(read) => match read {
-            Ok(Some(bytes)) => vec![Effect::InlineImage {
-                bytes,
-                mime_type: "image/png".to_owned(),
-            }],
-            Ok(None) => app.say("There is no image on the clipboard"),
-            Err(reason) => app.say(&reason),
-        },
         Input::RemoteImage {
             generation,
             href,
@@ -142,21 +134,6 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
                 app.edited()
             }
             _ => Vec::new(),
-        },
-        Input::InlineStored(stored) => match (stored, app.composer.as_mut()) {
-            (Some(image), Some(composer)) => {
-                let label = image
-                    .content_id
-                    .as_deref()
-                    .map(|id| format!("![image](cid:{id})"));
-                composer.attach(image);
-                if let Some(label) = label {
-                    composer.insert(&label);
-                }
-                app.edited()
-            }
-            (Some(_), None) => app.say("The draft closed before the image was stored"),
-            (None, _) => app.say("The image could not be stored"),
         },
         Input::Discovered(found) => {
             if let Some(first_run) = app.first_run.as_mut() {
@@ -212,17 +189,27 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             effects
         }
         Input::Paste(pasted) => app.paste(&pasted),
-        Input::Attached { path, attached } => match (attached, app.composer.as_mut()) {
-            (Some(attachment), Some(composer)) => {
-                composer.attach(attachment);
-                app.edited()
+        Input::Attached {
+            generation,
+            attached,
+        } => {
+            let Some(composer) = app
+                .composer
+                .as_mut()
+                .filter(|draft| draft.generation() == generation)
+            else {
+                return app.say("The draft closed before the file was attached");
+            };
+            let attachment = match attached {
+                Ok(attachment) => attachment,
+                Err(reason) => return app.say(&reason),
+            };
+            if let Some(id) = &attachment.content_id {
+                composer.insert(&format!("![image](cid:{id})"));
             }
-            (Some(_), None) => app.say("The draft closed before the file was attached"),
-            (None, _) => app.say(&format!(
-                "Could not attach {}: it could not be read",
-                crate::paths::name_of(&path)
-            )),
-        },
+            composer.attach(attachment);
+            app.edited()
+        }
         Input::Notified(notification) => {
             let safe = |text: &str| postio_ui::terminal::SafeText::new(text).to_string();
             let (title, body) = (safe(&notification.title), safe(&notification.body));

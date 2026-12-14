@@ -72,14 +72,11 @@ impl Inner {
             ),
             Req::Attach { path, mime_type } => {
                 let blobs = self.wiring.blobs.clone();
-                let stored = tokio::task::spawn_blocking(move || {
+                store_attachment(move || {
                     let mime_type = mime_type.unwrap_or_else(|| compose::guess_mime_type(&path));
-                    compose::attach_file(&blobs, &path, mime_type)
+                    postio_session::attaching::attach_file(&blobs, &path, &mime_type)
                 })
                 .await
-                .ok()
-                .flatten();
-                Resp::Attached(stored)
             }
             // POSTIO-CONSENT: the handler of `attach_remote_image`, the one
             // place a composer's request reaches the network, and only on
@@ -109,13 +106,10 @@ impl Inner {
             }
             Req::InlineImage { bytes, mime_type } => {
                 let blobs = self.wiring.blobs.clone();
-                let stored = tokio::task::spawn_blocking(move || {
-                    compose::inline_attachment(&blobs, bytes, &mime_type)
+                store_attachment(move || {
+                    postio_session::attaching::inline_image(&blobs, &bytes, &mime_type)
                 })
                 .await
-                .ok()
-                .flatten();
-                Resp::Attached(stored)
             }
             Req::DraftCounts(account) => store
                 .draft_counts(account)
@@ -160,5 +154,17 @@ impl Inner {
             }
             _ => unreachable!("routed by answer::mod"),
         }
+    }
+}
+
+async fn store_attachment(
+    write: impl FnOnce() -> Result<postio_model::Attachment, String> + Send + 'static,
+) -> Resp {
+    match tokio::task::spawn_blocking(write)
+        .await
+        .unwrap_or_else(|_| Err("The attachment could not be stored.".to_owned()))
+    {
+        Ok(attachment) => Resp::Attached(attachment),
+        Err(reason) => Resp::Failed(postio_model::listing::StoreError::new(reason)),
     }
 }
