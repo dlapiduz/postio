@@ -973,6 +973,27 @@ impl FocusDriver {
         list.resident_at(position).map(|held| held.ffi.clone())
     }
 
+    pub(crate) fn resident_positions(&self) -> Vec<u32> {
+        let splice = self.splice();
+        let list = self.list.lock().expect("list lock");
+        let mut positions: Vec<_> = list
+            .resident_positions()
+            .map(|row| thread_list::display(splice, Slot::Row(row)))
+            .collect();
+        if let Some(open) = splice {
+            positions.extend((0..open.children).map(|index| {
+                thread_list::display(
+                    splice,
+                    Slot::Child {
+                        row: open.anchor,
+                        index,
+                    },
+                )
+            }));
+        }
+        positions
+    }
+
     /// The row at `position` if its page is resident, else `None`: never asks for the page.
     pub(crate) fn row_resident(&self, position: u32) -> Option<FocusRowFfi> {
         match thread_list::slot(self.splice(), position) {
