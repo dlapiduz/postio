@@ -885,8 +885,10 @@ private struct Requests: ViewModifier {
                 titleVisibility: .visible
             ) {
                 Button("Discard", role: .destructive) {
-                    model.discard(through: session)
-                    close()
+                    Task {
+                        await model.discard(through: session.discardDraft)
+                        if model.sent { close() }
+                    }
                 }
                 Button("Keep writing", role: .cancel) {}
             } message: {

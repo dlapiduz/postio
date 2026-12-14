@@ -34,7 +34,6 @@ public final class ComposerWindow {
     public private(set) var model: ComposeModel?
 
     @ObservationIgnored private let engine: ComposerEngine
-    @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var made: Int64 = 0
 
     public init(engine: ComposerEngine) {
@@ -139,7 +138,7 @@ public final class ComposerWindow {
         through write: @escaping @MainActor (DraftFfi) async -> DraftFfi?
     ) -> Task<Void, Never> {
         // Capture the closing composer now, but wait for the previous write to assign its row id.
-        let previous = saving
+        let previous = model?.pendingSave
         let task = Task { [model, engine] in
             await previous?.value
             if let model, !model.sent, model.isDirty {
@@ -154,7 +153,7 @@ public final class ComposerWindow {
             if kept { model?.savedAt = Date() }
             engine.focusDraftSaved(composition, kept: kept, error: nil)
         }
-        saving = task
+        model?.pendingSave = task
         return task
     }
 

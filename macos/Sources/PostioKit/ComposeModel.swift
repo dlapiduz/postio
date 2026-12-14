@@ -49,6 +49,7 @@ public final class ComposeModel: Identifiable {
     public private(set) var sent = false
 
     public internal(set) var savedAt: Date?
+    @ObservationIgnored var pendingSave: Task<Void, Never>?
 
     func markSent() { sent = true }
 
@@ -676,11 +677,13 @@ public final class ComposeModel: Identifiable {
         showsCopyFields.toggle()
     }
 
-    /// `sent`, not a state of its own: the window must not autosave on its way out, which
-    /// `onDisappear` would otherwise do, putting the discarded draft back.
-    public func discard(through session: PostioSession) {
-        if id != 0 || draft.id != 0 {
-            session.discardDraft(draft.id)
+    public func discard(through discard: (Int64) -> String?) async {
+        // The first autosave can still be assigning the row id. The window id is unrelated.
+        await pendingSave?.value
+        guard !sent else { return }
+        if draft.id != 0, let problem = discard(draft.id) {
+            status = problem
+            return
         }
         sent = true
         status = nil

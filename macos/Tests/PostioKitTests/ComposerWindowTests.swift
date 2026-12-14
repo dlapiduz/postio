@@ -169,6 +169,42 @@ import Testing
         #expect(engine.saved.first?.1 == true)
     }
 
+    @Test func discardingWaitsForTheFirstRowAndARefusalKeepsItEditable() async throws {
+        let window = ComposerWindow(engine: Engine())
+        window.show(Self.draft())
+        let model = try #require(window.model)
+        model.body = "Keep if the store refuses"
+        window.save(1) { snapshot in
+            var saved = snapshot
+            saved.id = 42
+            return saved
+        }
+        var ids: [Int64] = []
+        await model.discard { id in
+            ids.append(id)
+            return "The store is busy."
+        }
+        #expect(ids == [42])
+        #expect(!model.sent)
+        #expect(model.status == "The store is busy.")
+        #expect(model.body == "Keep if the store refuses")
+        await model.discard { id in
+            ids.append(id)
+            return nil
+        }
+        #expect(ids == [42, 42])
+        #expect(model.sent && model.status == nil)
+    }
+
+    @Test func discardingAnUnwrittenDraftDoesNotDeleteARow() async {
+        let model = ComposeModel(id: 7, draft: Self.draft())
+        await model.discard { _ in
+            Issue.record("An unsaved editor has no store row")
+            return nil
+        }
+        #expect(model.sent)
+    }
+
     @Test func aSentDraftIsNotSavedAgain() async {
         let engine = Engine()
         let window = ComposerWindow(engine: engine)

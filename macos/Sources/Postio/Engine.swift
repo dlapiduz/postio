@@ -300,7 +300,10 @@ final class Engine {
 
     private func showComposerWindow() {
         guard let composer, let model = composer.model, let session, let main = mainWindow else { return }
-        let close: () -> Void = { [weak self] in self?.secondary.close(.composer) }
+        let close: () -> Void = { [weak self, weak model] in
+            guard let self, let model, self.composer?.model === model else { return }
+            self.secondary.close(.composer)
+        }
         let content = ComposeView(
             // A demo never reads the address book: its mail is invented, and
             // a photograph is no time for the system's prompt.
