@@ -187,6 +187,14 @@ func measured(_ view: some View, width: CGFloat, height: CGFloat? = nil) -> CGSi
         #expect(states.footer?.note?.hasSuffix(" act on the thread") == true)
     }
 
+    @Test func anEmptyScopeGivesItsSpaceBackToTheWindow() {
+        let blank = FooterViewFfi(title: "", keys: [], note: nil)
+        let empty = measured(ScopeFooter(words: ScopeFooterWords(blank)), width: 800)
+        let active = measured(ScopeFooter(words: ScopeFooterWords(Self.child)), width: 800)
+        #expect(empty.height == 0)
+        #expect(active.height == ScopeFooter.height)
+    }
+
     @Test func aRowThatStandsForOneMessageHasNoNote() {
         let states = FocusStates()
         _ = states.apply(.focusFooter(view: FooterViewFfi(title: "Atlas staffing plan for Q4", keys: [], note: nil)))

@@ -26,6 +26,10 @@ public struct ScopeFooter: View {
     public static var height: CGFloat { 34 }
 
     public var body: some View {
+        if !words.title.isEmpty { content }
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 14) {
