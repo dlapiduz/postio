@@ -5039,58 +5039,37 @@ mod tests {
         }
     }
 
-    fn keys_of(keymap: &Keymap) -> Vec<Option<String>> {
-        action_hints(keymap)
-            .into_iter()
-            .map(|(_, key)| key)
-            .collect()
-    }
-
     #[test]
-    fn the_action_row_takes_its_keys_from_the_registry() {
-        assert_eq!(
-            keys_of(Keymap::defaults()),
-            vec![
-                Some("ctrl+Return".to_string()),
-                Some("ctrl+shift+Return".to_string()),
-                Some("ctrl+s".to_string()),
-            ],
-            "canvas order: Send, Schedule, Save draft"
-        );
-    }
+    fn the_action_row_follows_each_keymap_including_lost_bindings() {
+        use postio_config::paths::Platform;
 
-    #[test]
-    fn a_rebind_in_keys_reaches_the_action_row() {
-        let mut overrides = postio_config::KeyBindings::default();
-        overrides.set("send", "mod+Return");
-        overrides.set("save_draft", "mod+w");
-
-        let keys = keys_of(&Keymap::resolve(&overrides));
-        assert_eq!(keys[2], Some("ctrl+w".to_string()), "Save draft rebound");
-        assert_eq!(
-            keys[1],
-            Some("ctrl+shift+Return".to_string()),
-            "Schedule kept its default; only the two named were rebound"
-        );
-    }
-
-    #[test]
-    fn a_command_with_no_key_left_shows_no_hint_rather_than_a_blank_one() {
-        // It has to be `save_draft` that loses the key: most verbs carry an alternate and cannot be
-        // emptied, but `save_draft` has one key.
-        // An explicit `[keys]` entry outranks a default.
-        let mut overrides = postio_config::KeyBindings::default();
-        overrides.set("send", "mod+s");
-
-        let keys = keys_of(&Keymap::resolve(&overrides));
-        assert_eq!(
-            keys[0],
-            Some("ctrl+s".to_string()),
-            "the override wins the key"
-        );
-        assert_eq!(
-            keys[2], None,
-            "and Save draft shows no hint at all: {keys:?}"
-        );
+        for (platform, modifier) in [(Platform::Freedesktop, "ctrl"), (Platform::Apple, "cmd")] {
+            // The canvas shows Send, Schedule and Save draft in that order.
+            for (binding, send, save) in [
+                (None, "Return", Some("s")),
+                (Some(("save_draft", "mod+w")), "Return", Some("w")),
+                (Some(("send", "mod+s")), "s", None),
+            ] {
+                let mut overrides = postio_config::KeyBindings::default();
+                if let Some((command, key)) = binding {
+                    overrides.set(command, key);
+                }
+                let keymap = Keymap::resolve_on(&overrides, platform);
+                let keys: Vec<_> = action_hints(&keymap)
+                    .into_iter()
+                    .map(|(_, key)| key)
+                    .collect();
+                let chord = |key| format!("{modifier}+{key}");
+                assert_eq!(
+                    keys,
+                    [
+                        Some(chord(send)),
+                        Some(chord("shift+Return")),
+                        save.map(chord)
+                    ],
+                    "{modifier}: {binding:?}",
+                );
+            }
+        }
     }
 }
