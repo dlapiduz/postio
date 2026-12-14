@@ -49,14 +49,14 @@ public final class ComposeModel: Identifiable {
     public private(set) var sent = false
 
     public internal(set) var savedAt: Date?
-    @ObservationIgnored var pendingSave: Task<Void, Never>?
-
-    func markSent() { sent = true }
+    @ObservationIgnored private var pendingWrite: Task<Void, Never>?
+    public private(set) var isFinishing = false
 
     public var heading: String { composerTitle(kind: draft.kind) }
 
     public var savedWords: String? {
-        savedAt.map { draftSavedWords(at: Int64($0.timeIntervalSince1970 * 1000)) }
+        guard !isDirty else { return nil }
+        return savedAt.map { draftSavedWords(at: Int64($0.timeIntervalSince1970 * 1000)) }
     }
 
     public var summary: String { draftSummary(draft: edited) }
@@ -677,24 +677,45 @@ public final class ComposeModel: Identifiable {
         showsCopyFields.toggle()
     }
 
-    public func discard(through discard: (Int64) -> String?) async {
-        // The first autosave can still be assigning the row id. The window id is unrelated.
-        await pendingSave?.value
-        guard !sent else { return }
-        if draft.id != 0, let problem = discard(draft.id) {
-            status = problem
-            return
+    // The first write assigns the row. Take each snapshot only after its predecessor returns.
+    @discardableResult
+    func enqueueWrite(_ action: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = pendingWrite
+        let task = Task {
+            await previous?.value
+            await action()
         }
-        sent = true
-        status = nil
+        pendingWrite = task
+        return task
+    }
+
+    @discardableResult
+    private func finish(_ action: @escaping @MainActor (DraftFfi) async -> String?) -> Task<Void, Never>? {
+        guard !isFinishing, !sent else { return nil }
+        isFinishing = true
+        return enqueueWrite { [self] in
+            defer { isFinishing = false }
+            status = await action(edited)
+            sent = status == nil
+        }
+    }
+
+    public func discard(through discard: @escaping @MainActor (Int64) async -> String?) async {
+        await finish { draft in
+            guard draft.id != 0 else { return nil }
+            return await discard(draft.id)
+        }?.value
     }
 
     public var isDirty: Bool { edited != draft }
 
-    /// `save` is idempotent on the id: a composer that forgot it would insert a new row on every
-    /// autosave.
     public func save(through session: PostioSession) {
-        _ = recordSave(session.saveDraft(edited))
+        enqueueWrite { [self] in
+            guard !sent else { return }
+            let snapshot = edited
+            let saved = await Task.detached(priority: .userInitiated) { session.saveDraft(snapshot) }.value
+            _ = recordSave(saved)
+        }
     }
 
     public static let notSaved = "This draft could not be saved."
@@ -704,20 +725,8 @@ public final class ComposeModel: Identifiable {
             status = Self.notSaved
             return false
         }
-        draft.id = saved.id
-        draft.attachments = saved.attachments
-        draft.path = saved.path
-        draft.to = saved.to
-        draft.cc = saved.cc
-        draft.bcc = saved.bcc
-        draft.subject = saved.subject
-        draft.body = saved.body
-        draft.bodyHtml = saved.bodyHtml
-        draft.rich = saved.rich
-        draft.remindAt = saved.remindAt
-        draft.labels = saved.labels
-        draft.account = saved.account
-        draft.from = saved.from
+        draft = saved
+        savedAt = Date()
         status = nil
         return true
     }
@@ -738,16 +747,15 @@ public final class ComposeModel: Identifiable {
         status = refused.isEmpty ? nil : refused.joined(separator: "\n")
     }
 
-    /// Every refusal `send` makes is made here too, by the boundary: being refused at 8am tomorrow,
-    /// when nobody is watching, is worse than now.
-    public func send(at when: Int64, through session: PostioSession?) {
+    /// `when` is epoch milliseconds. A refusal keeps the window open for correction.
+    public func send(at when: Int64? = nil, through session: PostioSession?) {
         guard let session else { return }
-        if let complaint = session.sendDraftLater(edited, at: when) {
-            status = complaint
-            return
+        finish { draft in
+            await Task.detached(priority: .userInitiated) {
+                if let when { return session.sendDraftLater(draft, at: when) }
+                return session.sendDraft(draft)
+            }.value
         }
-        status = nil
-        sent = true
     }
 
     public func detach(_ attachment: AttachmentFfi, through session: PostioSession?) {
@@ -818,17 +826,5 @@ public final class ComposeModel: Identifiable {
             // and a failed read that dropped the hand-off would strand it.
             status = error.localizedDescription
         }
-    }
-
-    /// A local write that `postio-sync` drains when there is a network. A refusal is the one case
-    /// the window must stay open, because the words are in it.
-    public func send(through session: PostioSession) -> Bool {
-        if let complaint = session.sendDraft(edited) {
-            status = complaint
-            return false
-        }
-        sent = true
-        status = nil
-        return true
     }
 }

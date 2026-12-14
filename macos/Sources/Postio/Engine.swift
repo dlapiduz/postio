@@ -319,13 +319,10 @@ final class Engine {
             model: model,
             sendCap: KeyCapSpelling.cap(session.binding(for: "send")),
             send: { [weak session, weak model] in
-                guard let session, let model, model.send(through: session) else { return }
-                close()
+                model?.send(through: session)
             },
             sendAt: { [weak session, weak model] when in
-                guard let session, let model else { return }
-                model.send(at: when, through: session)
-                if model.sent { close() }
+                model?.send(at: when, through: session)
             })
         composeChrome = chrome
         let width = min(Self.composerWidth, max(SecondaryWindowController.minimumHeight, main.frame.width - 80))
@@ -2119,7 +2116,6 @@ final class Engine {
                    id, on: composer, through: session,
                    pasteboardText: { NSPasteboard.general.string(forType: .string) })
             {
-                if composer.sent { secondary.close(.composer) }
                 return true
             }
             // Set by the person: the read clock stops, so a message kept unread stays unread while

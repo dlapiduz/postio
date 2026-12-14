@@ -137,24 +137,19 @@ public final class ComposerWindow {
         _ composition: UInt64,
         through write: @escaping @MainActor (DraftFfi) async -> DraftFfi?
     ) -> Task<Void, Never> {
-        // Capture the closing composer now, but wait for the previous write to assign its row id.
-        let previous = model?.pendingSave
-        let task = Task { [model, engine] in
-            await previous?.value
-            if let model, !model.sent, model.isDirty {
+        guard let model else {
+            return Task { [engine] in engine.focusDraftSaved(composition, kept: false, error: nil) }
+        }
+        return model.enqueueWrite { [engine] in
+            if !model.sent, model.isDirty {
                 let saved = await write(model.edited)
-                // Reverting while the store writes still changes the baseline for the next save.
-                if !model.sent, !model.recordSave(saved) {
+                if !model.recordSave(saved) {
                     engine.focusDraftSaved(composition, kept: false, error: ComposeModel.notSaved)
                     return
                 }
             }
-            let kept = model.map { !$0.sent && $0.draft.id != 0 } ?? false
-            if kept { model?.savedAt = Date() }
-            engine.focusDraftSaved(composition, kept: kept, error: nil)
+            engine.focusDraftSaved(composition, kept: !model.sent && model.draft.id != 0, error: nil)
         }
-        model?.pendingSave = task
-        return task
     }
 
     public func closedByToolkit() -> Bool {

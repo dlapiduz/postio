@@ -114,6 +114,7 @@ import Testing
         }.value
         #expect(model.draft.id == 42)
         #expect(model.subject == original.subject)
+        #expect(model.savedWords == nil)
         #expect(model.isDirty)
         var writes: [DraftFfi] = []
         await window.save(1) { edited in
@@ -123,6 +124,57 @@ import Testing
         #expect(writes.map(\.id) == [42])
         #expect(writes.first?.subject == original.subject)
         #expect(!model.isDirty)
+    }
+
+    @Test func aManualSaveDuringTheFirstWriteKeepsOneRow() async throws {
+        let session = try PostioSession.openDemo("small")
+        defer { session.shutdown() }
+        let window = ComposerWindow(engine: Engine())
+        window.show(try #require(session.newDraft()))
+        let model = try #require(window.model)
+        model.body = "Earlier"
+        var first: Int64?
+        await window.save(1) { snapshot in
+            let saved = session.saveDraft(snapshot)
+            first = saved?.id
+            model.body = "Later"
+            model.save(through: session)
+            return saved
+        }.value
+        await window.save(1) { _ in
+            Issue.record("The manual save should already have stored the last edit")
+            return nil
+        }.value
+        let id = try #require(first)
+        #expect(model.draft.id == id)
+        #expect(session.draft(id)?.body == "Later")
+        #expect(model.savedWords != nil)
+    }
+
+    @Test func sendingWhileTheFirstSaveReturnsUsesItsRow() async throws {
+        let session = try PostioSession.openDemo("small")
+        defer { session.shutdown() }
+        let engine = Engine()
+        let window = ComposerWindow(engine: engine)
+        window.show(try #require(session.newDraft()))
+        let model = try #require(window.model)
+        model.to = "ada@example.com"
+        model.body = "Once"
+        var first: Int64?
+        await window.save(1) { snapshot in
+            let saved = session.saveDraft(snapshot)
+            first = saved?.id
+            model.send(through: session)
+            return saved
+        }.value
+        await window.save(1) { _ in
+            Issue.record("Closing cannot save a queued message")
+            return nil
+        }.value
+        #expect(model.sent)
+        let id = try #require(first)
+        #expect(model.draft.id == id)
+        #expect(engine.saved.map { $0.1 } == [true, false])
     }
 
     @Test func aQueuedCloseSavesOnlyItsOwnComposer() async throws {
@@ -205,19 +257,22 @@ import Testing
         #expect(model.sent)
     }
 
-    @Test func aSentDraftIsNotSavedAgain() async {
-        let engine = Engine()
-        let window = ComposerWindow(engine: engine)
-        _ = window.apply(.focusComposer(kind: .new, message: nil))
-        window.show(Self.draft())
-        window.model?.markSent()
-        var writes = 0
-        await window.save(1) { _ in
-            writes += 1
+    @Test func aRefusedScheduledSendLeavesTheDraftEditable() async throws {
+        let session = try PostioSession.openDemo("small")
+        defer { session.shutdown() }
+        let draft = try #require(session.newDraft())
+        let model = ComposeModel(id: 7, draft: draft)
+        model.body = "Missing a recipient"
+        model.send(at: 4_102_444_800_000, through: session)
+        #expect(model.isFinishing)
+        await model.discard { _ in
+            Issue.record("A second action cannot discard a message mid-send")
             return nil
-        }.value
-        #expect(writes == 0)
-        #expect(engine.saved.first?.1 == false, "nothing kept: it is on its way")
+        }
+        await model.enqueueWrite {}.value
+        #expect(!model.isFinishing && !model.sent)
+        #expect(model.status == "This message has no recipient yet.")
+        #expect(model.body == "Missing a recipient")
     }
 
     @Test func aSaveThatFailsSaysWhy() async {

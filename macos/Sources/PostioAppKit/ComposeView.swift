@@ -815,6 +815,10 @@ private struct Requests: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .disabled(model.isFinishing)
+            .onChange(of: model.sent) { _, sent in
+                if sent { close() }
+            }
             .onChange(of: model.wantsLink) { _, wanted in
                 guard wanted else { return }
                 model.wantsLink = false
@@ -850,7 +854,6 @@ private struct Requests: ViewModifier {
                     Button(preset.label) {
                         model.send(at: preset.when, through: session)
                         schedule = []
-                        if model.sent { close() }
                     }
                 }
                 Button("Cancel", role: .cancel) { schedule = [] }
@@ -886,8 +889,9 @@ private struct Requests: ViewModifier {
             ) {
                 Button("Discard", role: .destructive) {
                     Task {
-                        await model.discard(through: session.discardDraft)
-                        if model.sent { close() }
+                        await model.discard { id in
+                            await Task.detached(priority: .userInitiated) { session.discardDraft(id) }.value
+                        }
                     }
                 }
                 Button("Keep writing", role: .cancel) {}
