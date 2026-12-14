@@ -1035,13 +1035,23 @@ pub(crate) fn config_path() -> postio_config::Result<std::path::PathBuf> {
 
 /// A missing file is an empty document, not an error: the first save creates it.
 #[uniffi::export]
-pub fn settings_load(path: String) -> String {
-    std::fs::read_to_string(path).unwrap_or_default()
+pub fn settings_load(path: String) -> Result<String, SettingsError> {
+    postio_config::Config::read_text_from_path(std::path::Path::new(&path)).map_err(|err| {
+        SettingsError::Invalid {
+            message: err.to_string(),
+        }
+    })
 }
 
 /// Through `postio_config::save`, so the running app sees the change as it sees an `$EDITOR` one.
 #[uniffi::export]
-pub fn settings_save(path: String, text: String) -> Result<(), SettingsError> {
+pub fn settings_save(path: String, previous: String, text: String) -> Result<(), SettingsError> {
+    if settings_load(path.clone())? != previous {
+        return Err(SettingsError::Invalid {
+            message: "Settings changed on disk. Copy any edits you want to keep before reloading."
+                .to_owned(),
+        });
+    }
     postio_config::save::write_atomically(std::path::Path::new(&path), &text).map_err(|err| {
         SettingsError::Invalid {
             message: err.to_string(),
