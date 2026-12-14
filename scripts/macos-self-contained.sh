@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Make a .app bundle carry every non-system library it loads, and refuse one that still reaches
-# outside itself (#1714, #1723). `postio-ffi` builds a cdylib and a staticlib, ld64 prefers the
-# `.dylib`, and cargo gives it its absolute build path as install name, so the bundle would launch
+# outside itself (#1714, #1723). Swift links the `postio-ffi` dylib.
+# Cargo uses its absolute build path as the install name, so the bundle would launch
 # only on the machine that built it. Copying the linked library beats reproducing every native
 # dependency by hand. Each load command in a Mach-O under Contents/MacOS and Contents/Frameworks
 # that is neither a system path nor bundle-relative must name an existing file; it is copied into

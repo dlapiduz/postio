@@ -96,10 +96,18 @@ def mac_build(script: str, *args: str) -> list[str]:
         log = repo / "calls"
         env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}", CALLS=str(log),
                    CARGO_TARGET_DIR=str(target), POSTIO_DESIGN_SYSTEM=str(tools / script))
+        app = repo / "macos/Sources/PostioFFI/postio_ffi.swift"
+        app.parent.mkdir(parents=True)
+        app.write_text("app bindings")
         result = patience.run(["bash", str(tools / script), *args], env=env, text=True,
                               capture_output=True, timeout=30)
         calls = log.read_text().replace(str(target), "$TARGET").splitlines() if log.exists() else []
         case(f"{script} {' '.join(args)} succeeds", result.returncode == 0, result.stderr)
+        if script == "macos-test.sh":
+            test = repo / "macos/.build/tests/bindings/PostioFFI/postio_ffi.swift"
+            case("testing leaves the app's bindings and Swift build intact",
+                 test.is_file() and app.read_text() == "app bindings"
+                 and any("--scratch-path .build/tests/swift" in c for c in calls), str(calls))
         return calls
 
 

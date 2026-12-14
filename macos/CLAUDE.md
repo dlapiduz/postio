@@ -14,7 +14,7 @@ scripts/macos-test.sh --filter ReaderEgressTests
 scripts/macos-test.sh                # full suite, including model measurements
 ```
 
-`scripts/ffi-bindgen.sh` writes `macos/Sources/PostioFFI/` and `macos/Sources/postio_ffiFFI/` on every build; they are gitignored products, never edited (uniffi checksums are verified at startup, so a skew is a launch-time `fatalError`).
+The build generates `macos/Sources/PostioFFI/` and `macos/Sources/postio_ffiFFI/`. Swift tests keep their demo bindings and build products in `macos/.build/tests/` so alternating between tests and the app stays incremental. The first run builds each configuration once. Never edit generated bindings. UniFFI checksums are verified at startup and a mismatch crashes the app.
 
 ## Getting mail into a fresh build
 

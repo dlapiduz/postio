@@ -47,8 +47,12 @@ trap 'rm -rf "$GENERATED"' EXIT
 # shellcheck disable=SC2086  # deliberate: see CARGO_PROFILE_ARGS above
 scripts/ffi-bindgen.sh $CARGO_PROFILE_ARGS "$GENERATED" >/dev/null
 
-C_TARGET=macos/Sources/postio_ffiFFI
-SWIFT_TARGET=macos/Sources/PostioFFI
+BINDINGS=macos/Sources
+if [ "${POSTIO_SWIFT_TESTS:-}" = 1 ]; then
+    BINDINGS=macos/.build/tests/bindings
+fi
+C_TARGET=$BINDINGS/postio_ffiFFI
+SWIFT_TARGET=$BINDINGS/PostioFFI
 mkdir -p "$C_TARGET" "$SWIFT_TARGET"
 # Only a file whose bytes changed is written: a rewrite bumps the mtime and SwiftPM rebuilds
 # everything downstream.
