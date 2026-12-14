@@ -109,8 +109,7 @@ public final class ToolbarSearchBox: NSView {
         field.listOpen = open
         frameView.ringed = open
         frameView.radius = ToolbarGlass.isDrawn ? (open ? Self.openHeight : Self.restingHeight) / 2 : (open ? 8 : 7)
-        // Keep sync and all three sections out of toolbar overflow at the minimum width.
-        let resting = min(CommandBarGeometry.restingWidth, max(256, windowWidth - 544))
+        let resting = MainToolbarLayout.widths(window: windowWidth).search
         widthConstraint?.constant = open ? CommandBarGeometry.fieldWidth(window: windowWidth) : resting
         heightConstraint?.constant = open ? Self.openHeight : Self.restingHeight
         magnifierLeading?.constant = open ? 10 : Self.restingMagnifier

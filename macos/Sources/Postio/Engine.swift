@@ -470,11 +470,6 @@ final class Engine {
         ) { [weak self] command in self?.session?.binding(for: command) }
     }
 
-    var barHeightUnderToast: CGFloat {
-        if filtered?.isOpen == true { return filtered?.bar == nil ? 0 : ActionBar.height }
-        return actionBarWords == nil ? 0 : ActionBar.height
-    }
-
     var undoCap: String? {
         _ = keymapVersion
         return KeyCapSpelling.cap(session?.binding(for: Notice.undoCommand))

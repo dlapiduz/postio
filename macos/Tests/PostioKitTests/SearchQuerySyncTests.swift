@@ -59,6 +59,16 @@ struct SearchQuerySyncTests {
         let narrow = measured(bar, width: 800)
         #expect(narrow.width <= 800)
         #expect(narrow.height >= wide.height + 26)
+        var filters = Self.buttons([.from: "From: Ada Moreno"])
+        for (index, key) in ["alt+f", "alt+t", "alt+d", "alt+w", "alt+l"].enumerated() {
+            filters[index].key = key
+        }
+        query.apply(.focusQuery(view: QueryViewFfi(
+            chips: [Self.chip(3, "from:", "ada")], words: "atlas", hint: "/ to edit",
+            hintKey: nil, ringed: false, buttons: filters)))
+        let applied = measured(bar, width: 800)
+        #expect(applied.width <= 800)
+        #expect(applied.height == narrow.height)
     }
 
     @Test func tappingAttachmentSendsItsToggle() {

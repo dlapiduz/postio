@@ -23,6 +23,15 @@ struct UndoPillTests {
         #expect(words.accessibility == "Archived 3 messages. Undo, ⌘Z")
     }
 
+    @Test func undoClearsEveryFooterAndFitsALongNotice() {
+        let toast = Self.toast(String(repeating: "Moved to a folder with a long name. ", count: 5))
+        let view = UndoPill(toast: toast, token: 0, undoCap: "⌘Z", undo: {}, dismiss: { _ in })
+        let size = measured(view, width: 800)
+        #expect(UndoPill.margin > max(ScopeFooter.height, ActionBar.height, SearchFooter.height))
+        #expect(size.width <= 800)
+        #expect(size.height > UndoPill.height + UndoPill.margin)
+    }
+
     @Test func anUndoOrARefusalOffersNothingToTakeBack() {
         for kind in [ToastKindFfi.undone, .notice] {
             let words = UndoPillWords(toast: Self.toast("Undone", kind: kind), undoCap: "⌘Z")

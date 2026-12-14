@@ -30,7 +30,7 @@ public struct FilterBarView: View {
     public var body: some View {
         SectionBarLayout {
             tabStrip
-            WrapLayout(spacing: 6) {
+            WrapLayout(spacing: 5) {
                 ForEach(query.buttons) { button in
                     FilterButton(button: button) { query.tap(button.kind) }
                         .background(anchor(button.kind))
@@ -117,7 +117,7 @@ struct FilterButton: View {
                 }
                 if let cap = button.cap { KeyCap(cap) }
             }
-            .padding(.horizontal, 7)
+            .padding(.horizontal, 6)
             .frame(height: 26)
             .background(
                 button.applied ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.055),

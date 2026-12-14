@@ -114,7 +114,6 @@ struct MainWindow: View {
                     undo: { engine.run(Notice.undoCommand) },
                     dismiss: { engine.focus.dismissToast(token: $0) }
                 )
-                .padding(.bottom, engine.barHeightUnderToast)
             }
         }
         .overlay(alignment: .bottomTrailing) {
@@ -471,7 +470,9 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
 
     private func layoutSearch() {
         guard !showingResults else { return }
-        searchBox.open(barOpen, windowWidth: window?.frame.width ?? 0)
+        let width = window?.frame.width ?? 0
+        syncText.fit(windowWidth: width)
+        searchBox.open(barOpen, windowWidth: width)
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
