@@ -186,7 +186,8 @@ impl FocusWindow {
                     reading.show_more();
                 }
             }
-            CommandId::DigestRule => self.new_digest_rule(),
+            CommandId::DigestRule => self.new_digest_rule(false),
+            CommandId::DigestLikeThis => self.new_digest_rule(true),
             CommandId::ToggleReadingPane => self.toggle_reading_pane(),
             CommandId::GoToDigestRules => self.show_rules(),
             CommandId::GoToProposals
