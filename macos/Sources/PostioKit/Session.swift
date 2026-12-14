@@ -678,6 +678,12 @@ public final class PostioSession {
         inner.threadDocument(thread: thread, reduced: reduced)
     }
 
+    public func printDocument(message: Int64) async -> ThreadDocumentFfi? {
+        await Task.detached(priority: .userInitiated) { [inner] in
+            inner.printDocument(message: message)
+        }.value
+    }
+
     /// `nil` for another client's draft, which has nothing on this machine to edit.
     public func draftForMessage(_ message: Int64) -> DraftFfi? {
         inner.draftForMessage(message: message)

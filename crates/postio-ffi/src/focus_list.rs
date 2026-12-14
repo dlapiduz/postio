@@ -1185,6 +1185,9 @@ impl FocusDriver {
                 }
             }
             Intent::WarningDismissed { message } => self.dismiss_warning(message),
+            Intent::Print { message } => self.say(UiEvent::FocusPrint {
+                message: message.get(),
+            }),
             Intent::OpenSource { message, over, .. } => self.say(UiEvent::FocusOpenSource {
                 message: message.get(),
                 over: over.into(),

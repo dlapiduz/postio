@@ -1667,6 +1667,18 @@ final class Engine {
             }
         case let .focusWarningDismissed(message):
             messageWindow?.warningDismissed(message)
+        case let .focusPrint(message):
+            guard let session, let window = secondary.kind == .message ? secondary.window : mainWindow else { return }
+            Task { [weak self, weak window] in
+                guard let page = await session.printDocument(message: message),
+                      let printer = try? await ReaderPrint(page, session: session)
+                else {
+                    self?.complain(printUnavailable())
+                    return
+                }
+                guard self?.session === session, let window, window.isVisible, window.attachedSheet == nil else { return }
+                await printer.present(over: window)
+            }
         case let .focusTranslation(message, shown):
             messageWindow?.translation(message: message, shown: shown)
         case .focusTimesChanged:
