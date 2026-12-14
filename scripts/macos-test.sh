@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the Swift tests with the Rust library where the linker can find it: the staticlib is in
+# Run the Swift tests with the Rust library where the linker can find it: the dylib is in
 # cargo's target directory, and Package.swift cannot name it without barring the package from being
 # a dependency.
 set -euo pipefail

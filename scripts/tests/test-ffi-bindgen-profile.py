@@ -81,6 +81,9 @@ def main() -> int:
     case("--release builds the library in release, and nothing in debug",
          bool(builds) and all("--release" in c.split() for c in builds),
          f"cargo was asked: {calls}")
+    case("a release keeps both forms of the library",
+         any("staticlib,cdylib" in c.split() for c in builds),
+         f"cargo was asked: {calls}")
     case("--release runs the generator in release, on the release library",
          bool(runs) and all("--release" in c.split() and "/release/libpostio_ffi" in c for c in runs),
          f"cargo was asked: {calls}")
@@ -91,6 +94,9 @@ def main() -> int:
          and any("/debug/libpostio_ffi" in c for c in calls),
          f"exit {status}, cargo was asked: {calls}, {err}")
 
+    case("a debug build emits only the library the Mac loads",
+         any("--crate-type cdylib" in c and "staticlib" not in c for c in calls),
+         f"cargo was asked: {calls}")
     case("the build leaves generated Swift out of the formatter",
          any("generate" in c.split() and "--no-format" in c.split() for c in calls),
          f"cargo was asked: {calls}")

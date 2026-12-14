@@ -13,25 +13,23 @@ set -euo pipefail
 REPO_ROOT=$(git -C "$(dirname "${BASH_SOURCE[0]}")/.." rev-parse --show-toplevel)
 cd "$REPO_ROOT"
 PROFILE=debug
+CRATE_TYPES=cdylib
 PROFILE_ARGS=()
 OUT=target/ffi-bindings
 for arg in "$@"; do
     case "$arg" in
-        --release) PROFILE=release; PROFILE_ARGS=(--release) ;;
+        --release) PROFILE=release; CRATE_TYPES=staticlib,cdylib; PROFILE_ARGS=(--release) ;;
         -*) echo "unknown argument: $arg" >&2; exit 2 ;;
         *) OUT="$arg" ;;
     esac
 done
 
-# The cdylib carries the metadata `uniffi-bindgen` reads; build it with the caller's features
-# (`POSTIO_FFI_FEATURES`), or the bundle copies one without them. The crate types are asked for here,
-# not in the manifest, so an ordinary workspace build does not write 0.7 GB of libraries nobody on
-# Linux links; the same types as `macos-build.sh`, so its build is reused.
+# Swift and UniFFI both load the dylib. Reserve the extra archive for release builds.
 FEATURE_ARGS=()
 if [ -n "${POSTIO_FFI_FEATURES:-}" ]; then
     FEATURE_ARGS=(--features "$POSTIO_FFI_FEATURES")
 fi
-cargo rustc -p postio-ffi --lib --crate-type staticlib,cdylib ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} \
+cargo rustc -p postio-ffi --lib --crate-type "$CRATE_TYPES" ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} \
     ${FEATURE_ARGS[@]+"${FEATURE_ARGS[@]}"}
 
 LIB=""

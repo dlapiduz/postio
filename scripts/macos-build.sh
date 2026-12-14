@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the macOS application: cargo builds a staticlib, `uniffi-bindgen` reads its metadata, the
+# Build the macOS application: cargo builds the dylib, `uniffi-bindgen` reads its metadata, the
 # generated Swift and module map land where
 # SwiftPM expects them, `swift build` links, and `macos-bundle.sh` assembles a `.app`. The order
 # matters.
@@ -39,18 +39,6 @@ TARGET_DIR="${CARGO_TARGET_DIR:-target}"
 # that only runs this script never meets the scripts that install them.
 scripts/install-shims.sh
 
-echo "--- cargo: postio-ffi ---"
-# `POSTIO_FFI_FEATURES=demo` builds the demo stores in, for `macos-shot.sh`. Never for a shipped
-# bundle.
-FEATURE_ARGS=""
-if [ -n "${POSTIO_FFI_FEATURES:-}" ]; then
-    FEATURE_ARGS="--features $POSTIO_FFI_FEATURES"
-fi
-# The crate types the app links and the generator reads, asked for here rather than in the manifest,
-# so a workspace build elsewhere does not write them.
-# shellcheck disable=SC2086  # deliberate: see CARGO_PROFILE_ARGS above
-cargo rustc -p postio-ffi --lib --crate-type staticlib,cdylib $CARGO_PROFILE_ARGS $FEATURE_ARGS
-
 # The attachment indexer runs in a process of its own beside the executable; without it the app
 # refuses to read PDFs.
 echo "--- cargo: postio-extract-helper ---"
@@ -65,7 +53,7 @@ cargo build -p postio-mcp --bin postio-mcp $CARGO_PROFILE_ARGS
 
 # Bindings are generated every time, so generator and `uniffi` runtime match (#571); two targets
 # because SwiftPM cannot have a module map and Swift sources in one.
-echo "--- bindings ---"
+echo "--- cargo: postio-ffi and Swift bindings ---"
 GENERATED=$(mktemp -d)
 trap 'rm -rf "$GENERATED"' EXIT
 # shellcheck disable=SC2086  # deliberate: see CARGO_PROFILE_ARGS above
