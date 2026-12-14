@@ -2640,9 +2640,7 @@ fn row_values(id: i64, message: &Message) -> Vec<turso::Value> {
         integer(message.account_id.get()),
         integer(message.mailbox_id.get()),
         maybe_integer(message.thread_id.map(ThreadId::get)),
-        // A row the server has not named yet is stored folded so `find_awaiting_identity` can seek
-        // it by binary equality; every other row keeps its arrival case, since a reply quotes it
-        // byte-for-byte.
+        // Pending rows need a binary match on the folded id. Replies quote all other ids verbatim.
         maybe_text(message.rfc_message_id.as_ref().map(|id| {
             if message.server.remote_id.is_none() && message.server.uid.is_none() {
                 id.folded()
@@ -3312,13 +3310,8 @@ async fn find_awaiting_identity_batch(
     Ok(out)
 }
 
-/// The header-less twin of [`find_awaiting_identity`] (#1994): matched on the internal date and
-/// size, which the server copies verbatim into the destination. Used only when the server's copy
-/// has no `Message-ID` either, and only against rows with no identity at all. Two header-less rows
-/// with the same date and size are interchangeable, so the first is taken. One seek on
-/// `idx_messages_account_list`, then a filter over the few rows at that instant.
-///
-/// A draft's own row is never a candidate: an unlocated append is resolved by a resync of Drafts.
+// Without a Message-ID, the internal date and size survive the server copy (#1994).
+// Only unlocated rows qualify. Drafts reconcile their own unlocated appends on resync.
 async fn find_awaiting_headerless(
     connection: &Connection,
     account_id: AccountId,
