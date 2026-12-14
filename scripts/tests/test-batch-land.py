@@ -142,6 +142,7 @@ class Sandbox:
                           '[dev-dependencies]\npostio-fixtures = { path = "../postio-fixtures" }\n',
             "postio-ui": '[dependencies]\npostio-core = { path = "../postio-core" }\n',
             "postio-core": "",
+            "postio-session": "",
             "postio-gen": "",
             "postio-fixtures": "",
             "postio-gtk": '[dependencies]\npostio-ui = { path = "../postio-ui" }\n',
@@ -339,6 +340,16 @@ def the_mac_suite_runs_here_before_a_batch_that_can_break_the_mac(base: Path) ->
              result.returncode == 0 and "tests=none" in result.stdout
              and "scripts/macos-test.sh" in result.stdout
              and (sys.platform != "darwin" or ("--fast" in result.stdout) == bool(flags)),
+             result.stdout + result.stderr)
+
+    (local.repo / "crates/postio-session/src/lib.rs").write_text("// changed session\n")
+    for flags in ([], ["--fast"]):
+        result = patience.run(["scripts/verify.sh", "--dry-run", *flags], cwd=local.repo,
+                              capture_output=True, text=True, timeout=30)
+        helper = result.stdout.find("cargo build -p postio-extract-helper")
+        suite = result.stdout.find("cargo nextest run -p postio-session")
+        case(f"session integration tests have their helper before running with {flags}",
+             result.returncode == 0 and ((helper < 0 and suite < 0) if flags else 0 <= helper < suite),
              result.stdout + result.stderr)
 
     refused_on_linux("mac-app", "macos/Sources/App.swift", "macos/")

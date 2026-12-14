@@ -80,6 +80,10 @@ if [ "$TESTS" = "none" ]; then
 elif [ "$FAST" = 1 ]; then
     run_cmd scripts/test-fast.sh
 elif [ -n "$TEST_ARGS" ]; then
+    # The session tests launch the PDF helper. Cargo's test graph does not build that executable.
+    if [ "$TESTS" = all ] || [[ " $PACKAGES " == *" postio-session "* ]]; then
+        run_cmd cargo build -p postio-extract-helper --bin postio-extract-helper
+    fi
     # shellcheck disable=SC2086
     run_cmd cargo nextest run $TEST_ARGS --no-tests=pass
 fi
