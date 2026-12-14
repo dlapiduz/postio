@@ -64,6 +64,28 @@ struct MessageWindowWordsTests {
         #expect(words.previous == "prev_message" && words.next == "next_message")
     }
 
+    @MainActor @Test func theThreadAlreadyShowsItsPositionAboveTheSubject() {
+        let view = Self.view()
+        let plain = MessageChromeWords(view: view, folds: false, binding: Self.binding)
+        let threaded = MessageChromeWords(view: view, folds: false, place: "Message 6 of 6", binding: Self.binding)
+        let single = measured(MessageTitleView(words: plain), width: 420)
+        let thread = measured(MessageTitleView(words: threaded), width: 420)
+        #expect(threaded.position == "Message 6 of 6")
+        #expect(thread.height < single.height)
+    }
+
+    @MainActor @Test func aShortSubjectFitsBesideLabelsAndALongSubjectStillWraps() {
+        let words = MessageHeaderWords(view: Self.view(), binding: Self.binding)
+        func heading(_ text: String) -> MessageHeading {
+            MessageHeading(subject: text, labels: words.labels, add: words.addLabel, run: { _ in })
+        }
+        let short = measured(heading(words.subject), width: 560)
+        let long = measured(heading(String(repeating: "Project schedule and budget ", count: 4)), width: 560)
+        #expect(short.height <= MessageRhythm.subjectLine + 2)
+        #expect(long.width <= 560)
+        #expect(long.height > MessageRhythm.subjectLine * 2 + MessageRhythm.pillHeight)
+    }
+
     @Test func aWideWindowDrawsEveryVerbAndNoMore() {
         let words = MessageChromeWords(view: Self.view(), folds: false, binding: Self.binding)
         #expect(words.row.map(\.label) == [

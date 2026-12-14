@@ -134,7 +134,7 @@ import Testing
         }
         let flagged = Self.words(warning: Self.warning)
         #expect(flagged.warning == Self.warning, "the engine's sentence, verb and key")
-        #expect(Array(ids(flagged).prefix(4)) == ["subject", "labels", "warning", "sender"])
+        #expect(Array(ids(flagged).prefix(3)) == ["subject", "warning", "sender"])
         #expect(!ids(Self.words(warning: Self.warning, warned: false)).contains("warning"), "dismissed")
         #expect(!ids(Self.words()).contains("warning"), "most mail carries no line")
     }

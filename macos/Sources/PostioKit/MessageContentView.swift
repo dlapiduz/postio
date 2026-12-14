@@ -1,8 +1,7 @@
 import PostioFFI
 import SwiftUI
 
-/// Numbers match `postio_ui::focus_dialog::rhythm`, which GTK's dialog spaces by. An absent block
-/// takes the gap above it with it.
+/// An absent block takes the gap above it with it.
 public enum MessageRhythm {
     public static let top: CGFloat = 28
     public static let bannerToKicker: CGFloat = 16
@@ -247,15 +246,7 @@ public struct MessageContentView<BodyView: View>: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
         case let .subject(subject):
-            Text(subject)
-                .font(.system(size: MessageRhythm.subjectSize, weight: .bold))
-                .lineSpacing(MessageRhythm.subjectLine - MessageRhythm.subjectSize - 5)
-                .foregroundStyle(.primary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-        case .labels:
-            MessageLabelsLine(labels: words.labels, add: words.addLabel, run: run)
+            MessageHeading(subject: subject, labels: words.labels, add: words.addLabel, run: run)
         case .sender:
             MessageSenderBlock(
                 fields: words.fields, date: words.date, replyTo: words.thread.replyTo,
@@ -310,7 +301,6 @@ public enum MessageBlock: Equatable, Identifiable {
     case matchBanner(MatchBannerFfi)
     case kicker(String)
     case subject(String)
-    case labels
     case sender
     case code(String)
     case senderWarning(String)
@@ -332,7 +322,6 @@ public enum MessageBlock: Equatable, Identifiable {
         case .matchBanner: "matchBanner"
         case .kicker: "kicker"
         case .subject: "subject"
-        case .labels: "labels"
         case .sender: "sender"
         case .code: "code"
         case .senderWarning: "senderWarning"
@@ -365,7 +354,7 @@ public enum MessageBlock: Equatable, Identifiable {
         if let banner = words.thread.banner { blocks.append(.olderBanner(banner)) }
         if let banner = words.thread.matchBanner { blocks.append(.matchBanner(banner)) }
         if !words.thread.kicker.isEmpty { blocks.append(.kicker(words.thread.kicker)) }
-        blocks += [.subject(words.subject), .labels]
+        blocks.append(.subject(words.subject))
         if let warning = words.warning { blocks.append(.warning(warning)) }
         blocks.append(.sender)
         if let code = words.code { blocks.append(.code(code)) }
@@ -397,7 +386,6 @@ public enum MessageBlock: Equatable, Identifiable {
             case .kicker: MessageRhythm.kickerToSubject
             default: MessageRhythm.markerToSubject
             }
-        case .labels: MessageRhythm.subjectToLabels
         case .sender: MessageRhythm.labelsToSender
         case .code:
             MessageRhythm.senderToCard
@@ -417,6 +405,38 @@ public enum MessageBlock: Equatable, Identifiable {
         case .attachments: MessageRhythm.bodyToAttachments
         case .earlier: MessageRhythm.bodyToAttachments
         }
+    }
+}
+
+struct MessageHeading: View {
+    let subject: String
+    let labels: [MessageHeaderWords.Pill]
+    let add: MessageHeaderWords.Key
+    let run: (String) -> Void
+
+    var body: some View {
+        let line = MessageLabelsLine(labels: labels, add: add, run: run)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                title
+                Spacer(minLength: 16)
+                line.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: MessageRhythm.subjectToLabels) {
+                title
+                line
+            }
+        }
+    }
+
+    private var title: some View {
+        Text(subject)
+            .font(.system(size: MessageRhythm.subjectSize, weight: .bold))
+            .lineSpacing(MessageRhythm.subjectLine - MessageRhythm.subjectSize - 5)
+            .foregroundStyle(.primary)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

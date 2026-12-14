@@ -14,6 +14,7 @@ public struct MessageChromeWords: Equatable {
 
     public let title: String
     public let position: String
+    let showsPosition: Bool
     public let stepCap: String?
     public let previous = "prev_message"
     public let next = "next_message"
@@ -30,6 +31,7 @@ public struct MessageChromeWords: Equatable {
         }
         title = view.subject
         position = place ?? view.position
+        showsPosition = place == nil
         let caps = [previous, next].compactMap { KeyCapSpelling.cap(binding($0)) }
         stepCap = caps.isEmpty ? nil : caps.joined(separator: " ")
         let all = view.actions.map { action in
@@ -59,13 +61,17 @@ public struct MessageTitleView: View {
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            Text(words.position)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            if words.showsPosition {
+                Text(words.position)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
         }
         .frame(maxWidth: 420)
-        .accessibilityElement(children: .combine)
+        .help(words.title)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(words.title), \(words.position)")
     }
 }
 
@@ -141,9 +147,10 @@ public struct MessageActionRow: View {
                 Spacer(minLength: 0)
                 MessageVerbButton(verb: more) { setMore(true) }
                     .popover(isPresented: moreBinding, arrowEdge: .bottom) { menu }
+            } else {
+                Spacer(minLength: 0)
+                    .popover(isPresented: moreBinding, arrowEdge: .bottom) { menu }
             }
-            Color.clear.frame(width: words.more == nil ? nil : 0, height: Self.buttonHeight)
-                .popover(isPresented: words.more == nil ? moreBinding : .constant(false)) { menu }
         }
         .padding(.horizontal, 12)
         .frame(height: Self.height)
