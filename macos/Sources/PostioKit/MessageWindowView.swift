@@ -55,13 +55,13 @@ public struct MessageTitleView: View {
     public var body: some View {
         VStack(spacing: 1) {
             Text(words.title)
-                .font(.system(size: 13.5, weight: .bold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Text(words.position)
                 .font(.system(size: 11.5))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
         .frame(maxWidth: 420)
@@ -132,13 +132,17 @@ public struct MessageActionRow: View {
     public var body: some View {
         HStack(spacing: 0) {
             ForEach(words.row) { verb in
+                if verb.command == "archive" {
+                    Divider().frame(height: 16).padding(.horizontal, 4)
+                }
                 MessageVerbButton(verb: verb) { run(verb.command) }
             }
             if let more = words.more {
+                Spacer(minLength: 0)
                 MessageVerbButton(verb: more) { setMore(true) }
                     .popover(isPresented: moreBinding, arrowEdge: .bottom) { menu }
             }
-            Spacer(minLength: 0)
+            Color.clear.frame(width: words.more == nil ? nil : 0, height: Self.buttonHeight)
                 .popover(isPresented: words.more == nil ? moreBinding : .constant(false)) { menu }
         }
         .padding(.horizontal, 12)
@@ -188,7 +192,14 @@ public struct MessageVerbButton: View {
     public var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Text(verb.label).font(.system(size: 13.5, weight: .medium))
+                if verb.command == "reply" {
+                    Image(systemName: "arrowshape.turn.up.left")
+                } else if verb.command == "archive" {
+                    Image(systemName: "archivebox")
+                }
+                Text(verb.label)
+                    .font(.system(size: 13, weight: verb.command == "reply" ? .semibold : .medium))
+                    .fixedSize()
                 if let cap = verb.cap { KeyCap(cap) }
             }
             .foregroundStyle(.primary)
@@ -197,6 +208,7 @@ public struct MessageVerbButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(ChromeButtonStyle())
+        .help(verb.label)
         .accessibilityLabel(verb.cap.map { "\(verb.label), key \($0)" } ?? verb.label)
         .background(
             GeometryReader { proxy in

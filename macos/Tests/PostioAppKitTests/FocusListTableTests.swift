@@ -70,6 +70,33 @@ struct FocusListTableTests {
             "the greys fill the list rather than trailing off")
     }
 
+    @Test(arguments: [800, 1024, 1440])
+    func anInvitationReservesTheNoteBesideAccept(width: Int) throws {
+        let note = "Clashes with Offsite prep"
+        var row = Self.row(1)
+        row.marker = MarkerLineFfi(
+            chip: "Invite", spoken: "Invite", automated: false, date: "Wed 16 Dec · 10:00–10:45 AM",
+            quote: nil, status: nil, note: note, actions: [
+                FocusRowActionFfi(command: "accept_invite", label: "Accept"),
+                FocusRowActionFfi(command: "decline_invite", label: "Decline"),
+            ])
+        let cell = FocusRowCell()
+        cell.frame = NSRect(x: 0, y: 0, width: CGFloat(width), height: 72)
+        cell.show(FocusRowModel(row) { $0 == "accept_invite" ? "y" : "Y" }, picked: false)
+        cell.layoutSubtreeIfNeeded()
+        let label = try #require(cell.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == note })
+        let accept = try #require(cell.subviews.compactMap { $0 as? FocusActionButton }.first { !$0.isHidden })
+        #expect(label.frame.width >= label.intrinsicContentSize.width + 4)
+        let start = FocusRowMetrics.columns(width: Double(width)).subjectX
+        let date = Ink.width(try #require(row.marker?.date), Ink.date)
+        #expect(label.frame.minX - 20 - FocusRowMetrics.gap >= start + date)
+        #expect(label.frame.maxX < accept.frame.minX)
+        #expect(accept.frame.minX - label.frame.maxX <= 16)
+        #expect(cell.accessibilityLabel()?.contains(note) == true)
+        cell.show(FocusRowModel(Self.row(2)) { _ in nil }, picked: false)
+        #expect(label.isHidden || label.superview == nil)
+    }
+
     @Test func cellsAreReused() {
         let table = Self.table([Self.row(1)])
         let first = table.cell(reusing: nil)

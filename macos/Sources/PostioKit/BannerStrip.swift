@@ -44,49 +44,53 @@ public struct BannerStrip: View {
         self.run = run
     }
 
-    public static let height: CGFloat = 42
-
     public var body: some View {
-        HStack(spacing: 14) {
-            Text(words.heading)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.primary)
-            Text(words.sentence)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(words.tone == .error ? Color.red : Color.secondary)
+                .accessibilityHidden(true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { message }.fixedSize()
+                VStack(alignment: .leading, spacing: 3) { message }
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
             if let progress = words.progress {
                 ProgressView(value: progress)
                     .progressViewStyle(.linear)
-                    .frame(width: 180)
+                    .frame(width: 150)
                     .accessibilityLabel("First sync")
             }
             if let button = words.button {
                 Button { run(button.command) } label: {
                     HStack(spacing: 6) {
-                        Text(button.label).font(.system(size: 13, weight: .semibold))
+                        Text(button.label).fontWeight(.medium)
                         if let cap = button.cap { KeyCap(cap) }
                     }
                 }
                 .buttonStyle(.bordered)
-                .controlSize(.regular)
+                .fixedSize()
                 .accessibilityLabel(button.cap.map { "\(button.label), key \($0)" } ?? button.label)
             }
         }
+        .font(.system(size: 13))
+        .padding(.vertical, 8)
         .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.height)
-        .background(fill)
+        .frame(maxWidth: .infinity, minHeight: 42)
+        .background(words.tone == .error ? Color.red.opacity(0.08) : Color.primary.opacity(0.035))
         .overlay(alignment: .bottom) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(words.heading)
     }
 
-    @ViewBuilder private var fill: some View {
-        switch words.tone {
-        case .error: Rectangle().fill(Color.red.opacity(0.1))
-        case .plain: Rectangle().fill(.quinary.opacity(0.5))
-        }
+    @ViewBuilder private var message: some View {
+        Text(words.heading).fontWeight(.semibold)
+        Text(words.sentence).foregroundStyle(.secondary)
+    }
+
+    private var symbol: String {
+        if words.tone == .error { return "exclamationmark.triangle.fill" }
+        return words.progress == nil ? "info.circle" : "arrow.triangle.2.circlepath"
     }
 }

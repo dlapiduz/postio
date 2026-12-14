@@ -126,6 +126,15 @@ public struct FocusRowModel: Equatable, Sendable {
         public let status: String?
         public let note: String?
         public let actions: [Action]
+
+        public static func symbol(for command: String?) -> String {
+            switch command {
+            case "reply": "bubble.left"
+            case "snooze", "capture_task": "checklist"
+            case "accept_invite", "decline_invite": "calendar"
+            default: "tag"
+            }
+        }
     }
 
     public static let maxPills = 2
@@ -257,8 +266,6 @@ public struct FocusRowModel: Equatable, Sendable {
     }
 }
 
-/// An FFI gap: `postio_ui::focus_row::row_columns` is a rule the boundary does not export, so these
-/// mirror its constants.
 public enum FocusRowMetrics {
     public static let oneLine: Double = 40
     public static let twoLine: Double = 72
@@ -277,7 +284,6 @@ public enum FocusRowMetrics {
     public static let senderX: Double = 56
     public static let senderWidth: Double = 222
     public static let senderMin: Double = 120
-    public static let subjectRoom: Double = 260
     public static let gap: Double = 12
     public static let trailing: Double = 24
 
@@ -292,11 +298,9 @@ public enum FocusRowMetrics {
         return headed ? body + heading : body
     }
 
-    public static func columns(width: Double) -> (senderWidth: Double, subjectX: Double, markerX: Double) {
-        let spare = width - senderX - gap - subjectRoom - trailing
-        let sender = min(max(spare, senderMin), senderWidth)
-        let subjectX = senderX + sender + gap
-        return (sender, subjectX, sender < senderWidth ? senderX : subjectX)
+    public static func columns(width: Double) -> (senderWidth: Double, subjectX: Double) {
+        let sender = min(max((width * 0.16).rounded(.down), senderMin), senderWidth)
+        return (sender, senderX + sender + gap)
     }
 }
 

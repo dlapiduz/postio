@@ -280,7 +280,7 @@ public final class FilteredModel {
             hints: bar.hints.map { hint in
                 let caps = hint.key.split(separator: "/", omittingEmptySubsequences: true)
                     .map(String.init).compactMap { KeyCapSpelling.cap($0) }
-                return ActionBarWords.Hint(caps: caps, label: hint.label)
+                return ActionBarWords.Hint(command: hint.command, caps: caps, label: hint.label)
             })
     }
 

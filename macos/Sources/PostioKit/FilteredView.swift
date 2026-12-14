@@ -12,7 +12,7 @@ public struct FilteredView: View {
 
     public static let rowHeight: CGFloat = 40
     public static let headingHeight: CGFloat = 32
-    public static let senderWidth: CGFloat = 196
+    public static let senderWidth: CGFloat = 160
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -24,8 +24,7 @@ public struct FilteredView: View {
             if let bar = model.bar {
                 ActionBar(words: bar, run: model.run)
                     .transition(.opacity)
-            }
-            if let scope {
+            } else if let scope {
                 ScopeFooter(words: ScopeFooterWords(scope))
             } else {
                 Divider()
@@ -57,7 +56,7 @@ public struct FilteredView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ChromeButtonStyle())
                 .accessibilityLabel("Back to the inbox")
                 Spacer()
                 if !model.sweepWords.isEmpty {
@@ -67,10 +66,11 @@ public struct FilteredView: View {
             .padding(.horizontal, 16)
         }
         .frame(height: 44)
+        .background(.bar)
     }
 
     private var tabs: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(model.tabs) { tab in
                 Button { model.chooseTab(tab.id) } label: {
                     HStack(spacing: 5) {
@@ -79,7 +79,7 @@ public struct FilteredView: View {
                             .font(.system(size: 12).monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 5)
                     .frame(height: 28)
                     .background {
                         if tab.on {
@@ -89,17 +89,18 @@ public struct FilteredView: View {
                     }
                     .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ChromeButtonStyle())
                 .help(tab.cap.map { "\(tab.name) \u{b7} \($0)" } ?? tab.name)
                 .accessibilityLabel("\(tab.name), \(tab.count)")
                 .accessibilityAddTraits(tab.on ? .isSelected : [])
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: 6)
             Text(model.note)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .truncationMode(.head)
+                .truncationMode(.tail)
+                .help(model.note)
         }
         .padding(.horizontal, 20)
         .frame(height: 44)
@@ -174,7 +175,7 @@ struct FilteredRowView: View {
     let restoreAction: () -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
             Text(row.sender)
                 .font(.system(size: 13.5))
                 .lineLimit(1)
@@ -200,14 +201,15 @@ struct FilteredRowView: View {
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
             }
             FocusChip(row.pill)
-                .frame(width: 180, alignment: .leading)
+                .frame(width: 148, alignment: .leading)
             Text(row.time)
                 .font(.system(size: 12.5).monospacedDigit())
                 .foregroundStyle(.secondary)
-                .frame(width: 48, alignment: .trailing)
+                .fixedSize()
+                .frame(minWidth: 58, alignment: .trailing)
         }
         .padding(.leading, 56)
-        .padding(.trailing, 24)
+        .padding(.trailing, 20)
         .frame(height: FilteredView.rowHeight)
         // A neutral ground for the selection, never the accent, which is the cursor's.
         .background(row.selected ? Color.primary.opacity(0.06) : Color.clear)
@@ -230,7 +232,7 @@ struct FilteredRowView: View {
         }
         .overlay {
             if focused {
-                Rectangle().strokeBorder(Color.accentColor, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 2).padding(.horizontal, 4)
             }
         }
         .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
@@ -295,10 +297,11 @@ struct FilteredChildView: View {
             Text(child.time)
                 .font(.system(size: 12.5, weight: child.unread ? .semibold : .regular).monospacedDigit())
                 .foregroundStyle(child.draft ? .secondary : .primary)
-                .frame(width: 48, alignment: .trailing)
+                .fixedSize()
+                .frame(minWidth: 58, alignment: .trailing)
         }
         .padding(.leading, CGFloat(FocusRowMetrics.childAvatarX))
-        .padding(.trailing, 24)
+        .padding(.trailing, 20)
         .frame(height: CGFloat(FocusRowMetrics.child))
         .background(focused ? Color.accentColor.opacity(0.08) : Color.clear)
         .overlay(alignment: .leading) {
@@ -310,7 +313,7 @@ struct FilteredChildView: View {
         }
         .overlay {
             if focused {
-                Rectangle().strokeBorder(Color.accentColor, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 2).padding(.horizontal, 4)
             }
         }
         .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }

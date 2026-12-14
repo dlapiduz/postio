@@ -132,6 +132,41 @@ struct MessageWindowWordsTests {
         #expect(words.attachments.map(\.name) == ["draft-v3.pdf"])
     }
 
+    @Test(arguments: ["Clashes with Offsite prep", "Moved to Wed 10:00"])
+    func anInvitationNoteChangesTheReadersCard(_ note: String) {
+        let marker = MarkerLineFfi(
+            chip: "Invite", spoken: "Invite", automated: false, date: "Wed 10:00", quote: nil,
+            status: nil, note: note,
+            actions: [FocusRowActionFfi(command: "accept_invite", label: "Accept")])
+        let shown = MessageHeaderWords(view: Self.view(marker: marker), binding: Self.binding)
+        #expect(shown.card?.note == note)
+        #expect(shown.card?.actions.first?.command == "accept_invite")
+    }
+
+    @MainActor @Test func aLongSetOfLabelsWrapsBeforeItCrowdsTheAddButton() {
+        let words = MessageHeaderWords(view: Self.view(), binding: Self.binding)
+        let labels = (1...8).map { MessageHeaderWords.Pill(name: "Harbor project \($0)", colour: nil) }
+        let line = MessageLabelsLine(labels: labels, add: words.addLabel, run: { _ in })
+        let size = measured(line, width: 560)
+        #expect(size.width <= 560)
+        #expect(size.height >= MessageRhythm.pillHeight * 2)
+    }
+
+    @MainActor @Test func longConflictWrapsWithoutWideningTheReader() throws {
+        let marker = MarkerLineFfi(
+            chip: "Invite", spoken: "Invite", automated: false, date: "Wed 16 Dec · 10:00–10:45 AM",
+            quote: nil, status: nil, note: "Clashes with " + String(repeating: "design review ", count: 12),
+            actions: [
+                FocusRowActionFfi(command: "accept_invite", label: "Accept"),
+                FocusRowActionFfi(command: "decline_invite", label: "Decline"),
+            ])
+        let words = MessageHeaderWords(view: Self.view(marker: marker), binding: Self.binding)
+        let card = try #require(words.card)
+        let size = measured(MessageActionCard(card: card, run: { _ in }), width: 560)
+        #expect(size.width <= 560)
+        #expect(size.height > MessageRhythm.cardMinHeight)
+    }
+
     @Test func noMarkerNoCard() {
         let words = MessageHeaderWords(view: Self.view(), binding: Self.binding)
         #expect(words.card == nil)

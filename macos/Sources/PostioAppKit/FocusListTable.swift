@@ -407,20 +407,22 @@ final class FocusRowView: NSTableRowView {
         return NSRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.height - top)
     }
 
+    private var highlight: NSBezierPath {
+        NSBezierPath(roundedRect: body.insetBy(dx: 5, dy: 1), xRadius: 8, yRadius: 8)
+    }
+
     override func drawBackground(in dirtyRect: NSRect) {
         NSColor.textBackgroundColor.setFill()
         bounds.fill()
         if heading {
-            NSColor.windowBackgroundColor.setFill()
+            NSColor.labelColor.withAlphaComponent(0.035).setFill()
             NSRect(x: 0, y: 0, width: bounds.width, height: CGFloat(FocusRowMetrics.heading)).fill()
-            NSColor.separatorColor.setFill()
-            NSRect(x: 0, y: CGFloat(FocusRowMetrics.heading) - 1, width: bounds.width, height: 1).fill()
         }
         if isPicked {
             // A neutral ground, never the accent, which is the cursor's. `withAlphaComponent`
             // replaces the label colour's own alpha.
-            NSColor.labelColor.withAlphaComponent(0.06).setFill()
-            body.fill()
+            NSColor.labelColor.withAlphaComponent(0.085).setFill()
+            highlight.fill()
         }
         if let child {
             NSColor.labelColor.withAlphaComponent(0.03).setFill()
@@ -434,13 +436,15 @@ final class FocusRowView: NSTableRowView {
             ).fill()
             (child.unread ? NSColor.controlAccentColor : NSColor.tertiaryLabelColor).setFill()
             NSBezierPath(ovalIn: NSRect(x: line - 3.5, y: bounds.midY - 3.5, width: 7, height: 7)).fill()
-        } else {
+        } else if !isPicked && !isCursor {
+            let start = CGFloat(FocusRowMetrics.senderX)
+            let pixel = 1 / (window?.backingScaleFactor ?? 1)
             NSColor.separatorColor.setFill()
-            NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill()
+            NSRect(x: start, y: bounds.height - pixel, width: max(0, bounds.width - start), height: pixel).fill()
         }
-        if isCursor {
-            NSColor.controlAccentColor.withAlphaComponent(0.07).setFill()
-            body.fill()
+        if isCursor && !isPicked {
+            NSColor.controlAccentColor.withAlphaComponent(0.045).setFill()
+            highlight.fill()
         }
     }
 
@@ -450,7 +454,7 @@ final class FocusRowView: NSTableRowView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard isCursor else { return }
-        let ring = NSBezierPath(rect: body.insetBy(dx: 1, dy: 1))
+        let ring = highlight
         ring.lineWidth = 2
         NSColor.controlAccentColor.setStroke()
         ring.stroke()
@@ -473,6 +477,9 @@ final class FocusRowCell: NSView {
     private let gutterIcon = NSImageView()
     private let chevron = NSImageView()
     private let clip = NSImageView()
+    private let markerIcon = NSImageView()
+    private var noteLabel: NSTextField?
+    private var noteIcon: NSImageView?
     private var cursor = false
     private var buttons: [FocusActionButton] = []
     let codeButton = FocusActionButton()
@@ -482,7 +489,7 @@ final class FocusRowCell: NSView {
 
     init() {
         super.init(frame: .zero)
-        for image in [gutterIcon, chevron, clip] {
+        for image in [gutterIcon, chevron, clip, markerIcon] {
             image.imageScaling = .scaleProportionallyDown
             image.isHidden = true
             addSubview(image)
@@ -504,6 +511,13 @@ final class FocusRowCell: NSView {
         self.picked = picked
         self.cursor = cursor
         let actions = row?.marker?.actions ?? []
+        markerIcon.isHidden = row?.marker == nil
+        if let marker = row?.marker {
+            let symbol = FocusRowModel.Marker.symbol(for: actions.first?.command)
+            markerIcon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            markerIcon.contentTintColor = marker.automated ? .secondaryLabelColor : .controlAccentColor
+        }
+        showNote(row?.marker?.note)
         while buttons.count < actions.count {
             let button = FocusActionButton()
             addSubview(button)
@@ -530,8 +544,35 @@ final class FocusRowCell: NSView {
             codeButton.run = nil
         }
         setAccessibilityLabel(row?.accessibilityLabel ?? "Loading")
+        setAccessibilitySelected(picked)
         needsLayout = true
         needsDisplay = true
+    }
+
+    private func showNote(_ note: String?) {
+        guard let note else {
+            noteLabel?.isHidden = true
+            noteIcon?.isHidden = true
+            return
+        }
+        if noteLabel == nil {
+            let label = NSTextField(labelWithString: "")
+            label.font = .systemFont(ofSize: 12.5, weight: .semibold)
+            label.lineBreakMode = .byTruncatingTail
+            label.maximumNumberOfLines = 1
+            label.setAccessibilityElement(false)
+            addSubview(label)
+            noteLabel = label
+            let icon = NSImageView()
+            icon.image = NSImage(systemSymbolName: "calendar.badge.exclamationmark", accessibilityDescription: nil)
+            icon.contentTintColor = .systemOrange
+            addSubview(icon)
+            noteIcon = icon
+        }
+        noteLabel?.stringValue = note
+        noteLabel?.toolTip = note
+        noteLabel?.isHidden = false
+        noteIcon?.isHidden = false
     }
 
     private var top: CGFloat { shown?.heading != nil ? CGFloat(FocusRowMetrics.heading) : 0 }
@@ -589,6 +630,20 @@ final class FocusRowCell: NSView {
                 x: right, y: secondLine - size.height / 2, width: size.width, height: size.height)
             right -= 4
         }
+        if let marker = shown?.marker {
+            markerIcon.frame = NSRect(x: CGFloat(FocusRowMetrics.senderX), y: secondLine - 7, width: 14, height: 14)
+            if let label = noteLabel, !label.isHidden {
+                let subject = CGFloat(FocusRowMetrics.columns(width: Double(width)).subjectX)
+                let status = marker.status.map { Ink.width($0, Ink.body) + 8 } ?? 0
+                let end = right - status - 8
+                let size = label.intrinsicContentSize
+                let room = max(0, end - subject - 20)
+                let date = marker.date.map { Ink.width($0, Ink.date) + CGFloat(FocusRowMetrics.gap) } ?? 0
+                let used = min(ceil(size.width) + 4, max(room - date, min(room, 136)))
+                label.frame = NSRect(x: end - used, y: secondLine - size.height / 2, width: used, height: size.height)
+                noteIcon?.frame = NSRect(x: end - used - 20, y: secondLine - 8, width: 16, height: 16)
+            }
+        }
         if let shown, shown.showsCode {
             let size = codeButton.intrinsicContentSize
             let at = trailingColumn(of: shown, width: width).copyCode ?? 0
@@ -621,7 +676,7 @@ final class FocusRowCell: NSView {
 
         let trailing = trailingColumn(of: row, width: width)
         Ink.draw(
-            row.time, trailing.timeFont ?? Ink.time, colour: .labelColor,
+            row.time, trailing.timeFont ?? Ink.time, colour: .secondaryLabelColor,
             x: trailing.time, middle: middle, room: width)
         if let badge = row.countBadge, let frame = trailing.badge {
             drawCount(badge, in: frame, middle: middle)
@@ -672,33 +727,26 @@ final class FocusRowCell: NSView {
 
         for pill in row.pills {
             let name = Ink.width(pill.name, Ink.pill)
-            let boxed = 7 + 6 + 5 + name + 7
+            let boxed = 6 + 5 + name
             guard x + CGFloat(FocusRowMetrics.gap) + boxed <= end else { break }
             x += CGFloat(FocusRowMetrics.gap)
-            let frame = NSRect(x: x, y: middle - 10, width: boxed, height: 20)
-            NSColor.separatorColor.setStroke()
-            let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-            outline.lineWidth = 1
-            outline.stroke()
             LabelDot.colour(pill.colour).setFill()
-            NSBezierPath(ovalIn: NSRect(x: x + 7, y: middle - 3, width: 6, height: 6)).fill()
-            Ink.draw(pill.name, Ink.pill, colour: .secondaryLabelColor, x: x + 18, middle: middle, room: name)
+            NSBezierPath(ovalIn: NSRect(x: x, y: middle - 3, width: 6, height: 6)).fill()
+            Ink.draw(pill.name, Ink.pill, colour: .secondaryLabelColor, x: x + 11, middle: middle, room: name)
             x += boxed
         }
 
         if let preview = row.preview, end - (x + CGFloat(FocusRowMetrics.gap)) >= 40 {
             x += CGFloat(FocusRowMetrics.gap)
-            Ink.draw(preview, Ink.body, colour: .secondaryLabelColor, x: x, middle: middle, room: end - x)
+            Ink.draw(preview, Ink.preview, colour: .secondaryLabelColor, x: x, middle: middle, room: end - x)
         }
 
-        if let marker = row.marker { drawMarker(marker, width: width, x: CGFloat(columns.markerX)) }
+        if let marker = row.marker { drawMarker(marker, width: width, x: CGFloat(columns.subjectX)) }
     }
 
     private func drawCount(_ text: String, in frame: NSRect, middle: CGFloat) {
-        NSColor.separatorColor.setStroke()
-        let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
-        outline.lineWidth = 1
-        outline.stroke()
+        NSColor.labelColor.withAlphaComponent(0.065).setFill()
+        NSBezierPath(roundedRect: frame, xRadius: 4, yRadius: 4).fill()
         Ink.draw(text, Ink.badge, colour: .secondaryLabelColor, x: frame.minX + 5, middle: middle, room: frame.width)
     }
 
@@ -753,10 +801,10 @@ final class FocusRowCell: NSView {
         var colour = NSColor.secondaryLabelColor
         if child.draft {
             words = "\u{201c}\(child.line)\u{201d}" + (child.tag.map { " \u{b7} \($0)" } ?? "")
-            font = Ink.quote
+            font = Ink.bodyItalic
         } else if child.placeholder {
             colour = .tertiaryLabelColor
-            font = Ink.quote
+            font = Ink.bodyItalic
         }
         Ink.draw(words, font, colour: colour, x: lineX, middle: middle, room: end - lineX)
     }
@@ -839,26 +887,17 @@ final class FocusRowCell: NSView {
             right -= Ink.width(status, Ink.body)
             Ink.draw(status, Ink.body, colour: .secondaryLabelColor, x: right, middle: line, room: width)
         }
+        if marker.note != nil, let icon = noteIcon { right = icon.frame.minX }
         right -= CGFloat(FocusRowMetrics.gap)
-
         let ink: NSColor = marker.automated ? .secondaryLabelColor : .controlAccentColor
+        let label = markerIcon.frame.maxX + 6
+        Ink.draw(marker.chip, Ink.chip, colour: ink, x: label, middle: line, room: start - label - 6)
         var x = start
-        let chip = Ink.width(marker.chip, Ink.chip) + 12
-        let frame = NSRect(x: x, y: line - 9, width: chip, height: 18)
-        ink.setStroke()
-        let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
-        outline.lineWidth = 1
-        outline.stroke()
-        Ink.draw(marker.chip, Ink.chip, colour: ink, x: x + 6, middle: line, room: chip)
-        x += chip + 10
         if let date = marker.date {
-            x += Ink.draw(date, Ink.date, colour: ink, x: x, middle: line, room: max(0, right - x)) + 10
-        }
-        if let note = marker.note, right - x >= 40 {
-            x += Ink.draw(note, Ink.body, colour: .labelColor, x: x, middle: line, room: right - x) + 10
+            x += Ink.draw(date, Ink.date, colour: .labelColor, x: x, middle: line, room: right - x) + 10
         }
         if let quoted = marker.quoted, right - x >= 40 {
-            Ink.draw(quoted, Ink.quote, colour: ink, x: x, middle: line, room: right - x)
+            Ink.draw(quoted, Ink.preview, colour: .secondaryLabelColor, x: x, middle: line, room: right - x)
         }
     }
 
@@ -873,11 +912,14 @@ final class FocusActionButton: NSView {
     private var label = ""
     private var cap: String?
     private var outlined = false
+    private var hovered = false { didSet { needsDisplay = true } }
+    private var pressed = false { didSet { needsDisplay = true } }
     var run: (() -> Void)?
 
     override var isFlipped: Bool { true }
 
     func configure(label: String, cap: String?, outlined: Bool) {
+        if self.label != label { pressed = false }
         self.label = label
         self.cap = cap
         self.outlined = outlined
@@ -894,14 +936,23 @@ final class FocusActionButton: NSView {
         return NSSize(width: 9 + words + key + 9, height: 24)
     }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if trackingAreas.isEmpty {
+            addTrackingArea(NSTrackingArea(
+                rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                owner: self, userInfo: nil))
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+
     override func draw(_ dirtyRect: NSRect) {
-        if outlined {
-            let frame = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
-            NSColor.controlBackgroundColor.setFill()
+        if outlined || hovered || pressed {
+            let frame = NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6)
+            NSColor.labelColor.withAlphaComponent(pressed ? 0.16 : hovered ? 0.11 : 0.06).setFill()
             frame.fill()
-            NSColor.separatorColor.setStroke()
-            frame.lineWidth = 1
-            frame.stroke()
         }
         let middle = bounds.midY
         let words = Ink.draw(label, Ink.action, colour: .labelColor, x: 9, middle: middle, room: bounds.width)
@@ -909,12 +960,16 @@ final class FocusActionButton: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        // Taken here so a click on an answer never reaches the table as a click on the row.
+        pressed = true
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        pressed = bounds.contains(convert(event.locationInWindow, from: nil))
     }
 
     override func mouseUp(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        if bounds.contains(point) { run?() }
+        defer { pressed = false }
+        if pressed, bounds.contains(convert(event.locationInWindow, from: nil)) { run?() }
     }
 
     override func accessibilityPerformPress() -> Bool {
@@ -974,16 +1029,15 @@ public final class KeyCapView: NSView {
 @MainActor
 enum Ink {
     static let body = NSFont.systemFont(ofSize: 14)
-    static let bodyBold = NSFont.systemFont(ofSize: 14, weight: .bold)
-    static let heading = NSFont.systemFont(ofSize: 13, weight: .semibold)
-    static let pill = NSFont.systemFont(ofSize: 12)
-    static let chip = NSFont.systemFont(ofSize: 12.5, weight: .bold)
-    static let date = NSFont.systemFont(ofSize: 13.5, weight: .bold)
-    static let quote = NSFontManager.shared.convert(
-        NSFont.systemFont(ofSize: 14), toHaveTrait: .italicFontMask)
-    static let action = NSFont.systemFont(ofSize: 13.5, weight: .bold)
-    static let time = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .regular)
-    static let timeBold = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .bold)
+    static let bodyBold = NSFont.systemFont(ofSize: 14, weight: .semibold)
+    static let preview = NSFont.systemFont(ofSize: 13)
+    static let heading = NSFont.systemFont(ofSize: 12, weight: .semibold)
+    static let pill = NSFont.systemFont(ofSize: 11.5)
+    static let chip = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
+    static let date = NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .medium)
+    static let action = NSFont.systemFont(ofSize: 13, weight: .medium)
+    static let time = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+    static let timeBold = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
     static let badge = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
     static let keycap = NSFont.monospacedSystemFont(ofSize: KeyCapMetrics.fontSize, weight: .regular)
     static let code = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)

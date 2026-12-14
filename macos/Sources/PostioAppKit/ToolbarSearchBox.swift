@@ -109,9 +109,9 @@ public final class ToolbarSearchBox: NSView {
         field.listOpen = open
         frameView.ringed = open
         frameView.radius = ToolbarGlass.isDrawn ? (open ? Self.openHeight : Self.restingHeight) / 2 : (open ? 8 : 7)
-        widthConstraint?.constant = open
-            ? CommandBarGeometry.fieldWidth(window: windowWidth)
-            : CommandBarGeometry.restingWidth
+        // Keep sync and all three sections out of toolbar overflow at the minimum width.
+        let resting = min(CommandBarGeometry.restingWidth, max(256, windowWidth - 544))
+        widthConstraint?.constant = open ? CommandBarGeometry.fieldWidth(window: windowWidth) : resting
         heightConstraint?.constant = open ? Self.openHeight : Self.restingHeight
         magnifierLeading?.constant = open ? 10 : Self.restingMagnifier
         applyFonts()
@@ -140,14 +140,14 @@ public final class ToolbarSearchBox: NSView {
     private func applyFonts() {
         field.textFont = .systemFont(ofSize: ringed ? 15 : 13)
         magnifier.symbolConfiguration = .init(pointSize: ringed ? 14 : 13, weight: .regular)
-        magnifier.contentTintColor = ringed ? .secondaryLabelColor : .tertiaryLabelColor
+        magnifier.contentTintColor = .secondaryLabelColor
         restyling = true
         defer { restyling = false }
         field.placeholderAttributedString = NSAttributedString(
             string: ringed ? placeholder : restingPlaceholder,
             attributes: [
                 .font: NSFont.systemFont(ofSize: ringed ? 14 : 13),
-                .foregroundColor: NSColor.tertiaryLabelColor,
+                .foregroundColor: NSColor.secondaryLabelColor,
             ])
     }
 

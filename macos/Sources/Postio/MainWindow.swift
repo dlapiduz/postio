@@ -148,8 +148,7 @@ struct MainWindow: View {
             if let words = engine.actionBarWords {
                 ActionBar(words: words) { engine.run($0) }
                     .transition(.opacity)
-            }
-            if let footer = engine.states.footer {
+            } else if let footer = engine.states.footer {
                 ScopeFooter(words: ScopeFooterWords(footer))
             }
         }
@@ -454,8 +453,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     private static let lights: CGFloat = 86
     private static let gaps: CGFloat = 32
 
-    /// The sync label gives way while grown: the field covers its place. Only ever rebuilds what
-    /// comes before search -- removing search's own item ends its editing session mid-click.
+    // Removing search itself would end its editing session mid-click.
     private func grow(_ shown: Bool) {
         if showingResults {
             queryBox.editing = shown
@@ -463,7 +461,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         }
         guard shown != barOpen else { return }
         barOpen = shown
-        let leading = Self.inboxItems.dropLast().filter { !shown || ($0 != Self.sync && $0 != .space) }
+        let leading = shown ? [Self.compose, .flexibleSpace] : Array(Self.inboxItems.dropLast())
         while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
         for (index, identifier) in leading.enumerated() {
             toolbar.insertItem(withItemIdentifier: identifier, at: index)

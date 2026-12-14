@@ -101,6 +101,16 @@ public struct FocusHintRow: View {
         self.hints = hints
     }
 
+    var fitting: some View {
+        ViewThatFits(in: .horizontal) {
+            self.fixedSize()
+            FocusHintRow(Array(hints.prefix(5))).fixedSize()
+            FocusHintRow(Array(hints.prefix(3))).fixedSize()
+            FocusHintRow(Array(hints.prefix(1))).fixedSize()
+            Color.clear.frame(width: 0, height: 0)
+        }
+    }
+
     public var body: some View {
         HStack(spacing: 14) {
             ForEach(hints) { hint in
@@ -134,5 +144,46 @@ public struct FocusChip: View {
             .padding(.horizontal, mono ? 4 : 7)
             .frame(minHeight: mono ? 15 : 20)
             .background(RoundedRectangle(cornerRadius: mono ? 3 : 4).fill(.quaternary))
+    }
+}
+
+// Keep each popover anchor and field alive across resizes. Only the middle group moves
+// to a second line, where it can use the whole width for wrapping its controls.
+struct SectionBarLayout: Layout {
+    var trailing = false
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        layout(proposal.width, subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, layout(bounds.width, subviews).frames) {
+            let origin = CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY)
+            view.place(at: origin, proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func layout(_ proposed: CGFloat?, _ views: Subviews) -> (size: CGSize, frames: [CGRect]) {
+        let first = views[0].sizeThatFits(.unspecified)
+        var controls = views[1].sizeThatFits(.unspecified)
+        let last = views[2].sizeThatFits(.unspecified)
+        let gap: CGFloat = 16
+        let needed = first.width + gap + controls.width + gap + last.width
+        let width = proposed ?? needed
+        let wrap = needed > width
+        if wrap {
+            controls = views[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        }
+        let row = max(first.height, last.height, wrap ? 0 : controls.height)
+        let end = width - last.width
+        let inline = trailing ? end - gap - controls.width : first.width + gap
+        let middle = CGPoint(x: wrap ? 0 : inline, y: wrap ? row + 6 : (row - controls.height) / 2)
+        return (
+            CGSize(width: width, height: wrap ? middle.y + controls.height : row),
+            [
+                CGRect(origin: CGPoint(x: 0, y: (row - first.height) / 2), size: first),
+                CGRect(origin: middle, size: controls),
+                CGRect(origin: CGPoint(x: end, y: (row - last.height) / 2), size: last),
+            ])
     }
 }
