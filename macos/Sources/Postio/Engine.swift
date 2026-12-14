@@ -246,7 +246,6 @@ final class Engine {
     static let composerWidth: CGFloat = 980
 
     @ObservationIgnored private var composerOpenGeneration = 0
-    @ObservationIgnored private var draftSaveTask: Task<Void, Never>?
 
     private func apply(_ change: ComposerWindow.Change) {
         switch change {
@@ -263,28 +262,10 @@ final class Engine {
     }
 
     private func saveComposerDraft(_ composition: UInt64) {
-        guard let session, composer != nil else { return }
-        let previous = draftSaveTask
-        draftSaveTask = Task { @MainActor [weak self] in
-            // Serialise saves so an unsaved draft (`id == 0`) gets its store id before the next
-            // autosave snapshots it.
-            await previous?.value
-            guard let self, self.session === session, let composer = self.composer else { return }
-            guard let model = composer.model, !model.sent, model.isDirty else {
-                composer.save(composition) { $0 }
-                return
-            }
-            let modelId = model.id
-            let snapshot = model.edited
-            let saved = await Self.offMain { session.saveDraft(snapshot) }
-            guard self.session === session, let composer = self.composer else { return }
-            if composer.model?.id == modelId {
-                composer.save(composition) { _ in saved }
-            } else {
-                let kept = (saved?.id ?? 0) != 0
-                session.focusDraftSaved(
-                    composition, kept: kept, error: saved == nil ? ComposeModel.notSaved : nil)
-            }
+        guard let session else { return }
+        composer?.save(composition) { [weak self] snapshot in
+            guard self?.session === session else { return nil }
+            return await Self.offMain { session.saveDraft(snapshot) }
         }
     }
 

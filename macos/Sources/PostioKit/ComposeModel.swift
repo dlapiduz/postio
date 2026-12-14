@@ -691,14 +691,13 @@ public final class ComposeModel: Identifiable {
     /// `save` is idempotent on the id: a composer that forgot it would insert a new row on every
     /// autosave.
     public func save(through session: PostioSession) {
-        _ = save { session.saveDraft($0) }
+        _ = recordSave(session.saveDraft(edited))
     }
 
     public static let notSaved = "This draft could not be saved."
 
-    @discardableResult
-    public func save(with write: (DraftFfi) -> DraftFfi?) -> Bool {
-        guard let saved = write(edited) else {
+    func recordSave(_ saved: DraftFfi?) -> Bool {
+        guard let saved else {
             status = Self.notSaved
             return false
         }

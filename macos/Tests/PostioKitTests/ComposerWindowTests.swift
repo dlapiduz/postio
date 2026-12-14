@@ -78,7 +78,7 @@ import Testing
         #expect(engine.edits == 2, "the controller waits out the quiet period, not the Mac")
     }
 
-    @Test func aSaveWritesWhatIsTypedAndSaysItWasKept() {
+    @Test func aSaveWritesWhatIsTypedAndSaysItWasKept() async {
         let engine = Engine()
         let window = ComposerWindow(engine: engine)
         _ = window.apply(.focusComposer(kind: .reply, message: 7))
@@ -86,12 +86,12 @@ import Testing
         window.model?.body = "Six is fine."
         var written: [DraftFfi] = []
         #expect(window.apply(.focusSaveDraft(composition: 3)) == .save(3))
-        window.save(3) { draft in
+        await window.save(3) { draft in
             written.append(draft)
             var saved = draft
             saved.id = 42
             return saved
-        }
+        }.value
         #expect(written.map(\.body) == ["Six is fine."])
         #expect(window.model?.draft.id == 42, "the id the store gave is kept for the next save")
         #expect(window.model?.savedAt != nil, "the title says when")
@@ -99,43 +99,98 @@ import Testing
         #expect(engine.saved.first?.0 == 3 && engine.saved.first?.1 == true)
     }
 
-    @Test func aClosedComposersDraftIsStillSaved() {
+    @Test func revertingDuringAnAutosaveKeepsTheRowForTheNextWrite() async throws {
+        let engine = Engine()
+        let window = ComposerWindow(engine: engine)
+        let original = Self.draft()
+        window.show(original)
+        let model = try #require(window.model)
+        model.subject = "First edit"
+        await window.save(1) { snapshot in
+            model.subject = original.subject
+            var stored = snapshot
+            stored.id = 42
+            return stored
+        }.value
+        #expect(model.draft.id == 42)
+        #expect(model.subject == original.subject)
+        #expect(model.isDirty)
+        var writes: [DraftFfi] = []
+        await window.save(1) { edited in
+            writes.append(edited)
+            return edited
+        }.value
+        #expect(writes.map(\.id) == [42])
+        #expect(writes.first?.subject == original.subject)
+        #expect(!model.isDirty)
+    }
+
+    @Test func aQueuedCloseSavesOnlyItsOwnComposer() async throws {
+        let engine = Engine()
+        let window = ComposerWindow(engine: engine)
+        window.show(Self.draft())
+        let closing = try #require(window.model)
+        closing.body = "Closing"
+        var writes: [DraftFfi] = []
+        window.save(7) { snapshot in
+            writes.append(snapshot)
+            closing.body = "Last edit"
+            var stored = snapshot
+            stored.id = 42
+            return stored
+        }
+        let queued = window.save(7) { snapshot in
+            writes.append(snapshot)
+            return snapshot
+        }
+        window.show(Self.draft())
+        window.model?.subject = "Next draft"
+        await queued.value
+        #expect(writes.map(\.id) == [0, 42])
+        #expect(writes.map(\.body) == ["Closing", "Last edit"])
+        #expect(!closing.isDirty)
+        #expect(window.model?.draft.id == 0)
+        #expect(window.model?.isDirty == true)
+        #expect(engine.saved.map { $0.0 } == [7, 7])
+    }
+
+    @Test func aClosedComposersDraftIsStillSaved() async {
         let engine = Engine()
         let window = ComposerWindow(engine: engine)
         _ = window.apply(.focusComposer(kind: .new, message: nil))
         window.show(Self.draft())
         window.model?.body = "Kept."
         _ = window.apply(.focusCloseSurface(kind: .composer))
-        window.save(1) { draft in
+        await window.save(1) { draft in
             var saved = draft
             saved.id = 5
             return saved
-        }
+        }.value
         #expect(engine.saved.first?.1 == true)
     }
 
-    @Test func aSentDraftIsNotSavedAgain() {
+    @Test func aSentDraftIsNotSavedAgain() async {
         let engine = Engine()
         let window = ComposerWindow(engine: engine)
         _ = window.apply(.focusComposer(kind: .new, message: nil))
         window.show(Self.draft())
         window.model?.markSent()
         var writes = 0
-        window.save(1) { _ in
+        await window.save(1) { _ in
             writes += 1
             return nil
-        }
+        }.value
         #expect(writes == 0)
         #expect(engine.saved.first?.1 == false, "nothing kept: it is on its way")
     }
 
-    @Test func aSaveThatFailsSaysWhy() {
+    @Test func aSaveThatFailsSaysWhy() async {
         let engine = Engine()
         let window = ComposerWindow(engine: engine)
         _ = window.apply(.focusComposer(kind: .new, message: nil))
         window.show(Self.draft())
         window.model?.body = "Lost?"
-        window.save(1) { _ in nil }
+        await window.save(1) { _ in nil }.value
         #expect(engine.saved.first?.1 == false)
         #expect(engine.saved.first?.2 == "This draft could not be saved.")
     }

@@ -34,6 +34,7 @@ public final class ComposerWindow {
     public private(set) var model: ComposeModel?
 
     @ObservationIgnored private let engine: ComposerEngine
+    @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var made: Int64 = 0
 
     public init(engine: ComposerEngine) {
@@ -132,20 +133,29 @@ public final class ComposerWindow {
         engine.focusComposerEdited()
     }
 
-    /// Kept when the store has the draft now; not when it was sent or discarded, or never written
-    /// down; the sentence when the write failed.
-    public func save(_ composition: UInt64, through write: (DraftFfi) -> DraftFfi?) {
-        guard let model, !model.sent else {
-            engine.focusDraftSaved(composition, kept: false, error: nil)
-            return
+    @discardableResult
+    public func save(
+        _ composition: UInt64,
+        through write: @escaping @MainActor (DraftFfi) async -> DraftFfi?
+    ) -> Task<Void, Never> {
+        // Capture the closing composer now, but wait for the previous write to assign its row id.
+        let previous = saving
+        let task = Task { [model, engine] in
+            await previous?.value
+            if let model, !model.sent, model.isDirty {
+                let saved = await write(model.edited)
+                // Reverting while the store writes still changes the baseline for the next save.
+                if !model.sent, !model.recordSave(saved) {
+                    engine.focusDraftSaved(composition, kept: false, error: ComposeModel.notSaved)
+                    return
+                }
+            }
+            let kept = model.map { !$0.sent && $0.draft.id != 0 } ?? false
+            if kept { model?.savedAt = Date() }
+            engine.focusDraftSaved(composition, kept: kept, error: nil)
         }
-        if model.isDirty, !model.save(with: write) {
-            engine.focusDraftSaved(composition, kept: false, error: ComposeModel.notSaved)
-            return
-        }
-        let kept = model.draft.id != 0
-        if kept { model.savedAt = Date() }
-        engine.focusDraftSaved(composition, kept: kept, error: nil)
+        saving = task
+        return task
     }
 
     public func closedByToolkit() -> Bool {
