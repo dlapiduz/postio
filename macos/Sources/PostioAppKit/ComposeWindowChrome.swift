@@ -57,7 +57,7 @@ public final class ComposeWindowChrome: NSObject, NSToolbarDelegate {
             item.label = "Message"
         case Self.trailing:
             let view = NSHostingView(
-                rootView: ComposeTrailing(sendCap: sendCap, send: send, sendAt: sendAt))
+                rootView: ComposeTrailing(model: model, sendCap: sendCap, send: send, sendAt: sendAt))
             view.sizingOptions = [.intrinsicContentSize]
             item.view = view
             item.label = "Send"
@@ -87,6 +87,7 @@ struct ComposeTitle: View {
 }
 
 struct ComposeTrailing: View {
+    let model: ComposeModel
     let sendCap: String?
     let send: () -> Void
     let sendAt: (Int64) -> Void
@@ -105,6 +106,7 @@ struct ComposeTrailing: View {
             .accessibilityLabel("Send later")
             FocusDefaultButton("Send", cap: sendCap, action: send)
         }
+        .disabled(model.isFinishing || model.changingAttachments)
         .padding(.trailing, 4)
     }
 }

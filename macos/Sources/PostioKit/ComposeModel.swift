@@ -608,30 +608,39 @@ public final class ComposeModel: Identifiable {
         wantsImage = true
     }
 
-    public func insertImage(_ bytes: Data, mimeType: String, through session: PostioSession?) {
+    public func insertImage(
+        _ bytes: Data, mimeType: String, through session: PostioSession?,
+        ready: (@MainActor (InlineImageFfi) -> Void)? = nil
+    ) {
         guard let session, marksApply else { return }
-        do {
-            took(try session.insertImage(bytes, mimeType: mimeType, into: edited))
-        } catch {
-            status = error.localizedDescription
-        }
+        queueImage(ready: ready) { try session.insertImage(bytes, mimeType: mimeType, into: $0) }
     }
 
     public func insertImage(from file: URL, through session: PostioSession?) {
-        let bytes: Data
-        do {
-            bytes = try Data(contentsOf: file)
-        } catch {
-            // The name is not in the sentence: it is the user's, and a status line is screenshotted.
-            status = "That picture could not be read."
-            return
+        guard let session, marksApply else { return }
+        queueImage { snapshot in
+            guard let bytes = try? Data(contentsOf: file, options: .mappedIfSafe) else {
+                throw ComposeError.Refused(message: "That picture could not be read.")
+            }
+            let mime = MimeType.ofImage(bytes) ?? MimeType.of(file)
+            return try session.insertImage(bytes, mimeType: mime, into: snapshot)
         }
-        insertImage(bytes, mimeType: MimeType.ofImage(bytes) ?? MimeType.of(file), through: session)
+    }
+
+    private func queueImage(
+        ready: (@MainActor (InlineImageFfi) -> Void)? = nil,
+        _ insert: @escaping @Sendable (DraftFfi) throws -> InlineImageFfi
+    ) {
+        changeAttachments { [self] in
+            let snapshot = edited
+            let inserted = try await Task.detached(priority: .userInitiated) { try insert(snapshot) }.value
+            ready?(inserted)
+            took(inserted)
+        }
     }
 
     public func took(_ inserted: InlineImageFfi) {
         draft = inserted.draft
-        syncFromDraft()
         imagesAsked += 1
         imageRequest = ImageRequest(
             contentId: inserted.contentId, alt: inserted.alt,
@@ -727,29 +736,53 @@ public final class ComposeModel: Identifiable {
         }
         draft = saved
         savedAt = Date()
-        status = nil
+        if status == Self.notSaved { status = nil }
         return true
     }
 
-    /// Each is stored as it is taken and the draft saved, so an attachment survives the window
-    /// closing. A file that will not attach stops that file only, and says which.
-    public func attach(_ files: [URL], through session: PostioSession?) {
-        guard let session, !files.isEmpty else { return }
-        var refused: [String] = []
-        for file in files {
+    private var attachmentWrites = 0
+
+    public var changingAttachments: Bool { attachmentWrites > 0 }
+
+    private static func refusal(_ error: Error) -> String {
+        if case let ComposeError.Refused(message) = error { return message }
+        return "The attachment could not be stored."
+    }
+
+    private func changeAttachments(_ change: @escaping @MainActor () async throws -> Void) {
+        guard !sent, !isFinishing else { return }
+        attachmentWrites += 1
+        enqueueWrite { [self] in
+            defer { attachmentWrites -= 1 }
             do {
-                draft = try session.attach(file, to: edited)
-                syncFromDraft()
+                try await change()
             } catch {
-                refused.append("\(file.lastPathComponent): \(error.localizedDescription)")
+                status = Self.refusal(error)
             }
         }
-        status = refused.isEmpty ? nil : refused.joined(separator: "\n")
+    }
+
+    public func attach(_ files: [URL], through session: PostioSession?) {
+        guard let session, !files.isEmpty else { return }
+        changeAttachments { [self] in
+            var refused: [String] = []
+            for file in files {
+                let snapshot = edited
+                do {
+                    draft = try await Task.detached(priority: .userInitiated) {
+                        try session.attach(file, to: snapshot)
+                    }.value
+                } catch {
+                    refused.append("\(file.lastPathComponent): \(Self.refusal(error))")
+                }
+            }
+            status = refused.isEmpty ? nil : refused.joined(separator: "\n")
+        }
     }
 
     /// `when` is epoch milliseconds. A refusal keeps the window open for correction.
     public func send(at when: Int64? = nil, through session: PostioSession?) {
-        guard let session else { return }
+        guard let session, !changingAttachments else { return }
         finish { draft in
             await Task.detached(priority: .userInitiated) {
                 if let when { return session.sendDraftLater(draft, at: when) }
@@ -760,20 +793,16 @@ public final class ComposeModel: Identifiable {
 
     public func detach(_ attachment: AttachmentFfi, through session: PostioSession?) {
         guard let session else { return }
-        do {
-            draft = try session.detach(attachment.id, from: edited)
-            syncFromDraft()
+        changeAttachments { [self] in
+            let snapshot = edited
+            draft = try await Task.detached(priority: .userInitiated) {
+                try session.detach(attachment.id, from: snapshot)
+            }.value
             status = nil
-        } catch {
-            status = error.localizedDescription
         }
     }
 
     public var attachments: [AttachmentFfi] { draft.attachments }
-
-    /// Only what the store owns (the id and attachments): a save that overwrote the subject
-    /// somebody was halfway through is unforgivable.
-    private func syncFromDraft() {}
 
     public private(set) var handedOffTo: String?
 

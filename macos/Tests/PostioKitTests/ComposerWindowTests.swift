@@ -177,6 +177,59 @@ import Testing
         #expect(engine.saved.map { $0.1 } == [true, false])
     }
 
+    @Test func attachmentsAndPastedPicturesWaitForTheFirstSave() async throws {
+        let session = try PostioSession.openDemo("small")
+        defer { session.shutdown() }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data("Agenda".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let window = ComposerWindow(engine: Engine())
+        window.show(try #require(session.newDraft()))
+        let model = try #require(window.model)
+        model.rich = true
+        model.subject = "Earlier"
+        var first: Int64?
+        await window.save(1) { snapshot in
+            let saved = session.saveDraft(snapshot)
+            first = saved?.id
+            model.attach([file], through: session)
+            model.insertImage(Data([1, 2, 3]), mimeType: "image/png", through: session)
+            model.subject = "Later"
+            return saved
+        }.value
+        await model.enqueueWrite {}.value
+        let id = try #require(first)
+        #expect(model.draft.id == id)
+        #expect(model.subject == "Later")
+        #expect(model.attachments.count == 2)
+        #expect(session.draft(id)?.attachments.count == 2)
+        let picture = try #require(model.imageRequest)
+        #expect(session.resolveDraftCid(draft: id, contentId: picture.contentId)?.bytes == Data([1, 2, 3]))
+        let filePart = try #require(model.attachments.first)
+        model.detach(filePart, through: session)
+        await model.enqueueWrite {}.value
+        #expect(session.draft(id)?.attachments.count == 1)
+    }
+
+    @Test func sendCannotOvertakeAFileThatFailsToAttach() async throws {
+        let session = try PostioSession.openDemo("small")
+        defer { session.shutdown() }
+        let model = ComposeModel(id: 9, draft: try #require(session.newDraft()))
+        model.to = "ada@example.com"
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        model.attach([missing], through: session)
+        model.send(through: session)
+        await model.enqueueWrite {}.value
+        #expect(!model.sent)
+        let refusal = try #require(model.status)
+        #expect(refusal.contains("could not be read"))
+        #expect(!refusal.contains("ComposeError"))
+        #expect(!refusal.contains(missing.deletingLastPathComponent().path))
+        model.save(through: session)
+        await model.enqueueWrite {}.value
+        #expect(model.status == refusal, "a successful save cannot erase the missing file warning")
+    }
+
     @Test func aQueuedCloseSavesOnlyItsOwnComposer() async throws {
         let engine = Engine()
         let window = ComposerWindow(engine: engine)

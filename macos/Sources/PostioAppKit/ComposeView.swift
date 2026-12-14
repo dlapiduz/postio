@@ -144,6 +144,7 @@ public struct ComposeView: View {
             if !model.attachments.isEmpty { attachments }
             let remote = model.remoteImages
             if !remote.isEmpty { remoteRows(remote) }
+            if model.changingAttachments { statusRow("Updating attachments…") }
             if let status = model.status { statusRow(status) }
             if let warning = model.remoteWarning(key: remoteKey ?? "") { statusRow(warning) }
             Divider()

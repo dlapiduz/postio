@@ -2,7 +2,6 @@ import AppKit
 import PostioFFI
 import PostioKit
 import SwiftUI
-import os
 
 /// The composer's editing surface: an `NSTextView` over the engine's document (spec 015). Every
 /// input goes to `ComposeSurfaceModel`; the text changes only by the patches it writes back.
@@ -72,7 +71,6 @@ public struct NativeComposeEditor: NSViewRepresentable {
 
     @MainActor
     public final class Coordinator {
-        private static let log = Logger(subsystem: "dev.postio.Postio", category: "compose")
         private let session: PostioSession
         var model: ComposeModel
         let surface: ComposeSurfaceModel
@@ -214,27 +212,10 @@ public struct NativeComposeEditor: NSViewRepresentable {
         }
 
         func pasteImage(_ png: Data) {
-            guard model.marksApply else { return }
-            let snapshot = model.edited
-            let modelId = model.id
-            let session = self.session
-            Task { @MainActor [weak self] in
-                let outcome = await Task.detached(priority: .userInitiated) {
-                    Result { try session.insertImage(png, mimeType: "image/png", into: snapshot) }
-                }.value
-                guard let self, self.model.id == modelId, self.model.marksApply else { return }
-                switch outcome {
-                case let .success(inserted):
-                    if let decoded = NSImage(data: png) {
-                        self.imageLoader.seed(decoded, for: inserted.contentId, draft: inserted.draft.id)
-                    }
-                    self.model.took(inserted)
-                case let .failure(error):
-                    Self.log.error(
-                        "inline image paste failed (\(String(describing: type(of: error)), privacy: .public))"
-                    )
-                    NSSound.beep()
-                }
+            let id = model.id
+            model.insertImage(png, mimeType: "image/png", through: session) { [weak self] inserted in
+                guard let self, self.model.id == id, let decoded = NSImage(data: png) else { return }
+                self.imageLoader.seed(decoded, for: inserted.contentId, draft: inserted.draft.id)
             }
         }
 
