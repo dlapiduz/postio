@@ -149,6 +149,8 @@ fn a_green_field_in_a_popover() -> gtk::Window {
     window.set_child(Some(&content));
     window.set_default_size(480, 360);
     show(&window);
+    // Mapping can precede the first allocation, placing half the popup offscreen.
+    assert!(until(|| anchor.width() > 0));
     popover.popup();
     assert!(until(|| popover.is_mapped() && probe.width() > 0));
     probe.grab_focus();

@@ -6,7 +6,8 @@ use gtk::{gdk, graphene, gsk};
 
 use super::deliver::keyboard_target;
 
-const OUTLINE: gdk::RGBA = gdk::RGBA::new(1.0, 0.17, 0.84, 1.0);
+// The Cairo and GL renderers quantise fractional channels differently.
+const OUTLINE: gdk::RGBA = gdk::RGBA::new(1.0, 43.0 / 255.0, 214.0 / 255.0, 1.0);
 const BORDER: f32 = 3.0;
 const CAPTION_PAD: f32 = 4.0;
 
