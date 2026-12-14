@@ -3658,10 +3658,15 @@ fn the_body_stage_checks_codes_on_bodies_stored_before_the_feature() {
         Some("Your verification code is 483920."),
     );
     let plain = received(&world, inbox, hour, Some("Lunch on Thursday?"));
+    let checked = received(&world, inbox, hour, Some("A partial copy."));
     let bodiless = received(&world, inbox, hour, None);
     let version = postio_classify::VERSION;
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::MessageRepository::new(&connection)
+            .set_validation_code(checked, Some("159357"), jiff::Timestamp::UNIX_EPOCH)
+            .await
+            .expect("sync already checked the arrival");
         postio_storage::repository::FocusClassifiedRepository::new(&connection)
             .record(
                 &[coded, plain],
@@ -3674,6 +3679,12 @@ fn the_body_stage_checks_codes_on_bodies_stored_before_the_feature() {
     assert_eq!(validation_of(&world, coded), (None, false), "unchecked yet");
 
     focus_caught_up(&world);
+
+    assert_eq!(
+        validation_of(&world, checked),
+        (Some("159357".to_owned()), true),
+        "catch-up must preserve the code that protected this arrival from filing"
+    );
 
     assert_eq!(
         validation_of(&world, coded),

@@ -403,7 +403,7 @@ async fn classify(
         let mut recoded = Vec::new();
         for (message, account, code) in &codes {
             if messages
-                .set_validation_code(*message, code.as_deref(), now)
+                .fill_validation_code(*message, code.as_deref(), now)
                 .await?
             {
                 recoded.extend(account.map(|account| (account, *message)));

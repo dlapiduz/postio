@@ -1801,6 +1801,24 @@ impl<'a> MessageRepository<'a> {
         Ok(false)
     }
 
+    /// Fill a missing body check without overwriting a concurrent sync's result.
+    /// Returns true if a new code became visible in the list.
+    pub async fn fill_validation_code(
+        &self,
+        id: MessageId,
+        code: Option<&str>,
+        checked_at: jiff::Timestamp,
+    ) -> Result<bool> {
+        let checked = sql::execute(
+            self.connection,
+            "UPDATE messages SET validation_code = ?2, validation_checked_at = ?3
+              WHERE id = ?1 AND validation_checked_at IS NULL",
+            bind![id.get(), code, to_millis(checked_at)],
+        )
+        .await?;
+        Ok(checked > 0 && code.is_some())
+    }
+
     /// Records that Focus left an arrival in the inbox while its body check decides the automatic
     /// filing. Explicit user rules never set this.
     pub async fn set_auto_filing_pending(&self, id: MessageId, pending: bool) -> Result<()> {
