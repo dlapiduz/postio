@@ -94,8 +94,10 @@ def mac_build(script: str, *args: str) -> list[str]:
         style = repo / "styles.css"
         parser = repo / "crates/postio-ui/src/tokens.rs"
         emitter = parser.with_name("bin") / "postio-tokens.rs"
+        palette = repo / "crates/postio-ui/data/reader-tokens.css"
         emitter.parent.mkdir(parents=True)
-        for source in (style, parser, emitter):
+        palette.parent.mkdir(parents=True)
+        for source in (style, parser, emitter, palette):
             source.touch()
         target = repo / "artifacts"
         (target / "debug").mkdir(parents=True)
@@ -116,7 +118,7 @@ def mac_build(script: str, *args: str) -> list[str]:
                  and any("--scratch-path .build/tests/swift" in c for c in calls), str(calls))
         else:
             output = repo / "macos/Sources/PostioKit/Generated/Tokens.swift"
-            for changed in (None, style, parser, emitter, output):
+            for changed in (None, style, parser, emitter, palette, output):
                 if changed:
                     changed.write_text("revised")
                 log.write_text("")
