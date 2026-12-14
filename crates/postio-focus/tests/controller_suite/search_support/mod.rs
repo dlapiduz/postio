@@ -326,7 +326,10 @@ pub fn matching(query: &postio_search::ParsedQuery) -> Vec<i64> {
     if query.filters().any(|clause| {
         !clause.negated
             && matches!(&clause.filter, postio_search::query::Filter::Subject(words) if words.contains("v4"))
-    }) {
+    }) || query
+        .text_terms()
+        .any(|term| !term.negated && term.value == "zebra")
+    {
         return Vec::new();
     }
     let (mut after, mut before) = (None, None);

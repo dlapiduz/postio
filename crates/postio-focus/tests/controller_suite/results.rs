@@ -2468,6 +2468,35 @@ fn cmd_backspace_with_nothing_found_clears_the_filters_and_keeps_the_words() {
 }
 
 #[test]
+fn words_alone_finding_nothing_offer_editing_the_search_not_clearing_filters() {
+    let rows = List::of(3);
+    let mut focus = mac();
+    let effects = nothing_found(&mut focus, "atlas zebra", &[0, 0], &rows);
+
+    let view = results_view(&effects).expect("the results");
+    assert_eq!(labels(&view.hints), ["edit query"]);
+    let field = query_view(&effects).expect("the field");
+    assert_eq!((field.hint.as_str(), field.hint_key), ("/ to edit", None));
+    assert!(field.ringed);
+    let page = no_results_view(&effects).expect("drawn").expect("up");
+    assert_eq!(page.title, "Nothing matches this search");
+    assert!(
+        !page.body.contains("filter"),
+        "no filter to blame: {}",
+        page.body
+    );
+    assert!(!focus.answers(CommandId::BackToWords));
+    assert!(run(&mut focus, CommandId::BackToWords, &rows).is_empty());
+
+    let mut focus = mac();
+    let effects = nothing_found(&mut focus, "atlas zebra", &[3, 0], &rows);
+    let view = results_view(&effects).expect("the results");
+    assert_eq!(labels(&view.hints), ["drop a word", "edit query"]);
+    let page = no_results_view(&effects).expect("drawn").expect("up");
+    assert!(page.body.starts_with("Each line below drops one word"));
+}
+
+#[test]
 fn ways_out_for_a_search_since_changed_are_dropped() {
     let rows = List::of(3);
     let mut focus = mac();

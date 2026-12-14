@@ -259,8 +259,7 @@ ffi_record! {
     pub struct QueryViewFfi from postio_focus::QueryView {
         pub chips: Vec<QueryChipFfi> => vec,
         pub words: String,
-        /// "/ to edit", or "clears filters" after its key while nothing
-        /// matches.
+        /// Shows the clear shortcut only when the empty search has filters to remove.
         pub hint: String,
         /// The hint's key as the registry spells it (`cmd+BackSpace`), drawn
         /// as a cap before it; `None` when the hint names its own.

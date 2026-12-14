@@ -2232,39 +2232,44 @@ mod dropdown {
 
     #[test]
     fn words_that_find_nothing_say_so_and_lead_to_looser_searches() {
-        let rows = List::of(3);
-        let mut focus = mac_search();
-        let _ = opened(&mut focus, &rows);
-        let nothing = ConversationResults {
-            hits: Vec::new(),
-            total: 0,
-            files: 0,
-            people: 0,
-            facets: SearchFacets::default(),
-            ..atlas_budget()
-        };
-        let effects = searched(&mut focus, "atlas has:attachment", nothing, &rows);
-        let view = dropdown(&effects);
-        let [section] = view.sections.as_slice() else {
-            panic!("not one section: {view:?}");
-        };
-        let [row] = section.rows.as_slice() else {
-            panic!("not one row: {section:?}");
-        };
-        assert_eq!(row.kind, DropdownRowKind::ShowAll);
-        assert_eq!(text(&row.title), "Nothing matches both filters");
-        assert_eq!(
-            text(&row.detail),
-            "Opens the results, with looser searches",
-            "the keycap beside it names the key; the words must not name another"
-        );
-        assert_eq!(
-            row.key.as_deref(),
-            focus.keymap().binding(CommandId::ShowAllResults)
-        );
-        assert_eq!(view.highlight, Some(row.token));
-        let effects = focus.handle_on(Input::BarRun(row.token), &rows);
-        assert!(focus.in_results(), "{effects:?}");
+        for (query, expected) in [
+            ("atlas has:attachment", "Nothing matches both filters"),
+            ("atlas zebra", "Nothing matches this search"),
+        ] {
+            let rows = List::of(3);
+            let mut focus = mac_search();
+            let _ = opened(&mut focus, &rows);
+            let nothing = ConversationResults {
+                hits: Vec::new(),
+                total: 0,
+                files: 0,
+                people: 0,
+                facets: SearchFacets::default(),
+                ..atlas_budget()
+            };
+            let effects = searched(&mut focus, query, nothing, &rows);
+            let view = dropdown(&effects);
+            let [section] = view.sections.as_slice() else {
+                panic!("not one section: {view:?}");
+            };
+            let [row] = section.rows.as_slice() else {
+                panic!("not one row: {section:?}");
+            };
+            assert_eq!(row.kind, DropdownRowKind::ShowAll);
+            assert_eq!(text(&row.title), expected);
+            assert_eq!(
+                text(&row.detail),
+                "Opens the results, with looser searches",
+                "the keycap beside it names the key; the words must not name another"
+            );
+            assert_eq!(
+                row.key.as_deref(),
+                focus.keymap().binding(CommandId::ShowAllResults)
+            );
+            assert_eq!(view.highlight, Some(row.token));
+            let effects = focus.handle_on(Input::BarRun(row.token), &rows);
+            assert!(focus.in_results(), "{effects:?}");
+        }
     }
 
     #[test]
