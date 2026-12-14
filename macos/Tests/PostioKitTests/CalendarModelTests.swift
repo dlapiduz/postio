@@ -105,6 +105,22 @@ struct CalendarModelTests {
             keys: [])
     }
 
+    @Test func aLongDateAndFourModesLeaveRoomForCalendarControls() {
+        var screen = Self.screen()
+        screen.calendars = "Calendars"
+        screen.calendarsKey = "c"
+        let bar = CalendarBar(screen: screen, run: { _ in })
+        let wide = measured(bar, width: 1440)
+        let narrow = measured(bar, width: 800)
+        #expect(narrow.width <= 800)
+        #expect(narrow.height > wide.height)
+        screen.title = "Sunday 13 December"
+        screen.calendars = "Calendars 5 of 5"
+        screen.calendarsKey = "option+c"
+        let regular = measured(CalendarBar(screen: screen, run: { _ in }), width: 1024)
+        #expect(regular.height == wide.height)
+    }
+
     @Test func aDraggedCardLandsOnTheQuarterHourItWasLetGoOver() {
         let engine = Engine()
         let model = CalendarModel(engine: engine)

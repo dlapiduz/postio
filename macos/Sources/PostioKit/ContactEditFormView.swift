@@ -4,6 +4,7 @@ import SwiftUI
 struct ContactEditFormView: View {
     let edit: ContactEditViewFfi
     let model: ContactsModel
+    let compact: Bool
 
     private enum Field: Hashable {
         case given
@@ -40,7 +41,7 @@ struct ContactEditFormView: View {
                         }
                     }
                 }
-                .padding(.init(top: 22, leading: 36, bottom: 22, trailing: 36))
+                .padding(compact ? 20 : 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -65,19 +66,23 @@ struct ContactEditFormView: View {
 
     private var bar: some View {
         HStack(spacing: 10) {
-            Text(edit.title).font(.system(size: 13, weight: .bold))
-            Text(edit.note).font(.system(size: 12)).foregroundStyle(.secondary)
-            if let armed = edit.armed {
-                Text(armed).font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(edit.title).font(.system(size: 14, weight: .semibold))
+                if let armed = edit.armed {
+                    Text(armed).fontWeight(.medium)
+                } else {
+                    Text(edit.note).foregroundStyle(.secondary)
+                }
             }
+            .font(.system(size: 12))
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             barButton(edit.cancel, primary: false) { model.cancel() }
             barButton(edit.save, primary: true) { model.save() }
         }
-        .lineLimit(1)
-        .padding(.leading, 36).padding(.trailing, 20)
-        .frame(height: 44)
-        .background(Color.accentColor.opacity(0.12))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+        .background(.bar)
         .overlay(alignment: .bottom) { Divider() }
     }
 
@@ -103,15 +108,21 @@ struct ContactEditFormView: View {
                 RoundedRectangle(cornerRadius: 6)
                     .fill(primary ? Color.primary : Color.primary.opacity(0.07)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ChromeButtonStyle())
     }
 
     private func row<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content)
         -> some View
     {
-        HStack(alignment: .top, spacing: 16) {
-            Text(label).font(.system(size: 12.5)).foregroundStyle(.tertiary)
-                .frame(width: Self.labelWidth, alignment: .trailing).padding(.top, 7)
+        let layout = compact
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+        return layout {
+            if !label.isEmpty {
+                Text(label).font(.system(size: 12.5, weight: .medium))
+                    .frame(width: compact ? nil : Self.labelWidth, alignment: .trailing)
+                    .padding(.top, compact ? 0 : 7)
+            }
             content().frame(maxWidth: Self.fieldWidth, alignment: .leading)
         }
     }
@@ -119,7 +130,7 @@ struct ContactEditFormView: View {
     private var photo: some View {
         HStack(spacing: 12) {
             ContactAvatarView(avatar: edit.avatar, size: 48, radius: 12)
-            Text(edit.photoNote).font(.system(size: 12)).foregroundStyle(.tertiary)
+            Text(edit.photoNote).font(.system(size: 12)).foregroundStyle(.secondary)
         }
     }
 
@@ -127,25 +138,24 @@ struct ContactEditFormView: View {
         -> some View
     {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 2) {
+            WrapLayout(spacing: 2) {
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                     Button { pick(index) } label: {
                         Text(item.label)
                             .font(.system(size: 12.5, weight: item.on ? .bold : .medium))
-                            .padding(.horizontal, 11).frame(height: 26)
+                            .padding(.horizontal, 8).frame(height: 26)
                             .background(
                                 RoundedRectangle(cornerRadius: 6)
                                     .fill(item.on ? Color(nsColor: .controlBackgroundColor) : .clear)
                                     .shadow(color: .black.opacity(item.on ? 0.14 : 0), radius: 1, y: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ChromeButtonStyle())
                     .accessibilityAddTraits(item.on ? [.isSelected, .isButton] : .isButton)
                 }
-                Spacer(minLength: 0)
             }
             .padding(2)
             .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary))
-            Text(note).font(.system(size: 11.5)).foregroundStyle(.tertiary)
+            Text(note).font(.system(size: 11.5)).foregroundStyle(.secondary)
         }
     }
 
@@ -195,7 +205,7 @@ struct ContactEditFormView: View {
                             .frame(width: 14, height: 14)
                             .frame(width: 22)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ChromeButtonStyle())
                     .accessibilityLabel(address.primary ? "Primary address" : "Make primary")
                     field(text: address.text, focus: .address(index), mono: true) {
                         model.change(.address(index: UInt32(index), text: $0))
@@ -219,10 +229,10 @@ struct ContactEditFormView: View {
                     .frame(width: 120, height: 32)
                     .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.07)))
                     Button { model.change(.removeAddress(index: UInt32(index))) } label: {
-                        Text("\u{2212}").font(.system(size: 16)).foregroundStyle(.tertiary)
+                        Text("\u{2212}").font(.system(size: 16)).foregroundStyle(.secondary)
                             .frame(width: 22)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ChromeButtonStyle())
                     .accessibilityLabel("Remove address")
                 }
             }
@@ -230,8 +240,8 @@ struct ContactEditFormView: View {
                 Text(edit.addAddress).font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
-            Text(edit.addressNote).font(.system(size: 11.5)).foregroundStyle(.tertiary)
+            .buttonStyle(ChromeButtonStyle())
+            Text(edit.addressNote).font(.system(size: 11.5)).foregroundStyle(.secondary)
         }
     }
 
@@ -252,11 +262,11 @@ struct ContactEditFormView: View {
                     Spacer(minLength: 0)
                     if let secondary = line.secondary {
                         Button(secondary) { model.change(.seen(index: UInt32(index), secondary: true)) }
-                            .buttonStyle(.plain).font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.tertiary)
+                            .buttonStyle(ChromeButtonStyle()).font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.secondary)
                     }
                     Button(line.action) { model.change(.seen(index: UInt32(index), secondary: false)) }
-                        .buttonStyle(.plain).font(.system(size: 12, weight: .semibold))
+                        .buttonStyle(ChromeButtonStyle()).font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 10).frame(minHeight: 30)
@@ -274,7 +284,7 @@ struct ContactEditFormView: View {
                             .padding(.horizontal, 10).frame(height: 26)
                             .background(Capsule().fill(Color.primary.opacity(0.07)))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ChromeButtonStyle())
                     .accessibilityLabel("\(name), remove from group")
                 }
                 if let picker = edit.groupPicker {
@@ -296,7 +306,7 @@ struct ContactEditFormView: View {
                         Text(edit.addGroup).font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(.secondary).padding(.leading, 4)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ChromeButtonStyle())
                 }
             }
             if let picker = edit.groupPicker, !picker.options.isEmpty {
@@ -307,14 +317,14 @@ struct ContactEditFormView: View {
                                 .font(.system(size: 12.5, weight: option.isNew ? .semibold : .regular))
                                 .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(ChromeButtonStyle())
                     }
                 }
                 .frame(width: 220)
                 .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: .controlBackgroundColor)))
                 .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.separator))
             }
-            Text(edit.groupNote).font(.system(size: 11.5)).foregroundStyle(.tertiary)
+            Text(edit.groupNote).font(.system(size: 11.5)).foregroundStyle(.secondary)
         }
     }
 }

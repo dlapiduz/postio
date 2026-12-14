@@ -8,7 +8,7 @@ public struct CalendarScreen: View {
         self.model = model
     }
 
-    public static let barHeight: CGFloat = 46
+    private static let firstRowHeight: CGFloat = 46
     public static let headerHeight: CGFloat = 54
     public static let allDayHeight: CGFloat = 28
     public static let footerHeight: CGFloat = 30
@@ -50,7 +50,7 @@ public struct CalendarScreen: View {
                     CalendarsPopoverCard(
                         popover: popover, setShown: model.setShown, run: model.run,
                         present: { model.present?($0) })
-                        .padding(.top, CalendarScreen.barHeight - 4)
+                        .padding(.top, Self.firstRowHeight - 4)
                         .padding(.trailing, 12)
                 }
             }
@@ -78,78 +78,80 @@ struct CalendarBar: View {
     let run: (String) -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 2) {
-                arrow("chevron.left", screen.earlierCommand, "Earlier")
-                arrow("chevron.right", screen.laterCommand, "Later")
-            }
-            Text(screen.title)
-                .font(.system(size: 17, weight: .bold))
-                .accessibilityAddTraits(.isHeader)
-            if !screen.subtitle.isEmpty {
-                Text(screen.subtitle)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-            }
-            Button { run(screen.todayCommand) } label: {
-                HStack(spacing: 6) {
-                    Text("Today").font(.system(size: 12.5, weight: .medium))
-                    if let cap = KeyCapSpelling.cap(screen.todayKey) { KeyCap(cap) }
+        SectionBarLayout(trailing: true) {
+            HStack(spacing: 8) {
+                HStack(spacing: 2) {
+                    arrow("chevron.left", screen.earlierCommand, "Earlier")
+                    arrow("chevron.right", screen.laterCommand, "Later")
                 }
-                .padding(.horizontal, 9)
-                .frame(height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(.separator, lineWidth: 1)
-                )
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            Spacer(minLength: 12)
-            HStack(spacing: 2) {
-                ForEach(Array(screen.views.enumerated()), id: \.offset) { _, tab in
-                    Button { run(tab.command) } label: {
-                        HStack(spacing: 6) {
-                            Text(tab.label)
-                                .font(.system(size: 12.5, weight: tab.selected ? .semibold : .regular))
-                            if let cap = KeyCapSpelling.cap(tab.key) { KeyCap(cap) }
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(height: 24)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(tab.selected ? Color(nsColor: .controlBackgroundColor) : .clear)
-                                .shadow(color: .black.opacity(tab.selected ? 0.15 : 0), radius: 1, y: 0.5)
-                        )
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tab.label)
-                    .accessibilityAddTraits(tab.selected ? [.isSelected, .isButton] : .isButton)
+                Text(screen.title)
+                    .font(.system(size: 18, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                if !screen.subtitle.isEmpty {
+                    Text(screen.subtitle)
+                        .foregroundStyle(.secondary)
                 }
-            }
-            .padding(2)
-            .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary))
-            if let calendars = screen.calendars {
-                Button { run(screen.calendarsCommand) } label: {
-                    HStack(spacing: 6) {
-                        Text(calendars).font(.system(size: 12.5, weight: .medium))
-                        if let cap = KeyCapSpelling.cap(screen.calendarsKey) { KeyCap(cap) }
-                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
+                Button { run(screen.todayCommand) } label: {
+                    HStack(spacing: 5) {
+                        Text("Today").fontWeight(.medium)
+                        if let cap = KeyCapSpelling.cap(screen.todayKey) { KeyCap(cap) }
                     }
-                    .padding(.horizontal, 9)
-                    .frame(height: 24)
-                    .background(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator, lineWidth: 1))
+                    .padding(.horizontal, 7)
+                    .frame(height: 26)
+                    .background(.quaternary, in: .rect(cornerRadius: 6))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(calendars)
+            }
+            modes
+            HStack {
+                if let calendars = screen.calendars {
+                    Button { run(screen.calendarsCommand) } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "calendar")
+                            Text(calendars).fontWeight(.medium)
+                            if let cap = KeyCapSpelling.cap(screen.calendarsKey) { KeyCap(cap) }
+                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 6)
+                        .frame(height: 28)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(calendars)
+                }
             }
         }
+        .buttonStyle(ChromeButtonStyle())
+        .font(.system(size: 13))
         .padding(.horizontal, 16)
-        .frame(height: CalendarScreen.barHeight)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    private var modes: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(screen.views.enumerated()), id: \.offset) { _, tab in
+                Button { run(tab.command) } label: {
+                    HStack(spacing: 5) {
+                        Text(tab.label).fontWeight(tab.selected ? .semibold : .regular)
+                        if let cap = KeyCapSpelling.cap(tab.key) { KeyCap(cap) }
+                    }
+                    .padding(.horizontal, 7)
+                    .frame(height: 26)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(tab.selected ? Color(nsColor: .controlBackgroundColor) : .clear)
+                            .shadow(color: .black.opacity(tab.selected ? 0.15 : 0), radius: 1, y: 0.5)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(tab.label)
+                .accessibilityAddTraits(tab.selected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(.quaternary, in: .rect(cornerRadius: 8))
+        .fixedSize()
     }
 
     private func arrow(_ symbol: String, _ command: String, _ label: String) -> some View {
@@ -157,10 +159,10 @@ struct CalendarBar: View {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 24, height: 24)
+                .frame(width: 28, height: 30)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .help(label)
         .accessibilityLabel(label)
     }
 }
@@ -244,7 +246,9 @@ struct CalendarTimeGrid: View {
                             .onTapGesture { model.pick(chip.id) }
                             .contextMenu { CalendarEventMenu(id: chip.id, model: model) }
                             .accessibilityElement()
+                            .help(chip.accessible)
                             .accessibilityLabel(chip.accessible)
+                            .accessibilityAction { model.open(chip.id) }
                             .accessibilityAddTraits(chip.cursor ? [.isButton, .isSelected] : .isButton)
                     }
                     if let more = column.allDayMore {
@@ -391,8 +395,9 @@ struct CalendarTimeGrid: View {
                     Text(mark.label)
                         .font(.system(size: 10).monospacedDigit())
                         .foregroundStyle(.secondary)
-                        .frame(width: gutter - 6, alignment: .trailing)
-                        .offset(y: CGFloat(mark.y) - 6)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: gutter - 5, alignment: .trailing)
+                        .offset(y: CGFloat(mark.y) + 1)
                         .accessibilityHidden(true)
                 }
             }
@@ -523,7 +528,9 @@ struct CalendarCard: View {
         .onTapGesture { model.pick(card.id) }
         .contextMenu { CalendarEventMenu(id: card.id, model: model) }
         .accessibilityElement(children: .ignore)
+        .help(card.accessible)
         .accessibilityLabel(card.accessible)
+        .accessibilityAction { model.open(card.id) }
         .accessibilityAddTraits(card.cursor ? [.isButton, .isSelected] : .isButton)
     }
 

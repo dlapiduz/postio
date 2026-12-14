@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContactCardView: View {
     let card: ContactCardViewFfi?
+    let compact: Bool
     let run: (CardButtonFfi) -> Void
     let toggle: (Int) -> Void
     let split: (String) -> Void
@@ -12,12 +13,16 @@ struct ContactCardView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     head(card)
-                    HStack(alignment: .top, spacing: 36) {
+                    Divider()
+                    let layout = compact
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 22))
+                        : AnyLayout(HStackLayout(alignment: .top, spacing: 32))
+                    layout {
                         left(card).frame(maxWidth: .infinity, alignment: .leading)
-                        right(card).frame(width: 446, alignment: .leading)
+                        right(card).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .padding(.init(top: 26, leading: 36, bottom: 26, trailing: 36))
+                .padding(compact ? 20 : 28)
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(card.name)
@@ -27,38 +32,31 @@ struct ContactCardView: View {
     }
 
     private func head(_ card: ContactCardViewFfi) -> some View {
-        HStack(alignment: .top, spacing: 16) {
-            ContactAvatarView(avatar: card.avatar, size: 64, radius: 14)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(card.name).font(.system(size: 24, weight: .bold)).lineLimit(1)
-                Text(card.role).font(.system(size: 12.5)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        let layout = compact
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
+            HStack(spacing: 14) {
+                ContactAvatarView(avatar: card.avatar, size: compact ? 48 : 60, radius: 12)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(card.name).font(.system(size: 23, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(card.role).font(.system(size: 13)).foregroundStyle(.secondary)
+                }
             }
-            Spacer(minLength: 12)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 ForEach(Array(card.buttons.enumerated()), id: \.offset) { _, button in
                     Button { run(button) } label: {
                         HStack(spacing: 6) {
-                            Text(button.label).font(.system(size: 12.5, weight: .bold))
-                            if let cap = KeyCapSpelling.cap(button.key) {
-                                if button.primary {
-                                    Text(cap).font(.system(size: 10, design: .monospaced))
-                                        .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15)
-                                        .background(RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.18)))
-                                } else {
-                                    KeyCap(cap)
-                                }
-                            }
+                            Text(button.label).fontWeight(button.primary ? .semibold : .regular)
+                            if let cap = KeyCapSpelling.cap(button.key) { KeyCap(cap) }
                         }
-                        .foregroundStyle(button.primary ? Color(nsColor: .textBackgroundColor) : Color.primary)
-                        .padding(.horizontal, 10).frame(height: 28)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(button.primary ? Color.primary : Color.primary.opacity(0.07)))
-                        .opacity(button.enabled ? 1 : 0.45)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.bordered)
                     .disabled(!button.enabled)
+                    .accessibilityLabel(button.label)
                 }
             }
             .fixedSize()
@@ -71,10 +69,14 @@ struct ContactCardView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(card.addresses.enumerated()), id: \.offset) { _, line in
                         HStack(alignment: .top, spacing: 8) {
-                            Text(line.primary ? "\u{2605}" : "").font(.system(size: 10)).frame(width: 12)
-                                .padding(.top, 3)
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                                .opacity(line.primary ? 1 : 0)
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(line.address).font(.system(size: 12.5, design: .monospaced))
+                                Text(line.address).font(.system(size: 14))
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Text(line.note).font(.system(size: 11.5)).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 0)
@@ -83,7 +85,7 @@ struct ContactCardView: View {
                             }
                             if line.canSplit {
                                 Button("Split") { split(line.address) }
-                                    .buttonStyle(.plain).font(.system(size: 11.5, weight: .semibold))
+                                    .buttonStyle(.bordered).font(.system(size: 12))
                                     .foregroundStyle(.secondary)
                                     .accessibilityLabel("Split \(line.address) into its own contact")
                             }
@@ -96,32 +98,20 @@ struct ContactCardView: View {
             }
             section(card.arrivalTitle) {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 2) {
-                        ForEach(Array(card.arrival.enumerated()), id: \.offset) { _, option in
-                            Text(option.label)
-                                .font(.system(size: 12.5, weight: option.on ? .bold : .medium))
-                                .padding(.horizontal, 11).frame(height: 26)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .fill(option.on ? Color(nsColor: .controlBackgroundColor) : .clear)
-                                        .shadow(color: .black.opacity(option.on ? 0.14 : 0), radius: 1, y: 1))
-                        }
-                        Spacer(minLength: 0)
+                    if let route = card.arrival.first(where: \.on) {
+                        Label(route.label, systemImage: "tray")
                     }
-                    .padding(2)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary))
                     ForEach(Array(card.switches.enumerated()), id: \.offset) { index, line in
-                        HStack(alignment: .center, spacing: 12) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(line.title).font(.system(size: 13, weight: .semibold))
+                        Toggle(isOn: Binding(get: { line.on }, set: { _ in toggle(index) })) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(line.title).fontWeight(.medium)
                                 Text(line.note).font(.system(size: 12)).foregroundStyle(.secondary)
                             }
-                            Spacer(minLength: 0)
-                            Button { toggle(index) } label: { SwitchTrack(on: line.on) }
-                                .buttonStyle(.plain)
-                                .disabled(!line.canToggle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .accessibilityElement(children: .combine)
+                        .toggleStyle(.switch)
+                        .disabled(!line.canToggle)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -145,12 +135,10 @@ struct ContactCardView: View {
                     HStack(spacing: 6) {
                         ForEach(Array(card.tiles.enumerated()), id: \.offset) { _, tile in
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(tile.value).font(.system(size: 17, weight: .bold)).lineLimit(1)
-                                Text(tile.caption).font(.system(size: 11)).foregroundStyle(.tertiary).lineLimit(2)
+                                Text(tile.value).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                                Text(tile.caption).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
                             }
                             .frame(maxWidth: .infinity, minHeight: 52, alignment: .topLeading)
-                            .padding(.init(top: 7, leading: 10, bottom: 7, trailing: 10))
-                            .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: .windowBackgroundColor)))
                             .accessibilityElement(children: .combine)
                         }
                     }
@@ -215,7 +203,7 @@ struct ContactCardView: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 12, weight: .bold)).foregroundStyle(.secondary)
+            Text(title).font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
             content()
         }
     }
@@ -246,21 +234,5 @@ private struct MonthStrip: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(months.caption), \(months.from) to \(months.to)")
-    }
-}
-
-private struct SwitchTrack: View {
-    let on: Bool
-
-    var body: some View {
-        Capsule()
-            .fill(on ? Color.primary : Color.primary.opacity(0.12))
-            .frame(width: 36, height: 20)
-            .overlay(alignment: on ? .trailing : .leading) {
-                Circle().fill(on ? Color(nsColor: .textBackgroundColor) : .white)
-                    .shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
-                    .frame(width: 16, height: 16).padding(2)
-            }
-            .accessibilityLabel(on ? "On" : "Off")
     }
 }
