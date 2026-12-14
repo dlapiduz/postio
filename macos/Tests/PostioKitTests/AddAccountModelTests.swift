@@ -9,11 +9,34 @@ import Testing
 
     @Test func theCounterSaysWhereYouAre() {
         let model = AddAccountModel()
-        #expect(model.counter == "1 of 3")
+        #expect(model.counter == "1 of 2")
 
         model.address = unknown
         model.next()
-        #expect(model.counter == "2 of 3")
+        #expect(model.counter == "2 of 2")
+    }
+
+    @Test func choosingMaildirBeforeTypingTheAddressKeepsTheFolderRoute() {
+        let model = AddAccountModel()
+        model.route = .localStore
+        for c in unknown { model.address.append(c) }
+        model.next()
+        #expect(model.step == .store)
+        #expect(model.counter == "2 of 2")
+    }
+
+    @Test func theCredentialsStepCanFinishWithoutALocalPath() {
+        let model = AddAccountModel(storePath: "")
+        model.address = " \(unknown)\n"
+        model.next()
+        model.imapHost = "imap.example.com"
+        model.smtpHost = "smtp.example.com"
+        model.password = "sample"
+        #expect(model.canContinue)
+        #expect(model.counter == "2 of 2")
+        #expect(model.login == unknown)
+        model.next()
+        #expect(model.step == .credentials)
     }
 
     @Test func continueDoesNothingUntilThereIsAnAddress() {
@@ -29,7 +52,7 @@ import Testing
 
     @Test func theVerdictAndTheRouteAreTheBoundarysAnswer() {
         let model = AddAccountModel()
-        #expect(model.verdict.contains("Type an email address"))
+        #expect(model.hint == nil)
 
         model.address = unknown
         let hint = providerHint(address: unknown)
@@ -130,6 +153,10 @@ import Testing
         model.next()
 
         #expect(model.route == .localStore)
+        #expect(!model.canContinue)
+        model.storePath = "  "
+        #expect(!model.canContinue)
+        model.storePath = "~/mail"
         #expect(model.canContinue, "a local store has no credential to wait for")
     }
 
@@ -147,7 +174,8 @@ import Testing
 
     @Test func typingAnotherAddressSuggestsAgain() {
         let model = AddAccountModel()
-        model.route = .localStore
+        model.address = "ada@hollis.invalid"
+        model.route = .browser
         model.address = unknown
         #expect(model.route == providerHint(address: unknown).route)
     }
@@ -168,42 +196,17 @@ import Testing
         #expect(model.step == .address)
     }
 
-    @Test func theSyncWindowSaysWhatItWillCost() {
-        let model = AddAccountModel()
-        model.syncDays = 0
-        #expect(model.estimate.contains("everything"))
-
-        model.syncDays = 30
-        #expect(model.estimate.contains("month"))
-    }
-
-    @Test func anOauthRouteIsFinishedBySigningIn_notByStartSync() async {
-        // An OAuth route waits on someone in another application, so pressing on without signing in
-        // says where the sign-in is rather than closing over an account never added.
+    @Test func theBrowserStepCannotSkipSignIn() async {
         let model = AddAccountModel()
         model.address = unknown
+        model.route = .browser
         model.next()
-        model.route = .gmail
-        model.clientId = "the-users-own-client"
+        model.clientId = "example-client"
         model.next()
-
+        #expect(model.step == .credentials)
+        #expect(model.counter == "2 of 2")
         let finished = await model.finish(through: nil)
-        #expect(finished == false)
-        #expect(model.problem?.contains("browser") == true)
-    }
-
-    @Test func theOnlyFormatOfferedIsTheOnePostioOpens() {
-        // A picker that offers what the app cannot do reads as a choice until made (#1296).
-        #expect(AddAccountModel.Format.allCases == [.maildir])
-    }
-
-    @Test func nothingIsSaidAboutAStorePathOnARouteThatHasNoStore() {
-        let model = AddAccountModel()
-        model.address = unknown
-        model.next()
-        model.route = .imap
-
-        #expect(model.storeProblem(through: nil) == nil)
+        #expect(!finished)
     }
 
     @Test func anOauthRouteWaitsForTheClientIdThatPostioDoesNotShip() {
@@ -212,7 +215,7 @@ import Testing
         let model = AddAccountModel()
         model.address = unknown
         model.next()
-        model.route = .gmail
+        model.route = .browser
 
         #expect(!model.canContinue, "there is nothing to sign in with yet")
 
@@ -224,7 +227,7 @@ import Testing
         let model = AddAccountModel()
         model.address = unknown
         model.next()
-        model.route = .gmail
+        model.route = .browser
         model.clientId = "   "
 
         #expect(!model.canContinue)

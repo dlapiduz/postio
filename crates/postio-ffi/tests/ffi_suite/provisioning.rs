@@ -51,7 +51,10 @@ fn an_account_suggestion_preserves_each_servers_connection_method() {
         };
         let address = format!("ada@{domain}");
         let shown = postio_session::onboarding::shown(&preset.settings_for(&address));
+        let pasted = provider_hint(format!(" {address}\n"));
         let hint = provider_hint(address);
+        assert_eq!(pasted, hint);
+        assert_eq!(hint.route == RouteFfi::Browser, preset.oauth().is_some());
         assert_eq!(hint.imap, (&shown.imap).into());
         assert_eq!(hint.smtp, (&shown.smtp).into());
         assert_eq!(hint.login, shown.login);

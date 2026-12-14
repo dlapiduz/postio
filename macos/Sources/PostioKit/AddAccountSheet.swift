@@ -5,12 +5,13 @@ import UniformTypeIdentifiers
 public struct AddAccountSheet: View {
     private let session: PostioSession?
     @Bindable private var model: AddAccountModel
-    /// Cancel and a successful add both close the sheet; the difference decides whether anything
-    /// needs starting (#1299).
     private let done: (Bool) -> Void
 
-    @FocusState private var focusedAddress: Bool
+    private enum Field { case address, login, password, client, folder }
+
+    @FocusState private var focus: Field?
     @State private var choosingStore = false
+    @State private var folderProblem: String?
 
     public init(
         session: PostioSession?,
@@ -23,205 +24,130 @@ public struct AddAccountSheet: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: PostioTokens.space4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Add an account")
-                    .font(.title2.weight(.semibold))
-                Spacer()
-                Text(model.counter)
-                    .font(.system(.callout, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Step \(model.counter)")
+        VStack(alignment: .leading, spacing: PostioTokens.space6) {
+            header
+            Group {
+                switch model.step {
+                case .address: address
+                case .credentials:
+                    if model.route == .browser { browser } else { servers }
+                case .store: folder
+                }
             }
-            step
-            if let problem = model.problem {
+            .disabled(model.busy)
+            .textFieldStyle(.roundedBorder)
+            if let problem = model.problem ?? folderProblem {
                 Label(problem, systemImage: "exclamationmark.triangle")
                     .font(.callout)
-                    .foregroundStyle(.primary)
-                    .padding(PostioTokens.space3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: PostioTokens.radiusMd))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
+            Divider()
             buttons
         }
         .padding(PostioTokens.space6)
-        .frame(width: 560, height: 480)
-        .onAppear { focusedAddress = true }
+        .frame(width: 520)
+        .interactiveDismissDisabled(model.busy)
+        .onChange(of: model.step, initial: true) {
+            folderProblem = nil
+            switch model.step {
+            case .address: focus = .address
+            case .credentials:
+                focus = model.route == .browser ? .client : (model.login.isEmpty ? .login : .password)
+            case .store: focus = .folder
+            }
+        }
+        .onDisappear { model.cancelSignIn(through: session) }
     }
 
-    @ViewBuilder
-    private var step: some View {
+    private var title: (String, String) {
         switch model.step {
-        case .address: address
-        case .credentials: credentials
-        case .store: store
+        case .address: ("Add an account", "envelope.badge")
+        case .store: ("Choose a Maildir folder", "folder")
+        case .credentials:
+            model.route == .browser
+                ? ("Sign in with your browser", "safari")
+                : ("Mail server settings", "server.rack")
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: PostioTokens.space4) {
+            Image(systemName: title.1)
+                .font(.title2)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 42, height: 42)
+                .background(Color.accentColor.opacity(0.1), in: .rect(cornerRadius: PostioTokens.radiusMd))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: PostioTokens.space1) {
+                Text(title.0).font(.title2.weight(.semibold))
+                Text(model.step == .address ? "Connect a mailbox to Postio." : model.trimmedAddress)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer()
+            Text(model.counter)
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Step \(model.counter)")
         }
     }
 
     private var address: some View {
-        VStack(alignment: .leading, spacing: PostioTokens.space4) {
+        VStack(alignment: .leading, spacing: PostioTokens.space6) {
             labelled("Email address") {
-                TextField("", text: $model.address)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($focusedAddress)
+                TextField("Email address", text: $model.address, prompt: Text(verbatim: "you@example.com"))
+                    .focused($focus, equals: .address)
                     .accessibilityLabel("Email address")
+                    .controlSize(.large)
             }
-            // From the preset table, not a branch per provider.
-            Label(model.verdict, systemImage: "checkmark.circle")
-                .font(.callout)
-                .padding(PostioTokens.space3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    Color(nsColor: PostioTokens.colorAccent).opacity(0.10),
-                    in: .rect(cornerRadius: PostioTokens.radiusMd)
-                )
-            VStack(spacing: PostioTokens.space2) {
-                route(.outlook, "Outlook / Microsoft 365", "opens Safari · oauth2 + PKCE", "square.grid.2x2")
-                route(.gmail, "Gmail / Google Workspace", "opens Safari · oauth2 + PKCE", "envelope")
-                route(.imap, "IMAP / SMTP", "password in Keychain", "tray")
-                route(.localStore, "Existing local store", "maildir, mbox or notmuch", "internaldrive")
-            }
-            Text(routeNote)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    /// One sentence per route: the OAuth paragraph under "Existing local store" described a sign-in
-    /// that route never makes.
-    private var routeNote: String {
-        switch model.route {
-        case .outlook, .gmail:
-            """
-            Consent happens in your browser and returns on a loopback port. \
-            The refresh token goes to the login Keychain — never to config.toml. \
-            Postio asks for your mail and nothing else: not your contacts, \
-            not your calendar, not your files.
-            """
-        case .imap:
-            "The password goes to your login Keychain — never to config.toml."
-        case .localStore:
-            "Postio reads the folder where it is. Nothing is copied off this Mac, and nothing signs in."
-        }
-    }
-
-    private func route(_ value: RouteFfi, _ title: String, _ detail: String, _ symbol: String) -> some View {
-        Button {
-            model.route = value
-        } label: {
-            HStack(spacing: PostioTokens.space3) {
-                Image(systemName: symbol)
-                    .frame(width: 22)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                    Text(detail)
-                        .font(.system(.callout, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .padding(PostioTokens.space3)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .overlay(
-                RoundedRectangle(cornerRadius: PostioTokens.radiusMd)
-                    .stroke(
-                        model.route == value
-                            ? Color(nsColor: PostioTokens.colorAccent)
-                            : Color.secondary.opacity(0.25),
-                        lineWidth: model.route == value ? 2 : 1
-                    )
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(model.route == value ? [.isSelected] : [])
-    }
-
-    @ViewBuilder
-    private var credentials: some View {
-        switch model.route {
-        case .imap:
-            VStack(alignment: .leading, spacing: PostioTokens.space4) {
-                HStack(spacing: PostioTokens.space3) {
-                    labelled("Login") {
-                        TextField("Username", text: $model.login)
-                            .textFieldStyle(.roundedBorder)
-                            .accessibilityLabel("Login")
+            labelled("Connection method") {
+                Picker("Connection method", selection: $model.route) {
+                    if let hint = model.hint, hint.route == .browser {
+                        Text("Sign in with \(hint.provider) in your browser").tag(RouteFfi.browser)
                     }
-                    labelled("Password") {
-                        SecureField("", text: $model.password)
-                            .textFieldStyle(.roundedBorder)
-                            .accessibilityLabel("Password")
-                    }
+                    Text(model.hint?.requiresAppPassword == true
+                        ? "App password (IMAP and SMTP)" : "Password (IMAP and SMTP)")
+                        .tag(RouteFfi.imap)
+                    Text("Local Maildir folder").tag(RouteFfi.localStore)
                 }
-                server("Incoming (IMAP)", "imap.example.com", host: $model.imapHost,
-                       port: $model.imapPort, security: $model.imapSecurity)
-                server("Outgoing (SMTP)", "smtp.example.com", host: $model.smtpHost,
-                       port: $model.smtpPort, security: $model.smtpSecurity)
-                Text("The password goes to your login Keychain, never to config.toml.")
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+                Text(model.verdict)
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-        case .outlook, .gmail:
-            VStack(alignment: .leading, spacing: PostioTokens.space4) {
-                Text("Signing in opens your browser")
-                    .font(.headline)
-                Text(
-                    """
-                    Postio never shows you a sign-in form of its own: a password \
-                    typed into a mail client is a password that client could \
-                    keep. Consent happens in your browser and returns on a \
-                    loopback port, and only a refresh token comes back — into \
-                    the login Keychain.
-                    """
-                )
-                .foregroundStyle(.secondary)
+        }
+    }
 
-                // What is asked for and what is not: only Postio can say what it deliberately left
-                // out.
-                let scopes = signInScopes(address: model.address)
-                VStack(alignment: .leading, spacing: PostioTokens.space2) {
-                    Label(scopes.askedFor, systemImage: "checkmark.circle")
-                    Label(scopes.notAskedFor, systemImage: "minus.circle")
-                        .foregroundStyle(.secondary)
-                    if !scopes.requested.isEmpty {
-                        Text(scopes.requested.joined(separator: "\n"))
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(.tertiary)
-                            .textSelection(.enabled)
-                    }
+    private var servers: some View {
+        let needsAppPassword = model.hint?.requiresAppPassword == true
+        let passwordTitle = needsAppPassword ? "App password" : "Password"
+        return VStack(alignment: .leading, spacing: PostioTokens.space4) {
+            HStack(spacing: PostioTokens.space4) {
+                labelled("Username") {
+                    TextField("Username", text: $model.login)
+                        .focused($focus, equals: .login)
+                        .accessibilityLabel("Username")
                 }
-                .font(.callout)
-
-                labelled("Your OAuth client id") {
-                    TextField("", text: $model.clientId)
-                        .textFieldStyle(.roundedBorder)
-                        .accessibilityLabel("Your OAuth client id")
-                }
-                Text(
-                    """
-                    Postio ships no client id: one inside an open-source \
-                    application is one every user of it shares, and a provider \
-                    that notices revokes it for all of them at once. Register \
-                    one for yourself, or add this account with a password over \
-                    IMAP instead.
-                    """
-                )
-                .font(.callout)
-                .foregroundStyle(.secondary)
-
-                if model.signingIn {
-                    HStack(spacing: PostioTokens.space3) {
-                        ProgressView().controlSize(.small)
-                        Text(model.signInMessage)
-                            .font(.system(.callout, design: .monospaced))
-                    }
-                    .accessibilityElement(children: .combine)
+                labelled(passwordTitle) {
+                    SecureField("", text: $model.password)
+                        .focused($focus, equals: .password)
+                        .accessibilityLabel(passwordTitle)
                 }
             }
-        case .localStore:
-            Text("Choose the store on the next step.")
+            if needsAppPassword {
+                Text("Generate an app password in your provider’s account settings.")
+                    .font(.callout)
+            }
+            server("Incoming (IMAP)", "imap.example.com", host: $model.imapHost,
+                   port: $model.imapPort, security: $model.imapSecurity)
+            server("Outgoing (SMTP)", "smtp.example.com", host: $model.smtpHost,
+                   port: $model.smtpPort, security: $model.smtpSecurity)
+            Label("Postio saves your password in your Mac’s Keychain.", systemImage: "lock")
+                .font(.callout)
                 .foregroundStyle(.secondary)
         }
     }
@@ -233,12 +159,10 @@ public struct AddAccountSheet: View {
         HStack(spacing: PostioTokens.space3) {
             labelled(title) {
                 TextField(example, text: host)
-                    .textFieldStyle(.roundedBorder)
                     .accessibilityLabel(title)
             }
             labelled("Port") {
                 TextField("", value: port, format: .number.grouping(.never))
-                    .textFieldStyle(.roundedBorder)
                     .frame(width: 70)
                     .accessibilityLabel("\(title) port")
             }
@@ -253,61 +177,80 @@ public struct AddAccountSheet: View {
         }
     }
 
-    private var store: some View {
-        VStack(alignment: .leading, spacing: PostioTokens.space4) {
-            labelled("Store path") {
-                VStack(alignment: .leading, spacing: PostioTokens.space2) {
-                    HStack(spacing: PostioTokens.space2) {
-                        TextField("~/mail", text: $model.storePath)
-                            .textFieldStyle(.roundedBorder)
-                        Button("Choose…") { choosingStore = true }
-                            .fileImporter(
-                                isPresented: $choosingStore,
-                                allowedContentTypes: [.folder]
-                            ) { result in
-                                if case let .success(url) = result {
-                                    model.storePath = url.path
-                                }
-                            }
-                    }
-                    // Said where the field is: a directory picked by mistake must not become an
-                    // account that looks empty (#1278).
-                    if let problem = model.storeProblem(through: session) {
-                        Text(problem)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+    private var browser: some View {
+        let scopes = signInScopes(address: model.trimmedAddress)
+        return VStack(alignment: .leading, spacing: PostioTokens.space4) {
+            labelled("OAuth client ID") {
+                TextField("Client ID from your provider", text: $model.clientId)
+                    .focused($focus, equals: .client)
+                    .accessibilityLabel("OAuth client ID")
+                Text("Register a desktop app with your provider to get your own client ID.")
+                    .foregroundStyle(.secondary)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            labelled("Client secret (optional)") {
+                SecureField("", text: $model.clientSecret)
+                    .accessibilityLabel("Client secret (optional)")
+            }
+            VStack(alignment: .leading, spacing: PostioTokens.space2) {
+                Label(scopes.askedFor, systemImage: "envelope")
+                Label(scopes.notAskedFor, systemImage: "minus.circle")
+                    .foregroundStyle(.secondary)
+                if !scopes.requested.isEmpty {
+                    DisclosureGroup("Requested permissions") {
+                        Text(scopes.requested.joined(separator: "\n"))
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
                     }
                 }
             }
-            labelled("Format") {
-                // Stated, not offered: a control listing formats Postio cannot open reads as a
-                // choice until you make it (#1296).
-                Text("Maildir")
+            .font(.callout)
+        }
+    }
+
+    private var folder: some View {
+        VStack(alignment: .leading, spacing: PostioTokens.space4) {
+            labelled("Maildir folder") {
+                HStack {
+                    TextField("~/Maildir", text: $model.storePath)
+                        .focused($focus, equals: .folder)
+                        .accessibilityLabel("Maildir folder")
+                    Button("Choose…") { choosingStore = true }
+                        .fileImporter(isPresented: $choosingStore, allowedContentTypes: [.folder]) { result in
+                            if case let .success(url) = result { model.storePath = url.path }
+                        }
+                }
+                Text("Choose the folder containing cur, new and tmp.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            labelled("Sync window") {
-                VStack(alignment: .leading, spacing: PostioTokens.space2) {
-                    Picker("", selection: $model.syncDays) {
-                        Text("30 days").tag(30)
-                        Text("90 days").tag(90)
-                        Text("1 year").tag(365)
-                        Text("Everything").tag(0)
-                    }
-                    .pickerStyle(.segmented)
-                    .fixedSize()
-                    Text(model.estimate)
-                        .font(.system(.callout, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-            }
+            Label("No mail server or password is needed.", systemImage: "internaldrive")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .task(id: model.storePath) {
+            folderProblem = nil
+            let path = model.storePath
+            guard let session, !path.isEmpty else { return }
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            let problem = await Task.detached { session.inspectLocalStore(path) }.value
+            guard !Task.isCancelled, path == model.storePath else { return }
+            folderProblem = problem
         }
     }
 
     private var buttons: some View {
         HStack {
             if model.step != .address {
-                Button("Back") { model.back() }
+                Button("Back") { model.back() }.disabled(model.busy)
+            }
+            if model.busy {
+                ProgressView().controlSize(.small)
+                Text(model.signingIn ? model.signInMessage : "Connecting…")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
             Spacer()
             Button("Cancel", role: .cancel) {
@@ -315,39 +258,33 @@ public struct AddAccountSheet: View {
                 done(false)
             }
             .keyboardShortcut(.cancelAction)
+            .disabled(model.finishing)
             Button(continueTitle) {
-                if signsInHere {
-                    Task { if await model.signIn(through: session) { done(true) } }
-                } else if model.step == .store {
-                    Task { if await model.finish(through: session) { done(true) } }
-                } else {
+                if model.step == .address {
                     model.next()
+                } else {
+                    Task { if await model.finish(through: session) { done(true) } }
                 }
             }
             .keyboardShortcut(.defaultAction)
             .buttonStyle(.borderedProminent)
-            .disabled(!model.canContinue || model.signingIn || model.finishing)
+            .disabled(!model.canContinue || model.busy || folderProblem != nil)
         }
     }
 
-    private var signsInHere: Bool {
-        model.step == .credentials && (model.route == .outlook || model.route == .gmail)
-    }
-
     private var continueTitle: String {
-        if signsInHere { return model.signingIn ? "Signing in…" : "Sign in" }
-        if model.finishing { return "Signing in…" }
-        return model.step == .store ? "Start sync" : "Continue"
+        switch model.step {
+        case .address: "Continue"
+        case .store: "Add Folder"
+        case .credentials: model.route == .browser ? "Sign In" : "Connect"
+        }
     }
 
     private func labelled<Content: View>(
-        _ label: String,
-        @ViewBuilder content: () -> Content
+        _ label: String, @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: PostioTokens.space2) {
-            Text(label)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            Text(label).font(.headline)
             content()
         }
     }
