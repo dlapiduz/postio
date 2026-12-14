@@ -252,7 +252,8 @@ public final class ComposeModel: Identifiable {
 
     public var sendsRich: Bool { rich }
 
-    public var marksApply: Bool { rich && !isHandedOff }
+    public var bodyEditable: Bool { !isHandedOff && !isFinishing && !sent }
+    public var marksApply: Bool { rich && bodyEditable }
 
     /// Reported by the editing bridge on selection changes and edits, so a toolbar toggle reflects
     /// the document rather than guessing.
