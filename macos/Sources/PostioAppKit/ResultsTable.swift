@@ -223,17 +223,10 @@ extension ResultsTable: NSTableViewDelegate {
     }
 }
 
-final class ResultRowBackground: NSTableRowView {
+final class ResultRowBackground: MailRowBackground {
     var isHeader = false { didSet { if isHeader != oldValue { needsDisplay = true } } }
-    var isCursor = false { didSet { if isCursor != oldValue { needsDisplay = true } } }
     var isChecked = false { didSet { if isChecked != oldValue { needsDisplay = true } } }
     var isChild = false { didSet { if isChild != oldValue { needsDisplay = true } } }
-
-    override var isFlipped: Bool { true }
-
-    private var highlight: NSBezierPath {
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 1), xRadius: 8, yRadius: 8)
-    }
 
     override func drawBackground(in dirtyRect: NSRect) {
         NSColor.textBackgroundColor.setFill()
@@ -250,7 +243,7 @@ final class ResultRowBackground: NSTableRowView {
             highlight.fill()
         } else if isCursor {
             let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            NSColor.controlAccentColor
+            cursorColor
                 .withAlphaComponent(SearchRuns.focusFill(dark ? .dark : .light))
                 .setFill()
             highlight.fill()
@@ -262,22 +255,9 @@ final class ResultRowBackground: NSTableRowView {
         }
     }
 
-    override func drawSelection(in dirtyRect: NSRect) {}
-    override func drawSeparator(in dirtyRect: NSRect) {}
-
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard isCursor else { return }
-        let ring = highlight
-        ring.lineWidth = 2
-        NSColor.controlAccentColor.setStroke()
-        ring.stroke()
-    }
-
     override func prepareForReuse() {
         super.prepareForReuse()
         isHeader = false
-        isCursor = false
         isChecked = false
         isChild = false
     }

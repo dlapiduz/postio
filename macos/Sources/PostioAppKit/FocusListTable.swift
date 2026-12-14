@@ -389,9 +389,41 @@ extension FocusListTable: NSTableViewDelegate {
     }
 }
 
-final class FocusRowView: NSTableRowView {
-    var heading = false { didSet { if heading != oldValue { needsDisplay = true } } }
+class MailRowBackground: NSTableRowView {
     var isCursor = false { didSet { if isCursor != oldValue { needsDisplay = true } } }
+
+    override var isFlipped: Bool { true }
+    var body: NSRect { bounds }
+    var cursorColor: NSColor { isEmphasized ? .controlAccentColor : .secondaryLabelColor }
+
+    override var isEmphasized: Bool {
+        didSet { if isCursor && isEmphasized != oldValue { needsDisplay = true } }
+    }
+
+    var highlight: NSBezierPath {
+        NSBezierPath(roundedRect: body.insetBy(dx: 5, dy: 1), xRadius: 8, yRadius: 8)
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {}
+    override func drawSeparator(in dirtyRect: NSRect) {}
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard isCursor else { return }
+        let ring = highlight
+        ring.lineWidth = isEmphasized ? 2 : 1
+        cursorColor.setStroke()
+        ring.stroke()
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        isCursor = false
+    }
+}
+
+final class FocusRowView: MailRowBackground {
+    var heading = false { didSet { if heading != oldValue { needsDisplay = true } } }
     var isPicked = false { didSet { if isPicked != oldValue { needsDisplay = true } } }
 
     struct ChildMark: Equatable {
@@ -400,15 +432,9 @@ final class FocusRowView: NSTableRowView {
     }
     var child: ChildMark? { didSet { if child != oldValue { needsDisplay = true } } }
 
-    override var isFlipped: Bool { true }
-
-    var body: NSRect {
+    override var body: NSRect {
         let top = heading ? CGFloat(FocusRowMetrics.heading) : 0
         return NSRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.height - top)
-    }
-
-    private var highlight: NSBezierPath {
-        NSBezierPath(roundedRect: body.insetBy(dx: 5, dy: 1), xRadius: 8, yRadius: 8)
     }
 
     override func drawBackground(in dirtyRect: NSRect) {
@@ -443,27 +469,14 @@ final class FocusRowView: NSTableRowView {
             NSRect(x: start, y: bounds.height - pixel, width: max(0, bounds.width - start), height: pixel).fill()
         }
         if isCursor && !isPicked {
-            NSColor.controlAccentColor.withAlphaComponent(0.045).setFill()
+            cursorColor.withAlphaComponent(0.045).setFill()
             highlight.fill()
         }
-    }
-
-    override func drawSelection(in dirtyRect: NSRect) {}
-    override func drawSeparator(in dirtyRect: NSRect) {}
-
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard isCursor else { return }
-        let ring = highlight
-        ring.lineWidth = 2
-        NSColor.controlAccentColor.setStroke()
-        ring.stroke()
     }
 
     override func prepareForReuse() {
         super.prepareForReuse()
         heading = false
-        isCursor = false
         isPicked = false
         child = nil
     }

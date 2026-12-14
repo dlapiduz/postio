@@ -49,6 +49,19 @@ struct FocusListTableTests {
         #expect(table.tableView.usesAutomaticRowHeights == false)
     }
 
+    @Test func aBackgroundWindowKeepsTheCursorWithoutClaimingKeyboardFocus() {
+        for row in [FocusRowView(), ResultRowBackground()] as [MailRowBackground] {
+            row.isCursor = true
+            row.isEmphasized = true
+            #expect(row.cursorColor == .controlAccentColor)
+            row.isEmphasized = false
+            #expect(row.isCursor)
+            #expect(row.cursorColor == .secondaryLabelColor)
+            row.prepareForReuse()
+            #expect(!row.isCursor)
+        }
+    }
+
     @Test func aRowsHeightIsItsShapesOnceItsPageHasArrived() {
         let table = Self.table([Self.row(1), Self.row(2, marked: true)])
         table.pageArrived(0)
