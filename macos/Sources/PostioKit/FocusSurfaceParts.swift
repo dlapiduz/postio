@@ -1,5 +1,29 @@
 import SwiftUI
 
+extension View {
+    public func pageOverlay<Page: View>(@ViewBuilder _ page: () -> Page?) -> some View {
+        let cover = page()
+        return ZStack {
+            // Keep the list's cursor and scroll position without exposing
+            // obscured actions to clicks or assistive technology.
+            self.coveredByPanel(cover != nil)
+            cover
+        }
+    }
+
+    @ViewBuilder
+    func coveredByPanel(_ covered: Bool) -> some View {
+        let base = allowsHitTesting(!covered)
+        // Explicitly unhiding a parent reveals controls underneath earlier
+        // panels. On Sonoma each layer needs its own accessibility group.
+        if #available(macOS 15, *) {
+            base.accessibilityHidden(true, isEnabled: covered)
+        } else {
+            base.accessibilityElement(children: .contain).accessibilityHidden(covered)
+        }
+    }
+}
+
 public struct FocusDefaultButton: View {
     let title: String
     let symbol: String?

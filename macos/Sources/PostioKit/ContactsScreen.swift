@@ -46,6 +46,7 @@ public struct ContactsScreen: View {
                 footer(view.footer)
             }
             .background(Color(nsColor: .textBackgroundColor))
+            .coveredByPanel(model.merge != nil)
             .overlay(alignment: .top) {
                 if let sheet = model.merge {
                     MergeSheetView(sheet: sheet, model: model)

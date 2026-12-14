@@ -1,5 +1,6 @@
 import AppKit
 import PostioFFI
+import SwiftUI
 import Testing
 
 @testable import PostioAppKit
@@ -47,6 +48,32 @@ struct FocusListTableTests {
         #expect(table.tableView(table.tableView, shouldSelectRow: 0) == false)
         #expect(table.tableView.selectionHighlightStyle == .none)
         #expect(table.tableView.usesAutomaticRowHeights == false)
+    }
+
+    @Test func aCoveredTableStaysMountedButCannotReceiveClicks() {
+        let table = Self.table([Self.row(1, marked: true)])
+        func page(_ covered: Bool) -> some View {
+            FocusListView(table: table).pageOverlay {
+                if covered { Text("Contacts") }
+            }
+        }
+        let host = NSHostingView(rootView: page(false))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.close() }
+        for covered in [false, true, false] {
+            host.rootView = page(covered)
+            host.layoutSubtreeIfNeeded()
+            #expect(table.scrollView.isDescendant(of: host))
+            let point = table.scrollView.convert(NSPoint(x: 48, y: 30), to: host.superview)
+            let hit = host.hitTest(point)
+            let hitsMail = hit?.isDescendant(of: table.scrollView) == true
+            #expect(hitsMail == !covered)
+        }
     }
 
     @Test func aBackgroundWindowKeepsTheCursorWithoutClaimingKeyboardFocus() {

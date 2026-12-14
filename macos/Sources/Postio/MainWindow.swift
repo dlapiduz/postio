@@ -38,30 +38,39 @@ struct MainWindow: View {
     }
 
     private var inbox: some View {
-        ZStack {
-            inboxColumn
-            // The list stays under Filtered so its scroll and cursor survive the way back.
+        inboxColumn.pageOverlay {
             if let filtered = engine.filtered, filtered.isOpen {
                 FilteredView(model: filtered, scope: engine.states.footer)
             }
-            // The inbox stays under the results, keeping its scroll, cursor and selection.
+        }
+        .pageOverlay {
             if let results = engine.results, results.isOpen, let table = engine.resultsTable,
                let query = engine.searchQuery
             {
                 ResultsPane(engine: engine, results: results, query: query, table: table)
             }
+        }
+        .pageOverlay {
             if let contacts = engine.contactsView, contacts.isOpen {
                 ContactsScreen(model: contacts)
             }
+        }
+        .pageOverlay {
             if let rules = engine.rulesList, rules.isOpen {
                 RulesListView(model: rules)
             }
+        }
+        .pageOverlay {
             if let calendar = engine.calendar, calendar.shownInMain {
                 CalendarScreen(model: calendar)
             }
+        }
+        .pageOverlay {
             if let today = engine.today, today.isOpen {
                 TodayScreen(model: today)
             }
+        }
+        .pageOverlay {
             if let io = engine.contactsIo, let sheet = io.sheet {
                 ContactsIoSheetView(sheet: sheet, model: io)
             }

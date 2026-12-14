@@ -15,6 +15,8 @@ public struct CalendarScreen: View {
 
     public var body: some View {
         if let screen = model.screen {
+            let adding = model.accounts?.shown(in: .calendar)
+            let eventPanel = model.editor != nil || model.quickAdd != nil || screen.conflict != nil
             VStack(spacing: 0) {
                 CalendarBar(screen: screen, run: model.run)
                 Divider()
@@ -35,10 +37,11 @@ public struct CalendarScreen: View {
             .background(Color(nsColor: .textBackgroundColor))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Calendar, \(screen.title)")
+            .coveredByPanel(adding != nil || eventPanel)
             .overlay {
-                if let accounts = model.accounts, accounts.shown(in: .calendar) != nil {
+                if let accounts = model.accounts, adding != nil {
                     CardBackdrop { accounts.close() }
-                } else if model.editor != nil || model.quickAdd != nil || screen.conflict != nil {
+                } else if eventPanel {
                     CardBackdrop { model.run("back") }
                 } else if screen.popover != nil || screen.invitation != nil {
                     Color.clear.contentShape(Rectangle()).onTapGesture { model.run("back") }
@@ -55,7 +58,7 @@ public struct CalendarScreen: View {
                 }
             }
             .overlay(alignment: .top) {
-                if let accounts = model.accounts, let adding = accounts.shown(in: .calendar) {
+                if let accounts = model.accounts, let adding {
                     AddCalendarAccountCard(model: accounts, view: adding)
                         .padding(.top, 40)
                 } else if let editor = model.editor {
