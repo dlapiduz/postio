@@ -102,7 +102,9 @@ public final class MessageWindowModel {
     @ObservationIgnored private let report: (Bool, Bool) -> Void
     @ObservationIgnored private let gate = RenderGate()
     @ObservationIgnored private let documentGate = RenderGate()
-    @ObservationIgnored private var pending: [Task<Void, Never>] = []
+    @ObservationIgnored private let pending = RenderTasks()
+    @ObservationIgnored private var reading = false
+    @ObservationIgnored private var queuedRead: (message: Int64, keepingScroll: Bool)?
     @ObservationIgnored private var dwell: DwellClock?
     @ObservationIgnored private let markRead: (Int64) -> Void
     @ObservationIgnored private let matchEdge: (Bool) -> Void
@@ -227,6 +229,7 @@ public final class MessageWindowModel {
         settledRead = nil
         _ = gate.begin()
         _ = documentGate.begin()
+        queuedRead = nil
         let wasOpen = (moreOpen, find.isOpen)
         place = nil
         shown = nil
@@ -264,18 +267,17 @@ public final class MessageWindowModel {
     public func unsubscribe() {
         guard let message = displayed, unsubscribing.begin(message) else { return }
         let source = engine
-        pending.append(
-            Task { [weak self] in
-                let complaint = await Task.detached { source.activateUnsubscribe(message) }.value
-                guard let self, self.place != nil else { return }
-                self.unsubscribing.finish(message, complaint: complaint)
-                guard complaint == nil else { return }
-                let offer = await Task.detached { source.listMailOffer(message) }.value
-                guard let offer, self.place != nil else { return }
-                self.unsubscribing.offerSweep(
-                    message,
-                    .init(summary: offer.summary, button: offer.button, delete: offer.delete))
-            })
+        pending.run { [weak self] in
+            let complaint = await Task.detached { source.activateUnsubscribe(message) }.value
+            guard let self, self.place != nil else { return }
+            self.unsubscribing.finish(message, complaint: complaint)
+            guard complaint == nil else { return }
+            let offer = await Task.detached { source.listMailOffer(message) }.value
+            guard let offer, self.place != nil else { return }
+            self.unsubscribing.offerSweep(
+                message,
+                .init(summary: offer.summary, button: offer.button, delete: offer.delete))
+        }
     }
 
     /// `true` deletes, `false` archives, `nil` dismisses. One command on those messages, so one undo.
@@ -284,8 +286,9 @@ public final class MessageWindowModel {
         unsubscribing.answerSweep(message)
         guard let delete else { return }
         let source = engine
-        pending.append(
-            Task.detached { _ = source.clearListMail(message, delete) })
+        pending.run {
+            _ = await Task.detached { source.clearListMail(message, delete) }.value
+        }
     }
 
     public func takeUpOffer() {
@@ -305,39 +308,37 @@ public final class MessageWindowModel {
     public func openAttachment(_ attachment: Int64) {
         guard let message = displayed else { return }
         let source = engine
-        pending.append(
-            Task { [weak self] in
-                let opened = await Task.detached { () -> Result<String, Error> in
-                    Result { try source.openAttachment(message, attachment) }
-                }.value
-                guard let self, self.place != nil else { return }
-                switch opened {
-                case let .success(path):
-                    self.handOff(URL(fileURLWithPath: path))
-                case let .failure(error):
-                    if case let PartsError.Refused(message) = error {
-                        self.say(message)
-                    } else {
-                        self.say(String(describing: error))
-                    }
+        pending.run { [weak self] in
+            let opened = await Task.detached { () -> Result<String, Error> in
+                Result { try source.openAttachment(message, attachment) }
+            }.value
+            guard let self, self.place != nil else { return }
+            switch opened {
+            case let .success(path):
+                self.handOff(URL(fileURLWithPath: path))
+            case let .failure(error):
+                if case let PartsError.Refused(message) = error {
+                    self.say(message)
+                } else {
+                    self.say(String(describing: error))
                 }
-            })
+            }
+        }
     }
 
     public func offerAttachments(present: @escaping (OpenChoicesFfi) -> Void) {
         guard let message = displayed else { return }
         let source = engine
         let shown = document?.html ?? ""
-        pending.append(
-            Task { [weak self] in
-                let choices = await Task.detached { source.openChoices(message, shown) }.value
-                guard let self, self.displayed == message else { return }
-                if let nothing = choices.nothing {
-                    self.say(nothing)
-                } else {
-                    present(choices)
-                }
-            })
+        pending.run { [weak self] in
+            let choices = await Task.detached { source.openChoices(message, shown) }.value
+            guard let self, self.displayed == message else { return }
+            if let nothing = choices.nothing {
+                self.say(nothing)
+            } else {
+                present(choices)
+            }
+        }
     }
 
     public func askWhatsIn(_ attachment: Int64, name: String) {
@@ -355,17 +356,16 @@ public final class MessageWindowModel {
     }
 
     private func ask(_ answer: @escaping @Sendable () async -> AttachmentSaidFfi) {
-        pending.append(
-            Task { [weak self] in
-                let answer = await Task.detached { await answer() }.value
-                guard let self, self.place != nil else { return }
-                switch answer {
-                case let .said(title, statements):
-                    self.said = Said(title: title, statements: statements)
-                case let .notice(words):
-                    self.say(words)
-                }
-            })
+        pending.run { [weak self] in
+            let answer = await Task.detached { await answer() }.value
+            guard let self, self.place != nil else { return }
+            switch answer {
+            case let .said(title, statements):
+                self.said = Said(title: title, statements: statements)
+            case let .notice(words):
+                self.say(words)
+            }
+        }
     }
 
     /// Whether `message` may show the warning its view carries.
@@ -461,23 +461,22 @@ public final class MessageWindowModel {
     }
 
     private func saving(_ save: @escaping @Sendable () throws -> String) {
-        pending.append(
-            Task { [weak self] in
-                let saved = await Task.detached { () -> Result<String, Error> in
-                    Result { try save() }
-                }.value
-                guard let self, self.place != nil else { return }
-                switch saved {
-                case let .success(words):
-                    self.say(words)
-                case let .failure(error):
-                    if case let PartsError.Refused(message) = error {
-                        self.say(message)
-                    } else {
-                        self.say(String(describing: error))
-                    }
+        pending.run { [weak self] in
+            let saved = await Task.detached { () -> Result<String, Error> in
+                Result { try save() }
+            }.value
+            guard let self, self.place != nil else { return }
+            switch saved {
+            case let .success(words):
+                self.say(words)
+            case let .failure(error):
+                if case let PartsError.Refused(message) = error {
+                    self.say(message)
+                } else {
+                    self.say(String(describing: error))
                 }
-            })
+            }
+        }
     }
 
     private func say(_ words: String) {
@@ -544,10 +543,7 @@ public final class MessageWindowModel {
     }
 
     public func settled() async {
-        while let next = pending.first {
-            await next.value
-            pending.removeFirst()
-        }
+        await pending.settled()
     }
 
     private func tell() {
@@ -571,6 +567,7 @@ public final class MessageWindowModel {
 
     private func show(_ message: Int64) {
         shown = message
+        incoming = nil
         chosen = nil
         dismissedWarning = nil
         translated = nil
@@ -584,30 +581,40 @@ public final class MessageWindowModel {
         guard let place else { return }
         let token = gate.begin()
         let documentToken = documentGate.begin()
+        // A key held down can outrun both the database and the renderer.
+        if reading {
+            queuedRead = (message, keepingScroll)
+            return
+        }
+        reading = true
         let source = engine
         let readDocument = documentReader(message)
-        pending.append(
-            Task { [weak self] in
-                let (view, document) = await Task.detached {
-                    async let view = source.focusMessageView(
-                        message: message, index: place.index, total: place.total)
-                    async let document = readDocument()
-                    return await (view, document)
-                }.value
-                guard let self, self.gate.isCurrent(token), self.documentGate.isCurrent(documentToken)
-                else { return }
-                let next = Screen(message: message, view: view, document: document)
-                if self.displayed == nil || self.displayed == message {
-                    self.put(next, keepingScroll: keepingScroll)
-                } else {
-                    self.incoming = next
-                    self.pending.append(
-                        Task { [weak self] in
-                            try? await Task.sleep(for: Self.drawPatience)
-                            self?.bodyDrawn(message)
-                        })
+        pending.run { [weak self] in
+            let (view, document) = await Task.detached {
+                async let view = source.focusMessageView(
+                    message: message, index: place.index, total: place.total)
+                async let document = readDocument()
+                return await (view, document)
+            }.value
+            guard let self else { return }
+            self.reading = false
+            if let queued = self.queuedRead {
+                self.queuedRead = nil
+                self.read(queued.message, keepingScroll: queued.keepingScroll)
+                return
+            }
+            guard self.gate.isCurrent(token), self.documentGate.isCurrent(documentToken) else { return }
+            let next = Screen(message: message, view: view, document: document)
+            if self.displayed == nil || self.displayed == message {
+                self.put(next, keepingScroll: keepingScroll)
+            } else {
+                self.incoming = next
+                self.pending.run { [weak self] in
+                    try? await Task.sleep(for: Self.drawPatience)
+                    self?.bodyDrawn(message)
                 }
-            })
+            }
+        }
     }
 
     private func put(_ screen: Screen, keepingScroll: Bool = false) {
@@ -656,22 +663,20 @@ public final class MessageWindowModel {
         arriving = nil
         if let passage, passage.message == message {
             self.passage = nil
-            pending.append(
-                Task { [weak self] in
-                    try? await Task.sleep(for: Self.drawPatience)
-                    guard let self, self.displayed == message else { return }
-                    self.find.select(passage.quote)
-                })
+            pending.run { [weak self] in
+                try? await Task.sleep(for: Self.drawPatience)
+                guard let self, self.displayed == message else { return }
+                self.find.select(passage.quote)
+            }
             return
         }
         guard !searchWords.isEmpty else { return }
-        pending.append(
-            Task { [weak self] in
-                try? await Task.sleep(for: Self.drawPatience)
-                guard let self, self.displayed == message, self.matchBanner != nil
-                else { return }
-                self.find.arrive(self.searchWords, backwards: backwards)
-            })
+        pending.run { [weak self] in
+            try? await Task.sleep(for: Self.drawPatience)
+            guard let self, self.displayed == message, self.matchBanner != nil
+            else { return }
+            self.find.arrive(self.searchWords, backwards: backwards)
+        }
     }
 
     private func loadDocument(keepingScroll: Bool) {
@@ -682,13 +687,12 @@ public final class MessageWindowModel {
         }
         let token = documentGate.begin()
         let readDocument = documentReader(message)
-        pending.append(
-            Task { [weak self] in
-                let document = await Task.detached { readDocument() }.value
-                guard let self, self.documentGate.isCurrent(token), self.displayed == message else { return }
-                self.keepsScroll = keepingScroll
-                self.document = document
-            })
+        pending.run { [weak self] in
+            let document = await Task.detached { readDocument() }.value
+            guard let self, self.documentGate.isCurrent(token), self.displayed == message else { return }
+            self.keepsScroll = keepingScroll
+            self.document = document
+        }
     }
 
     nonisolated static func sentence(_ error: SessionError) -> String {
