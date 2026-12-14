@@ -269,6 +269,17 @@ impl EditorDoc {
         Some(change(&mut inner))
     }
 
+    /// `None` when the body holds no picture for the part.
+    pub fn remove_image(&self, content_id: String) -> Option<EditorChangeFfi> {
+        let content_id = ContentId::parse(&content_id)?;
+        let mut inner = self.lock();
+        let now = inner.now();
+        inner
+            .session
+            .remove_image(&content_id, now)
+            .then(|| change(&mut inner))
+    }
+
     pub fn paste_html(&self, html: String) -> EditorChangeFfi {
         let mut inner = self.lock();
         let now = inner.now();

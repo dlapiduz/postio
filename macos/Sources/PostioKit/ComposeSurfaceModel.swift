@@ -32,6 +32,7 @@ public final class ComposeSurfaceModel {
 
     private func lendSelection() {
         model.selectionReader = { [weak self] in self?.doc.selectedText() }
+        model.imageRemover = { [weak self] in self?.removeImage(contentId: $0) }
     }
 
     public func insertSuggestion(_ paragraphs: [String], replacing: ReplacingFfi) {
@@ -75,6 +76,11 @@ public final class ComposeSurfaceModel {
 
     public func insertImage(contentId: String, alt: String) {
         guard let change = doc.insertImage(contentId: contentId, alt: alt) else { return }
+        apply(change)
+    }
+
+    public func removeImage(contentId: String) {
+        guard let change = doc.removeImage(contentId: contentId) else { return }
         apply(change)
     }
 
