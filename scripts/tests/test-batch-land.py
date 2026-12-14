@@ -350,6 +350,7 @@ def the_mac_suite_runs_here_before_a_batch_that_can_break_the_mac(base: Path) ->
     refused_on_linux("mac-toolchain", "rust-toolchain.toml", "the toolchain pin")
     refused_on_linux("mac-generator", "scripts/ffi-bindgen.sh", "the bindings generator")
     refused_on_linux("mac-scripts", "scripts/macos-test.sh", "the Swift test driver")
+    refused_on_linux("mac-inputs", "scripts/lib/mac_inputs.py", "Mac change detection")
     refused_on_linux("mac-config", ".cargo/config.toml", "shared Cargo configuration")
     refused_on_linux("mac-tokens", "Design/_ds/industry-example/styles.css", "the design tokens")
 

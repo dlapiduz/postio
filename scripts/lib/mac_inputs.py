@@ -10,7 +10,7 @@ from pathlib import Path
 
 DIRECT = re.compile(
     r"^(macos/(?!.*\.md$)|Design/_ds/industry-[^/]+/styles\.css$|"
-    r"scripts/(macos-[\w-]+|ffi-bindgen)\.sh$)"
+    r"scripts/(macos-[\w-]+|ffi-bindgen)\.sh$|scripts/lib/mac_inputs\.py$)"
 )
 WORKSPACE = re.compile(
     r"^(\.cargo/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|"
