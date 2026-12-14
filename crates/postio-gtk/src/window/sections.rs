@@ -346,51 +346,51 @@ impl FocusWindow {
         }
     }
 
-    pub(super) fn new_digest_rule(&self) {
-        let senders = self.aimed_senders();
-        if senders.is_empty() {
-            return;
-        }
-        let like_this = self.aimed_message_for_like_this();
-        if let Some(dialog) = self.rule_dialog_built() {
-            dialog.open_new(self, &senders, like_this);
-            crate::a11y::teach_shortcuts(dialog.dialog());
-            crate::motion::keep_to_budget(dialog.dialog());
-        }
-    }
-
-    /// Only when the user has brought a model with `like_this` on; whether it connects is a further
-    /// question left to `Client::digest_like_this`.
-    pub(super) fn aimed_message_for_like_this(&self) -> Option<MessageId> {
+    pub(super) fn new_digest_rule(&self, ask_model: bool) {
         let enabled = self
             .imp()
             .focus_config
             .borrow()
             .model_for(postio_config::model::ModelFeature::LikeThis)
             .is_some();
-        postio_ui::focus_target::like_this_message(
+        if ask_model && !enabled {
+            self.say(postio_ui::digest::LIKE_THIS_NEEDS_A_MODEL);
+            return;
+        }
+        let senders = self.aimed_senders();
+        if senders.is_empty() {
+            return;
+        }
+        let like_this = postio_ui::focus_target::like_this_message(
             &self.selection(),
             enabled,
             self.cursor_row().as_ref(),
-        )
+        );
+        if let Some(dialog) = self.rule_dialog_built() {
+            dialog.open_new(self, &senders, like_this);
+            crate::a11y::teach_shortcuts(dialog.dialog());
+            crate::motion::keep_to_budget(dialog.dialog());
+            if ask_model {
+                dialog.like_this();
+            }
+        }
     }
 
     pub(super) fn aimed_senders(&self) -> Vec<postio_model::EmailAddress> {
-        let resident = self
-            .pane()
-            .map(|pane| {
-                let list = pane.feed().list();
-                (0..list.n_items())
-                    .filter_map(|position| {
-                        list.item(position)
-                            .and_downcast::<RowObject>()
-                            .and_then(|row| row.item())
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        let rows =
-            postio_ui::focus_target::aimed_rows(&self.selection(), self.cursor_row(), resident);
+        let Some(pane) = self.pane() else {
+            return Vec::new();
+        };
+        // Asking the list model for every item would page the whole mailbox in.
+        let feed = pane.feed();
+        let rows = postio_ui::focus_target::aimed_rows(
+            &self.selection(),
+            self.cursor_row(),
+            feed.list()
+                .windowed()
+                .window()
+                .resident()
+                .filter_map(RowObject::item),
+        );
         postio_ui::focus_target::senders(&rows)
     }
 

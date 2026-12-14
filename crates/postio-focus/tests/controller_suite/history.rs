@@ -18,6 +18,29 @@ fn entering_the_results_puts_the_inbox_behind_them() {
 }
 
 #[test]
+fn history_closes_an_open_hit_only_when_there_is_a_destination() {
+    let rows = List::of(3);
+    let mut focus = mac();
+    let _ = focus.landed(&rows, true);
+    let _ = search(&mut focus, "atlas budget", &rows);
+    let _ = run(&mut focus, CommandId::OpenMessage, &rows);
+    assert_eq!(focus.key_context(), KeyContext::Reader);
+    assert!(run(&mut focus, CommandId::HistoryForward, &rows).is_empty());
+    assert_eq!(focus.key_context(), KeyContext::Reader);
+
+    let effects = run(&mut focus, CommandId::HistoryBack, &rows);
+    let intents = shown(&effects);
+    assert_eq!(
+        intents.first(),
+        Some(&Intent::CloseSurface(postio_focus::SurfaceKind::Message))
+    );
+    assert!(intents.contains(&Intent::LeaveResults));
+    assert_eq!(focus.key_context(), KeyContext::List);
+    let _ = run(&mut focus, CommandId::HistoryForward, &rows);
+    assert!(focus.in_results());
+}
+
+#[test]
 fn back_shows_the_inbox_on_its_cursor_and_selection() {
     let rows = List::of(3);
     let mut focus = mac();

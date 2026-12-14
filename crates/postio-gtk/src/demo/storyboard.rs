@@ -724,7 +724,7 @@ async fn seeded_once_then_copied(seed: Seed) -> (postio_storage::Store, postio_m
         static TEMPLATES: std::cell::RefCell<Vec<(Seed, postio_storage::Store, postio_model::AccountId)>> =
             const { std::cell::RefCell::new(Vec::new()) };
     }
-    if !matches!(seed, Seed::Small | Seed::LongThread) {
+    if !matches!(seed, Seed::Small | Seed::LongThread | Seed::LongNewsletter) {
         return super::seeded(seed).await;
     }
     let held = TEMPLATES.with(|all| {
@@ -1606,6 +1606,26 @@ const THREAD_COMMANDS: &[(&str, &str, &[&str])] = &[
     ("list", "collapse_thread", &["expand_thread"]),
     ("list", "thread_outline", &["expand_thread"]),
     (
+        "reader",
+        "latest_in_thread",
+        &["open_message", "first_in_thread"],
+    ),
+    ("reader", "first_unread_in_thread", &["open_message"]),
+    (
+        "reader",
+        "split_thread",
+        &["open_message", "first_in_thread"],
+    ),
+    ("reader", "thread_menu", &["open_message"]),
+    ("reader", "thread_outline", &["open_message"]),
+    ("reader", "first_in_thread", &["open_message"]),
+    (
+        "reader",
+        "next_in_thread",
+        &["open_message", "first_in_thread"],
+    ),
+    ("reader", "prev_in_thread", &["open_message"]),
+    (
         "list",
         "move_this_message",
         &["expand_thread", "next_message"],
@@ -1625,7 +1645,6 @@ const THREAD_COMMANDS: &[(&str, &str, &[&str])] = &[
         "show_newer",
         &["open_message", "first_in_thread", "reply"],
     ),
-    ("composer", "expand_quoted", &["forward", "forward_what_2"]),
 ];
 
 #[derive(Debug, Clone)]
@@ -1714,16 +1733,38 @@ pub async fn every_command(gap_list: &std::path::Path) -> Result<Vec<ContextCove
                     pump(Duration::from_millis(1500));
                     started
                 }
+                None if matches!(
+                    (*context, command.as_str()),
+                    ("reader", "history_back" | "history_forward") | ("composer", "expand_quoted")
+                ) =>
+                {
+                    Some(opened_hit(&command).await?)
+                }
+                // A reset at 100% has no visible effect. Each shard may have saved a different zoom.
+                None if *context == "reader" && command == "zoom_reset" => {
+                    fresh(&["open_message", "zoom_reset", "zoom_in"]).await
+                }
+                None if *context == "reader"
+                    && matches!(command.as_str(), "prev_message" | "first_message") =>
+                {
+                    fresh(&["open_message", "next_message"]).await
+                }
+                None if *context == "reader" => reader_for(&command).await,
                 None => fresh(setup).await,
             };
-            let Some(started) = started else {
-                continue;
-            };
+            let started =
+                started.ok_or_else(|| format!("could not set up {command} in {context}"))?;
             let window = started.window.clone();
             let settings = settle::Settings {
                 stride: 2,
                 ..settle::Settings::default()
             };
+            if *context == "reader"
+                && let Some(reading) = window.reading()
+            {
+                // Otherwise the read timer can change a row between frames, even for an ignored key.
+                reading.cancel_dwell();
+            }
             let before_frame = settle::settle(window.upcast_ref(), &settings);
             let before = window.observe();
             // Typing wins: with the keyboard in a text field, a bare-key command is a letter, not a
@@ -1757,6 +1798,21 @@ pub async fn every_command(gap_list: &std::path::Path) -> Result<Vec<ContextCove
             );
             let press = match outcome {
                 Ok((StepOutcome::Delivered, _)) => {
+                    if *context == "reader"
+                        && command == "more_actions"
+                        && let Some(page) = window.reading()
+                        && !pump_until(Duration::from_secs(4), || {
+                            page.more_item_with_focus().is_some()
+                        })
+                    {
+                        return Err(format!(
+                            "More missed its menu (folded {}, open {}, width {}, keyboard {:?})",
+                            page.folded(),
+                            page.more_open(),
+                            page.dialog().content_width(),
+                            before.keyboard.region
+                        ));
+                    }
                     let after_frame = settle::settle(window.upcast_ref(), &settings);
                     let after = window.observe();
                     judge(
@@ -1788,11 +1844,136 @@ pub async fn every_command(gap_list: &std::path::Path) -> Result<Vec<ContextCove
     Ok(all)
 }
 
+// The search leaves an entry behind, and this hit has enough lines for a folded quote.
+async fn opened_hit(command: &str) -> Result<Started, String> {
+    let started = fresh(&["search"]).await.ok_or("search did not open")?;
+    let window = &started.window;
+    let step = |input, ready: &dyn Fn() -> bool| -> Result<(), String> {
+        let (outcome, _) = deliver_input(window, &input, &started, Delivery::Chain)?;
+        if !matches!(outcome, StepOutcome::Delivered) || !pump_until(Duration::from_secs(5), ready)
+        {
+            return Err(format!(
+                "setting up {command}: {} did not settle",
+                describe(&input)
+            ));
+        }
+        Ok(())
+    };
+    step(Input::Type("harbour".to_owned()), &|| {
+        window
+            .bar()
+            .is_some_and(|bar| !bar.result_subjects().is_empty())
+    })?;
+    step(Input::Key("Return".to_owned()), &|| {
+        window
+            .results()
+            .is_some_and(|results| !results.subjects().is_empty())
+    })?;
+    if command == "history_forward" {
+        step(Input::Command("history_back".to_owned()), &|| {
+            window.results().is_none()
+        })?;
+    }
+    step(Input::Key("Return".to_owned()), &|| {
+        let view = window.observe();
+        view.reading.id.is_some() && region_name(&view) == "reader"
+    })?;
+    if command == "expand_quoted" {
+        // The reader can already have an id while the reply shortcut still belongs to the results.
+        let _ = settle::settle(window.upcast_ref(), &settle::Settings::default());
+        step(Input::Command("reply".to_owned()), &|| {
+            window
+                .observe()
+                .app
+                .get("focus.composer.quote_notice")
+                .is_some_and(serde_json::Value::is_string)
+        })?;
+    }
+    Ok(started)
+}
+
 async fn fresh(setup: &[&str]) -> Option<Started> {
     fresh_over(Seed::Small, setup).await
 }
 
 async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
+    configured(seed, setup, Flags::default()).await
+}
+
+async fn reader_for(command: &str) -> Option<Started> {
+    let mut flags = Flags::default();
+    let (seed, row) = match command {
+        "scroll_reader_up" | "scroll_reader_down" | "switch_treatment" | "find_next"
+        | "find_previous" => (Seed::LongNewsletter, 4),
+        "accept_offer" => {
+            flags.preset = Some(Preset::Model);
+            (Seed::Small, 8)
+        }
+        "translate_message" => {
+            flags.preset = Some(Preset::Translate);
+            (Seed::Small, 6)
+        }
+        "summarise_thread" | "catch_me_up" | "show_model_input" => {
+            flags.summaries = true;
+            (Seed::Threads, 0)
+        }
+        "dismiss_warning" => (Seed::Watched, 8),
+        "next_scope" => (Seed::TwoAccounts, 0),
+        _ => (Seed::Small, 0),
+    };
+    let mut steps = vec!["next_message"; row];
+    if command == "go_to_inbox" {
+        steps.push("go_to_flagged");
+    }
+    steps.push("open_message");
+    if command == "accept_offer" {
+        steps.push("contact_from_signature");
+    }
+    let started = configured(seed, &steps, flags).await?;
+    let window = &started.window;
+    if matches!(
+        command,
+        "scroll_reader_up"
+            | "scroll_reader_down"
+            | "find_next"
+            | "find_previous"
+            | "dismiss_warning"
+    ) {
+        let page = window.reading()?;
+        let reader = page.reader();
+        let ready = |f: &dyn Fn() -> bool| pump_until(Duration::from_secs(4), f);
+        if matches!(command, "scroll_reader_up" | "scroll_reader_down") {
+            ready(&|| {
+                reader
+                    .view()
+                    .scroll_extent()
+                    .is_some_and(|(_, max)| max > 0.)
+            });
+        }
+        if command == "scroll_reader_up" {
+            settle::settle(window.upcast_ref(), &settle::Settings::default());
+            reader.scroll_to_edge(true);
+            ready(&|| reader.view().scroll_extent().is_some_and(|(y, _)| y > 0.));
+        }
+        if command == "dismiss_warning" {
+            ready(&|| {
+                window
+                    .observe()
+                    .app
+                    .get("focus.reading.warned")
+                    .is_some_and(|warning| warning.is_string())
+            });
+        }
+        if matches!(command, "find_next" | "find_previous") {
+            reader.find_in_message();
+            reader.find_bar().entry().set_text("the");
+            ready(&|| reader.view().find_state().1 > 1);
+        }
+    }
+    Some(started)
+}
+
+async fn configured(seed: Seed, setup: &[&str], flags: Flags) -> Option<Started> {
     postio_ui::clock::freeze(
         FROZEN_AT
             .parse::<jiff::Timestamp>()
@@ -1807,7 +1988,7 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
         "every-command",
         Flags {
             reuse_seed: true,
-            ..Flags::default()
+            ..flags
         },
     )
     .await

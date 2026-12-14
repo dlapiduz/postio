@@ -790,6 +790,20 @@ pub fn a_narrow_dialog_folds_label_move_and_delete_into_more() {
         let fixture = Fixture::empty().await;
         let (message, _) = fixture.file_from_ada("Narrow", "x", 10).await;
         fixture.write_body(message, "A body.").await;
+        let wide = opened_at(&fixture, 1, WIDE).await;
+        let page = wide.reading().expect("open");
+        assert!(
+            !page.folded(),
+            "the wide row should expose all three buttons"
+        );
+        support::press(&wide, "period", gdk::ModifierType::empty());
+        assert!(
+            crate::settle_until(async || page.more_item_with_focus().as_deref() == Some("Label"))
+                .await,
+            "the More shortcut should work even when the row fits"
+        );
+        page.close_more();
+        wide.close();
         let window = opened_at(&fixture, 1, NARROW).await;
         let reading = window.reading().expect("open");
         let dialog = reading.dialog();

@@ -175,7 +175,9 @@ fn scripted_model() -> postio_ai::fake::FakeRuntime {
             } else {
                 ""
             };
-            return Reply::content(serde_json::json!({ "query": query }).to_string());
+            return Reply::content(
+                serde_json::json!({ "query": query, "command": "none" }).to_string(),
+            );
         }
         match postio_demo::scripted_statements(data) {
             Some(answer) => Reply::content(answer),

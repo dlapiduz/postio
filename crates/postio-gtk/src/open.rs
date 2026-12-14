@@ -263,16 +263,18 @@ impl OpenMessage {
             }
         });
         more_items.add_controller(motion);
-        if let Some(button) = toolbar.button(CommandId::MoreActions) {
-            let button = button.widget();
-            more.set_parent(&button);
-            // A popover is its parent's to let go of, or GTK warns on finalize.
-            let held = more.downgrade();
-            button.connect_destroy(move |_| {
-                if let Some(more) = held.upgrade() {
-                    more.unparent();
-                }
-            });
+        // The popover can move between two buttons. Only its current parent owns it.
+        for command in [CommandId::MoreActions, FOLDED[0]] {
+            if let Some(button) = toolbar.button(command) {
+                let held = more.downgrade();
+                button.widget().connect_destroy(move |parent| {
+                    if let Some(more) = held.upgrade()
+                        && more.parent().as_ref() == Some(parent)
+                    {
+                        more.unparent();
+                    }
+                });
+            }
         }
 
         // Each block carries the gap the handoff gives it (`rhythm`), so a block that is absent
@@ -847,6 +849,9 @@ impl OpenMessage {
     }
 
     fn fold_into_more(&self, fold: bool) {
+        if fold != self.folded() {
+            self.more.popdown();
+        }
         for command in FOLDED {
             if let Some(button) = self.toolbar.button(command) {
                 button.widget().set_visible(!fold);
@@ -854,9 +859,6 @@ impl OpenMessage {
         }
         if let Some(button) = self.toolbar.button(CommandId::MoreActions) {
             button.widget().set_visible(fold);
-        }
-        if !fold {
-            self.more.popdown();
         }
     }
 
@@ -867,8 +869,19 @@ impl OpenMessage {
     }
 
     pub fn show_more(&self) {
-        if !self.folded() {
+        let command = if self.folded() {
+            CommandId::MoreActions
+        } else {
+            FOLDED[0]
+        };
+        let Some(anchor) = self.toolbar.button(command).map(|button| button.widget()) else {
             return;
+        };
+        if self.more.parent().as_ref() != Some(&anchor) {
+            if self.more.parent().is_some() {
+                self.more.unparent();
+            }
+            self.more.set_parent(&anchor);
         }
         while let Some(child) = self.more_items.first_child() {
             self.more_items.remove(&child);
@@ -918,8 +931,8 @@ impl OpenMessage {
 
     pub fn close_more(&self) {
         self.more.popdown();
-        if let Some(button) = self.toolbar.button(CommandId::MoreActions) {
-            button.widget().grab_focus();
+        if let Some(anchor) = self.more.parent() {
+            anchor.grab_focus();
         }
     }
 
