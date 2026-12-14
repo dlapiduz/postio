@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -322,6 +323,24 @@ def the_mac_suite_runs_here_before_a_batch_that_can_break_the_mac(base: Path) ->
              and "batch/" not in box.heads()
              and not any(c.startswith("pr create") for c in box.calls()), said(result, box))
 
+    local = Sandbox(base, "mac-local")
+    for relative in ("verify.sh", "ci-affected.py", "lib/mac_inputs.py", "test-home.sh"):
+        target = local.repo / "scripts" / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(HERE / relative, target)
+    local.workspace()
+    swift = local.repo / "macos" / "Sources" / "App.swift"
+    swift.parent.mkdir(parents=True)
+    swift.write_text("// Swift only\n")
+    for flags in ([], ["--fast"]):
+        result = patience.run(["scripts/verify.sh", "--dry-run", *flags], cwd=local.repo,
+                              capture_output=True, text=True, timeout=30)
+        case(f"a Swift-only edit selects Mac checks with {flags}",
+             result.returncode == 0 and "tests=none" in result.stdout
+             and "scripts/macos-test.sh" in result.stdout
+             and (sys.platform != "darwin" or ("--fast" in result.stdout) == bool(flags)),
+             result.stdout + result.stderr)
+
     refused_on_linux("mac-app", "macos/Sources/App.swift", "macos/")
     refused_on_linux("mac-ffi", "crates/postio-ffi/src/lib.rs", "postio-ffi")
     refused_on_linux("mac-ui", "crates/postio-ui/src/lib.rs", "a crate postio-ffi builds on")
@@ -329,11 +348,16 @@ def the_mac_suite_runs_here_before_a_batch_that_can_break_the_mac(base: Path) ->
     refused_on_linux("mac-build", "crates/postio-gen/src/lib.rs", "a build dependency of it")
     refused_on_linux("mac-lock", "Cargo.lock", "the lock file")
     refused_on_linux("mac-toolchain", "rust-toolchain.toml", "the toolchain pin")
+    refused_on_linux("mac-generator", "scripts/ffi-bindgen.sh", "the bindings generator")
+    refused_on_linux("mac-scripts", "scripts/macos-test.sh", "the Swift test driver")
+    refused_on_linux("mac-config", ".cargo/config.toml", "shared Cargo configuration")
+    refused_on_linux("mac-tokens", "Design/_ds/industry-example/styles.css", "the design tokens")
 
     for name, path, what in (
         ("mac-gtk", "crates/postio-gtk/src/lib.rs", "only a crate the Mac does not build"),
         ("mac-dev", "crates/postio-fixtures/src/lib.rs", "only a dev-dependency of postio-ffi"),
         ("mac-docs", "docs/notes.md", "no crate at all"),
+        ("mac-prose", "macos/CLAUDE.md", "Mac instructions alone"),
     ):
         box = touching(name, path)
         result = box.run(POSTIO_BATCH_UNAME="Linux")
