@@ -57,7 +57,7 @@ mod depth {
 
     use super::ALL_MESSAGES;
 
-    const ALL: &str = "all";
+    pub(super) const ALL: &str = "all";
 
     pub(super) fn serialize<S: Serializer>(count: &u32, serializer: S) -> Result<S::Ok, S::Error> {
         if *count == ALL_MESSAGES {
@@ -213,6 +213,34 @@ impl Default for SyncConfig {
             extra: Extras::new(),
         }
     }
+}
+
+/// Preserve neighbouring settings and comments when the first-run picker writes its one key.
+pub fn patch_initial_sync_messages(text: &str, count: u32) -> crate::Result<String> {
+    use toml_edit::{Item, Table, Value};
+
+    let mut doc = crate::splice::parse(text)?;
+    let sync = doc
+        .as_table_mut()
+        .entry("sync")
+        .or_insert_with(|| Item::Table(Table::new()))
+        .as_table_like_mut()
+        .ok_or_else(|| crate::ConfigError::Serialize("[sync] must be a table".to_owned()))?;
+    let key = "initial_sync_messages";
+    let mut value = if count == ALL_MESSAGES {
+        Value::from(depth::ALL)
+    } else {
+        Value::from(i64::from(count))
+    };
+    if let Some(old) = sync.get_mut(key).and_then(Item::as_value_mut) {
+        *value.decor_mut() = old.decor().clone();
+        *old = value;
+    } else {
+        sync.insert(key, Item::Value(value));
+    }
+    let patched = doc.to_string();
+    crate::Config::from_toml_str(&patched)?;
+    Ok(patched)
 }
 
 /// The structured pane's write path (#874). `[sync]` is regenerated whole, so a comment on its

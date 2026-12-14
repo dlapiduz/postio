@@ -231,7 +231,8 @@ pub fn sync_window_choices() -> Vec<SyncWindowChoiceFfi> {
 /// sentence when not. A failure costs the size picked, not the account.
 #[uniffi::export]
 pub fn write_initial_sync_window(window: SyncWindowFfi) -> Option<String> {
-    postio_ui::onboarding::write_sync_window(window.into())
+    crate::settings::config_path()
+        .and_then(|path| postio_ui::onboarding::write_sync_window_at(&path, window.into()))
         .err()
         .map(|error| format!("Postio could not save how far back to sync: {error}"))
 }

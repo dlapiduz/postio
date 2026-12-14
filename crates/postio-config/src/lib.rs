@@ -139,19 +139,19 @@ impl Config {
 
     /// A missing file yields the defaults; an unreadable or malformed file is an error.
     pub fn load_from_path(path: &Path) -> Result<Self> {
-        let text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Self::default());
-            }
-            Err(source) => {
-                return Err(ConfigError::Read {
-                    path: path.to_path_buf(),
-                    source,
-                });
-            }
-        };
-        Self::parse(&text, Some(path))
+        Self::parse(&Self::read_text_from_path(path)?, Some(path))
+    }
+
+    /// Only a missing file counts as an empty document when editing settings.
+    pub fn read_text_from_path(path: &Path) -> Result<String> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => Ok(text),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+            Err(source) => Err(ConfigError::Read {
+                path: path.to_path_buf(),
+                source,
+            }),
+        }
     }
 
     pub fn load() -> Result<Self> {
