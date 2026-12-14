@@ -145,6 +145,11 @@ import Testing
         #expect(ComposeFormat.marks.contains { $0.command == ComposeFormat.link })
     }
 
+    @Test func theBarIsGTKsMarksThenLinkAndTheFormattingPicker() {
+        #expect(ComposeFormat.marks.map(\.command) == composerToolbarMarks() + [ComposeFormat.link, "formatting"])
+        #expect(ComposeFormat.marks.allSatisfy { !$0.symbol.isEmpty && !$0.title.isEmpty })
+    }
+
     @Test func switchingToPlainCarriesTheWordsIntoThePlainField() {
         // Everything is typed into the rich surface, so `body` is never touched; do not set it by
         // hand, which hid this bug.

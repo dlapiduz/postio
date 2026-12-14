@@ -66,6 +66,7 @@ public struct NativeComposeEditor: NSViewRepresentable {
         coordinator.applyPendingSuggestion()
         coordinator.applyPendingCodeLanguage(in: text)
         coordinator.applyPendingFormatting(in: text)
+        coordinator.applyPendingTable(in: text)
         coordinator.takeKeyboard(keyboard, in: text)
     }
 
@@ -97,6 +98,13 @@ public struct NativeComposeEditor: NSViewRepresentable {
         }()
         private var codeLanguagePopover: CodeLanguagePopover?
         private var openedFormatting = 0
+        private var openedTable = 0
+        private var tablePickerPopover: TablePickerPopover?
+        private lazy var tablePicker: FormatPickerModel = {
+            FormatPickerModel(engine: TablePickerEngine(surface: surface)) { [weak self] command in
+                KeyCapSpelling.cap(self?.session.binding(for: command))
+            }
+        }()
         private lazy var formatPicker: FormatPickerModel = {
             let picker = FormatPickerModel(engine: surface) { [weak self] command in
                 KeyCapSpelling.cap(self?.session.binding(for: command))
@@ -181,6 +189,33 @@ public struct NativeComposeEditor: NSViewRepresentable {
                 return made
             }()
             popover.show(relativeTo: caretRect(in: text), of: text)
+        }
+
+        func applyPendingTable(in text: NativeComposeTextView) {
+            guard model.tableRequest != openedTable else { return }
+            openedTable = model.tableRequest
+            guard surface.tablePicker() != nil else {
+                _ = surface.command("table")
+                return
+            }
+            tablePicker.open()
+            let popover = tablePickerPopover ?? {
+                let made = TablePickerPopover(
+                    model: tablePicker,
+                    resolve: { [weak self] event in self?.tableRow(for: event) },
+                    runCommand: { [weak self] command in _ = self?.surface.command(command) })
+                tablePickerPopover = made
+                return made
+            }()
+            popover.show(relativeTo: caretRect(in: text), of: text)
+        }
+
+        private func tableRow(for event: NSEvent) -> String? {
+            guard let reduced = KeyEvent.reduce(event),
+                  case .command(let id) = session.key(reduced, in: .tablePicker, typing: false),
+                  ComposeCommands.tableRows.contains(id)
+            else { return nil }
+            return id
         }
 
         func applyPendingFormatting(in text: NativeComposeTextView) {
@@ -294,8 +329,47 @@ public final class NativeComposeTextView: NSTextView, ComposeStorage {
         for run in runs {
             ComposeTextStyle.draw(run, in: storage, image: image)
         }
+        ComposeTextStyle.tables(lines, in: storage)
         storage.endEditing()
         typingAttributes = ComposeTextStyle.base
+    }
+
+    /// A table's rules sit under its words, measured from the grid `restyle` left on its range.
+    public override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard let storage = textStorage, let layout = layoutManager, let container = textContainer
+        else { return }
+        let whole = NSRange(location: 0, length: storage.length)
+        storage.enumerateAttribute(ComposeTextStyle.tableGrid, in: whole) { value, range, _ in
+            guard let grid = value as? TableGrid else { return }
+            let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            let bounds = layout.boundingRect(forGlyphRange: glyphs, in: container)
+            let origin = textContainerOrigin
+            let left = origin.x + container.lineFragmentPadding
+            var rows: [CGFloat] = []
+            (storage.string as NSString).enumerateSubstrings(
+                in: range, options: [.byParagraphs, .substringNotRequired]
+            ) { _, paragraph, _, _ in
+                let glyph = layout.glyphIndexForCharacter(at: paragraph.location)
+                rows.append(origin.y + layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY)
+            }
+            let bottom = origin.y + bounds.maxY + ComposeTextStyle.rowPad
+            let right = left + grid.columns.reduce(0, +)
+            guard let top = rows.first, NSRect(x: left, y: top, width: right - left, height: bottom - top)
+                .intersects(rect)
+            else { return }
+            ComposeTextStyle.ground.setFill()
+            NSRect(x: left, y: top, width: right - left, height: (rows.dropFirst().first ?? bottom) - top).fill()
+            NSColor.separatorColor.setFill()
+            for y in rows + [bottom] {
+                NSRect(x: left, y: min(y, bottom - 1), width: right - left, height: 1).fill()
+            }
+            var x = left
+            for width in [0] + grid.columns {
+                x += width
+                NSRect(x: min(x, right - 1), y: top, width: 1, height: bottom - top).fill()
+            }
+        }
     }
 
     /// Replaces the attachment image for `contentId` once an async `resolveDraftCid` finishes,
@@ -535,6 +609,70 @@ enum ComposeTextStyle {
         return style
     }
 
+    static let tableGrid = NSAttributedString.Key("PostioTableGrid")
+    static let cellPad: CGFloat = 10
+    static let rowPad: CGFloat = 4
+    static let narrowestColumn: CGFloat = 48
+
+    /// A table's columns are as wide as their widest words, so its tab stops are measured per
+    /// table, header in bold, and the widths ride on its range for `drawBackground`.
+    static func tables(_ lines: [EditorLineFfi], in storage: NSTextStorage) {
+        let cells = lines.filter { $0.cell != nil }
+        for table in Set(cells.compactMap { $0.cell?.tableUtf16 }) {
+            let rows = cells.filter { $0.cell?.tableUtf16 == table }
+            var columns: [CGFloat] = []
+            var alignments: [CellAlignmentFfi] = []
+            for line in rows {
+                guard let cell = line.cell else { continue }
+                let words = cellWords(line, in: storage)
+                if cell.row == 0, words.length > 0 {
+                    storage.addAttribute(
+                        .font, value: NSFont.systemFont(ofSize: size, weight: .semibold), range: words)
+                }
+                let width = words.length > 0 ? ceil(storage.attributedSubstring(from: words).size().width) : 0
+                let column = Int(cell.column)
+                while columns.count <= column {
+                    columns.append(narrowestColumn)
+                    alignments.append(.none)
+                }
+                columns[column] = max(columns[column], width + 2 * cellPad)
+                alignments[column] = cell.alignment
+            }
+            var stops: [NSTextTab] = []
+            var left: CGFloat = 0
+            for (width, alignment) in zip(columns, alignments) {
+                switch alignment {
+                case .right: stops.append(NSTextTab(textAlignment: .right, location: left + width - cellPad))
+                case .center: stops.append(NSTextTab(textAlignment: .center, location: left + width / 2))
+                case .left, .none: stops.append(NSTextTab(textAlignment: .left, location: left + cellPad))
+                }
+                left += width
+            }
+            let grid = TableGrid(columns: columns)
+            for line in rows {
+                let start = Int(line.startUtf16)
+                let end = min(Int(line.endUtf16) + 1, storage.length)
+                guard start < end else { continue }
+                let style = paragraph(line).mutableCopy() as! NSMutableParagraphStyle
+                style.tabStops = stops
+                style.defaultTabInterval = 0
+                style.lineBreakMode = .byClipping
+                style.paragraphSpacingBefore = rowPad
+                style.paragraphSpacing = line.endsBlock ? blockGap : rowPad
+                let paragraph = NSRange(location: start, length: end - start)
+                storage.addAttributes([.paragraphStyle: style, tableGrid: grid], range: paragraph)
+            }
+        }
+    }
+
+    private static func cellWords(_ line: EditorLineFfi, in storage: NSTextStorage) -> NSRange {
+        var start = Int(line.startUtf16)
+        let end = min(Int(line.endUtf16), storage.length)
+        let text = storage.string as NSString
+        while start < end, text.character(at: start) == 0x09 { start += 1 }
+        return NSRange(location: start, length: max(end - start, 0))
+    }
+
     static func draw(_ line: EditorLineFfi, in storage: NSTextStorage) {
         let start = Int(line.startUtf16)
         let end = min(Int(line.endUtf16) + 1, storage.length)
@@ -623,13 +761,9 @@ enum ComposeTextStyle {
                      .paragraphStyle: folded],
                     range: hidden)
             }
-        case .table:
-            storage.addAttributes(
-                [.foregroundColor: NSColor.secondaryLabelColor, .backgroundColor: ground],
-                range: range)
         case .rule:
             storage.addAttributes(attachment(rule, alt: ""), range: range)
-        case .lineBreak, .separator:
+        case .lineBreak, .separator, .table:
             break
         }
     }
@@ -722,4 +856,19 @@ final class InlineImageLoader {
         }
         return nil
     }
+}
+
+/// The column widths of one table, left on its range by `ComposeTextStyle.tables`.
+final class TableGrid: NSObject {
+    let columns: [CGFloat]
+
+    init(columns: [CGFloat]) {
+        self.columns = columns
+    }
+
+    override func isEqual(_ object: Any?) -> Bool {
+        (object as? TableGrid)?.columns == columns
+    }
+
+    override var hash: Int { columns.hashValue }
 }

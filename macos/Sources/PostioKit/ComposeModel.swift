@@ -434,11 +434,13 @@ public final class ComposeModel: Identifiable {
         return true
     }
 
-    public func sayInMarkdownView(_ command: String, key: String) {
-        guard marksApply, let words = inMarkdownViewForNow(command: command, key: key) else { return }
-        typedBeforeNarrowing = nil
-        editorNotice = words
-        noticeUndoes = false
+    public private(set) var tableRequest = 0
+
+    /// The coordinator decides between the picker and a new table: only the document knows whether
+    /// the caret is in a cell.
+    public func wantsTable() {
+        guard marksApply, !sourceShown else { return }
+        tableRequest += 1
     }
 
     public enum RemoteState: Equatable {

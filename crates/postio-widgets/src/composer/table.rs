@@ -5,22 +5,13 @@ use gtk::prelude::*;
 
 use postio_body::Alignment;
 use postio_core::{CommandId, Context, Keymap, registry};
-use postio_ui::table_picker::{COMMANDS, TITLE, acts_on};
+use postio_ui::table_picker::{COMMANDS, TITLE, acts_on, aligns};
 
 use crate::widgets::pickers::{Field, Picked, Picker, Row};
 
 const LIST_HEIGHT: i32 = 344;
 
 type Run = Rc<dyn Fn(CommandId)>;
-
-fn aligns(command: CommandId) -> Option<Alignment> {
-    match command {
-        CommandId::TableAlignLeft => Some(Alignment::Left),
-        CommandId::TableAlignCenter => Some(Alignment::Center),
-        CommandId::TableAlignRight => Some(Alignment::Right),
-        _ => None,
-    }
-}
 
 pub(crate) struct TablePicker {
     picker: Rc<Picker>,

@@ -52,6 +52,25 @@ import Testing
         view.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
     }
 
+    @Test func aTablesRowsShareTabStopsAlignedAsTheirColumns() {
+        let (text, _) = view(
+            "<table><tr><th>Item</th><th align=\"right\">Cost</th></tr>"
+                + "<tr><td>Printer paper</td><td align=\"right\">12</td></tr></table>")
+        let storage = try! #require(text.textStorage)
+        let string = storage.string as NSString
+        let header = string.range(of: "\tItem\tCost")
+        let body = string.range(of: "\tPrinter paper\t12")
+        let first = storage.attribute(.paragraphStyle, at: header.location, effectiveRange: nil)
+            as? NSParagraphStyle
+        let second = storage.attribute(.paragraphStyle, at: body.location, effectiveRange: nil)
+            as? NSParagraphStyle
+        #expect(first?.tabStops.map(\.alignment) == [.left, .right])
+        #expect(first?.tabStops == second?.tabStops, "a column is as wide in every row")
+        let paper = (storage.string as NSString).range(of: "Printer paper")
+        let wide = try! #require(first?.tabStops.last?.location)
+        #expect(wide > ceil(storage.attributedSubstring(from: paper).size().width), "the widest words fit")
+    }
+
     @Test func typingAndReturnAreEditsOfTheDocument() {
         let (text, surface) = view("<p>one</p>")
         text.doCommand(by: #selector(NSResponder.insertNewline(_:)))

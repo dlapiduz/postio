@@ -80,6 +80,15 @@ pub struct AttachmentFfi {
     pub inline_content_id: Option<String>,
 }
 
+/// The composer toolbar's mark buttons as command ids, in order.
+#[uniffi::export]
+pub fn composer_toolbar_marks() -> Vec<String> {
+    postio_ui::compose::TOOLBAR_MARKS
+        .iter()
+        .map(|id| id.as_str().to_owned())
+        .collect()
+}
+
 /// An inline picture's row: "In the message · 12 KB".
 #[uniffi::export]
 pub fn inline_attachment_note(size: String) -> String {

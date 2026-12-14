@@ -1,6 +1,7 @@
 use postio_ffi::{
-    CodeBlockFfi, ConformanceStepFfi as Step, EditorChangeFfi, EditorDoc, EditorRunKindFfi,
-    FormatRowFfi, composer_conformance_cases, composer_conformance_written,
+    CellAlignmentFfi, CodeBlockFfi, ConformanceStepFfi as Step, EditorCellFfi, EditorChangeFfi,
+    EditorDoc, EditorRunKindFfi, FormatRowFfi, composer_conformance_cases,
+    composer_conformance_written,
 };
 
 #[derive(Default)]
@@ -181,6 +182,90 @@ fn removing_an_inline_pictures_row_takes_the_picture_out_of_the_body() {
     );
 }
 
+const TABLE: &str = "<table><tr><th>Item</th><th align=\"right\">Cost</th></tr>\
+    <tr><td>Paper</td><td align=\"right\">12</td></tr></table>";
+
+fn caret_after(doc: &EditorDoc, words: &str) {
+    let text = doc.text();
+    let at = text.find(words).expect("the words are in the body") + words.len();
+    let at = text[..at].encode_utf16().count() as u32;
+    doc.select(at, at);
+}
+
+#[test]
+fn a_tables_lines_say_which_cell_they_draw() {
+    let doc = EditorDoc::new();
+    let loaded = doc.load(format!("<p>Costs</p>{TABLE}"));
+
+    let cells: Vec<EditorCellFfi> = loaded.lines.iter().filter_map(|line| line.cell).collect();
+    let table = cells[0].table_utf16;
+    assert!(
+        cells.iter().all(|cell| cell.table_utf16 == table),
+        "one table"
+    );
+    assert_eq!(
+        cells
+            .iter()
+            .map(|cell| (cell.row, cell.column, cell.alignment))
+            .collect::<Vec<_>>(),
+        [
+            (0, 0, CellAlignmentFfi::None),
+            (0, 1, CellAlignmentFfi::Right),
+            (1, 0, CellAlignmentFfi::None),
+            (1, 1, CellAlignmentFfi::Right),
+        ]
+    );
+    assert!(
+        loaded.lines.iter().any(|line| line.cell.is_none()),
+        "the paragraph before it is no cell"
+    );
+}
+
+#[test]
+fn the_table_picker_names_the_cell_and_the_column_alignment_in_force() {
+    let doc = EditorDoc::new();
+    doc.load(format!("<p>Costs</p>{TABLE}"));
+    caret_after(&doc, "Costs");
+    assert!(
+        doc.table_picker().is_none(),
+        "outside a table there is no picker"
+    );
+
+    caret_after(&doc, "12");
+    let picker = doc.table_picker().expect("the caret is in a cell");
+    assert_eq!(picker.title, "Table");
+    assert_eq!(picker.acts_on, "Row 1, column 2");
+    let rows: Vec<&FormatRowFfi> = picker.groups.iter().flat_map(|group| &group.rows).collect();
+    assert_eq!(
+        rows.iter()
+            .map(|row| row.command.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "table_row_below",
+            "table_row_above",
+            "table_column_right",
+            "table_column_left",
+            "table_delete_row",
+            "table_delete_column",
+            "table_align_left",
+            "table_align_center",
+            "table_align_right",
+            "table_delete",
+        ]
+    );
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row.in_force)
+            .map(|row| row.command.as_str())
+            .collect::<Vec<_>>(),
+        ["table_align_right"]
+    );
+
+    doc.command("table_row_below".into())
+        .expect("an edit of the table");
+    assert_eq!(doc.html().matches("<tr>").count(), 3, "{}", doc.html());
+}
+
 #[test]
 fn code_language_crosses_the_caret_and_the_change_both_ways() {
     let doc = EditorDoc::new();
@@ -297,4 +382,20 @@ fn a_reply_quote_folds_after_its_first_lines() {
     };
     assert!(folded(&opened).is_some(), "four lines fold after three");
     assert_eq!(folded(&doc.set_quote_folded(false)), None);
+}
+
+#[test]
+fn tab_and_shift_tab_walk_the_cells_from_the_text_view() {
+    let doc = EditorDoc::new();
+    doc.load(format!("<p>Costs</p>{TABLE}"));
+    caret_after(&doc, "Item");
+    let acts_on = |doc: &EditorDoc| doc.table_picker().map(|picker| picker.acts_on);
+
+    doc.perform("insertTab:".into()).expect("a cell takes Tab");
+    assert_eq!(acts_on(&doc).as_deref(), Some("Header, column 2"));
+    doc.perform("insertTab:".into()).expect("a cell takes Tab");
+    assert_eq!(acts_on(&doc).as_deref(), Some("Row 1, column 1"));
+    doc.perform("insertBacktab:".into())
+        .expect("a cell takes Shift+Tab");
+    assert_eq!(acts_on(&doc).as_deref(), Some("Header, column 2"));
 }

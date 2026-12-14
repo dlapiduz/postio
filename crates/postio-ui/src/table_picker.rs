@@ -36,6 +36,16 @@ pub const NOT_IN_A_CELL: [CommandId; 16] = [
     CommandId::ToggleTask,
 ];
 
+/// The alignment a row sets, which is the one ticked when the column already has it.
+pub fn aligns(command: CommandId) -> Option<postio_body::Alignment> {
+    match command {
+        CommandId::TableAlignLeft => Some(postio_body::Alignment::Left),
+        CommandId::TableAlignCenter => Some(postio_body::Alignment::Center),
+        CommandId::TableAlignRight => Some(postio_body::Alignment::Right),
+        _ => None,
+    }
+}
+
 /// `row` 0 is the header; body rows count from 1, as a person reads them.
 pub fn acts_on(row: u32, column: u32) -> String {
     match row {

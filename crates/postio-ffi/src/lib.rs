@@ -80,8 +80,8 @@ pub use agent_access::{
 };
 pub use compose::{
     AttachmentFfi, ComposeError, DraftFfi, DraftKindFfi, DraftLabelFfi, InlineImageFfi, PastedFfi,
-    QuoteFoldFfi, composer_title, draft_saved_words, draft_summary, fold_quote,
-    inline_attachment_note, max_attachment_bytes, outgoing_shape, recipient_summary,
+    QuoteFoldFfi, composer_title, composer_toolbar_marks, draft_saved_words, draft_summary,
+    fold_quote, inline_attachment_note, max_attachment_bytes, outgoing_shape, recipient_summary,
     remind_meaning, remind_presets,
 };
 pub use contacts::{ContactFfi, ContactKindFfi, ExternalContactFfi, RecipientSuggestionFfi};
@@ -100,9 +100,9 @@ pub use editor_conformance::{
     composer_conformance_written,
 };
 pub use editor_doc::{
-    CodeBlockFfi, CodeLanguageWordsFfi, EditorChangeFfi, EditorCopyFfi, EditorDoc, EditorLineFfi,
-    EditorPatchFfi, EditorRunFfi, EditorRunKindFfi, FormatGroupFfi, FormatPickerViewFfi,
-    FormatRowFfi, code_language_words,
+    CellAlignmentFfi, CodeBlockFfi, CodeLanguageWordsFfi, EditorCellFfi, EditorChangeFfi,
+    EditorCopyFfi, EditorDoc, EditorLineFfi, EditorPatchFfi, EditorRunFfi, EditorRunKindFfi,
+    FormatGroupFfi, FormatPickerViewFfi, FormatRowFfi, code_language_words,
 };
 pub use event::{ConnectionStateFfi, FailureReasonFfi, NoticeKindFfi, ToastKindFfi, UiEvent};
 pub use finder::{FinderAnswerFfi, FinderHitFfi};
@@ -215,9 +215,8 @@ pub use logging::start_logging;
 pub use mailbox::{MailboxFfi, MailboxRoleFfi};
 pub use markdown_source::{
     DownloadedImage, MarkdownClosedFfi, MarkdownEditFfi, MarkdownSource, RemoteImageFfi,
-    RemoteImageWordsFfi, attach_remote_image_into, in_markdown_view_for_now, markdown_quote_mark,
-    markdown_source_strip, remote_image_words, remote_images, remote_images_warning,
-    unlink_remote_image,
+    RemoteImageWordsFfi, attach_remote_image_into, markdown_quote_mark, markdown_source_strip,
+    remote_image_words, remote_images, remote_images_warning, unlink_remote_image,
 };
 pub use notify::{
     MailArrivalFfi, MailNotificationFfi, NewMailActionFfi, NewMailButtonFfi,
