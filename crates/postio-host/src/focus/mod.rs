@@ -409,16 +409,19 @@ fn due_timer(
             if !read.load(Ordering::Acquire) {
                 said.notified().await;
             }
-            match catch_up::catch_up(&inner).await {
-                Ok(_) => marking.store(true, Ordering::Release),
+            let mut marked = match catch_up::catch_up(&inner).await {
+                Ok(newest) => {
+                    marking.store(true, Ordering::Release);
+                    newest
+                }
                 Err(error) => {
                     tracing::warn!(%error, "Focus could not sort what was filed while it was closed: {error}");
+                    None
                 }
-            }
+            };
             #[cfg(feature = "test-support")]
             let _ = catch_up_tx.send(true);
             let database = inner.wiring.database.clone();
-            let mut marked = None;
             let mut standing: Option<Vec<postio_model::ReminderId>> = None;
             let mut tick = tokio::time::interval(TICK);
             let mut filing_was_on = false;

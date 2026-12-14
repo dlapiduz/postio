@@ -156,37 +156,32 @@ async fn catch_up(
     };
     let mut taken = 0;
     for (_, inbox) in inboxes {
-        loop {
-            super::yield_to_reads(database).await;
-            let connection = database.connect_background().await?;
-            let batch = FocusClassifiedRepository::new(&connection)
-                .pending_bodies(inbox, since, version, BATCH)
-                .await?;
-            if batch.is_empty() {
-                break;
+        // An up-to-date inbox needs only its warm reader. Return it before queuing a write.
+        for validation in [false, true] {
+            loop {
+                super::yield_to_reads(database).await;
+                let batch = {
+                    let reader = database.read().await?;
+                    let classified = FocusClassifiedRepository::new(&reader);
+                    if validation {
+                        classified.validation_unchecked(inbox, since, BATCH).await?
+                    } else {
+                        classified
+                            .pending_bodies(inbox, since, version, BATCH)
+                            .await?
+                    }
+                };
+                if batch.is_empty() {
+                    break;
+                }
+                let connection = database.connect_background().await?;
+                let checked =
+                    classify(&connection, blobs, emitted, &batch, version, &corrections()).await?;
+                taken += batch.len();
+                drop(connection);
+                resume_checked(database, filing, emitted, checked).await;
+                tokio::time::sleep(BREATHER).await;
             }
-            let checked =
-                classify(&connection, blobs, emitted, &batch, version, &corrections()).await?;
-            taken += batch.len();
-            drop(connection);
-            resume_checked(database, filing, emitted, checked).await;
-            tokio::time::sleep(BREATHER).await;
-        }
-        loop {
-            super::yield_to_reads(database).await;
-            let connection = database.connect_background().await?;
-            let batch = FocusClassifiedRepository::new(&connection)
-                .validation_unchecked(inbox, since, BATCH)
-                .await?;
-            if batch.is_empty() {
-                break;
-            }
-            let checked =
-                classify(&connection, blobs, emitted, &batch, version, &corrections()).await?;
-            taken += batch.len();
-            drop(connection);
-            resume_checked(database, filing, emitted, checked).await;
-            tokio::time::sleep(BREATHER).await;
         }
     }
     if taken > 0 {
@@ -403,7 +398,7 @@ async fn classify(
         let mut recoded = Vec::new();
         for (message, account, code) in &codes {
             if messages
-                .set_validation_code(*message, code.as_deref(), now)
+                .fill_validation_code(*message, code.as_deref(), now)
                 .await?
             {
                 recoded.extend(account.map(|account| (account, *message)));

@@ -272,6 +272,59 @@ fn folder_count_sql(membership: Membership) -> String {
     )
 }
 
+fn absorbed_sql(membership: Membership, inboxes: usize) -> String {
+    let inbox_marks = placeholders(inboxes, 1);
+    let account_marks = placeholders(inboxes, inboxes + 1);
+    let window_millis = postio_model::subject::COALESCING_WINDOW_DAYS * 24 * 60 * 60 * 1_000;
+    // The planner scans both copies of a window joined to itself. Probe each other
+    // account by subject or message id, then look for a newer member in its inbox.
+    let newer = format!(
+        "EXISTS (SELECT 1 FROM messages b INDEXED BY idx_messages_thread_mailbox
+                  WHERE b.thread_id = tb.id AND b.mailbox_id IN ({inbox_marks})
+                    AND {} AND (b.sort_at, b.id) > (a.sort_at, a.id))",
+        membership.test("b.")
+    );
+    format!(
+        "WITH inbox_threads AS (
+             SELECT thread_id, sort_at, id,
+                    row_number() OVER (
+                        PARTITION BY thread_id ORDER BY sort_at DESC, id DESC
+                    ) AS rn
+               FROM messages
+              WHERE mailbox_id IN ({inbox_marks}) AND {membership_test} AND thread_id IS NOT NULL
+         )
+         SELECT count(*)
+           FROM inbox_threads a
+           JOIN threads ta ON ta.id = a.thread_id
+          WHERE a.rn = 1 AND EXISTS (
+              SELECT 1 FROM accounts ac
+               WHERE ac.id IN ({account_marks}) AND ac.id <> ta.account_id
+                 AND ac.enabled = 1 AND ac.pending_deletion = 0 AND (
+                     (ta.subject IS NOT NULL AND ta.subject <> '' AND EXISTS (
+                         SELECT 1 FROM threads tb
+                          WHERE tb.subject = ta.subject AND tb.account_id = ac.id
+                            AND tb.message_count > 0
+                            AND tb.last_at BETWEEN ta.last_at - {window_millis}
+                                               AND ta.last_at + {window_millis}
+                            AND {newer}
+                     )) OR EXISTS (
+                         SELECT 1 FROM messages m
+                           JOIN threads tb ON tb.id = m.thread_id
+                          WHERE m.account_id = ac.id
+                            AND m.rfc_message_id = (
+                                SELECT nullif(r.rfc_message_id, '') FROM messages r
+                                 WHERE r.thread_id = a.thread_id AND r.{MEMBER}
+                                 ORDER BY r.received_at, r.id LIMIT 1
+                            )
+                            AND tb.message_count > 0 AND tb.account_id = ac.id
+                            AND {newer}
+                     )
+                 )
+         )",
+        membership_test = membership.test(""),
+    )
+}
+
 /// A message no newer member of its conversation here outranks: the representative the window draws
 /// a row from. `also` narrows candidates before the `NOT EXISTS`.
 fn representative_filter(membership: Membership, mailbox: &str, also: &str) -> String {
@@ -832,76 +885,7 @@ impl<'a> ThreadRepository<'a> {
         if inboxes.len() < 2 {
             return Ok(0);
         }
-        let inbox_marks = placeholders(inboxes.len(), 1);
-        let account_marks = placeholders(inboxes.len(), inboxes.len() + 1);
-        let window_millis = postio_model::subject::COALESCING_WINDOW_DAYS * 24 * 60 * 60 * 1_000;
-        let query = format!(
-            "WITH inbox_threads AS (
-                 SELECT thread_id, sort_at, id
-                   FROM (
-                       SELECT thread_id,
-                              sort_at,
-                              id,
-                              row_number() OVER (
-                                  PARTITION BY thread_id
-                                  ORDER BY sort_at DESC, id DESC
-                              ) AS rn
-                         FROM messages
-                        WHERE mailbox_id IN ({inbox_marks})
-                          AND {membership_test}
-                          AND thread_id IS NOT NULL
-                   )
-                  WHERE rn = 1
-             ),
-             roots AS (
-                 SELECT thread_id, rfc_message_id
-                   FROM (
-                       SELECT m.thread_id,
-                              m.rfc_message_id,
-                              row_number() OVER (
-                                  PARTITION BY m.thread_id
-                                  ORDER BY m.received_at ASC, m.id ASC
-                              ) AS rn
-                         FROM messages m
-                        WHERE m.thread_id IN (SELECT thread_id FROM inbox_threads)
-                          AND m.{MEMBER}
-                   )
-                  WHERE rn = 1
-                    AND rfc_message_id IS NOT NULL
-                    AND rfc_message_id <> ''
-             )
-             SELECT count(*)
-               FROM (
-                   SELECT a.thread_id
-                     FROM inbox_threads a
-                     JOIN threads ta ON ta.id = a.thread_id
-                     JOIN threads tb ON tb.subject = ta.subject
-                                    AND tb.account_id <> ta.account_id
-                                    AND tb.message_count > 0
-                                    AND {enabled_tb}
-                                    AND abs(tb.last_at - ta.last_at) <= {window_millis}
-                     JOIN inbox_threads b ON b.thread_id = tb.id
-                    WHERE ta.subject IS NOT NULL
-                      AND ta.subject <> ''
-                      AND (b.sort_at > a.sort_at OR (b.sort_at = a.sort_at AND b.id > a.id))
-                   UNION
-                   SELECT a.thread_id
-                     FROM inbox_threads a
-                     JOIN threads ta ON ta.id = a.thread_id
-                     JOIN roots r ON r.thread_id = a.thread_id
-                     JOIN messages m ON m.rfc_message_id = r.rfc_message_id
-                                    AND m.account_id IN ({account_marks})
-                                    AND m.account_id <> ta.account_id
-                     JOIN threads tb ON tb.id = m.thread_id
-                                    AND tb.account_id <> ta.account_id
-                                    AND tb.message_count > 0
-                                    AND {enabled_tb}
-                     JOIN inbox_threads b ON b.thread_id = tb.id
-                    WHERE (b.sort_at > a.sort_at OR (b.sort_at = a.sort_at AND b.id > a.id))
-               )",
-            membership_test = membership.test(""),
-            enabled_tb = enabled_account("tb."),
-        );
+        let query = absorbed_sql(membership, inboxes.len());
         let mut arguments: Vec<i64> = Vec::with_capacity(inboxes.len() * 2);
         arguments.extend(inboxes.iter().map(|(_, inbox)| inbox.get()));
         arguments.extend(inboxes.iter().map(|(account, _)| account.get()));
@@ -3043,4 +3027,24 @@ fn read_thread(row: &Row) -> Result<Thread> {
         first_at: from_millis(row.col(7)?),
         last_at: from_millis(row.col(8)?),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn counting_shared_threads_seeks_partners_in_the_other_account() {
+        let database = crate::test_support::memory().await;
+        let connection = database.connect().await.expect("checkout");
+        for scope in [Membership::Folder, Membership::Focus] {
+            let plan = crate::test_support::plan(&connection, &absorbed_sql(scope, 2)).await;
+            for seek in [
+                "(account_id=? AND subject=?",
+                "(account_id=? AND rfc_message_id=?)",
+            ] {
+                assert!(plan.contains(seek), "missing partner seek {seek}: {plan}");
+            }
+        }
+    }
 }

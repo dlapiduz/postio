@@ -26,27 +26,29 @@ const BREATHER: Duration = Duration::from_millis(20);
 type Failure = postio_storage::Error;
 
 /// With no mark (Focus's first open) it only sets one.
-pub(crate) async fn catch_up(inner: &Arc<Inner>) -> Result<usize, Failure> {
+pub(super) async fn catch_up(inner: &Arc<Inner>) -> Result<Option<MessageId>, Failure> {
     let database = &inner.wiring.database;
-    let connection = database.connect_background().await?;
-    let newest = MessageRepository::new(&connection).newest_id().await?;
-    let mark = SettingsRepository::new(&connection)
+    let reader = database.read().await?;
+    let newest = MessageRepository::new(&reader).newest_id().await?;
+    let mark = SettingsRepository::new(&reader)
         .get(FILED_THROUGH)
         .await?
         .and_then(|mark| mark.parse::<i64>().ok())
         .map(MessageId::new);
-    drop(connection);
+    drop(reader);
     let taken = match (mark, inner.wiring.filing.get()) {
         (Some(mark), Some(pass)) => sort_since(inner, database, mark, pass.as_ref()).await?,
         _ => 0,
     };
-    if let Some(newest) = newest {
+    if let Some(newest) = newest
+        && mark != Some(newest)
+    {
         set_mark(database, newest).await?;
     }
     if taken > 0 {
         tracing::info!(taken, "Focus sorted mail filed while it was closed");
     }
-    Ok(taken)
+    Ok(newest)
 }
 
 pub(crate) async fn keep_mark(
@@ -98,13 +100,16 @@ async fn sort_since(
     for (account, inbox) in inboxes {
         loop {
             super::yield_to_reads(database).await;
-            let connection = database.connect_background().await?;
-            let batch = FocusClassifiedRepository::new(&connection)
-                .pending_filings(inbox, mark, version, BATCH)
-                .await?;
+            let batch = {
+                let reader = database.read().await?;
+                FocusClassifiedRepository::new(&reader)
+                    .pending_filings(inbox, mark, version, BATCH)
+                    .await?
+            };
             if batch.is_empty() {
                 break;
             }
+            let connection = database.connect_background().await?;
             let watched = under_a_cursor(inner);
             let messages = MessageRepository::new(&connection);
             let mut rows = Vec::with_capacity(batch.len());

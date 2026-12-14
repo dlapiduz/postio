@@ -74,16 +74,19 @@ pub fn opening_a_window_reads_a_bounded_amount_however_big_the_mailbox_is() {
             "  connections opened: {} over {SMALL}, {} over {LARGE}",
             small.connections, large.connections
         );
-        assert_eq!(
-            small.connections, large.connections,
-            "the connections opened move with the mailbox"
-        );
-        assert!(
-            large.connections <= 5,
-            "pointing a window at the store opened {} store connections; the \
-             warm readers answer these reads without one",
-            large.connections
-        );
+        // A worker can finish a checkout on either side of the sample. Only the UI thread
+        // blocks the first frame, but the whole process must fit the same budget at both sizes.
+        for opened in [&small, &large] {
+            assert_eq!(
+                opened.counts.connections, 0,
+                "a cold connection on the UI thread"
+            );
+            assert!(
+                opened.connections <= 5,
+                "pointing a window at the store opened {} connections",
+                opened.connections
+            );
+        }
         assert_eq!(
             small.counts.statements, large.counts.statements,
             "pointing a window at {LARGE} messages issued {} statements where \

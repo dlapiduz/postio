@@ -6,6 +6,7 @@ use std::cell::Cell;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Counts {
+    pub connections: usize,
     pub statements: usize,
 
     /// Rows returned, not examined: a `count(*)` over a hundred thousand messages returns one.
@@ -17,6 +18,7 @@ pub struct Counts {
 }
 
 thread_local! {
+    static CONNECTIONS: Cell<usize> = const { Cell::new(0) };
     static STATEMENTS: Cell<usize> = const { Cell::new(0) };
     static ROWS: Cell<usize> = const { Cell::new(0) };
     static COMPILES: Cell<usize> = const { Cell::new(0) };
@@ -77,9 +79,7 @@ pub fn install(_connection: &crate::Connection) {}
 
 /// What `body` cost on this thread; work it spawns elsewhere is not counted.
 pub fn counted(body: impl FnOnce()) -> Counts {
-    STATEMENTS.with(|seen| seen.set(0));
-    ROWS.with(|seen| seen.set(0));
-    COMPILES.with(|seen| seen.set(0));
+    reset();
     body();
     here()
 }
@@ -89,22 +89,26 @@ where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = ()>,
 {
-    STATEMENTS.with(|seen| seen.set(0));
-    ROWS.with(|seen| seen.set(0));
-    COMPILES.with(|seen| seen.set(0));
+    reset();
     body().await;
     here()
 }
 
 pub fn here() -> Counts {
     Counts {
+        connections: CONNECTIONS.with(Cell::get),
         statements: STATEMENTS.with(Cell::get),
         rows: ROWS.with(Cell::get),
         compiles: COMPILES.with(Cell::get),
     }
 }
 
+pub(crate) fn checkout() {
+    CONNECTIONS.with(|seen| seen.set(seen.get() + 1));
+}
+
 pub fn reset() {
+    CONNECTIONS.with(|seen| seen.set(0));
     STATEMENTS.with(|seen| seen.set(0));
     ROWS.with(|seen| seen.set(0));
     COMPILES.with(|seen| seen.set(0));

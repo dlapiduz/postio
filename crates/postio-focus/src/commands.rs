@@ -425,6 +425,17 @@ impl FocusController {
         if self.surfaces.origin() != surfaces::Origin::List {
             return self.elsewhere_command(id, reading, rows);
         }
+        if matches!(id, CommandId::HistoryBack | CommandId::HistoryForward) {
+            let mut steps = self.history_command(id)?;
+            if !steps.is_empty() {
+                self.surfaces.dismiss(SurfaceKind::Message);
+                steps.insert(
+                    0,
+                    feed::Step::Show(Intent::CloseSurface(SurfaceKind::Message)),
+                );
+            }
+            return Some(steps);
+        }
         let position = rows.position_of(reading);
         match id {
             CommandId::NextMessage | CommandId::PrevMessage
@@ -540,6 +551,11 @@ impl FocusController {
         if pickers::picker_key(id) {
             return true;
         }
+        if matches!(id, CommandId::HistoryBack | CommandId::HistoryForward) {
+            return self.surfaces.top().is_none()
+                || (self.surfaces.top() == Some(SurfaceKind::Message)
+                    && self.surfaces.origin() == surfaces::Origin::List);
+        }
         if self.surfaces.top().is_none() {
             if self.results.is_some() && results::results_key(id) {
                 return true;
@@ -551,9 +567,6 @@ impl FocusController {
                     .as_ref()
                     .is_some_and(results::Results::found_nothing)
             {
-                return true;
-            }
-            if matches!(id, CommandId::HistoryBack | CommandId::HistoryForward) {
                 return true;
             }
         }

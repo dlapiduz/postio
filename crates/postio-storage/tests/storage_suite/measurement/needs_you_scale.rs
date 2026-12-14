@@ -49,7 +49,9 @@ async fn the_needs_you_read_touches_its_markers_and_not_the_mailbox() {
     install(&connection);
     let threads = ThreadRepository::new(&connection);
     let inboxes = threads.unified_inboxes().await.expect("inboxes");
-    let now = jiff::Timestamp::now();
+    // Undated questions expire after two weeks. Measure at the seeded inbox's newest message.
+    assert_eq!(page.len(), MARKED as usize);
+    let now = page[0].received_at;
     let _ = threads.needs_you(&inboxes, now).await.expect("warm");
 
     let mut found = 0;

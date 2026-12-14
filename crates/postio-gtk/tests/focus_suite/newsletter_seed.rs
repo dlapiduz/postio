@@ -11,7 +11,7 @@ pub fn the_newsletters_row_says_nothing_of_the_message_it_was_made_from() {
             &postio_storage::test_support::blob_keys(),
         )
         .expect("a blob store");
-        let host = postio_host::Host::start(database, store, |wiring| wiring).expect("a host");
+        let host = postio_host::Host::start(database, store, support::isolated).expect("a host");
         let window = postio_gtk::window::FocusWindow::new(None);
         window.set_default_size(1000, 1400);
         window.present();

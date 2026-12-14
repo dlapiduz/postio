@@ -47,6 +47,12 @@ pub fn match_a_list_or_a_search_instead_previews_and_saves_the_typed_query() {
         ));
         support::keep(directory);
         support::rows_shown(&window, 3).await;
+        support::press(&window, "L", gdk::ModifierType::SHIFT_MASK);
+        assert_eq!(
+            window.toast_showing().as_deref(),
+            Some(postio_ui::digest::LIKE_THIS_NEEDS_A_MODEL)
+        );
+        assert!(window.rule_dialog().is_none());
         support::keys(&window, &["j"]);
         support::press(&window, "d", gdk::ModifierType::empty());
         let dialog = window.rule_dialog().expect("d opened the rule dialog");

@@ -540,6 +540,8 @@ impl Store {
     }
 
     async fn connect_with(&self, pragmas: &str) -> Result<Checkout> {
+        #[cfg(feature = "test-support")]
+        crate::test_support::counting::checkout();
         CHECKOUTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let connection = self.database.connect()?;
         connection.execute_batch(pragmas).await?;

@@ -59,7 +59,7 @@ pub fn the_demo_inbox_opens_with_its_first_heading_on_screen() {
             &postio_storage::test_support::blob_keys(),
         )
         .expect("a blob store");
-        let host = postio_host::Host::start(database, store, |wiring| wiring).expect("a host");
+        let host = postio_host::Host::start(database, store, support::isolated).expect("a host");
         let window = postio_gtk::window::FocusWindow::new(None);
         window.set_default_size(1000, 640);
         window.present();

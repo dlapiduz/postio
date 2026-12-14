@@ -32,15 +32,7 @@ pub mod gate_log;
 /// key an in-memory database, and `cache=shared` brought table locks no busy timeout could wait out
 /// (#204). Panics if it cannot be created or migrated.
 pub async fn memory() -> Store {
-    let root = scratch_root();
-    sweep_orphaned_scratch_dirs(&root);
-    let directory = new_scratch_dir(&root).expect("a scratch directory must always open");
-    let path = directory.path().join("postio.db");
-    let store = open_from_the_schema_file(&path).await;
-    // Leaked deliberately: `Store` has no guard slot, and the sweep keeps the leak from
-    // accumulating.
-    std::mem::forget(directory);
-    store
+    open_from_the_schema_file(&scratch_database()).await
 }
 
 /// A scratch store holding what `template` holds, apart from it. Cheaper than migrating and seeding
@@ -51,18 +43,11 @@ pub async fn copy_of(template: &Store) -> Store {
         .await
         .expect("the template's log folds into its file");
     let source = template.path().expect("a template that is a file");
-    if let Some(directory) = source.parent() {
-        keep_young_while_copied_from(directory);
-    }
-    let root = scratch_root();
-    let directory = new_scratch_dir(&root).expect("a scratch directory must always open");
-    let path = directory.path().join("postio.db");
+    let path = scratch_database();
     std::fs::copy(source, &path).expect("the template's file copies");
-    let store = Store::open(&path, &key())
+    Store::open(&path, &key())
         .await
-        .expect("a copy of a scratch database opens");
-    std::mem::forget(directory);
-    store
+        .expect("a copy of a scratch database opens")
 }
 
 /// Where a migrated, empty store is kept for this schema, so a test process copies a file and does
@@ -106,42 +91,58 @@ fn scratch_root() -> std::path::PathBuf {
 }
 
 fn new_scratch_dir(root: &Path) -> std::io::Result<tempfile::TempDir> {
-    tempfile::Builder::new()
+    let directory = tempfile::Builder::new()
         .prefix(SWEEP_PREFIX)
-        .tempdir_in(root)
+        .tempdir_in(root)?;
+    std::fs::File::create_new(directory.path().join(OWNER))?;
+    Ok(directory)
 }
 
-/// Prefix of every scratch directory; the sweep also reclaims any directory holding
-/// `SCRATCH_DATABASE`.
-const SWEEP_PREFIX: &str = "postio-test-";
-
-/// Marks older scratch directories made under `tempfile`'s default name, which a prefix-only sweep
-/// never reaches. Matching on this file keeps the sweep off other `/dev/shm` entries.
+const SWEEP_PREFIX: &str = "postio-scratch-";
+const OWNER: &str = ".postio-test-run";
 const SCRATCH_DATABASE: &str = "postio.db";
-
-/// Below this age a directory might belong to a test binary still starting; the sweep never touches
-/// it.
 const SWEEP_GRACE: Duration = Duration::from_secs(60);
-
-/// Past this age a directory cannot belong to a live test binary; the sweep reclaims it
-/// unconditionally.
 const SWEEP_MIN_AGE: Duration = Duration::from_secs(30 * 60);
-
-/// Cap on scratch directories between the grace period and `SWEEP_MIN_AGE`, so one busy day of
-/// leaks cannot build up (#442).
 const SWEEP_MAX_COUNT: usize = 200;
 
-fn keep_young_while_copied_from(directory: &Path) {
-    if let Ok(handle) = std::fs::File::open(directory) {
-        let _ = handle.set_modified(std::time::SystemTime::now());
-    }
+fn scratch_database() -> std::path::PathBuf {
+    // One descriptor for the process. A template can sit idle between two commands for
+    // longer than the sweep's grace period while other suites fill the directory cap.
+    static RUN: std::sync::OnceLock<(std::path::PathBuf, std::fs::File)> =
+        std::sync::OnceLock::new();
+    let (root, _) = RUN.get_or_init(|| {
+        let root = scratch_root();
+        sweep_now(&root);
+        let directory = new_scratch_dir(&root).expect("a scratch directory");
+        let owner = std::fs::File::open(directory.path()).expect("open the scratch directory");
+        owner
+            .try_lock()
+            .expect("hold the scratch directory until exit");
+        (directory.keep(), owner)
+    });
+    tempfile::tempdir_in(root)
+        .expect("a store directory")
+        .keep()
+        .join(SCRATCH_DATABASE)
 }
 
-/// Once per process: `memory()` runs in every test and a directory listing is not free.
-fn sweep_orphaned_scratch_dirs(dir: &Path) {
-    static SWEEP: std::sync::Once = std::sync::Once::new();
-    let dir = dir.to_path_buf();
-    SWEEP.call_once(|| sweep_now(&dir));
+fn legacy_scratch(name: &str, path: &Path) -> bool {
+    name.strip_prefix("postio-test-")
+        .or_else(|| name.strip_prefix(".tmp"))
+        .is_some_and(|suffix| {
+            suffix.len() == 6 && suffix.bytes().all(|b| b.is_ascii_alphanumeric())
+        })
+        && path.join(SCRATCH_DATABASE).is_file()
+        && std::fs::read_dir(path).is_ok_and(|mut files| {
+            files.all(|file| {
+                file.is_ok_and(|file| {
+                    matches!(
+                        file.file_name().to_str(),
+                        Some("postio.db" | "postio.db-wal" | "postio.db-shm" | "postio.db-journal")
+                    )
+                })
+            })
+        })
 }
 
 /// Removes orphaned scratch directories under `dir`. Never panics: an entry it cannot list or
@@ -164,9 +165,6 @@ fn sweep_now(dir: &Path) {
         if !metadata.is_dir() {
             continue;
         }
-        if !name.starts_with(SWEEP_PREFIX) && !entry.path().join(SCRATCH_DATABASE).is_file() {
-            continue;
-        }
         let Ok(modified) = metadata.modified() else {
             continue;
         };
@@ -176,14 +174,22 @@ fn sweep_now(dir: &Path) {
         if age < SWEEP_GRACE {
             continue;
         }
-        candidates.push((entry.path(), age));
+        let path = entry.path();
+        if (name.starts_with(SWEEP_PREFIX) && path.join(OWNER).is_file())
+            || legacy_scratch(name, &path)
+        {
+            candidates.push((path, age));
+        }
     }
 
     candidates.sort_by_key(|(_, age)| std::cmp::Reverse(*age));
     let over_cap = candidates.len().saturating_sub(SWEEP_MAX_COUNT);
 
     for (index, (path, age)) in candidates.iter().enumerate() {
-        if *age >= SWEEP_MIN_AGE || index < over_cap {
+        if (*age >= SWEEP_MIN_AGE || index < over_cap)
+            && let Ok(owner) = std::fs::File::open(path)
+            && owner.try_lock().is_ok()
+        {
             let _ = std::fs::remove_dir_all(path);
         }
     }
@@ -192,7 +198,10 @@ fn sweep_now(dir: &Path) {
 /// A migrated database in a temporary directory that deletes itself. Panics if it cannot be
 /// created.
 pub async fn temp() -> TempStore {
-    let directory = tempfile::tempdir().expect("a temporary directory");
+    let directory = tempfile::Builder::new()
+        .prefix("postio-owned-")
+        .tempdir()
+        .expect("a temporary directory");
     let store = Store::open(directory.path().join("postio.db"), &key())
         .await
         .expect("a temporary database must always open");
@@ -329,6 +338,7 @@ mod sweep_tests {
     fn scratch_dir(root: &Path, name: &str, age: Duration) -> std::path::PathBuf {
         let path = root.join(format!("{SWEEP_PREFIX}{name}"));
         std::fs::create_dir(&path).expect("create scratch dir");
+        std::fs::File::create_new(path.join(OWNER)).unwrap();
         let stamp = SystemTime::now()
             .checked_sub(age)
             .expect("age fits before now");
@@ -413,26 +423,36 @@ mod sweep_tests {
 
         assert!(
             other.is_dir(),
-            "the sweep must only ever touch directories that are this \
-             crate's: its own prefix, or a scratch database inside"
+            "the sweep must only touch this crate's test directories"
         );
     }
 
     #[test]
-    fn a_template_still_being_copied_is_not_the_oldest_to_reclaim() {
-        let root = tempfile::tempdir().expect("tempdir");
-        let template = scratch_dir(root.path(), "template", SWEEP_GRACE * 5);
-        for i in 0..SWEEP_MAX_COUNT {
-            scratch_dir(root.path(), &format!("n-{i:04}"), SWEEP_GRACE * 2);
-        }
-
-        keep_young_while_copied_from(&template);
+    fn an_idle_template_stays_until_its_test_process_finishes() {
+        let root = tempfile::tempdir().unwrap();
+        let run = scratch_dir(root.path(), "live", SWEEP_MIN_AGE * 2);
+        let owner = std::fs::File::open(&run).unwrap();
+        owner.try_lock().expect("hold the test directory");
         sweep_now(root.path());
+        assert!(run.is_dir(), "another suite can still copy the template");
+        drop(owner);
+        sweep_now(root.path());
+        assert!(!run.exists(), "the owner has exited");
+    }
 
-        assert!(
-            template.is_dir(),
-            "a long run's template was swept while it still copies from it"
-        );
+    #[test]
+    fn a_database_name_does_not_make_a_directory_disposable() {
+        let root = tempfile::tempdir().unwrap();
+        for name in ["postio", "postio-scratch-important", ".tmpAbCdEf"] {
+            let personal = unprefixed_dir(root.path(), name, SWEEP_MIN_AGE * 2, SCRATCH_DATABASE);
+            std::fs::write(personal.join("keep"), b"unrelated").unwrap();
+            let owner = std::fs::File::open(&personal).unwrap();
+            owner
+                .set_modified(SystemTime::now() - SWEEP_MIN_AGE * 2)
+                .unwrap();
+            sweep_now(root.path());
+            assert!(personal.join(SCRATCH_DATABASE).exists(), "{name}");
+        }
     }
 
     #[test]

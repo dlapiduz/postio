@@ -75,7 +75,7 @@ check   = { keyboard.region = "results" }
 id      = "grid"
 command = "results_files"
 check   = { keyboard.region = "results" }
-expect  = "The Files tab for “atlas budget”: a grid of cards four across with 12 between them, the first ringed. Every file whose bytes are on this machine and whose name or contents match has a card: the two workbooks (“Sheet ‘Q3’, row …”, “Sheet ‘Summary’, row …”), the September actuals (“Page 1: Atlas budget actuals, September”), the memo (“Paragraph …”), the review deck (“Slide …”) and the notes (“Line …”). The Files tab's count is the number of cards, the count it had on the Threads tab, and the heading and the footer say it too: “6 files”, “6 files · local index · … ms”."
+expect  = "The Files tab shows seven cards for “atlas budget”, four across, with the first ringed. The two workbooks, September actuals, memo, review deck and notes show matches from the files. The matching message also has an undownloaded atlas-org-chart.png, whose contents have never been indexed. The tab, heading and footer agree on the count."
 
 [[step]]
 key     = "Right"
@@ -142,4 +142,4 @@ check = { keyboard.region = "results", app.focus.results.tab = "Threads", app.fo
 check = { keyboard.region = "results", app.focus.results.tab = "Files", app.focus.results.count_line = "1 file" }
 
 [app.focus.step.grid]
-check = { keyboard.region = "results", app.focus.results.tab = "Files", app.focus.results.count_line = "6 files" }
+check = { keyboard.region = "results", app.focus.results.tab = "Files", app.focus.results.count_line = "7 files" }
