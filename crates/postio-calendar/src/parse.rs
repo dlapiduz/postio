@@ -25,6 +25,10 @@ pub enum CalendarError {
     NoUid,
     #[error("the event has no start")]
     NoStart,
+    #[error(
+        "Too many earlier occurrences to split this series safely. Edit this event alone instead."
+    )]
+    SeriesTooLong,
 }
 
 /// Read as UTF-8; a stray invalid byte is replaced rather than costing the invitation. A series

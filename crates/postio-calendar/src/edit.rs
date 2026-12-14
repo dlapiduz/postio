@@ -356,7 +356,7 @@ fn move_line(
             .map(|value| Civil::read(value).map(|civil| civil.shifted(by).write()))
             .collect();
         if let Some(shifted) = shifted {
-            set_text(line, &shifted.join(","));
+            IcalValueCursor { line }.set_list(&shifted);
         }
     }
     if !clock_first && let Some(timing) = timing {
@@ -641,45 +641,45 @@ pub fn patch(
             })
         }
         Scope::ThisAndFollowing(rid) => {
-            let template = component_mut(&mut root, master).clone();
-            end_series_before(&mut root, master, rid)?;
-            let mut next = IcalCst::v2();
-            for item in &root.items {
-                if let IcalItem::Prop(line) = item
-                    && !line.name.get().eq_ignore_ascii_case("VERSION")
-                {
-                    next.items.push(IcalItem::Prop(line.clone()));
+            let mut next = root.clone();
+            let following = end_series_before(&mut root, master, rid)?;
+            let template = component_mut(&mut next, master);
+            let mut first = instance_of(template, rid).ok_or(CalendarError::NoStart)?;
+            drop_lines(&mut first, &["RECURRENCE-ID"]);
+            for name in ["EXDATE", "RDATE"] {
+                for mut line in lines(template, name).cloned() {
+                    if keep_dates(&mut line, rid, true) {
+                        insert_line(&mut first, line);
+                    }
                 }
             }
-            let mut first = instance_of(&template, rid).ok_or(CalendarError::NoStart)?;
-            drop_lines(&mut first, &["RECURRENCE-ID"]);
-            let last = last_instance(ics);
-            for line in lines(&template, "RRULE") {
-                let mut rule = line.clone();
-                let held = rule.raw_value_str().into_owned();
-                let counted = held.to_ascii_uppercase().contains("COUNT=");
-                let mut parts: Vec<String> = held
-                    .split(';')
-                    .filter(|part| !part.to_ascii_uppercase().starts_with("COUNT="))
-                    .map(str::to_owned)
-                    .collect();
-                if counted && let Some(last) = last {
-                    parts.push(format!("UNTIL={}", utc(last)));
-                }
-                let text = parts.join(";");
-                set_text(&mut rule, &text);
+            if let Some(rule) = following {
                 insert_line(&mut first, rule);
             }
             let uid = format!(
                 "{}-{rid}",
-                lines(&template, "UID")
+                lines(template, "UID")
                     .next()
                     .map(|line| line.raw_value_str().into_owned())
                     .unwrap_or_default()
             );
             set_or_add(&mut first, "UID", &uid);
             apply(&mut first, edits, reader);
-            next.push_component(first);
+            *template = first;
+            next.items.retain_mut(|item| {
+                let IcalItem::Component(child) = item else {
+                    return true;
+                };
+                let Some(slot) = rid_of(child).filter(|_| is_event(child)) else {
+                    return true;
+                };
+                if edits.repeat == Some(None) || slot < *rid {
+                    return false;
+                }
+                set_or_add(child, "UID", &uid);
+                true
+            });
+            move_exceptions(&mut next, edits.shift, edits.timing.as_ref(), reader);
             describe_zone(&mut next, edits.timing.as_ref());
             Ok(Edited {
                 object: root.to_bytes(),
@@ -689,49 +689,126 @@ pub fn patch(
     }
 }
 
-fn last_instance(ics: &[u8]) -> Option<Timestamp> {
-    let forever = Timestamp::UNIX_EPOCH..Timestamp::MAX;
-    crate::expand(ics, forever)
-        .ok()?
-        .last()
-        .map(|occurrence| occurrence.start)
+fn keep_dates(line: &mut IcalLine<'_>, rid: &str, following: bool) -> bool {
+    let values = line.raw_value_str().into_owned();
+    let dates: Vec<_> = values
+        .split(',')
+        .filter(|date| (*date >= rid) == following)
+        .collect();
+    if dates.is_empty() {
+        return false;
+    }
+    IcalValueCursor { line }.set_list(&dates);
+    true
+}
+
+fn following_rule(
+    rule: &IcalLine<'static>,
+    start: &IcalLine<'_>,
+    rid: &str,
+) -> Result<Option<IcalLine<'static>>, CalendarError> {
+    use ical::recur::{IcalRecurDateTime, IcalRecurRule, expand::IcalRecurExpand};
+
+    let parsed =
+        IcalRecurRule::parse(&rule.raw_value_str()).map_err(|_| CalendarError::NotACalendar)?;
+    let Some(count) = parsed.count else {
+        // An RDATE can be later than the final slot of the rule.
+        if let Some(last) = parsed.until {
+            let slot = Civil::read(rid).ok_or(CalendarError::NoStart)?;
+            let at = IcalRecurDateTime::parse(&until_for(start, slot).write())
+                .map_err(|_| CalendarError::NoStart)?;
+            if last < at {
+                return Ok(None);
+            }
+        }
+        return Ok(Some(rule.clone()));
+    };
+    let first =
+        IcalRecurDateTime::parse(&start.raw_value_str()).map_err(|_| CalendarError::NoStart)?;
+    let split = IcalRecurDateTime::parse(rid).map_err(|_| CalendarError::NoStart)?;
+    // COUNT counts the rule's slots, including skipped or moved ones. Expanding the displayed
+    // events would count RDATEs instead and truncate a long series at the display limit.
+    let mut slots = IcalRecurExpand::new(parsed, first);
+    if let Some(zone) = tzid(start).and_then(|name| ical::tzdb::zone(&name, split.year + 1)) {
+        slots = slots.in_zone(zone);
+    }
+    let used = slots
+        .take_while(|slot| *slot < split)
+        .take(crate::MAX_OCCURRENCES + 1)
+        .count();
+    if used > crate::MAX_OCCURRENCES {
+        return Err(CalendarError::SeriesTooLong);
+    }
+    let remaining = count.saturating_sub(used as u32);
+    if remaining == 0 {
+        return Ok(None);
+    }
+    Ok(limited_rule(rule, &format!("COUNT={remaining}")))
+}
+
+fn until_for(start: &IcalLine<'_>, slot: Civil) -> Civil {
+    match slot {
+        Civil::Local(at) => {
+            match tzid(start).and_then(|zone| crate::ics::zone_instant(&zone, at)) {
+                Some(instant) => Civil::Utc(TimeZone::UTC.to_datetime(instant)),
+                None => slot,
+            }
+        }
+        _ => slot,
+    }
+}
+
+// Rebuilt raw because a text value would escape the rule's separators.
+fn limited_rule(rule: &IcalLine<'_>, limit: &str) -> Option<IcalLine<'static>> {
+    let held = rule.raw_value_str();
+    let parts: Vec<&str> = held
+        .split(';')
+        .filter(|part| {
+            let upper = part.to_ascii_uppercase();
+            !upper.starts_with("COUNT=") && !upper.starts_with("UNTIL=")
+        })
+        .chain([limit])
+        .collect();
+    raw_line(&format!("RRULE:{}", parts.join(";")))
 }
 
 fn end_series_before(
     root: &mut IcalCst<'static>,
     master: usize,
     rid: &str,
-) -> Result<(), CalendarError> {
+) -> Result<Option<IcalLine<'static>>, CalendarError> {
     let start_line = lines(component_mut(root, master), "DTSTART")
         .next()
         .cloned()
         .ok_or(CalendarError::NoStart)?;
-    let until = match Civil::read(rid).ok_or(CalendarError::NoStart)? {
-        Civil::Day(day) => Civil::Day(day - SignedDuration::from_hours(24)),
-        Civil::Utc(at) => Civil::Utc(at - SignedDuration::from_secs(1)),
-        Civil::Local(at) => {
-            match tzid(&start_line).and_then(|zone| crate::ics::zone_instant(&zone, at)) {
-                Some(instant) => {
-                    Civil::Utc(TimeZone::UTC.to_datetime(instant - SignedDuration::from_secs(1)))
-                }
-                None => Civil::Local(at - SignedDuration::from_secs(1)),
-            }
-        }
+    let slot = Civil::read(rid).ok_or(CalendarError::NoStart)?;
+    let step = match slot {
+        Civil::Day(_) => SignedDuration::from_hours(24),
+        _ => SignedDuration::from_secs(1),
     };
+    let until = until_for(&start_line, slot.shifted(-step));
     let event = component_mut(root, master);
-    if let Some(line) = line_mut(event, "RRULE") {
-        let mut parts: Vec<String> = line
-            .raw_value_str()
-            .split(';')
-            .filter(|part| {
-                let upper = part.to_ascii_uppercase();
-                !upper.starts_with("COUNT=") && !upper.starts_with("UNTIL=")
-            })
-            .map(str::to_owned)
-            .collect();
-        parts.push(format!("UNTIL={}", until.write()));
-        set_text(line, &parts.join(";"));
-    }
+    let following = if let Some(line) = line_mut(event, "RRULE") {
+        let following = following_rule(line, &start_line, rid)?;
+        if following.is_some() {
+            *line = limited_rule(line, &format!("UNTIL={}", until.write()))
+                .ok_or(CalendarError::NotACalendar)?;
+        }
+        following
+    } else {
+        None
+    };
+    event.items.retain_mut(|item| match item {
+        IcalItem::Prop(line)
+            if matches!(
+                line.name.get().to_ascii_uppercase().as_str(),
+                "RDATE" | "EXDATE"
+            ) =>
+        {
+            keep_dates(line, rid, false)
+        }
+        _ => true,
+    });
     bump_sequence(event);
     root.items.retain(|item| match item {
         IcalItem::Component(child) if is_event(child) => {
@@ -739,7 +816,7 @@ fn end_series_before(
         }
         _ => true,
     });
-    Ok(())
+    Ok(following)
 }
 
 pub fn remove(ics: &[u8], scope: &Scope) -> Result<Option<Vec<u8>>, CalendarError> {
@@ -1345,6 +1422,175 @@ mod tests {
         let new = &crate::parse_object(&split).expect("parses")[0];
         assert_eq!(new.title, "Design sync (new team)");
         assert_ne!(new.uid, "design-sync@example.com");
+    }
+
+    #[test]
+    fn the_following_series_keeps_the_occurrences_deleted_or_moved_after_the_split() {
+        let edits = Edits {
+            title: Some("Design sync (new team)".to_owned()),
+            ..Edits::default()
+        };
+        let edited = patch(
+            DST,
+            &edits,
+            &Scope::ThisAndFollowing("20261013T093000".to_owned()),
+            &reader(),
+        )
+        .expect("patched");
+        let split = edited.split.expect("a new series");
+
+        assert_eq!(starts(&edited.object), ["10-06 13:30"]);
+        assert_eq!(
+            starts(&split),
+            [
+                "10-13 13:30",
+                "10-27 18:00",
+                "11-03 14:30",
+                "11-17 14:30",
+                "11-24 14:30"
+            ]
+        );
+        assert!(String::from_utf8_lossy(&split).contains("BEGIN:VTIMEZONE"));
+        let events = crate::parse_object(&split).expect("parses");
+        assert!(events.iter().all(|event| event.uid == events[0].uid));
+        assert_eq!(events[1].title, "Design sync (afternoon)");
+    }
+
+    fn daily(start: &str, count: usize, dates: &str) -> String {
+        format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:c@example.com\r\n\
+             DTSTAMP:20260101T000000Z\r\n{start}\r\nRRULE:FREQ=DAILY;COUNT={count}\r\n{dates}\r\n\
+             SUMMARY:Stretch\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+    }
+
+    #[test]
+    fn splitting_a_counted_series_keeps_the_unspent_slots_even_if_they_are_skipped() {
+        let floating = "DTSTART:20261203T070000\r\nDTEND:20261203T073000";
+        let all_day = "DTSTART;VALUE=DATE:20261214\r\nDTEND;VALUE=DATE:20261215";
+        let moved_last = "EXDATE:20261205T070000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:c@example.com\r\nDTSTAMP:20260101T000000Z\r\nRECURRENCE-ID:20261206T070000\r\nDTSTART:20261206T060000\r\nDTEND:20261206T063000";
+        let cases = [
+            (
+                daily(floating, 4, "EXDATE:20261205T070000"),
+                "20261204T070000",
+                vec!["12-03 07:00"],
+                vec!["12-04 07:00", "12-06 07:00"],
+            ),
+            (
+                daily(floating, 4, moved_last),
+                "20261204T070000",
+                vec!["12-03 07:00"],
+                vec!["12-04 07:00", "12-06 06:00"],
+            ),
+            (
+                daily(all_day, 4, "EXDATE;VALUE=DATE:20261216"),
+                "20261215",
+                vec!["12-14 00:00"],
+                vec!["12-15 00:00", "12-17 00:00"],
+            ),
+            (
+                daily(all_day, 4, "EXDATE;VALUE=DATE:20261217"),
+                "20261215",
+                vec!["12-14 00:00"],
+                vec!["12-15 00:00", "12-16 00:00"],
+            ),
+        ];
+        for (ics, rid, before, after) in cases {
+            let edited = patch(
+                ics.as_bytes(),
+                &Edits::default(),
+                &Scope::ThisAndFollowing(rid.to_owned()),
+                &reader(),
+            )
+            .expect("patched");
+            let split = edited.split.expect("a new series");
+            let text = String::from_utf8_lossy(&split);
+
+            let old = String::from_utf8_lossy(&edited.object);
+            assert!(old.contains(";UNTIL=") && !old.contains("\\;"), "{old}");
+            assert_eq!(starts(&edited.object), before, "{old}");
+            assert_eq!(starts(&split), after, "{text}");
+            assert!(text.contains("RRULE:FREQ=DAILY;COUNT=3\r\n"), "{text}");
+        }
+    }
+
+    #[test]
+    fn splitting_moves_only_future_dates_in_a_list() {
+        let ics = daily(
+            "DTSTART:20261203T070000\r\nDTEND:20261203T073000",
+            5,
+            "EXDATE:20261204T070000,20261206T070000,20261207T070000\r\n\
+             RDATE:20261203T100000,20261208T070000,20261209T070000",
+        );
+        let scope = Scope::ThisAndFollowing("20261205T070000".to_owned());
+        let edits = Edits {
+            shift: Some(SignedDuration::from_hours(1)),
+            ..Edits::default()
+        };
+        let edited = patch(ics.as_bytes(), &edits, &scope, &reader()).unwrap();
+        let split = edited.split.unwrap();
+        assert_eq!(starts(&edited.object), ["12-03 07:00", "12-03 10:00"]);
+        assert_eq!(
+            starts(&split),
+            ["12-05 08:00", "12-08 08:00", "12-09 08:00"]
+        );
+        let next = String::from_utf8(split).unwrap();
+        assert!(
+            next.contains("EXDATE:20261206T080000,20261207T080000\r\n"),
+            "{next}"
+        );
+        assert!(next.contains("RRULE:FREQ=DAILY;COUNT=3\r\n"), "{next}");
+        assert_eq!(
+            starts(&remove(ics.as_bytes(), &scope).unwrap().unwrap()),
+            starts(&edited.object)
+        );
+    }
+
+    #[test]
+    fn editing_an_added_date_does_not_extend_an_already_ended_rule() {
+        let original = daily(
+            "DTSTART;VALUE=DATE:20261201",
+            2,
+            "RDATE;VALUE=DATE:20261210",
+        );
+        let scope = Scope::ThisAndFollowing("20261210".to_owned());
+        for ics in [&original, &original.replace("COUNT=2", "UNTIL=20261202")] {
+            let edited = patch(ics.as_bytes(), &Edits::default(), &scope, &reader()).unwrap();
+            assert_eq!(starts(&edited.object), ["12-01 00:00", "12-02 00:00"]);
+            assert_eq!(starts(&edited.split.unwrap()), ["12-10 00:00"]);
+            let shortened = remove(ics.as_bytes(), &scope).unwrap().unwrap();
+            assert_eq!(starts(&shortened), starts(&edited.object));
+        }
+    }
+
+    #[test]
+    fn changing_a_remote_slot_cannot_start_an_unbounded_recurrence_walk() {
+        let ics = daily(
+            "DTSTART:20261201T000000Z",
+            10_000,
+            "EXDATE:20261201T000015Z",
+        )
+        .replace("FREQ=DAILY", "FREQ=SECONDLY");
+        let result = patch(
+            ics.as_bytes(),
+            &Edits::default(),
+            &Scope::ThisAndFollowing("20261201T020000Z".to_owned()),
+            &reader(),
+        );
+        assert!(matches!(result, Err(CalendarError::SeriesTooLong)));
+    }
+
+    #[test]
+    fn a_long_series_keeps_occurrences_past_the_display_limit_after_a_split() {
+        let ics = daily(
+            "DTSTART;VALUE=DATE:20261201",
+            5_000,
+            "EXDATE;VALUE=DATE:20261203",
+        );
+        let scope = Scope::ThisAndFollowing("20261202".to_owned());
+        let edited = patch(ics.as_bytes(), &Edits::default(), &scope, &reader()).unwrap();
+        let next = String::from_utf8(edited.split.unwrap()).unwrap();
+        assert!(next.contains("RRULE:FREQ=DAILY;COUNT=4999\r\n"), "{next}");
     }
 
     #[test]
