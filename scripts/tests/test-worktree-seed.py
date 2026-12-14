@@ -136,6 +136,24 @@ def main() -> int:
             r.stdout + r.stderr,
         )
 
+    with tempfile.TemporaryDirectory() as directory:
+        repo, worktrees = world(Path(directory))
+        sibling = tree(repo, worktrees, "warm")
+        debug = Path("target/debug")
+        unit = debug / "build/serde/0123456789abcdef/out/libserde.rlib"
+        own = debug / "build/postio-core/0123456789abcdef/out/libpostio_core.rlib"
+        for artifact in (unit, own):
+            (sibling / artifact).parent.mkdir(parents=True)
+            (sibling / artifact).write_text("compiled", encoding="utf-8")
+        lane = tree(repo, worktrees, "fresh")
+        r = seed(repo, worktrees, lane)
+        case(
+            "Cargo 1.100 units without deps seed only dependencies",
+            r.returncode == 0 and (lane / unit).is_file() and not (lane / own).exists()
+            and (sibling / own).is_file(),
+            r.stdout + r.stderr,
+        )
+
     for failure in FAILURES:
         print(f"FAIL  {failure}")
     if FAILURES:

@@ -31,14 +31,8 @@ clone_tree() { # <src> <dst>
     cp $CP_CLONE_FLAGS "$1" "$2"
 }
 
-# Seed a fresh worktree's target/debug from the newest sibling's (#1102): a cold target/ costs 11 to
-# 19 minutes and a copy-on-write seed builds the sanity tier in 64 s.
-# A copy, so safe against #76 (two trees writing one target); it works only because
-# `.cargo/config.toml` names the linker and cc rather than pathing them (#1101).
-# A `cp` without `--reflink` (macOS) fails, the partial copy is removed and the tree starts cold.
-# The sibling's `target/tmp` is never copied.
-# Newest first by the mtime of `target/debug/deps`, which also marks the likeliest to be mid-write
-# (#1191). `--cold` and `POSTIO_CLAIM_SEED=0` opt out.
+# Copy, never share, so writers cannot race on one target directory (#76).
+# The newest sibling is also the likeliest to be mid-write, so retry older ones (#1191).
 SEEDED=""
 # Set as soon as a candidate is found, whatever `cp` does, to tell a failed seed from "nothing to
 # try" (#1190).
@@ -52,9 +46,13 @@ seed_target() { # <tree>
     local candidate deps_dirs="" deps src started error
     # Every sibling, not only `issue-*` trees: a spec branch or lane is as good a seed (#1717).
     for candidate in "$WORKTREES"/*/target/debug "$REPO_ROOT/target/debug"; do
-        [ -d "$candidate/deps" ] || continue
         [ "$candidate" != "$1/target/debug" ] || continue
-        deps_dirs="$deps_dirs $candidate/deps"
+        # Cargo 1.100 stores units under build/ and may never create deps/.
+        if [ -d "$candidate/deps" ]; then
+            deps_dirs="$deps_dirs $candidate/deps"
+        elif [ -d "$candidate/build" ]; then
+            deps_dirs="$deps_dirs $candidate/build"
+        fi
     done
     [ -n "$deps_dirs" ] || return 0
     # Try every candidate, newest first, rather than only the newest: a
@@ -63,7 +61,7 @@ seed_target() { # <tree>
     # build for a problem the next-newest candidate did not have (#1191).
     # shellcheck disable=SC2086 -- worktree paths carry no spaces, by construction
     for deps in $(ls -td $deps_dirs 2>/dev/null); do
-        src="${deps%/deps}"
+        src="${deps%/*}"
         [ -n "$src" ] || continue
         SEED_CANDIDATE="$src"
         mkdir -p "$1/target"
