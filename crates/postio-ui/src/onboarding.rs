@@ -239,15 +239,18 @@ pub fn submit_blocker(
     }
 }
 
-/// Touches only that key, via `postio_config::patch_sync` (#874). A failed write is logged and
-/// swallowed: the account is already saved and the default equals `LastYear`'s count.
 pub fn write_sync_window(window: SyncWindow) -> postio_config::Result<()> {
-    let path = postio_config::paths::config_path()?;
-    let original = std::fs::read_to_string(&path).unwrap_or_default();
-    let mut config = postio_config::Config::from_toml_str(&original).unwrap_or_default();
-    config.sync.initial_sync_messages = window.message_count();
-    let patched = postio_config::patch_sync(&original, &config.sync)?;
-    postio_config::Config::write_text_to_path(&patched, &path)
+    write_sync_window_at(&postio_config::paths::config_path()?, window)
+}
+
+pub fn write_sync_window_at(
+    path: &std::path::Path,
+    window: SyncWindow,
+) -> postio_config::Result<()> {
+    let original = postio_config::Config::read_text_from_path(path)?;
+    let patched =
+        postio_config::sync::patch_initial_sync_messages(&original, window.message_count())?;
+    postio_config::Config::write_text_to_path(&patched, path)
 }
 
 /// The inverse of `configure`: a repair asks for a password, so it offers the settings the
@@ -305,8 +308,42 @@ impl std::fmt::Debug for OAuthClientSubmission {
 }
 
 #[cfg(test)]
-mod blocker_tests {
-    use super::submit_blocker;
+mod tests {
+    use super::{SyncWindow, submit_blocker, write_sync_window_at};
+
+    #[test]
+    fn starting_sync_changes_only_the_message_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        write_sync_window_at(&path, SyncWindow::LastMonth).unwrap();
+        assert_eq!(
+            postio_config::Config::load_from_path(&path)
+                .unwrap()
+                .sync
+                .initial_sync_messages,
+            500
+        );
+        let original =
+            "# mail\n[sync]\n# keep this\ninitial_sync_messages = 500 # first pass\nother = 3\n";
+        std::fs::write(&path, original).unwrap();
+        write_sync_window_at(&path, SyncWindow::Everything).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            original.replace("500", "\"all\"")
+        );
+    }
+
+    #[test]
+    fn setup_cannot_overwrite_an_unreadable_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        for bytes in [b"\xff".as_slice(), b"[sync]\nbody_fetch = 7"] {
+            std::fs::write(&path, bytes).unwrap();
+            let result = write_sync_window_at(&path, SyncWindow::LastMonth);
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+            assert!(result.is_err());
+        }
+    }
 
     #[test]
     fn a_disabled_button_says_what_it_is_waiting_for() {

@@ -3,27 +3,19 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum RouteFfi {
-    Outlook,
-    Gmail,
+    Browser,
     Imap,
     LocalStore,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ProviderHintFfi {
-    /// The verdict strip: `northgate.example uses Microsoft 365 — Outlook
-    /// sign-in recommended.`
     pub verdict: String,
     pub provider: String,
     pub route: RouteFfi,
-    /// The IMAP host, empty when nothing is known: deriving `imap.<domain>` is the guess that dials
-    /// somebody else's server.
-    pub imap_host: String,
-    /// The IMAP port, defaulted to the implicit-TLS one rather than zero.
-    pub imap_port: u16,
-    /// The SMTP host, empty when nothing is known — see `imap_host`.
-    pub smtp_host: String,
-    pub smtp_port: u16,
+    pub imap: ServerFfi,
+    pub smtp: ServerFfi,
+    pub login: String,
     /// Whether this provider wants an app password rather than the account's
     /// own — the difference between "wrong password" and "not that password".
     pub requires_app_password: bool,
@@ -31,6 +23,7 @@ pub struct ProviderHintFfi {
 
 #[uniffi::export]
 pub fn provider_hint(address: String) -> ProviderHintFfi {
+    let address = address.trim().to_owned();
     let domain = address
         .rsplit_once('@')
         .map(|(_, domain)| domain.to_ascii_lowercase())
@@ -39,53 +32,50 @@ pub fn provider_hint(address: String) -> ProviderHintFfi {
     let Some(preset) = postio_account::discovery::preset_for_domain(&domain) else {
         return ProviderHintFfi {
             verdict: if domain.is_empty() {
-                "Type an email address to begin.".to_owned()
+                "Enter your email address.".to_owned()
             } else {
-                format!("{domain} is not a provider Postio knows — IMAP / SMTP, then.")
+                "Have your incoming and outgoing server settings ready.".to_owned()
             },
             provider: domain,
             route: RouteFfi::Imap,
-            imap_host: String::new(),
-            imap_port: 993,
-            smtp_host: String::new(),
-            smtp_port: 465,
+            imap: ServerFfi {
+                host: String::new(),
+                port: 993,
+                security: SecurityFfi::Tls,
+            },
+            smtp: ServerFfi {
+                host: String::new(),
+                port: 465,
+                security: SecurityFfi::Tls,
+            },
+            login: address,
             requires_app_password: false,
         };
     };
 
     let name = preset.display_name().to_owned();
-    let oauth = preset.auth().iter().any(|method| method == "oauth2");
-    let route = match () {
-        _ if !oauth => RouteFfi::Imap,
-        // Matched on the preset's own name, not the domain: an organisation on Microsoft 365 with
-        // its own domain lands here too.
-        _ if name.to_lowercase().contains("outlook")
-            || name.to_lowercase().contains("microsoft") =>
-        {
-            RouteFfi::Outlook
-        }
-        _ if name.to_lowercase().contains("google") || name.to_lowercase().contains("gmail") => {
-            RouteFfi::Gmail
-        }
-        _ => RouteFfi::Imap,
-    };
-
-    let verdict = if oauth {
-        format!("{domain} uses {name} — signing in through your browser is recommended.")
+    let (route, verdict) = if preset.oauth().is_some() {
+        (
+            RouteFfi::Browser,
+            format!("You’ll need your own OAuth client ID for {name}."),
+        )
     } else if preset.requires_app_password() {
-        format!("{domain} is {name}, which needs an app password rather than your own.")
+        (RouteFfi::Imap, format!("{name} requires an app password."))
     } else {
-        format!("{domain} is {name}.")
+        (
+            RouteFfi::Imap,
+            format!("Postio has the server settings for {name}."),
+        )
     };
 
+    let settings = postio_session::onboarding::shown(&preset.settings_for(&address));
     ProviderHintFfi {
         verdict,
         provider: name,
         route,
-        imap_host: preset.imap_host().to_owned(),
-        imap_port: preset.imap_port(),
-        smtp_host: preset.smtp_host().to_owned(),
-        smtp_port: preset.smtp_port(),
+        imap: (&settings.imap).into(),
+        smtp: (&settings.smtp).into(),
+        login: settings.login,
         requires_app_password: preset.requires_app_password(),
     }
 }
@@ -120,9 +110,8 @@ pub fn sign_in_scopes(address: String) -> ScopesFfi {
         .unwrap_or_default();
     ScopesFfi {
         requested,
-        asked_for: "Postio asks for your mail: reading it, and sending as you.".to_owned(),
-        not_asked_for: "It does not ask for your contacts, your calendar, or your files."
-            .to_owned(),
+        asked_for: "Postio can read and send your mail.".to_owned(),
+        not_asked_for: "No access requested for contacts, calendars or files.".to_owned(),
     }
 }
 
@@ -139,8 +128,7 @@ ffi_enum! {
 
 ffi_record! {
     pub struct ServerFfi from &postio_ui::onboarding::Server {
-        /// Hostname, **empty when nothing is known** -- see
-        /// [`ProviderHintFfi::imap_host`].
+        /// Empty when the address has no known provider.
         pub host: String => clone,
         pub port: u16,
         pub security: SecurityFfi => into,
@@ -231,7 +219,8 @@ pub fn sync_window_choices() -> Vec<SyncWindowChoiceFfi> {
 /// sentence when not. A failure costs the size picked, not the account.
 #[uniffi::export]
 pub fn write_initial_sync_window(window: SyncWindowFfi) -> Option<String> {
-    postio_ui::onboarding::write_sync_window(window.into())
+    crate::settings::config_path()
+        .and_then(|path| postio_ui::onboarding::write_sync_window_at(&path, window.into()))
         .err()
         .map(|error| format!("Postio could not save how far back to sync: {error}"))
 }

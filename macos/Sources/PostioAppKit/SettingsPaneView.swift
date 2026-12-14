@@ -40,6 +40,7 @@ public struct SettingsPaneView: View {
     @State private var agentActivityGeneration = 0
     @State private var newFilterKey = ""
     @State private var newFilterQuery = ""
+    @State private var confirmingReload = false
 
     public init(
         store: SettingsStore,
@@ -120,10 +121,38 @@ public struct SettingsPaneView: View {
                 detail
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 Divider()
-                footer
+                if let failure = store.failure {
+                    saveProblem(failure)
+                } else {
+                    footer
+                }
             }
         }
         .frame(minWidth: 720, minHeight: 460)
+    }
+
+    private func saveProblem(_ message: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(message)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if store.unsaved && !store.selected.isEmpty {
+                Button("Show Edits") { store.selected = "" }
+            }
+            Button("Reload") {
+                if store.unsaved { confirmingReload = true }
+                else { store.reload() }
+            }
+            .alert("Discard unsaved settings edits?", isPresented: $confirmingReload) {
+                Button("Discard and Reload", role: .destructive) { store.reload() }
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+        .font(.callout)
+        .padding(12)
     }
 
     private var sidebar: some View {
@@ -1141,6 +1170,7 @@ public struct SettingsPaneView: View {
     /// in a TOML string is a parse error.
     @ViewBuilder private var configFile: some View {
         TextEditor(text: configBinding)
+            .disabled(!store.fileReadable && !store.unsaved)
             .font(.system(.subheadline, design: .monospaced))
             .lineSpacing(3)
             .autocorrectionDisabled()
