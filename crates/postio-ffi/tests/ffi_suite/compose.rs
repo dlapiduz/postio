@@ -666,3 +666,20 @@ async fn a_reply_starts_with_its_threads_labels_and_keeps_what_is_left() {
         "a forward starts a conversation of its own"
     );
 }
+
+#[test]
+fn the_toolbars_marks_are_the_shared_ones_in_their_order() {
+    assert_eq!(
+        postio_ffi::composer_toolbar_marks(),
+        [
+            "bold",
+            "italic",
+            "strikethrough",
+            "bullet_list",
+            "numbered_list",
+            "task_list",
+            "quote_block",
+            "inline_code",
+        ]
+    );
+}

@@ -22,12 +22,17 @@ public enum ComposeCommands {
         "clear_formatting", "line_break",
     ]
 
-    nonisolated static let markdownOnly = ["table"]
+    /// The table picker's rows, in `Context::TablePicker`; each is an edit of the cell at the caret.
+    nonisolated public static let tableRows = [
+        "table_row_below", "table_row_above", "table_column_right", "table_column_left",
+        "table_delete_row", "table_delete_column", "table_align_left", "table_align_center",
+        "table_align_right", "table_delete",
+    ]
 
     /// Held against the registry by `ComposeCommandsTests`: an id that is not a Composer command is
     /// a menu item that does the wrong thing.
     nonisolated public static var handled: [String] {
-        marks + markdownOnly + [
+        marks + tableRows + ["table",
             "toggle_markdown_source", "attach_remote_image", "insert_link", "copy_fields", "send", "save_draft", "discard_draft",
             "attach_file", "schedule_send", "insert_image", "remind_if_no_reply", "paste_markdown",
             "code_language", "formatting",
@@ -75,12 +80,11 @@ public enum ComposeCommands {
             return true
         }
         if composer.formatSource(id) { return true }
-        if markdownOnly.contains(id) {
-            let key = KeyCapSpelling.cap(session?.binding(for: "toggle_markdown_source")) ?? ""
-            composer.sayInMarkdownView(id, key: key)
+        if id == "table" {
+            composer.wantsTable()
             return true
         }
-        if marks.contains(id) {
+        if marks.contains(id) || tableRows.contains(id) {
             composer.applyMark(id)
             return true
         }

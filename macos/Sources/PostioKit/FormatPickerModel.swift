@@ -9,6 +9,20 @@ public protocol FormatPickerEngine: AnyObject {
 
 extension ComposeSurfaceModel: FormatPickerEngine {}
 
+/// The table picker's rows have no filter: its keys are its own (`Context::TablePicker`).
+@MainActor
+public final class TablePickerEngine: FormatPickerEngine {
+    private let surface: ComposeSurfaceModel
+
+    public init(surface: ComposeSurfaceModel) {
+        self.surface = surface
+    }
+
+    public func formatPicker(filter _: String) -> FormatPickerViewFfi {
+        surface.tablePicker() ?? FormatPickerViewFfi(title: "", actsOn: "", groups: [], empty: nil)
+    }
+}
+
 /// The command is the caller's to run: this only browses and filters, never deciding to apply.
 @MainActor
 @Observable

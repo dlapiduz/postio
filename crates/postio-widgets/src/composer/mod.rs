@@ -4481,6 +4481,12 @@ mod tests {
     }
 
     #[test]
+    fn the_toolbars_marks_are_postio_uis() {
+        let ids: Vec<CommandId> = FORMAT_TOGGLES.iter().map(|(id, ..)| *id).collect();
+        assert_eq!(ids, postio_ui::compose::TOOLBAR_MARKS);
+    }
+
+    #[test]
     fn a_reply_starts_in_the_body_and_new_mail_starts_in_to() {
         for kind in [DraftKind::New, DraftKind::Forward] {
             assert_eq!(first_field(kind), Field::To, "{kind:?}");

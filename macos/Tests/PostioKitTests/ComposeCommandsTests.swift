@@ -204,12 +204,24 @@ import Testing
         #expect(composer.bodyHtml?.contains(href) == true)
     }
 
-    @Test func aMarkdownOnlyCommandInTheRichViewSaysWhereItIs() {
+    @Test func tableInTheRichViewAsksTheSurfaceAndSaysNothing() {
         let composer = model()
+        let before = composer.tableRequest
         #expect(ComposeCommands.run("table", on: composer, through: nil))
+        #expect(composer.tableRequest == before + 1)
         #expect(composer.markRequest == nil)
-        #expect(composer.editorNotice == inMarkdownViewForNow(command: "table", key: ""))
-        #expect(composer.noticeUndoes == false)
+        #expect(composer.editorNotice == nil)
+        let plain = model(rich: false)
+        #expect(ComposeCommands.run("table", on: plain, through: nil))
+        #expect(plain.tableRequest == 0)
+    }
+
+    @Test func everyTableRowIsAnEditTheSurfaceMakes() {
+        for id in tablePickerCommands() {
+            let composer = model()
+            #expect(ComposeCommands.run(id, on: composer, through: nil))
+            #expect(composer.markRequest?.command == id)
+        }
     }
 
     @Test func everyBlockCommandIsAnEditTheSurfaceMakes() {
@@ -345,8 +357,9 @@ import Testing
         for id in ComposeCommands.handled {
             let spec = specs[id]
             #expect(spec != nil, "`\(id)` is claimed and is not a command")
+            let context: UiContext = ComposeCommands.tableRows.contains(id) ? .tablePicker : .composer
             #expect(
-                spec?.contexts.contains(.composer) == true,
+                spec?.contexts.contains(context) == true,
                 "`\(id)` is claimed by the composer and the registry does not put it there"
             )
         }

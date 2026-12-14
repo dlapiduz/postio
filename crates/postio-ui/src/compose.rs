@@ -214,10 +214,6 @@ pub fn source_strip(key: &str, narrow: bool) -> String {
     }
 }
 
-pub fn in_markdown_view_for_now(title: &str, key: &str) -> String {
-    format!("{title} is in the Markdown view for now \u{b7} {key}")
-}
-
 pub fn narrowed_notice(lost: postio_body::markdown::Lost) -> Option<String> {
     let mut parts = Vec::new();
     let mut say = |count: usize, one: &str, many: &str, why: &str| match count {
@@ -341,14 +337,6 @@ mod source_words {
         assert_eq!(
             source_strip("ctrl+alt+s", true),
             "Markdown \u{b7} ctrl+alt+s"
-        );
-    }
-
-    #[test]
-    fn a_command_waiting_for_the_rich_view_says_where_it_is() {
-        assert_eq!(
-            in_markdown_view_for_now("Strikethrough", "ctrl+alt+s"),
-            "Strikethrough is in the Markdown view for now \u{b7} ctrl+alt+s"
         );
     }
 
@@ -606,6 +594,18 @@ pub fn attachment_note(size: &str, large: bool, downloading: bool) -> String {
 }
 
 /// An inline picture's row: the part is the picture the body shows, so removing one removes both.
+/// The composer toolbar's mark buttons, in order; link and the formatting picker follow them.
+pub const TOOLBAR_MARKS: [postio_core::CommandId; 8] = [
+    postio_core::CommandId::Bold,
+    postio_core::CommandId::Italic,
+    postio_core::CommandId::Strikethrough,
+    postio_core::CommandId::BulletList,
+    postio_core::CommandId::NumberedList,
+    postio_core::CommandId::TaskList,
+    postio_core::CommandId::QuoteBlock,
+    postio_core::CommandId::InlineCode,
+];
+
 pub fn inline_attachment_note(size: &str) -> String {
     format!("In the message \u{b7} {size}")
 }

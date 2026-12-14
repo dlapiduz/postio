@@ -679,6 +679,8 @@ public struct ComposeView: View {
                     if mark.command == ComposeFormat.link {
                         linkAddress = ""
                         askingForLink = true
+                    } else if mark.command == ComposeFormat.formatting {
+                        model.wantsFormatting()
                     } else {
                         model.applyMark(mark.command)
                     }
@@ -921,13 +923,23 @@ public enum ComposeFormat {
     /// does nothing.
     public static let link = "insert_link"
 
-    public static let marks: [Mark] = [
-        Mark(command: "bold", symbol: "bold", title: "Bold"),
-        Mark(command: "italic", symbol: "italic", title: "Italic"),
-        Mark(command: "heading_1", symbol: "textformat.size", title: "Heading 1"),
-        Mark(command: "bullet_list", symbol: "list.bullet", title: "Bulleted list"),
-        Mark(command: "numbered_list", symbol: "list.number", title: "Numbered list"),
-        Mark(command: "quote_block", symbol: "text.quote", title: "Quote"),
-        Mark(command: "insert_link", symbol: "link", title: "Link"),
+    public static let formatting = "formatting"
+
+    private static let faces: [String: (symbol: String, title: String)] = [
+        "bold": ("bold", "Bold"),
+        "italic": ("italic", "Italic"),
+        "strikethrough": ("strikethrough", "Strikethrough"),
+        "bullet_list": ("list.bullet", "Bulleted list"),
+        "numbered_list": ("list.number", "Numbered list"),
+        "task_list": ("checklist", "Task list"),
+        "quote_block": ("text.quote", "Quote"),
+        "inline_code": ("chevron.left.forwardslash.chevron.right", "Inline code"),
+        link: ("link", "Link"),
+        formatting: ("textformat", "Formatting"),
     ]
+
+    /// GTK's order (`TOOLBAR_MARKS`), then link and the picker that holds the rest.
+    public static let marks: [Mark] = (composerToolbarMarks() + [link, formatting]).map { id in
+        Mark(command: id, symbol: faces[id]?.symbol ?? "", title: faces[id]?.title ?? id)
+    }
 }

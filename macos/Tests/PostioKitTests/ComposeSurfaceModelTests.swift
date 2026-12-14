@@ -27,6 +27,15 @@ final class StringStorage: ComposeStorage {
     }
 }
 
+/// The table picker's rows in `postio_ui::table_picker::COMMANDS` order.
+func tablePickerCommands() -> [String] {
+    [
+        "table_row_below", "table_row_above", "table_column_right", "table_column_left",
+        "table_delete_row", "table_delete_column", "table_align_left", "table_align_center",
+        "table_align_right", "table_delete",
+    ]
+}
+
 @MainActor
 @Suite struct ComposeSurfaceModelTests {
     private func surface(_ html: String) -> (ComposeSurfaceModel, StringStorage) {
@@ -136,5 +145,20 @@ final class StringStorage: ComposeStorage {
             }
         }
         #expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
+    }
+
+    @Test func tableInsertsAGridWhoseLinesNameTheirCells() {
+        let (surface, storage) = surface("<p>Costs</p>")
+        atEnd(surface, storage)
+        #expect(surface.tablePicker() == nil, "outside a table there is no picker")
+        #expect(surface.command("table"))
+        #expect(surface.model.bodyHtml?.contains("<table") == true)
+        let cells = storage.lines.compactMap(\.cell)
+        #expect(!cells.isEmpty)
+        #expect(Set(cells.map(\.tableUtf16)).count == 1)
+        #expect(cells.first?.row == 0 && cells.first?.column == 0)
+        let picker = surface.tablePicker()
+        #expect(picker?.title == "Table")
+        #expect(picker?.groups.flatMap(\.rows).map(\.command) == tablePickerCommands())
     }
 }

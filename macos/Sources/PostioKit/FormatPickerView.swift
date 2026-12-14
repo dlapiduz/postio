@@ -20,10 +20,12 @@ public struct FormatPickerView<Field: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            field
-                .frame(height: PickerMetrics.field)
-                .padding(.horizontal, 8)
-                .padding(.bottom, 6)
+            if Field.self != EmptyView.self {
+                field
+                    .frame(height: PickerMetrics.field)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 6)
+            }
             rows
             if let empty = model.empty {
                 Text(empty)
@@ -59,12 +61,14 @@ public struct FormatPickerView<Field: View>: View {
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(model.groups, id: \.title) { group in
-                        Text(group.title)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 16)
-                            .frame(height: PickerMetrics.section, alignment: .bottom)
-                            .accessibilityAddTraits(.isHeader)
+                        if !group.title.isEmpty {
+                            Text(group.title)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 16)
+                                .frame(height: PickerMetrics.section, alignment: .bottom)
+                                .accessibilityAddTraits(.isHeader)
+                        }
                         ForEach(group.rows, id: \.command) { row in
                             let index = model.rows.firstIndex(where: { $0.command == row.command })
                             FormatPickerRowView(
