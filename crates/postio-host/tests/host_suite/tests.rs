@@ -1373,7 +1373,6 @@ fn a_file_is_attached_as_the_type_the_frontend_sniffed_and_its_bytes_read_back()
     let attached = world
         .rt
         .block_on(client.attach_as(path.clone(), Some("text/x-minutes".into())))
-        .expect("an answer")
         .expect("stored");
     assert_eq!(attached.mime_type, "text/x-minutes");
     assert_eq!(attached.filename.as_deref(), Some("minutes"));
@@ -1385,11 +1384,7 @@ fn a_file_is_attached_as_the_type_the_frontend_sniffed_and_its_bytes_read_back()
         .expect("an answer");
     assert_eq!(bytes.as_deref(), Some(&b"the minutes, unlabelled"[..]));
 
-    let guessed = world
-        .rt
-        .block_on(client.attach(path))
-        .expect("an answer")
-        .expect("stored");
+    let guessed = world.rt.block_on(client.attach(path)).expect("stored");
     assert_eq!(guessed.mime_type, "application/octet-stream");
 
     let missing = world
@@ -1397,6 +1392,47 @@ fn a_file_is_attached_as_the_type_the_frontend_sniffed_and_its_bytes_read_back()
         .block_on(client.attachment_bytes(postio_model::ids::BlobId::new("0".repeat(64))))
         .expect("an answer");
     assert_eq!(missing, None);
+}
+
+#[test]
+fn inline_image_refusals_reach_the_composer() {
+    let world = World::new();
+    let (client, _) = world.frontend(ClientKind::Focus);
+    let refusal = world
+        .rt
+        .block_on(client.inline_image(b"agenda".to_vec(), "text/plain".into()))
+        .expect_err("the composer needs the reason");
+    assert!(refusal.message().contains("not an image"));
+}
+
+#[test]
+fn a_file_over_the_attachment_limit_is_refused_with_the_reason_and_earlier_ones_stay() {
+    let world = World::new();
+    let (client, _) = world.frontend(ClientKind::Focus);
+    let directory = tempfile::tempdir().expect("a directory");
+    let earlier = directory.path().join("agenda");
+    std::fs::write(&earlier, b"the agenda").expect("written");
+    let kept = world.rt.block_on(client.attach(earlier)).expect("stored");
+
+    let huge = directory.path().join("disk-image");
+    std::fs::File::create(&huge)
+        .and_then(|file| file.set_len(postio_session::attaching::LARGEST_ATTACHMENT + 1))
+        .expect("a sparse file");
+    let refusal = world
+        .rt
+        .block_on(client.attach_as(huge, Some("application/octet-stream".into())))
+        .expect_err("an oversized file is refused, not stored");
+    assert!(
+        refusal.message().contains("will not attach anything over"),
+        "the refusal names the limit: {}",
+        refusal.message()
+    );
+
+    let bytes = world
+        .rt
+        .block_on(client.attachment_bytes(kept.blob_id.expect("a blob")))
+        .expect("an answer");
+    assert_eq!(bytes.as_deref(), Some(&b"the agenda"[..]));
 }
 
 #[test]

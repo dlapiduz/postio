@@ -273,12 +273,10 @@ pub type SignatureAnswer = Box<dyn FnOnce(Option<SignatureId>)>;
 
 /// Calling this adds the row, synchronously or from a spawned task's callback. `pub` because it
 /// appears in `connect_attach`'s signature.
-pub type AttachReady = Box<dyn FnOnce(Option<Attachment>)>;
+pub type AttachReady = Box<dyn FnOnce(Result<Attachment, String>)>;
 
-pub type InlineImageReady = Box<dyn FnOnce(Option<Attachment>)>;
-
-/// Calls `InlineImageReady` whenever ready: the same non-blocking contract as `AttachHandler`.
-type InlineImageHandler = Box<dyn Fn(Vec<u8>, String, InlineImageReady)>;
+/// Calls `AttachReady` whenever ready: the same non-blocking contract as `AttachHandler`.
+type InlineImageHandler = Box<dyn Fn(Vec<u8>, String, AttachReady)>;
 
 pub type RemoteImageReady = Box<dyn FnOnce(Result<Attachment, postio_ui::compose::RemoteRefusal>)>;
 
@@ -1313,10 +1311,7 @@ impl Composer {
         *self.imp().attach.borrow_mut() = Some(Box::new(handler));
     }
 
-    pub fn connect_inline_image(
-        &self,
-        handler: impl Fn(Vec<u8>, String, InlineImageReady) + 'static,
-    ) {
+    pub fn connect_inline_image(&self, handler: impl Fn(Vec<u8>, String, AttachReady) + 'static) {
         *self.imp().inline_image.borrow_mut() = Some(Box::new(handler));
     }
 
@@ -2364,6 +2359,7 @@ impl Composer {
             .title("Insert image")
             .filters(&filters)
             .build();
+        let generation = self.generation();
         dialog.open(
             Some(&window),
             gio::Cancellable::NONE,
@@ -2371,6 +2367,9 @@ impl Composer {
                 #[weak(rename_to = composer)]
                 self,
                 move |result| {
+                    if composer.generation() != generation {
+                        return;
+                    }
                     let Ok(file) = result else {
                         return;
                     };
@@ -2405,6 +2404,7 @@ impl Composer {
             return;
         };
         let dialog = gtk::FileDialog::builder().title("Attach files").build();
+        let generation = self.generation();
         dialog.open_multiple(
             Some(&window),
             gio::Cancellable::NONE,
@@ -2412,6 +2412,9 @@ impl Composer {
                 #[weak(rename_to = composer)]
                 self,
                 move |result| {
+                    if composer.generation() != generation {
+                        return;
+                    }
                     let Ok(files) = result else {
                         return;
                     };
@@ -2455,14 +2458,7 @@ impl Composer {
             self.set_status(NO_ATTACH_PATH);
             return;
         };
-        let composer = self.clone();
-        handler(
-            path,
-            Box::new(move |attachment| match attachment {
-                Some(attachment) => composer.add_attachment(attachment),
-                None => composer.set_status(NO_ATTACH_PATH),
-            }),
-        );
+        handler(path, self.attachment_ready(Self::add_attachment));
     }
 
     /// Counts as an edit, so autosave and `changed` handlers see it like a typed word.
@@ -2481,7 +2477,11 @@ impl Composer {
             return false;
         }
         let composer = self.clone();
+        let generation = self.generation();
         clipboard.read_texture_async(None::<&gio::Cancellable>, move |result| {
+            if composer.generation() != generation {
+                return;
+            }
             let Ok(Some(texture)) = result else {
                 return;
             };
@@ -2497,15 +2497,28 @@ impl Composer {
             self.set_status(NO_INLINE_PATH);
             return;
         };
-        let composer = self.clone();
         handler(
             bytes,
             mime_type.to_owned(),
-            Box::new(move |attachment| match attachment {
-                Some(attachment) => composer.add_inline_attachment(attachment),
-                None => composer.set_status(NO_INLINE_PATH),
-            }),
+            self.attachment_ready(Self::add_inline_attachment),
         );
+    }
+
+    fn attachment_ready(&self, add: fn(&Self, Attachment)) -> AttachReady {
+        let weak = self.downgrade();
+        let generation = self.generation();
+        Box::new(move |result| {
+            let Some(composer) = weak
+                .upgrade()
+                .filter(|draft| draft.generation() == generation)
+            else {
+                return;
+            };
+            match result {
+                Ok(attachment) => add(&composer, attachment),
+                Err(reason) => composer.set_status(&reason),
+            }
+        })
     }
 
     fn add_inline_attachment(&self, attachment: Attachment) {

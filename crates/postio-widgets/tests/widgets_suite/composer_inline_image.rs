@@ -67,7 +67,7 @@ pub fn a_pasted_image_becomes_an_inline_attachment_and_renders_at_the_caret() {
             attachment.filename = Some("pasted-image.png".to_owned());
             attachment.disposition = Disposition::Inline;
             attachment.content_id = Some(content_id);
-            then(Some(attachment));
+            then(Ok(attachment));
         }
     });
     composer.connect_attachment_bytes({

@@ -391,10 +391,7 @@ pub fn install_attach(composer: &Composer, client: &Client) {
                 // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the
                 // host stores the bytes on its own blocking pool.
                 .await
-                .unwrap_or_else(|error| {
-                    tracing::warn!(%error, "could not store the attachment");
-                    None
-                });
+                .map_err(|error| error.to_string());
             then(attachment);
         });
     });
@@ -460,11 +457,10 @@ pub fn install_inline_images(composer: &Composer, client: &Client) {
             glib::spawn_future_local(async move {
                 // POSTIO-GLIB-SAFE: a client call is a oneshot receive.
                 let stored = client.inline_image(bytes.clone(), mime_type).await;
-                let stored = stored.unwrap_or_else(|error| {
-                    tracing::warn!(%error, "could not store the pasted image");
-                    None
-                });
-                if let Some(blob) = stored.as_ref().and_then(|part| part.blob_id.clone()) {
+                let stored = stored.map_err(|error| error.to_string());
+                if let Ok(part) = &stored
+                    && let Some(blob) = part.blob_id.clone()
+                {
                     held.borrow_mut().insert(blob, bytes);
                 }
                 then(stored);

@@ -36,12 +36,17 @@ pub fn attaching_shows_the_row_and_removing_cleans_it_up() {
         composer.status()
     );
 
+    composer.connect_attach(|_, then| then(Err("That file is too large.".to_owned())));
+    composer.test_attach_path(&file_path);
+    assert_eq!(composer.status(), "That file is too large.");
+    assert_eq!(composer.test_attachment_count(), 0);
+
     composer.connect_attach(|path, then| {
         let mut attachment = Attachment::new(MessageId::UNASSIGNED, "application/pdf", 2_048);
         attachment.filename = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned());
-        then(Some(attachment));
+        then(Ok(attachment));
     });
     composer.test_attach_path(&file_path);
     settle();
@@ -79,7 +84,7 @@ pub fn attaching_shows_the_row_and_removing_cleans_it_up() {
     // on `then`.
     composer.connect_attach(|_, then| {
         glib::idle_add_local_once(move || {
-            then(Some(Attachment::new(
+            then(Ok(Attachment::new(
                 MessageId::UNASSIGNED,
                 "application/zip",
                 64 * 1024 * 1024,
@@ -109,5 +114,17 @@ pub fn attaching_shows_the_row_and_removing_cleans_it_up() {
     assert!(
         !composer.test_attachments_visible(),
         "the row hides again once nothing is left to show"
+    );
+
+    composer.test_attach_path(&file_path);
+    let before = composer.generation();
+    composer.close();
+    composer.open(Draft::new(AccountId::UNASSIGNED));
+    assert_ne!(composer.generation(), before);
+    settle();
+    assert_eq!(
+        composer.test_attachment_count(),
+        0,
+        "an earlier draft owns that file"
     );
 }

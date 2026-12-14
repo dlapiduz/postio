@@ -63,8 +63,6 @@ pub enum Pointer {
 pub enum Input {
     Resize(u16, u16),
     SearchSaved(Result<postio_focus::SearchesSaved, String>),
-    ClipboardImage(Result<Option<Vec<u8>>, String>),
-    InlineStored(Option<postio_model::Attachment>),
     RemoteImage {
         generation: u64,
         href: String,
@@ -81,8 +79,8 @@ pub enum Input {
     Pointer(Pointer),
     Paste(String),
     Attached {
-        path: std::path::PathBuf,
-        attached: Option<postio_model::Attachment>,
+        generation: u64,
+        attached: Result<postio_model::Attachment, String>,
     },
     Key(KeyEvent),
     FocusReply(postio_focus::Ticket, postio_focus::Reply),
@@ -250,12 +248,13 @@ pub enum Effect {
         generation: u64,
         markdown: String,
     },
-    ReadClipboardImage,
-    InlineImage {
-        bytes: Vec<u8>,
-        mime_type: String,
+    ReadClipboardImage {
+        generation: u64,
     },
-    Attach(std::path::PathBuf),
+    Attach {
+        generation: u64,
+        path: std::path::PathBuf,
+    },
     AttachRemoteImage {
         generation: u64,
         draft: postio_model::DraftId,
@@ -880,6 +879,42 @@ impl App {
 mod tests {
     use super::*;
     use crate::test_support::app;
+
+    #[test]
+    fn a_late_attachment_never_lands_on_the_next_draft() {
+        let mut app = app((120, 40));
+        composing(&mut app);
+        let first = app.composer.as_ref().unwrap().generation();
+        composing(&mut app);
+        assert_ne!(app.composer.as_ref().unwrap().generation(), first);
+        update(
+            &mut app,
+            Input::Attached {
+                generation: first,
+                attached: Ok(postio_model::Attachment::new(
+                    postio_model::ids::MessageId::UNASSIGNED,
+                    "text/plain",
+                    10,
+                )),
+            },
+        );
+        assert!(app.composer.as_ref().unwrap().attachments().is_empty());
+    }
+
+    #[test]
+    fn an_attachment_refusal_names_the_problem() {
+        let mut app = app((120, 40));
+        composing(&mut app);
+        let generation = app.compositions;
+        update(
+            &mut app,
+            Input::Attached {
+                generation,
+                attached: Err("That file is too large.".into()),
+            },
+        );
+        assert_eq!(app.notice(), Some("That file is too large."));
+    }
 
     #[test]
     fn download_and_attach_asks_once_a_press_and_puts_the_picture_in() {
