@@ -9,7 +9,6 @@ import Testing
     final class Engine: ComposerEngine {
         var edits = 0
         var saved: [(UInt64, Bool, String?)] = []
-        var opened: [SurfaceKindFfi] = []
         var closed: [SurfaceKindFfi] = []
 
         var asked: [(DraftEditFfi, DraftFfi)] = []
@@ -27,7 +26,6 @@ import Testing
         func focusDraftSaved(_ composition: UInt64, kept: Bool, error: String?) {
             saved.append((composition, kept, error))
         }
-        func focusSurfaceOpened(_ kind: SurfaceKindFfi) { opened.append(kind) }
         func focusSurfaceClosed(_ kind: SurfaceKindFfi) { closed.append(kind) }
     }
 
@@ -49,7 +47,7 @@ import Testing
         #expect(window.apply(.focusCloseSurface(kind: .composer)) == .close)
         #expect(!window.isOpen)
         #expect(window.closedByToolkit() == false, "the controller closed it: nothing to report")
-        #expect(engine.opened.isEmpty && engine.closed.isEmpty, "the controller keeps its own stack")
+        #expect(engine.closed.isEmpty, "the controller keeps its own stack")
     }
 
     @Test func otherEventsAreNotTheComposers() {
@@ -339,13 +337,29 @@ import Testing
         #expect(engine.saved.first?.2 == "This draft could not be saved.")
     }
 
-    @Test func aDraftOfTheMacsOwnIsAComposerTheControllerIsToldOf() {
+    @Test func aMailLinkKeepsWhatWasBeingWrittenBeforeTheTimerFires() async throws {
         let engine = Engine()
         let window = ComposerWindow(engine: engine)
-        window.open(own: Self.draft(to: "bo@example.com"))
+        window.apply(.focusOpenDraft(draft: Self.draft()))
+        let original = try #require(window.model)
+        original.body = "Keep this reply"
+        window.edited()
+        var writes: [String] = []
+        let saving = window.save(1) { draft in
+            writes.append(draft.body)
+            var saved = draft
+            saved.id = 17
+            return saved
+        }
+        let next = Self.draft(to: "bo@example.com")
+        #expect(window.apply(.focusOpenDraft(draft: next)) == .present)
+        await saving.value
         #expect(window.isOpen)
-        #expect(engine.opened == [.composer])
+        #expect(writes == ["Keep this reply"])
+        #expect(original.draft.id == 17)
         #expect(window.model?.to == "bo@example.com")
+        #expect(window.model?.draft.id == 0)
+        #expect(engine.saved.first?.1 == true)
     }
 
     @Test func aComposerThatCouldNotBeMadePutsTheStackRight() {

@@ -21,6 +21,16 @@ impl Session {
         blocking(self.mailto_draft(to, cc, bcc, subject, body))
     }
 
+    pub fn focus_open_draft(&self, draft: crate::DraftFfi) {
+        // A mail link can arrive between a keystroke and autosave. Both events must use
+        // the same queue so the old composer is still there when its save arrives.
+        self.focus_surface_opened(crate::SurfaceKindFfi::Composer);
+        let _ = self
+            .local
+            .0
+            .try_send(crate::UiEvent::FocusOpenDraft { draft });
+    }
+
     #[uniffi::method(name = "replyDraft")]
     pub fn reply_draft_ffi(&self, message: i64, all: bool) -> Option<crate::DraftFfi> {
         blocking(self.reply_draft(message, all))

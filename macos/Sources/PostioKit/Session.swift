@@ -132,6 +132,8 @@ public final class PostioSession {
 
     public func focusSurfaceClosed(_ kind: SurfaceKindFfi) { inner.focusSurfaceClosed(kind: kind) }
 
+    public func focusOpenDraft(_ draft: DraftFfi) { inner.focusOpenDraft(draft: draft) }
+
     public func focusComposerEdited() { inner.focusComposerEdited() }
 
     public func focusComposerDraft(edit: DraftEditFfi, draft: DraftFfi) {

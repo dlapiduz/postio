@@ -251,6 +251,9 @@ final class Engine {
         switch change {
         case let .open(kind, message):
             openComposer(kind, answering: message)
+        case .present:
+            composerOpenGeneration += 1
+            showComposerWindow()
         case let .save(composition):
             saveComposerDraft(composition)
         case .close:
@@ -2155,14 +2158,13 @@ final class Engine {
         Task { @MainActor [weak self] in
             let draft = await Self.offMain { session.mailtoDraft(mailto) }
             guard let self, self.session === session, gen == self.composerOpenGeneration,
-                  let composer = self.composer
+                  self.composer != nil
             else { return }
             guard let draft else {
                 NSSound.beep()
                 return
             }
-            composer.open(own: draft)
-            self.showComposerWindow()
+            session.focusOpenDraft(draft)
         }
         return true
     }

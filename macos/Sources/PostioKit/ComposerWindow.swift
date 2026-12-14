@@ -10,7 +10,6 @@ public protocol ComposerEngine: AnyObject {
     func focusTranslateReply(draft: DraftFfi)
     func focusRewrite(style: RewriteStyleFfi, selected: String?, draft: DraftFfi?)
     func focusNewerMessages(_ ids: [Int64]) -> [NewerMessageFfi]
-    func focusSurfaceOpened(_ kind: SurfaceKindFfi)
     func focusSurfaceClosed(_ kind: SurfaceKindFfi)
 }
 
@@ -25,6 +24,7 @@ extension PostioSession: ComposerEngine {}
 public final class ComposerWindow {
     public enum Change: Equatable {
         case open(ComposerKindFfi, Int64?)
+        case present
         case save(UInt64)
         case close
         case threadChanged
@@ -46,6 +46,10 @@ public final class ComposerWindow {
         case let .focusComposer(kind, message):
             isOpen = true
             return .open(kind, message)
+        case let .focusOpenDraft(draft):
+            show(draft)
+            isOpen = true
+            return .present
         case let .focusSaveDraft(composition):
             return .save(composition)
         case .focusCloseSurface(.composer):
@@ -113,12 +117,6 @@ public final class ComposerWindow {
     public func show(_ draft: DraftFfi) {
         made += 1
         model = ComposeModel(id: made, draft: draft)
-    }
-
-    public func open(own draft: DraftFfi) {
-        show(draft)
-        isOpen = true
-        engine.focusSurfaceOpened(.composer)
     }
 
     public func couldNotOpen() {
