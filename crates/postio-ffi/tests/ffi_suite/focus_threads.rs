@@ -111,6 +111,7 @@ async fn inbox_with_harbor_over(database: Store) -> (Arc<Session>, u32) {
 async fn expanding_a_thread_hands_swift_its_children_and_counts_them_in_the_cursor() {
     let (session, harbor) = inbox_with_harbor().await;
     let rows = session.focus_row_count();
+    let before = session.focus_resident_positions();
     session.focus_point(harbor);
     assert!(
         heard(&session, 10, |event| matches!(
@@ -157,6 +158,15 @@ async fn expanding_a_thread_hands_swift_its_children_and_counts_them_in_the_curs
         rows + 7,
         "the table draws the children"
     );
+    let mut expected: Vec<u32> = before
+        .into_iter()
+        .map(|at| if at > harbor { at + 7 } else { at })
+        .chain(harbor + 1..=harbor + 7)
+        .collect();
+    let mut actual = session.focus_resident_positions();
+    expected.sort_unstable();
+    actual.sort_unstable();
+    assert_eq!(actual, expected);
     let child = session
         .focus_row_at(harbor + 1)
         .expect("a child sits right under the row");

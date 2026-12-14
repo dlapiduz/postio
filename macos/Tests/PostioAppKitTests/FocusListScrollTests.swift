@@ -28,6 +28,13 @@ struct FocusListScrollTests {
             return Self.row(Int64(position), marked: position % 9 == 0)
         }
 
+        var residentFocusPositions: [UInt32] {
+            landed.flatMap { page in
+                let start = page * pageSize
+                return start..<min(start + pageSize, Self.total)
+            }
+        }
+
         func residentFocusRow(at position: UInt32) -> FocusRowFfi? {
             landed.contains(position / pageSize) ? Self.row(Int64(position), marked: position % 9 == 0) : nil
         }

@@ -572,12 +572,12 @@ final class Engine {
     private func openMessage(_ message: Int64, index: UInt32, total: UInt32) {
         guard let model = messageWindow, let session, let main = mainWindow else { return }
         notifications.opened(message)
-        let fresh = model.open(
-            message: message, index: index, total: total, mainWidth: Int32(main.frame.width))
+        model.open(message: message, index: index, total: total, mainWidth: Int32(main.frame.width))
         Task { @MainActor [weak self, weak model] in
             await model?.settled()
             guard let self, let model, model.place?.message == message else { return }
-            if fresh {
+            // A second open may supersede the first before the window exists.
+            if self.secondary.kind != .message {
                 self.showMessageWindow(model, session: session, over: main)
             } else {
                 self.secondary.window?.title = model.view?.subject ?? ""

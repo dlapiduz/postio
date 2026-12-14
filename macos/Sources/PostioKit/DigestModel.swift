@@ -73,7 +73,7 @@ public final class DigestModel {
     @ObservationIgnored private let engine: DigestEngine
     @ObservationIgnored private let source: any MessageWindowSource
     @ObservationIgnored private let gate = RenderGate()
-    @ObservationIgnored private var pending: [Task<Void, Never>] = []
+    @ObservationIgnored private let pending = RenderTasks()
     @ObservationIgnored private var reading: Int64?
 
     public init(engine: DigestEngine, source: any MessageWindowSource) {
@@ -133,10 +133,7 @@ public final class DigestModel {
     }
 
     public func settled() async {
-        while let next = pending.first {
-            await next.value
-            pending.removeFirst()
-        }
+        await pending.settled()
     }
 
     public func point(_ index: Int) {
@@ -177,19 +174,18 @@ public final class DigestModel {
         let width = mainWidth
         let source = source
         let token = gate.begin()
-        pending.append(
-            Task { [weak self] in
-                let (header, document) = await Task.detached {
-                    (
-                        source.focusMessageView(message: message, index: index, total: total),
-                        source.focusReaderDocument(
-                            message: message, remote: .blocked, chosen: nil, mainWidth: width)
-                    )
-                }.value
-                guard let self, self.gate.isCurrent(token) else { return }
-                self.emailView = header
-                self.emailDocument = document
-            })
+        pending.run { [weak self] in
+            let (header, document) = await Task.detached {
+                (
+                    source.focusMessageView(message: message, index: index, total: total),
+                    source.focusReaderDocument(
+                        message: message, remote: .blocked, chosen: nil, mainWidth: width)
+                )
+            }.value
+            guard let self, self.gate.isCurrent(token) else { return }
+            self.emailView = header
+            self.emailDocument = document
+        }
     }
 
     private func forgetEmail() {

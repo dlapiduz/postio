@@ -11,6 +11,9 @@ struct FocusListTableTests {
         var rows: [FocusRowFfi?]
         init(_ rows: [FocusRowFfi?]) { self.rows = rows }
         var focusRowCount: UInt32 { UInt32(rows.count) }
+        var residentFocusPositions: [UInt32] {
+            rows.indices.compactMap { rows[$0] == nil ? nil : UInt32($0) }
+        }
         func residentFocusRow(at position: UInt32) -> FocusRowFfi? {
             Int(position) < rows.count ? rows[Int(position)] : nil
         }

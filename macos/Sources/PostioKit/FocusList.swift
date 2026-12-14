@@ -3,6 +3,7 @@ import PostioFFI
 
 public protocol FocusRowSource: AnyObject {
     var focusRowCount: UInt32 { get }
+    var residentFocusPositions: [UInt32] { get }
     func focusRow(at position: UInt32) -> FocusRowFfi?
     func residentFocusRow(at position: UInt32) -> FocusRowFfi?
 }
@@ -354,23 +355,26 @@ public final class FocusListModel {
         self.binding = binding
     }
 
-    /// A re-read is not a new list: measured rows are measured again from whatever is resident
-    /// before anything is drawn, since a table that forgot every shape laid out once at one-line
-    /// heights. A shape whose row is not resident keeps its last answer; none is asked for, so
-    /// nothing is paged.
+    // Keep offscreen estimates to prevent scroll jumps. Only cached pages can improve them.
     public func reset(total: UInt32) {
+        let previous = count
         count = Int(total)
         if open != nil { rereadWhileOpen = true }
-        let known = shapes.keys.sorted()
-        var kept: [Int: Shape] = [:]
-        for index in known where index < count {
-            if let row = source.residentFocusRow(at: UInt32(index)) {
-                kept[index] = Shape(layout: FocusRowModel.layout(of: row), day: row.dayHeading)
-            } else if let stale = shapes[index] {
-                kept[index] = stale
+        if count < previous {
+            if previous - count < shapes.count {
+                for index in count..<previous { shapes.removeValue(forKey: index) }
+            } else {
+                shapes = shapes.filter { $0.key < count }
             }
         }
-        shapes = kept
+        if !shapes.isEmpty {
+            for position in source.residentFocusPositions where position < total {
+                let index = Int(position)
+                if shapes[index] != nil, let row = source.residentFocusRow(at: position) {
+                    learn(row, at: index)
+                }
+            }
+        }
         focus.listResized(count: count)
     }
 

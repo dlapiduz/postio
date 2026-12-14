@@ -197,6 +197,14 @@ impl<T: ListRow> ListWindow<T> {
         self.pages.values().map(Vec::len).sum()
     }
 
+    /// Loaded positions in arbitrary order, without asking for missing pages.
+    pub fn resident_positions(&self) -> impl Iterator<Item = u32> + '_ {
+        self.pages.iter().flat_map(|(&page, rows)| {
+            let start = page * PAGE_SIZE;
+            start..start.saturating_add(rows.len() as u32).min(self.total)
+        })
+    }
+
     pub fn resident_pages(&self) -> Vec<u32> {
         let mut pages: Vec<u32> = self.pages.keys().copied().collect();
         pages.sort_unstable();
@@ -696,6 +704,9 @@ mod tests {
         deliver_fresh(&mut window, 0, 10_000);
         deliver_fresh(&mut window, 3, 10_000);
 
+        let mut positions: Vec<_> = window.resident_positions().collect();
+        positions.sort_unstable();
+        assert_eq!(positions, (0..50).chain(150..200).collect::<Vec<_>>());
         let mut held: Vec<MessageId> = window.resident().map(|row| row.id).collect();
         held.sort();
         let mut expected: Vec<MessageId> = page_rows(0, 10_000)

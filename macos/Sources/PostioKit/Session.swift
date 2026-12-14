@@ -960,6 +960,7 @@ public final class PostioSession {
 
 extension PostioSession: FocusRowSource {
     public var focusRowCount: UInt32 { inner.focusRowCount() }
+    public var residentFocusPositions: [UInt32] { inner.focusResidentPositions() }
 
     /// Synchronous, no I/O: what the table asks for every visible row.
     public func focusRow(at position: UInt32) -> FocusRowFfi? {
