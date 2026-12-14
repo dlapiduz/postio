@@ -507,6 +507,12 @@ final class FocusRowCell: NSView {
     required init?(coder: NSCoder) { fatalError("not from a nib") }
 
     func show(_ row: FocusRowModel?, picked: Bool, cursor: Bool = false) {
+        if shown?.id != row?.id || shown?.marker?.actions != row?.marker?.actions {
+            for button in buttons { button.cancelPress() }
+        }
+        if shown?.id != row?.id || shown?.validationCode != row?.validationCode {
+            codeButton.cancelPress()
+        }
         shown = row
         self.picked = picked
         self.cursor = cursor
@@ -913,13 +919,13 @@ final class FocusActionButton: NSView {
     private var cap: String?
     private var outlined = false
     private var hovered = false { didSet { needsDisplay = true } }
-    private var pressed = false { didSet { needsDisplay = true } }
+    // nil cancels tracking on cell reuse, even if a drag returns over the same label.
+    private var pressInside: Bool? { didSet { needsDisplay = true } }
     var run: (() -> Void)?
 
     override var isFlipped: Bool { true }
 
     func configure(label: String, cap: String?, outlined: Bool) {
-        if self.label != label { pressed = false }
         self.label = label
         self.cap = cap
         self.outlined = outlined
@@ -949,6 +955,7 @@ final class FocusActionButton: NSView {
     override func mouseExited(with event: NSEvent) { hovered = false }
 
     override func draw(_ dirtyRect: NSRect) {
+        let pressed = pressInside == true
         if outlined || hovered || pressed {
             let frame = NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6)
             NSColor.labelColor.withAlphaComponent(pressed ? 0.16 : hovered ? 0.11 : 0.06).setFill()
@@ -959,22 +966,24 @@ final class FocusActionButton: NSView {
         if let cap { KeyCapView.draw(cap, x: 9 + words + 6, middle: middle) }
     }
 
-    override func mouseDown(with event: NSEvent) {
-        pressed = true
-    }
+    func cancelPress() { pressInside = nil }
+
+    override func mouseDown(with event: NSEvent) { pressInside = true }
 
     override func mouseDragged(with event: NSEvent) {
-        pressed = bounds.contains(convert(event.locationInWindow, from: nil))
+        if pressInside != nil { pressInside = bounds.contains(convert(event.locationInWindow, from: nil)) }
     }
 
     override func mouseUp(with event: NSEvent) {
-        defer { pressed = false }
-        if pressed, bounds.contains(convert(event.locationInWindow, from: nil)) { run?() }
+        guard pressInside != nil else { return }
+        cancelPress()
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { run?() }
     }
 
     override func accessibilityPerformPress() -> Bool {
-        run?()
-        return run != nil
+        guard let run else { return false }
+        run()
+        return true
     }
 }
 

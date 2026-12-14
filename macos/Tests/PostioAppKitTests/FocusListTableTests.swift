@@ -97,6 +97,37 @@ struct FocusListTableTests {
         #expect(label.isHidden || label.superview == nil)
     }
 
+    @Test func aPressStaysWithItsMessageAcrossRepaintsAndReuse() throws {
+        let cell = FocusRowCell()
+        cell.frame = NSRect(x: 0, y: 0, width: 800, height: 72)
+        let first = FocusRowModel(Self.row(1, marked: true)) { _ in nil }
+        let next = FocusRowModel(Self.row(2, marked: true)) { _ in nil }
+        cell.show(first, picked: false)
+        cell.layoutSubtreeIfNeeded()
+        let reply = try #require(cell.accessibilityChildren()?.first as? FocusActionButton)
+        func mouse(_ type: NSEvent.EventType, x: CGFloat = 8) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type, location: reply.convert(NSPoint(x: x, y: 10), to: nil), modifierFlags: [],
+                timestamp: 0, windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        var calls: [String] = []
+        cell.onAction = { calls.append($0) }
+        reply.mouseDown(with: try mouse(.leftMouseDown))
+        cell.show(first, picked: true)
+        reply.mouseUp(with: try mouse(.leftMouseUp))
+        #expect(calls == ["reply"])
+        reply.mouseDown(with: try mouse(.leftMouseDown))
+        cell.show(next, picked: false)
+        reply.mouseDragged(with: try mouse(.leftMouseDragged))
+        reply.mouseUp(with: try mouse(.leftMouseUp))
+        #expect(calls == ["reply"])
+        reply.mouseDown(with: try mouse(.leftMouseDown))
+        reply.mouseUp(with: try mouse(.leftMouseUp, x: -1))
+        #expect(calls == ["reply"])
+        #expect(reply.accessibilityPerformPress())
+        #expect(calls == ["reply", "reply"])
+    }
+
     @Test func cellsAreReused() {
         let table = Self.table([Self.row(1)])
         let first = table.cell(reusing: nil)
