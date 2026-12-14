@@ -209,6 +209,30 @@ import Testing
         #expect(session.draft(id)?.attachments.count == 1)
     }
 
+    @Test func aPictureMustMatchItsBytesAndFitBeforeTheDraftIsWritten() async throws {
+        let session = try PostioSession.openDemo("small")
+        defer { session.shutdown() }
+        let model = ComposeModel(id: 1, draft: try #require(session.newDraft()))
+        model.rich = true
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        try Data("Text in a file with a picture extension".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        model.insertImage(from: file, through: session)
+        await model.enqueueWrite {}.value
+        #expect(model.status?.contains("Attach file") == true)
+        #expect(model.draft.id == 0)
+        #expect(model.attachments.isEmpty)
+
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: maxAttachmentBytes() + 1)
+        try handle.close()
+        model.insertImage(from: file, through: session)
+        await model.enqueueWrite {}.value
+        #expect(model.status?.contains("attachment limit") == true)
+        #expect(model.draft.id == 0)
+        #expect(model.attachments.isEmpty)
+    }
+
     @Test func sendCannotOvertakeAFileThatFailsToAttach() async throws {
         let session = try PostioSession.openDemo("small")
         defer { session.shutdown() }

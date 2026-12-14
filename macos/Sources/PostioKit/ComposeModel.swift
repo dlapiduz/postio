@@ -654,10 +654,23 @@ public final class ComposeModel: Identifiable {
     public func insertImage(from file: URL, through session: PostioSession?) {
         guard let session, marksApply else { return }
         queueImage { snapshot in
-            guard let bytes = try? Data(contentsOf: file, options: .mappedIfSafe) else {
-                throw ComposeError.Refused(message: "That picture could not be read.")
+            let unreadable = ComposeError.Refused(message: "That picture could not be read.")
+            guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                  let handle = try? FileHandle(forReadingFrom: file) else { throw unreadable }
+            defer { try? handle.close() }
+            guard let size = try? handle.seekToEnd() else { throw unreadable }
+            let limit = maxAttachmentBytes()
+            guard size <= limit else {
+                let shown = ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .binary)
+                throw ComposeError.Refused(message: "That picture exceeds the \(shown) attachment limit.")
             }
-            let mime = MimeType.ofImage(bytes) ?? MimeType.of(file)
+            // The file can grow after the size check. Never pass a partial image to the store.
+            guard (try? handle.seek(toOffset: 0)) != nil,
+                  let bytes = try? handle.read(upToCount: Int(size) + 1),
+                  bytes.count == Int(size) else { throw unreadable }
+            guard let mime = MimeType.ofImage(bytes) else {
+                throw ComposeError.Refused(message: "That file is not an image. Use Attach file to send it alongside.")
+            }
             return try session.insertImage(bytes, mimeType: mime, into: snapshot)
         }
     }
