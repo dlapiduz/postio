@@ -12,6 +12,27 @@ import Testing
         #expect(NativeComposeTextView(frame: .zero).writingToolsBehavior == .default)
     }
 
+    @Test func pendingCompletionStopsNativeBodyEditsEvenBeforeSwiftUIUpdates() async {
+        let (text, surface) = view("<p>before</p>")
+        let initial = surface.doc.text()
+        let end = NSRange(location: NSNotFound, length: 0)
+        await surface.model.discard { _ in
+            #expect(surface.model.isFinishing)
+            text.insertText("late", replacementRange: end)
+            text.pasteboard.setString("paste", forType: .string)
+            text.pasteAsPlainText(nil)
+            text.paste(nil)
+            text.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+            _ = text.shouldChangeText(in: NSRange(location: 0, length: 1), replacementString: "x")
+            text.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: end)
+            #expect(!text.hasMarkedText())
+            #expect(surface.doc.text() == initial && text.string == initial)
+            return "Try again"
+        }
+        text.insertText(" again", replacementRange: end)
+        #expect(surface.doc.text() == initial + " again")
+    }
+
     private func view(_ html: String) -> (NativeComposeTextView, ComposeSurfaceModel) {
         let draft = DraftFfi(
             id: 4, account: 1, kind: .new, from: "Ada <ada@example.com>", to: "", cc: "", bcc: "",

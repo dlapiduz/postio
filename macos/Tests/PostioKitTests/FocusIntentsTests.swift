@@ -61,6 +61,14 @@ struct FocusIntentsTests {
         #expect(!focus.isPicked(11))
     }
 
+    @Test func changingPlacesWithTheSameHeadingKeepsRowHeights() {
+        let focus = FocusIntents()
+        #expect(focus.apply(.focusHeading(text: nil)) == nil)
+        #expect(focus.apply(.focusHeading(text: "Has action")) == .heading)
+        #expect(focus.apply(.focusHeading(text: "Has action")) == nil)
+        #expect(focus.apply(.focusHeading(text: "Has action · 7")) == .heading)
+    }
+
     @Test func aHeadingIntentReplacesTheHeadingOnly() {
         let focus = Self.busy()
         var expected = focus.snapshot

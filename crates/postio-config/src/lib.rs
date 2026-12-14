@@ -139,19 +139,19 @@ impl Config {
 
     /// A missing file yields the defaults; an unreadable or malformed file is an error.
     pub fn load_from_path(path: &Path) -> Result<Self> {
-        let text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Self::default());
-            }
-            Err(source) => {
-                return Err(ConfigError::Read {
-                    path: path.to_path_buf(),
-                    source,
-                });
-            }
-        };
-        Self::parse(&text, Some(path))
+        Self::parse(&Self::read_text_from_path(path)?, Some(path))
+    }
+
+    /// Only a missing file counts as an empty document when editing settings.
+    pub fn read_text_from_path(path: &Path) -> Result<String> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => Ok(text),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+            Err(source) => Err(ConfigError::Read {
+                path: path.to_path_buf(),
+                source,
+            }),
+        }
     }
 
     pub fn load() -> Result<Self> {
@@ -198,8 +198,10 @@ impl Config {
             Ok(_) => Ok(false),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
                 let text = format!("{STARTER_HEADER}\n{}", Self::default().to_toml_string()?);
-                Self::write_text_to_path(&text, path)?;
-                Ok(true)
+                save::seed(path, &text).map_err(|source| ConfigError::Write {
+                    path: path.to_owned(),
+                    source,
+                })
             }
             Err(source) => Err(ConfigError::Write {
                 path: path.to_path_buf(),
@@ -210,27 +212,10 @@ impl Config {
 
     /// Creates parent directories and sets `0600` on Unix.
     pub fn write_text_to_path(text: &str, path: &Path) -> Result<()> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|source| ConfigError::Write {
-                path: parent.to_path_buf(),
-                source,
-            })?;
-        }
-        std::fs::write(path, text).map_err(|source| ConfigError::Write {
-            path: path.to_path_buf(),
+        save::write_atomically(path, text).map_err(|source| ConfigError::Write {
+            path: path.to_owned(),
             source,
-        })?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(
-                |source| ConfigError::Write {
-                    path: path.to_path_buf(),
-                    source,
-                },
-            )?;
-        }
-        Ok(())
+        })
     }
 
     /// The settings panel surfaces these so the user moves the value into the keyring instead of

@@ -478,11 +478,11 @@ impl Client {
     pub async fn attach(
         &self,
         path: std::path::PathBuf,
-    ) -> Result<Option<postio_model::Attachment>, StoreError> {
+    ) -> Result<postio_model::Attachment, StoreError> {
         self.attach_as(path, None).await
     }
 
-    rpc_read!(attach_as(path: std::path::PathBuf, mime_type: Option<String>) -> Option<postio_model::Attachment> => (Req::Attach { path, mime_type }, "an attachment", Resp::Attached));
+    rpc_read!(attach_as(path: std::path::PathBuf, mime_type: Option<String>) -> postio_model::Attachment => (Req::Attach { path, mime_type }, "an attachment", Resp::Attached));
 
     rpc_read!(attachment_bytes(blob: postio_model::ids::BlobId) -> Option<Vec<u8>> => (Req::AttachmentBytes(blob), "an attachment's bytes", Resp::Bytes));
 
@@ -490,7 +490,7 @@ impl Client {
 
     rpc_read!(attach_remote_image(draft: postio_model::DraftId, href: String) -> Result<postio_model::Attachment, postio_ui::compose::RemoteRefusal> => (Req::AttachRemoteImage { draft, href }, "a remote image", Resp::RemoteImage));
 
-    rpc_read!(inline_image(bytes: Vec<u8>, mime_type: String) -> Option<postio_model::Attachment> => (Req::InlineImage { bytes, mime_type }, "an inline image", Resp::Attached));
+    rpc_read!(inline_image(bytes: Vec<u8>, mime_type: String) -> postio_model::Attachment => (Req::InlineImage { bytes, mime_type }, "an inline image", Resp::Attached));
 
     rpc_done!(account(op: crate::protocol::AccountOp) => (Req::Account(op), "an account change"));
 
@@ -829,6 +829,10 @@ impl MailStore for Client {
 
     fn list_count(&self, scope: ListScope) -> Read<'_, u32> {
         Box::pin(self.read(Req::Count(scope), "a count", only!(Resp::Count)))
+    }
+
+    fn list_counts(&self, scopes: Vec<ListScope>) -> Read<'_, Vec<Option<u32>>> {
+        Box::pin(self.read(Req::Counts(scopes), "counts", only!(Resp::Counted)))
     }
 
     fn message_rows(&self, ids: Vec<MessageId>) -> Read<'_, Vec<MessageSummary>> {

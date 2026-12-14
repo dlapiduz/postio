@@ -1,5 +1,7 @@
 import AppKit
 import Network
+import PDFKit
+import PostioFFI
 import Testing
 import WebKit
 
@@ -189,6 +191,25 @@ struct ReaderEgressTests {
             beacon.connections == 0,
             "the message window fetched a remote image its rule list should have refused"
         )
+    }
+
+    @Test func printingIncludesBothMessagesWithoutFetchingThePixel() async throws {
+        let beacon = try Beacon()
+        defer { beacon.stop() }
+        let port = await beacon.port()
+        try #require(port != 0)
+        let session = try PostioSession.openDemo("small")
+        defer { session.shutdown() }
+        let html = document(policy: "default-src 'none'; img-src http: https:", port: port)
+            .replacingOccurrences(of: "<body>", with: "<body><p>First note</p><p>Second note</p>")
+        let page = ThreadDocumentFfi(html: html, messages: [])
+        let printer = try await ReaderPrint(page, session: session)
+        #expect(printer.view.appearance?.name == .aqua)
+        let data = try await printer.view.pdf()
+        let text = try #require(PDFDocument(data: data)?.string)
+        #expect(text.contains("First note"))
+        #expect(text.contains("Second note"))
+        #expect(beacon.connections == 0)
     }
 
     private func document(policy: String, port: UInt16) -> String {

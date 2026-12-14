@@ -36,7 +36,6 @@ import Testing
         func focusRewrite(style: RewriteStyleFfi, selected: String?, draft: DraftFfi?) {}
         func focusComposerEdited() {}
         func focusDraftSaved(_ composition: UInt64, kept: Bool, error: String?) {}
-        func focusSurfaceOpened(_ kind: SurfaceKindFfi) {}
         func focusSurfaceClosed(_ kind: SurfaceKindFfi) {}
         func focusComposerDraft(edit: DraftEditFfi, draft: DraftFfi) { asked.append((edit, draft)) }
         func focusNewerMessages(_ ids: [Int64]) -> [NewerMessageFfi] {

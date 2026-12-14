@@ -95,7 +95,7 @@ public final class SourceModel {
     @ObservationIgnored private let invoke: (String) -> Void
     @ObservationIgnored public weak var host: (any SourceHost)?
     @ObservationIgnored private let gate = RenderGate()
-    @ObservationIgnored private var pending: [Task<Void, Never>] = []
+    @ObservationIgnored private let pending = RenderTasks()
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
 
     public init(engine: any SourceEngine, invoke: @escaping (String) -> Void) {
@@ -167,10 +167,7 @@ public final class SourceModel {
     }
 
     public func settled() async {
-        while let next = pending.first {
-            await next.value
-            pending.removeFirst()
-        }
+        await pending.settled()
     }
 
     private func reset() {
@@ -205,20 +202,19 @@ public final class SourceModel {
     private func load(_ message: Int64) {
         let token = gate.begin()
         let engine = engine
-        pending.append(
-            Task { [weak self] in
-                let answer = await Task.detached { () -> Phase in
-                    do {
-                        return .ready(try engine.focusSourceView(message: message))
-                    } catch let error as SessionError {
-                        return .failed(MessageWindowModel.sentence(error))
-                    } catch {
-                        return .failed(String(describing: error))
-                    }
-                }.value
-                guard let self, self.gate.isCurrent(token), self.message == message else { return }
-                self.phase = answer
-            })
+        pending.run { [weak self] in
+            let answer = await Task.detached { () -> Phase in
+                do {
+                    return .ready(try engine.focusSourceView(message: message))
+                } catch let error as SessionError {
+                    return .failed(MessageWindowModel.sentence(error))
+                } catch {
+                    return .failed(String(describing: error))
+                }
+            }.value
+            guard let self, self.gate.isCurrent(token), self.message == message else { return }
+            self.phase = answer
+        }
     }
 
     private func save() {
@@ -233,36 +229,34 @@ public final class SourceModel {
     private func importKey() {
         guard let message, let view else { return }
         let engine = engine
-        pending.append(
-            Task { [weak self] in
-                let attached = await Task.detached { () -> Result<SourceImportedFfi, Error> in
-                    Result { try engine.focusSourceImportAttached(message: message) }
-                }.value
-                guard let self, self.message == message else { return }
-                switch attached {
-                case let .success(imported) where !imported.needsFile:
-                    self.tell(imported.line)
-                    self.refresh()
-                case .success:
-                    self.host?.chooseKeyFile(prompt: view.importTitle) { [weak self] path in
-                        guard let path else { return }
-                        self?.say { try engine.focusSourceImportFile(path: path) }
-                    }
-                case let .failure(error):
-                    self.tell(Self.words(error))
+        pending.run { [weak self] in
+            let attached = await Task.detached { () -> Result<SourceImportedFfi, Error> in
+                Result { try engine.focusSourceImportAttached(message: message) }
+            }.value
+            guard let self, self.message == message else { return }
+            switch attached {
+            case let .success(imported) where !imported.needsFile:
+                self.tell(imported.line)
+                self.refresh()
+            case .success:
+                self.host?.chooseKeyFile(prompt: view.importTitle) { [weak self] path in
+                    guard let path else { return }
+                    self?.say { try engine.focusSourceImportFile(path: path) }
                 }
-            })
+            case let .failure(error):
+                self.tell(Self.words(error))
+            }
+        }
     }
 
     private func say(_ work: @escaping @Sendable () throws -> String) {
-        pending.append(
-            Task { [weak self] in
-                let said = await Task.detached { () -> String in
-                    do { return try work() } catch { return Self.words(error) }
-                }.value
-                self?.tell(said)
-                self?.refresh()
-            })
+        pending.run { [weak self] in
+            let said = await Task.detached { () -> String in
+                do { return try work() } catch { return Self.words(error) }
+            }.value
+            self?.tell(said)
+            self?.refresh()
+        }
     }
 
     private func tell(_ text: String) {

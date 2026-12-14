@@ -517,7 +517,7 @@ mod tests {
             !std::path::Path::new(&path).starts_with(installed.parent().expect("its directory")),
             "{path}"
         );
-        let text = crate::settings::settings_load(path.clone());
+        let text = crate::settings::settings_load(path.clone()).expect("demo config");
         let config = postio_config::Config::from_toml_str(&text).expect("the demo's file parses");
         assert!(
             config.focus.vault.is_some(),

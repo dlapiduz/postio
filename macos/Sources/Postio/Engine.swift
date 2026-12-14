@@ -246,12 +246,14 @@ final class Engine {
     static let composerWidth: CGFloat = 980
 
     @ObservationIgnored private var composerOpenGeneration = 0
-    @ObservationIgnored private var draftSaveTask: Task<Void, Never>?
 
     private func apply(_ change: ComposerWindow.Change) {
         switch change {
         case let .open(kind, message):
             openComposer(kind, answering: message)
+        case .present:
+            composerOpenGeneration += 1
+            showComposerWindow()
         case let .save(composition):
             saveComposerDraft(composition)
         case .close:
@@ -263,28 +265,10 @@ final class Engine {
     }
 
     private func saveComposerDraft(_ composition: UInt64) {
-        guard let session, composer != nil else { return }
-        let previous = draftSaveTask
-        draftSaveTask = Task { @MainActor [weak self] in
-            // Serialise saves so an unsaved draft (`id == 0`) gets its store id before the next
-            // autosave snapshots it.
-            await previous?.value
-            guard let self, self.session === session, let composer = self.composer else { return }
-            guard let model = composer.model, !model.sent, model.isDirty else {
-                composer.save(composition) { $0 }
-                return
-            }
-            let modelId = model.id
-            let snapshot = model.edited
-            let saved = await Self.offMain { session.saveDraft(snapshot) }
-            guard self.session === session, let composer = self.composer else { return }
-            if composer.model?.id == modelId {
-                composer.save(composition) { _ in saved }
-            } else {
-                let kept = (saved?.id ?? 0) != 0
-                session.focusDraftSaved(
-                    composition, kept: kept, error: saved == nil ? ComposeModel.notSaved : nil)
-            }
+        guard let session else { return }
+        composer?.save(composition) { [weak self] snapshot in
+            guard self?.session === session else { return nil }
+            return await Self.offMain { session.saveDraft(snapshot) }
         }
     }
 
@@ -319,7 +303,10 @@ final class Engine {
 
     private func showComposerWindow() {
         guard let composer, let model = composer.model, let session, let main = mainWindow else { return }
-        let close: () -> Void = { [weak self] in self?.secondary.close(.composer) }
+        let close: () -> Void = { [weak self, weak model] in
+            guard let self, let model, self.composer?.model === model else { return }
+            self.secondary.close(.composer)
+        }
         let content = ComposeView(
             // A demo never reads the address book: its mail is invented, and
             // a photograph is no time for the system's prompt.
@@ -335,13 +322,10 @@ final class Engine {
             model: model,
             sendCap: KeyCapSpelling.cap(session.binding(for: "send")),
             send: { [weak session, weak model] in
-                guard let session, let model, model.send(through: session) else { return }
-                close()
+                model?.send(through: session)
             },
             sendAt: { [weak session, weak model] when in
-                guard let session, let model else { return }
-                model.send(at: when, through: session)
-                if model.sent { close() }
+                model?.send(at: when, through: session)
             })
         composeChrome = chrome
         let width = min(Self.composerWidth, max(SecondaryWindowController.minimumHeight, main.frame.width - 80))
@@ -588,12 +572,12 @@ final class Engine {
     private func openMessage(_ message: Int64, index: UInt32, total: UInt32) {
         guard let model = messageWindow, let session, let main = mainWindow else { return }
         notifications.opened(message)
-        let fresh = model.open(
-            message: message, index: index, total: total, mainWidth: Int32(main.frame.width))
+        model.open(message: message, index: index, total: total, mainWidth: Int32(main.frame.width))
         Task { @MainActor [weak self, weak model] in
             await model?.settled()
             guard let self, let model, model.place?.message == message else { return }
-            if fresh {
+            // A second open may supersede the first before the window exists.
+            if self.secondary.kind != .message {
                 self.showMessageWindow(model, session: session, over: main)
             } else {
                 self.secondary.window?.title = model.view?.subject ?? ""
@@ -1683,6 +1667,18 @@ final class Engine {
             }
         case let .focusWarningDismissed(message):
             messageWindow?.warningDismissed(message)
+        case let .focusPrint(message):
+            guard let session, let window = secondary.kind == .message ? secondary.window : mainWindow else { return }
+            Task { [weak self, weak window] in
+                guard let page = await session.printDocument(message: message),
+                      let printer = try? await ReaderPrint(page, session: session)
+                else {
+                    self?.complain(printUnavailable())
+                    return
+                }
+                guard self?.session === session, let window, window.isVisible, window.attachedSheet == nil else { return }
+                await printer.present(over: window)
+            }
         case let .focusTranslation(message, shown):
             messageWindow?.translation(message: message, shown: shown)
         case .focusTimesChanged:
@@ -2135,7 +2131,6 @@ final class Engine {
                    id, on: composer, through: session,
                    pasteboardText: { NSPasteboard.general.string(forType: .string) })
             {
-                if composer.sent { secondary.close(.composer) }
                 return true
             }
             // Set by the person: the read clock stops, so a message kept unread stays unread while
@@ -2175,14 +2170,13 @@ final class Engine {
         Task { @MainActor [weak self] in
             let draft = await Self.offMain { session.mailtoDraft(mailto) }
             guard let self, self.session === session, gen == self.composerOpenGeneration,
-                  let composer = self.composer
+                  self.composer != nil
             else { return }
             guard let draft else {
                 NSSound.beep()
                 return
             }
-            composer.open(own: draft)
-            self.showComposerWindow()
+            session.focusOpenDraft(draft)
         }
         return true
     }

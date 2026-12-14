@@ -86,6 +86,11 @@ pub struct InlineImageFfi {
     pub alt: String,
 }
 
+#[uniffi::export]
+pub fn max_attachment_bytes() -> u64 {
+    postio_session::attaching::LARGEST_ATTACHMENT
+}
+
 /// What will be sent, in the composer footer's words: `html + text/plain`, or `text/plain,
 /// format=flowed`.
 /// A free function: `#[uniffi::method]` in a `Record` impl compiles but generates nothing in Swift.

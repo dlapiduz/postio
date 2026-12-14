@@ -216,7 +216,11 @@ impl Results {
             hints: if on_events {
                 words::events_hints(with.keymap)
             } else if self.found_nothing() {
-                words::no_results_hints(with.keymap, self.ways_out().len())
+                words::no_results_hints(
+                    with.keymap,
+                    self.ways_out().len(),
+                    self.can_clear_filters(),
+                )
             } else if self.tab == ResultsTab::Files {
                 words::files_hints(with.keymap)
             } else if self.tab == ResultsTab::People {

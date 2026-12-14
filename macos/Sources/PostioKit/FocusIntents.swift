@@ -81,6 +81,8 @@ public final class FocusIntents {
             summary = words
             return .selection
         case let .focusHeading(text):
+            // A heading change makes AppKit measure every row, even on the way out of a folder.
+            guard heading != text else { return nil }
             heading = text
             return .heading
         case .focusListToTop:

@@ -482,6 +482,17 @@ impl Results {
         self.none.is_some()
     }
 
+    // Exactly the tokens `Edit::ClearFilters` takes out, so ⌘⌫ is never offered when it would
+    // leave the query as it is.
+    pub(crate) fn can_clear_filters(&self) -> bool {
+        self.found_nothing()
+            && self
+                .parsed
+                .tokens()
+                .iter()
+                .any(|token| token.field().is_some())
+    }
+
     fn ways_out(&self) -> Vec<&(Relaxation, Counted)> {
         let Some(found) = self.none.as_ref().and_then(|none| none.found.as_ref()) else {
             return Vec::new();
@@ -571,14 +582,10 @@ impl Results {
             })
             .collect();
         let counted = none.found.is_some();
-        let terms = self.parsed.filters().count() + self.parsed.text_terms().count();
+        let filtered = self.can_clear_filters();
         Some(NoResultsView {
-            title: words::nothing_matches(terms),
-            body: if counted && relaxations.is_empty() {
-                words::NO_RELAXATIONS_BODY.to_owned()
-            } else {
-                words::NO_RESULTS_BODY.to_owned()
-            },
+            title: words::no_results_title(Some(&self.parsed)),
+            body: words::no_results_body(filtered, counted && relaxations.is_empty()).to_owned(),
             relaxations,
             counting: (!counted).then(|| words::COUNTING_RELAXATIONS.to_owned()),
             searched: words::searched(

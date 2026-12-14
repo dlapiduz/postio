@@ -14,6 +14,7 @@ import Testing
         var lookups: [String] = []
         var connected: [NewAccountFfi] = []
         var windows: [SyncWindowFfi] = []
+        var windowProblem: String?
 
         init(card: DiscoveredFfi, complaint: String? = nil) {
             self.card = card
@@ -33,7 +34,7 @@ import Testing
                 },
                 writeWindow: { window in
                     self.windows.append(window)
-                    return nil
+                    return self.windowProblem
                 }
             )
         }
@@ -139,6 +140,24 @@ import Testing
         #expect(model.login == "ada@hollis.invalid", "the login follows the address it was")
     }
 
+    @Test func aNewAddressClearsCredentialsAndCustomServerDetails() async {
+        let boundary = Boundary(card: Self.found())
+        let model = boundary.model()
+        model.address = address
+        await model.lookUp()
+        model.editing = true
+        model.login = "custom-login"
+        model.password = "test"
+        model.smtpPort = "65536"
+        await model.connect()
+        #expect(boundary.connected.isEmpty)
+        model.address = "ada@hollis.invalid"
+        #expect(model.login == model.address)
+        #expect(model.password.isEmpty)
+        #expect(model.imapHost.isEmpty && model.smtpHost.isEmpty)
+        #expect(!model.canConnect)
+    }
+
     @Test func connectNeedsAnAddressAPasswordAndServers() async {
         let boundary = Boundary(card: Self.nothing())
         let model = boundary.model()
@@ -236,6 +255,30 @@ import Testing
         model.startSync()
 
         #expect(boundary.windows == [.lastMonth])
+        #expect(model.phase == .finished)
+    }
+
+    @Test func retryingTheSyncWindowDoesNotReconnectTheAccount() async {
+        let boundary = Boundary(card: Self.found())
+        boundary.windowProblem = "The disk is full."
+        let model = boundary.model()
+        model.address = address
+        model.password = "test"
+        await model.connect()
+        model.window = .lastMonth
+        model.startSync()
+
+        #expect(model.phase == .syncWindow)
+        #expect(model.problem == "The disk is full.")
+        #expect(model.window == .lastMonth)
+
+        boundary.windowProblem = nil
+        model.startSync()
+        model.startSync()
+
+        #expect(boundary.windows == [.lastMonth, .lastMonth])
+        #expect(boundary.connected.count == 1)
+        #expect(model.problem == nil)
         #expect(model.phase == .finished)
     }
 

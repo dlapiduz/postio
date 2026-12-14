@@ -262,10 +262,15 @@ import Testing
     final class Rows: FocusRowSource {
         var rows: [FocusRowFfi?]
         var asked: [UInt32] = []
+        var probes = 0
         init(_ rows: [FocusRowFfi?]) { self.rows = rows }
         var focusRowCount: UInt32 { UInt32(rows.count) }
+        var residentFocusPositions: [UInt32] {
+            rows.indices.compactMap { rows[$0] == nil ? nil : UInt32($0) }
+        }
         func residentFocusRow(at position: UInt32) -> FocusRowFfi? {
-            Int(position) < rows.count ? rows[Int(position)] : nil
+            probes += 1
+            return Int(position) < rows.count ? rows[Int(position)] : nil
         }
         func focusRow(at position: UInt32) -> FocusRowFfi? {
             asked.append(position)
@@ -287,6 +292,30 @@ import Testing
         let model = FocusListModel(source: source, binding: FocusRowModelTests.binding)
         model.reset(total: source.focusRowCount)
         return (model, source)
+    }
+
+    @Test func aRefreshOnlyRechecksResidentRowsAfterALongScroll() {
+        let marked = Self.row(1, Self.today, marker: FocusRowModelTests.question)
+        let (model, source) = Self.list(Array(repeating: marked, count: 10_000))
+        for page in 0..<source.focusRowCount / FocusListModel.pageSize {
+            _ = model.pageArrived(page)
+        }
+        source.rows = Array(repeating: nil, count: 10_000)
+        source.asked.removeAll()
+        source.probes = 0
+        model.reset(total: source.focusRowCount)
+        #expect(source.probes == 0)
+        #expect(model.height(at: 51) == FocusRowMetrics.height(.twoLine, headed: false))
+
+        source.rows[49] = Self.row(2, Self.yesterday)
+        source.rows[50] = Self.row(3, Self.today)
+        model.reset(total: source.focusRowCount)
+        #expect(source.probes == 2)
+        #expect(source.asked.isEmpty)
+        #expect(model.height(at: 50) == FocusRowMetrics.height(.oneLine, headed: true))
+        model.reset(total: 50)
+        model.reset(total: 10_000)
+        #expect(model.height(at: 51) == FocusRowMetrics.height(.oneLine, headed: false))
     }
 
     @Test func theCountIsTheEnginesNotAnArrayHeldHere() {

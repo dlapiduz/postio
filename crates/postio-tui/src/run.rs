@@ -428,6 +428,18 @@ async fn write_drafts(
     }
 }
 
+async fn clipboard_image(client: &Client) -> Result<postio_model::Attachment, String> {
+    let bytes =
+        tokio::task::spawn_blocking(|| crate::clipboard::read(&mut crate::clipboard::system()))
+            .await
+            .map_err(|_| "The clipboard could not be read.".to_owned())??
+            .ok_or_else(|| "There is no image on the clipboard".to_owned())?;
+    client
+        .inline_image(bytes, "image/png".to_owned())
+        .await
+        .map_err(|error| error.to_string())
+}
+
 async fn resume(client: &Client, found: Option<postio_model::Draft>) -> Input {
     let Some(draft) = found else {
         return Input::Resumed {
@@ -1131,19 +1143,17 @@ fn perform(
             | Effect::QueueSend { .. }) => {
                 let _ = drafts.try_send(effect);
             }
-            Effect::ReadClipboardImage => {
-                let inputs = inputs.clone();
-                tasks.spawn_blocking(move || {
-                    let read = crate::clipboard::read(&mut crate::clipboard::system());
-                    let _ = inputs.send_blocking(Input::ClipboardImage(read));
-                });
-            }
-            Effect::InlineImage { bytes, mime_type } => {
+            Effect::ReadClipboardImage { generation } => {
                 let client = client.clone();
                 let inputs = inputs.clone();
                 tasks.spawn(async move {
-                    let stored = client.inline_image(bytes, mime_type).await.ok().flatten();
-                    let _ = inputs.send(Input::InlineStored(stored)).await;
+                    let attached = clipboard_image(&client).await;
+                    let _ = inputs
+                        .send(Input::Attached {
+                            generation,
+                            attached,
+                        })
+                        .await;
                 });
             }
             // POSTIO-CONSENT: on a Download and attach press alone; the
@@ -1173,12 +1183,21 @@ fn perform(
                         .await;
                 });
             }
-            Effect::Attach(path) => {
+            Effect::Attach { generation, path } => {
                 let client = client.clone();
                 let inputs = inputs.clone();
                 tasks.spawn(async move {
-                    let attached = client.attach(path.clone()).await.ok().flatten();
-                    let _ = inputs.send(Input::Attached { path, attached }).await;
+                    let name = crate::paths::name_of(&path);
+                    let attached = client
+                        .attach(path)
+                        .await
+                        .map_err(|reason| format!("{name}: {reason}"));
+                    let _ = inputs
+                        .send(Input::Attached {
+                            generation,
+                            attached,
+                        })
+                        .await;
                 });
             }
             // POSTIO-CONSENT: a local notification of mail that arrived,

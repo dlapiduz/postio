@@ -237,8 +237,8 @@ fn a_save_comes_back_byte_for_byte() {
     let path = dir.join("config.toml");
     let text = "# a comment\n[ui]\ndensity = \"compact\"\n";
 
-    settings_save(path.display().to_string(), text.to_string()).expect("it saves");
-    assert_eq!(settings_load(path.display().to_string()), text);
+    settings_save(path.display().to_string(), String::new(), text.to_string()).expect("it saves");
+    assert_eq!(settings_load(path.display().to_string()).unwrap(), text);
 
     std::fs::remove_dir_all(&dir).ok();
 }

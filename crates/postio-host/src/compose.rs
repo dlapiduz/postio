@@ -6,8 +6,7 @@ use postio_model::contact_group::RecipientCandidate;
 use postio_model::ids::{AccountId, MailboxId, MessageId};
 use postio_model::listing::StoreError;
 use postio_model::{
-    Account, Attachment, Draft, DraftId, EmailAddress, Message, OperationTarget, SignatureId,
-    signature_default,
+    Account, Draft, DraftId, EmailAddress, Message, OperationTarget, SignatureId, signature_default,
 };
 use postio_storage::repository::{
     AccountRepository, CancelSendOutcome, ContactGroupRepository, ContactRepository,
@@ -783,40 +782,6 @@ pub async fn reply_source(database: &Store, id: MessageId) -> Option<(Message, A
         .ok()
         .flatten()?;
     Some((message, account))
-}
-
-/// Blocking: run on a blocking thread. The caller supplies the type because sniffing differs by
-/// frontend;
-/// [`guess_mime_type`] is the fallback without `gio`.
-pub fn attach_file(
-    blobs: &BlobStore,
-    path: &std::path::Path,
-    mime_type: String,
-) -> Option<Attachment> {
-    let size = std::fs::metadata(path).ok()?.len();
-    let file = std::fs::File::open(path)
-        // The path is not logged: an attachment's name is the user's.
-        .map_err(|error| tracing::warn!(%error, "could not read the file to attach"))
-        .ok()?;
-    let blob_id = blobs
-        .put_reader(file)
-        .map_err(|error| tracing::warn!(%error, "could not store the attachment"))
-        .ok()?;
-
-    let mut attachment = Attachment::new(MessageId::UNASSIGNED, mime_type, size);
-    attachment.filename = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned());
-    attachment.blob_id = Some(blob_id);
-    Some(attachment)
-}
-
-/// The rule is `postio_session::attaching::inline_image`'s, so every frontend agrees on the
-/// `Content-ID` and refuses non-images and oversized ones.
-pub fn inline_attachment(blobs: &BlobStore, bytes: Vec<u8>, mime_type: &str) -> Option<Attachment> {
-    postio_session::attaching::inline_image(blobs, &bytes, mime_type)
-        .map_err(|error| tracing::warn!(%error, "could not store the pasted image"))
-        .ok()
 }
 
 /// For a process without shared-mime-info. Unknown types are the generic "some bytes": a type that

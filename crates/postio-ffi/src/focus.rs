@@ -83,6 +83,11 @@ impl Session {
         self.focus_driver().row_at(position)
     }
 
+    /// Display positions held in memory, including expanded children, in arbitrary order.
+    pub fn focus_resident_positions(&self) -> Vec<u32> {
+        self.focus_driver().resident_positions()
+    }
+
     /// The row if its page is already resident, else `None`; reads nothing, so the table can
     /// re-measure without paging.
     pub fn focus_resident_row_at(&self, position: u32) -> Option<crate::FocusRowFfi> {

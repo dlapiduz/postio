@@ -15,6 +15,9 @@ public final class SettingsStore {
 
     public var selected: String
 
+    private var disk: String?
+    public var fileReadable: Bool { disk != nil }
+    public private(set) var unsaved = false
     public private(set) var text: String
 
     public private(set) var status: SettingsStatusFfi
@@ -26,9 +29,9 @@ public final class SettingsStore {
         self.path = path
         self.sections = settingsSections()
         self.selected = self.sections.first?.key ?? "accounts"
-        let loaded = settingsLoad(path: path)
-        self.text = loaded
-        self.status = settingsStatus(text: loaded)
+        self.text = ""
+        self.status = settingsStatus(text: "")
+        reload()
     }
 
     /// `nil` until known; the pane says it only while filtering is on.
@@ -49,7 +52,6 @@ public final class SettingsStore {
     }
 
     public func applyFiltering(on: Bool) {
-        reload()
         write { try settingsPatchFiltering(text: $0, on: on) }
     }
 
@@ -59,12 +61,10 @@ public final class SettingsStore {
     }
 
     public func applyAfterUnsubscribe(delete: Bool) {
-        reload()
         write { try settingsPatchAfterUnsubscribe(text: $0, delete: delete) }
     }
 
     public func takeBack(_ undo: FilteringUndoFfi) {
-        reload()
         write { try settingsTakeBackFilter(text: $0, undo: undo) }
     }
 
@@ -88,7 +88,6 @@ public final class SettingsStore {
     }
 
     public func applyModel(_ model: ModelFfi) {
-        reload()
         write { try settingsPatchModel(text: $0, model: model) }
     }
 
@@ -100,12 +99,10 @@ public final class SettingsStore {
     /// Only `[mcp.accounts."<address>"]` is removed, from a fresh read of the file. Takes effect on
     /// the agent's next call; one already running finishes.
     public func revokeAgent(_ address: String) {
-        reload()
         write { try settingsPatchRevokeAgent(text: $0, address: address) }
     }
 
     public func revokeAllAgents() {
-        reload()
         write { try settingsPatchRevokeAllAgents(text: $0) }
     }
 
@@ -120,8 +117,8 @@ public final class SettingsStore {
     /// When the file is good it names the table this pane writes and says the change is in effect;
     /// when not, the reason takes over, since naming a write that is not happening would mislead.
     public var footer: String {
-        guard status.valid else { return status.statusLine }
         if let failure { return failure }
+        guard status.valid else { return status.statusLine }
         if selected == "calendars" { return calendarsSettingsStoredIn() }
         // Accounts and privacy state do not live in this file, so a footer naming `config.toml`
         // would send someone to edit a file that does not describe them.
@@ -130,52 +127,63 @@ public final class SettingsStore {
     }
 
     public func reload() {
-        text = settingsLoad(path: path)
-        status = settingsStatus(text: text)
+        do {
+            text = try settingsLoad(path: path)
+            disk = text
+            status = settingsStatus(text: text)
+            unsaved = false
+            failure = nil
+        } catch {
+            disk = nil
+            failure = Self.describe(error)
+        }
     }
 
     /// Takes a mutation and re-reads the file first: `config.toml` is hand-edited, so patching a
     /// remembered copy would race `$EDITOR` and destroy what was added while the window sat open.
     public func applyComposing(_ change: (inout ComposingFfi) -> Void) {
-        reload()
-        guard var next = composing else { return }
-        change(&next)
-        write { try settingsPatchComposing(text: $0, composing: next) }
+        write { text in
+            guard var next = settingsComposing(text: text) else { return nil }
+            change(&next)
+            return try settingsPatchComposing(text: text, composing: next)
+        }
     }
 
     /// The only writer that is not a `patch_*`: this pane is the file (ADR 0031). Saves invalid
     /// TOML too, since it is a text editor over a file someone is part-way through fixing; the
     /// footer says what is wrong.
     public func write(text edited: String) {
+        guard let disk else { return }
         text = edited
         status = settingsStatus(text: edited)
         do {
-            try settingsSave(path: path, text: edited)
+            try settingsSave(path: path, previous: disk, text: edited)
+            self.disk = edited
+            unsaved = false
             failure = nil
         } catch {
-            failure = "\(error)"
+            unsaved = true
+            failure = Self.describe(error)
         }
     }
 
     public func applySyncing(_ change: (inout SyncingFfi) -> Void) {
-        reload()
-        guard var next = syncing else { return }
-        change(&next)
-        write { try settingsPatchSyncing(text: $0, syncing: next) }
+        write { text in
+            guard var next = settingsSyncing(text: text) else { return nil }
+            change(&next)
+            return try settingsPatchSyncing(text: text, syncing: next)
+        }
     }
 
     public func applyFilter(_ filter: FilterFfi) {
-        reload()
         write { try settingsPatchFilter(text: $0, filter: filter) }
     }
 
     public func removeFilter(_ key: String) {
-        reload()
         write { try settingsRemoveFilter(text: $0, key: key) }
     }
 
     public func addFilter(key: String, query: String) {
-        reload()
         write { try settingsAddFilter(text: $0, key: key, query: query) }
     }
 
@@ -188,29 +196,33 @@ public final class SettingsStore {
     }
 
     public func assignShortcut(command: String, binding: String) {
-        reload()
         write { try settingsShortcutAssign(text: $0, command: command, binding: binding) }
     }
 
     public func resetShortcut(command: String) {
-        reload()
         write { try settingsShortcutReset(text: $0, command: command) }
     }
 
     public func resetAllShortcuts() {
-        reload()
         write { try settingsShortcutsResetAll(text: $0) }
     }
 
-    private func write(_ patch: (String) throws -> String) {
-        do {
-            try settingsSave(path: path, text: patch(text))
-            failure = nil
-        } catch {
-            failure = "\(error)"
-        }
-        // The footer describes the file as it is, not as this believes it left it.
+    private func write(_ patch: (String) throws -> String?) {
+        // A click in a different pane must not discard unsaved edits in the file editor.
+        guard !unsaved else { return }
         reload()
+        guard let disk else { return }
+        do {
+            guard let updated = try patch(disk) else { return }
+            try settingsSave(path: path, previous: disk, text: updated)
+            reload()
+        } catch {
+            failure = Self.describe(error)
+        }
     }
 
+    private static func describe(_ error: Error) -> String {
+        if case let SettingsError.Invalid(message) = error { return message }
+        return error.localizedDescription
+    }
 }

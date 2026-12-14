@@ -261,13 +261,13 @@ impl Membership {
 }
 
 /// The same predicate the window uses, so number and rows cannot disagree.
-fn folder_count_sql(membership: Membership) -> String {
+fn folder_count_sql(membership: Membership, mailbox: &str) -> String {
     // A lone message stands for itself under its negated id. Read entirely from
     // `idx_messages_mailbox_threads`: the old per-message newer-member check took 786 ms on a
     // 60,907-message folder (#1534, #1607).
     format!(
         "SELECT count(DISTINCT coalesce(thread_id, -id)) FROM messages
-          WHERE mailbox_id = ?1 AND {}",
+          WHERE mailbox_id = {mailbox} AND {}",
         membership.test("")
     )
 }
@@ -861,7 +861,7 @@ impl<'a> ThreadRepository<'a> {
         for (_, inbox) in &inboxes {
             let count: i64 = sql::one(
                 self.connection,
-                &folder_count_sql(Membership::Folder),
+                &folder_count_sql(Membership::Folder, "?1"),
                 [inbox.get()],
                 |row| row.col(0),
             )
@@ -2363,8 +2363,32 @@ impl<'a> ThreadRepository<'a> {
         Ok(count as u32)
     }
 
+    /// Distinct conversations per folder. Missing folders and Drafts (a message list) are omitted.
+    pub async fn conversation_counts(
+        &self,
+        folders: &[MailboxId],
+    ) -> Result<HashMap<MailboxId, u32>> {
+        let mut counts = HashMap::new();
+        let count = folder_count_sql(Membership::Folder, "f.id");
+        for chunk in folders.chunks(500) {
+            let rows = sql::all(
+                self.connection,
+                &format!(
+                    "SELECT f.id, ({count}) FROM mailboxes f
+                      WHERE f.id IN ({}) AND f.role != 'drafts'",
+                    placeholders(chunk.len(), 1),
+                ),
+                chunk.iter().map(|folder| folder.get()).collect::<Vec<_>>(),
+                |row| Ok((MailboxId::new(row.col(0)?), row.col::<i64>(1)? as u32)),
+            )
+            .await?;
+            counts.extend(rows);
+        }
+        Ok(counts)
+    }
+
     pub fn explain_count_of(&self) -> String {
-        folder_count_sql(Membership::Folder)
+        folder_count_sql(Membership::Folder, "?1")
     }
 
     pub async fn member_ids(&self, id: ThreadId) -> Result<Vec<MessageId>> {

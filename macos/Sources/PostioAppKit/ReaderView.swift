@@ -223,3 +223,43 @@ final class PassingWebView: ReaderSurface {
         nextResponder?.scrollWheel(with: event)
     }
 }
+
+@MainActor
+public final class ReaderPrint: NSObject {
+    let view: WKWebView
+    private let policy = ReaderNavigationPolicy(openExternally: { _ in })
+    private var finished: CheckedContinuation<Void, Never>?
+
+    public init(_ page: ThreadDocumentFfi, session: PostioSession) async throws {
+        let cid = CidSchemeHandler(source: session)
+        cid.scopes = Set(page.messages.map(\.message))
+        // Even a sender allowed in the reader cannot contact a server during printing.
+        let configuration = try await ReaderConfiguration.focus(
+            cidHandler: cid, fontHandler: FontSchemeHandler(resolve: session.readerFont),
+            baseHandler: ClosedSchemeHandler())
+        let size = NSPrintInfo.shared.imageablePageBounds.size
+        view = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: configuration)
+        super.init()
+        view.appearance = NSAppearance(named: .aqua)
+        view.navigationDelegate = policy
+        view.uiDelegate = policy
+        try await policy.loadForPrinting(page.html, in: view)
+    }
+
+    public func present(over window: NSWindow) async {
+        let operation = view.printOperation(with: .shared)
+        operation.canSpawnSeparateThread = true
+        // WebKit needs the page alive and the main thread free until it finishes pagination.
+        await withCheckedContinuation { continuation in
+            finished = continuation
+            operation.runModal(
+                for: window, delegate: self, didRun: #selector(done(_:success:context:)), contextInfo: nil)
+        }
+        view.stopLoading()
+    }
+
+    @objc private func done(_ operation: NSPrintOperation, success: Bool, context: UnsafeMutableRawPointer?) {
+        finished?.resume()
+        finished = nil
+    }
+}

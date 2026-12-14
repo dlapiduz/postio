@@ -9,30 +9,34 @@ use postio_model::attachment::Attachment;
 use postio_model::ids::MessageId;
 use postio_storage::BlobStore;
 
-/// The largest file this will attach: a guard against dragging a disk image into the store,
-/// refusing before the bytes are copied.
-pub const LARGEST_ATTACHMENT: u64 = 100 * 1024 * 1024;
+pub use postio_ui::compose::LARGEST_ATTACHMENT;
+use postio_ui::compose::check_attachment_size;
+
+fn storage_error(error: postio_storage::Error) -> String {
+    // The full store error contains a private path.
+    match error {
+        postio_storage::Error::Io { source, .. } => {
+            format!("The attachment could not be stored: {source}. Try again.")
+        }
+        _ => "The attachment could not be stored. Try again.".to_owned(),
+    }
+}
 
 /// Copy `path` into the blob store and describe it as an attachment, with `MessageId::UNASSIGNED`
 /// until the draft is sent.
 pub fn attach_file(blobs: &BlobStore, path: &Path, mime_type: &str) -> Result<Attachment, String> {
-    let size = std::fs::metadata(path)
-        // The path stays out of the message: error strings get pasted into bug reports.
-        .map_err(|error| format!("That file could not be read: {error}"))?
-        .len();
-    if size > LARGEST_ATTACHMENT {
-        return Err(format!(
-            "That file is {} and Postio will not attach anything over {}.",
-            postio_ui::format::human_size(size),
-            postio_ui::format::human_size(LARGEST_ATTACHMENT)
-        ));
+    let metadata =
+        std::fs::metadata(path).map_err(|error| format!("That file could not be read: {error}"))?;
+    if !metadata.is_file() {
+        return Err("Choose a file to attach.".to_owned());
     }
-
+    let size = metadata.len();
+    check_attachment_size(size)?;
     let file = std::fs::File::open(path)
         .map_err(|error| format!("That file could not be opened: {error}"))?;
     let blob_id = blobs
-        .put_reader(file)
-        .map_err(|error| format!("The attachment could not be stored: {error}"))?;
+        .put_reader_with_len(file, Some(size))
+        .map_err(storage_error)?;
 
     let mut attachment = Attachment::new(MessageId::UNASSIGNED, mime_type.to_owned(), size);
     attachment.filename = path
@@ -59,16 +63,8 @@ pub fn inline_image(
         return Err(NOT_AN_IMAGE.to_owned());
     }
     let size = bytes.len() as u64;
-    if size > LARGEST_ATTACHMENT {
-        return Err(format!(
-            "That image is {} and Postio will not attach anything over {}.",
-            postio_ui::format::human_size(size),
-            postio_ui::format::human_size(LARGEST_ATTACHMENT)
-        ));
-    }
-    let blob_id = blobs
-        .put(bytes)
-        .map_err(|error| format!("The image could not be stored: {error}"))?;
+    check_attachment_size(size)?;
+    let blob_id = blobs.put(bytes).map_err(storage_error)?;
 
     let extension = mime_type.strip_prefix("image/").unwrap_or("png");
     let mut attachment = Attachment::new(MessageId::UNASSIGNED, mime_type.to_owned(), size);

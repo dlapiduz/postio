@@ -92,7 +92,7 @@ public enum ComposeCommands {
             composer.toggleCopyFields()
         case "send":
             guard let session else { return true }
-            _ = composer.send(through: session)
+            composer.send(through: session)
         case "save_draft":
             guard let session else { return true }
             composer.save(through: session)

@@ -2,7 +2,6 @@ import AppKit
 import PostioFFI
 import PostioKit
 import SwiftUI
-import os
 
 /// The composer's editing surface: an `NSTextView` over the engine's document (spec 015). Every
 /// input goes to `ComposeSurfaceModel`; the text changes only by the patches it writes back.
@@ -59,7 +58,7 @@ public struct NativeComposeEditor: NSViewRepresentable {
         coordinator.model = model
         coordinator.surface.model = model
         text.onBacktab = backtab
-        text.isEditable = !model.isHandedOff
+        text.isEditable = model.bodyEditable
         coordinator.reseedIfNeeded(text)
         coordinator.applyPendingMark()
         coordinator.insertPendingImage()
@@ -72,7 +71,6 @@ public struct NativeComposeEditor: NSViewRepresentable {
 
     @MainActor
     public final class Coordinator {
-        private static let log = Logger(subsystem: "dev.postio.Postio", category: "compose")
         private let session: PostioSession
         var model: ComposeModel
         let surface: ComposeSurfaceModel
@@ -214,27 +212,10 @@ public struct NativeComposeEditor: NSViewRepresentable {
         }
 
         func pasteImage(_ png: Data) {
-            guard model.marksApply else { return }
-            let snapshot = model.edited
-            let modelId = model.id
-            let session = self.session
-            Task { @MainActor [weak self] in
-                let outcome = await Task.detached(priority: .userInitiated) {
-                    Result { try session.insertImage(png, mimeType: "image/png", into: snapshot) }
-                }.value
-                guard let self, self.model.id == modelId, self.model.marksApply else { return }
-                switch outcome {
-                case let .success(inserted):
-                    if let decoded = NSImage(data: png) {
-                        self.imageLoader.seed(decoded, for: inserted.contentId, draft: inserted.draft.id)
-                    }
-                    self.model.took(inserted)
-                case let .failure(error):
-                    Self.log.error(
-                        "inline image paste failed (\(String(describing: type(of: error)), privacy: .public))"
-                    )
-                    NSSound.beep()
-                }
+            let id = model.id
+            model.insertImage(png, mimeType: "image/png", through: session) { [weak self] inserted in
+                guard let self, self.model.id == id, let decoded = NSImage(data: png) else { return }
+                self.imageLoader.seed(decoded, for: inserted.contentId, draft: inserted.draft.id)
             }
         }
 
@@ -250,6 +231,9 @@ public struct NativeComposeEditor: NSViewRepresentable {
 /// storage while the composition is open, and comes out before its commit is applied.
 public final class NativeComposeTextView: NSTextView, ComposeStorage {
     var surface: ComposeSurfaceModel?
+
+    // Custom input can bypass AppKit's editable check before SwiftUI delivers the next update.
+    private var acceptsEdits: Bool { isEditable && surface?.model.bodyEditable != false }
     var onBacktab: (() -> Void)?
     var onPasteHTML: ((String) -> Void)?
     var onPasteImage: ((Data) -> Void)?
@@ -348,6 +332,7 @@ public final class NativeComposeTextView: NSTextView, ComposeStorage {
         guard let surface, !surface.writing else {
             return super.insertText(string, replacementRange: replacementRange)
         }
+        guard acceptsEdits else { return }
         let text = Self.plain(string)
         if hasMarkedText() {
             takeMarkedTextOut()
@@ -368,6 +353,7 @@ public final class NativeComposeTextView: NSTextView, ComposeStorage {
             return super.setMarkedText(
                 string, selectedRange: selectedRange, replacementRange: replacementRange)
         }
+        guard acceptsEdits else { return }
         if !surface.composing, self.selectedRange().length > 0 {
             surface.replace(self.selectedRange(), with: "")
         }
@@ -403,7 +389,7 @@ public final class NativeComposeTextView: NSTextView, ComposeStorage {
     public override func doCommand(by selector: Selector) {
         guard let surface else { return super.doCommand(by: selector) }
         let name = NSStringFromSelector(selector)
-        if surface.perform(name) { return }
+        if acceptsEdits, surface.perform(name) { return }
         switch name {
         case "insertTab:":
             window?.selectNextKeyView(self)
@@ -420,7 +406,7 @@ public final class NativeComposeTextView: NSTextView, ComposeStorage {
         guard let surface, !surface.writing else {
             return super.shouldChangeText(in: range, replacementString: replacementString)
         }
-        if let replacementString {
+        if acceptsEdits, let replacementString {
             surface.replace(range, with: replacementString)
         }
         return false
@@ -449,14 +435,14 @@ public final class NativeComposeTextView: NSTextView, ComposeStorage {
 
     // MARK: Undo and the pasteboard
 
-    @objc func undo(_ sender: Any?) { surface?.undo() }
+    @objc func undo(_ sender: Any?) { if acceptsEdits { surface?.undo() } }
 
-    @objc func redo(_ sender: Any?) { surface?.redo() }
+    @objc func redo(_ sender: Any?) { if acceptsEdits { surface?.redo() } }
 
     public override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         switch item.action {
-        case #selector(undo(_:)): return surface?.canUndo ?? false
-        case #selector(redo(_:)): return surface?.canRedo ?? false
+        case #selector(undo(_:)): return acceptsEdits && surface?.canUndo == true
+        case #selector(redo(_:)): return acceptsEdits && surface?.canRedo == true
         default: return super.validateUserInterfaceItem(item)
         }
     }
@@ -467,7 +453,7 @@ public final class NativeComposeTextView: NSTextView, ComposeStorage {
     }
 
     public override func cut(_ sender: Any?) {
-        guard let copied = surface?.cut() else { return }
+        guard acceptsEdits, let copied = surface?.cut() else { return }
         put(copied)
     }
 
@@ -481,6 +467,7 @@ public final class NativeComposeTextView: NSTextView, ComposeStorage {
     /// A picture is checked last: a word processor's copy carries a rendered image of the
     /// selection beside its text.
     public override func paste(_ sender: Any?) {
+        guard acceptsEdits else { return }
         let board = pasteboard
         if let html = board.string(forType: .html) {
             onPasteHTML?(html)
@@ -492,7 +479,7 @@ public final class NativeComposeTextView: NSTextView, ComposeStorage {
     }
 
     public override func pasteAsPlainText(_ sender: Any?) {
-        guard let text = pasteboard.string(forType: .string) else { return }
+        guard acceptsEdits, let text = pasteboard.string(forType: .string) else { return }
         surface?.paste(text: text)
     }
 

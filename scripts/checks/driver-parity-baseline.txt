@@ -11,7 +11,6 @@ postio-ffi Intent::ComposerWindow # the Mac composes in a window of its own, so 
 postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
 postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
-postio-ffi Intent::Print # the Mac prints through NSPrintOperation, its own half (#2490)
 postio-ffi Intent::Quit
 postio-gtk Input::CalendarAccountsClosed # GTK's dialog is always over Calendar, where its Cancel and Esc are `back`; the Mac also opens it from the Settings window, where `back` is another surface's
 postio-gtk Input::CaptureDue

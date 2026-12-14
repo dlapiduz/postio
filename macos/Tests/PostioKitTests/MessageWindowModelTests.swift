@@ -347,6 +347,45 @@ struct MessageWindowModelTests {
         }
     }
 
+    @Test func keyRepeatReadsOnlyTheLastMessageWaitingBehindASlowDocument() async {
+        let source = Source()
+        let hold = DispatchSemaphore(value: 0)
+        source.hold = hold
+        let (model, _) = Self.model(source)
+        model.open(message: 1, index: 0, total: 12, mainWidth: 900)
+        for index in 1..<12 {
+            model.open(message: Int64(index + 1), index: UInt32(index), total: 12, mainWidth: 900)
+        }
+        for _ in 0..<12 { hold.signal() }
+        await model.settled()
+        #expect(source.views.map(\.0) == [1, 12])
+        #expect(source.documents.map(\.0) == [1, 12])
+        #expect(model.view?.message == 12)
+        #expect(model.document?.html == "<p>12</p>")
+    }
+
+    @Test func twoWindowPresentationsCanWaitForTheSameRead() async {
+        let source = Source()
+        let hold = DispatchSemaphore(value: 0)
+        source.hold = hold
+        let (model, _) = Self.model(source)
+        model.open(message: 7, index: 0, total: 1, mainWidth: 900)
+        let (starts, started) = AsyncStream.makeStream(of: Void.self)
+        let presentations = (0..<2).map { _ in
+            Task { @MainActor in
+                started.yield(())
+                await model.settled()
+                return model.displayed
+            }
+        }
+        for await _ in starts.prefix(2) {}
+        hold.signal()
+        for presentation in presentations {
+            let shown = await presentation.value
+            #expect(shown == 7)
+        }
+    }
+
     @Test func aStepKeepsTheMessageWholeUntilTheNextBodyIsRead() async throws {
         // A header over the last message's body, or over none, is what the window flickered through
         // on every `j`.

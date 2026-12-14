@@ -1104,17 +1104,38 @@ pub fn thread_size(messages: u32) -> Option<String> {
     (messages > 1).then(|| format!("thread of {messages}"))
 }
 
-pub const NO_RESULTS_BODY: &str = "Each line below loosens one filter and shows how many \
-                                   threads you would get. Pick one, or press its number.";
-
-pub const NO_RELAXATIONS_BODY: &str =
-    "Loosening any one of them still finds nothing. Clear the filters to start from the words.";
+/// `dead_end` is true once every looser search has returned zero results.
+pub fn no_results_body(filtered: bool, dead_end: bool) -> &'static str {
+    match (filtered, dead_end) {
+        (true, false) => {
+            "Each line below loosens one filter and shows how many threads you would get. \
+             Pick one, or press its number."
+        }
+        (true, true) => {
+            "Loosening any one of them still finds nothing. Try clearing the filters or \
+             changing your search."
+        }
+        (false, false) => {
+            "Each line below drops one word and shows how many threads you would get. Pick one, \
+             or press its number."
+        }
+        (false, true) => "Try fewer or different words.",
+    }
+}
 
 pub const COUNTING_RELAXATIONS: &str = "Counting looser searches\u{2026}";
 
 pub const CLEARS_FILTERS: &str = "clears filters";
 
-pub fn nothing_matches(terms: usize) -> String {
+pub fn no_results_title(query: Option<&postio_search::ParsedQuery>) -> String {
+    let terms = query.map_or(0, |query| match query.filters().count() {
+        0 => 0,
+        n => n + query.text_terms().count(),
+    });
+    nothing_matches(terms)
+}
+
+fn nothing_matches(terms: usize) -> String {
     match terms {
         0 | 1 => "Nothing matches this search".to_owned(),
         2 => "Nothing matches both filters".to_owned(),
@@ -1229,7 +1250,7 @@ pub const PICK_RELAXATION: [CommandId; 4] = [
     CommandId::PickRelaxation4,
 ];
 
-pub fn no_results_hints(keymap: &Keymap, offered: usize) -> Vec<Hint> {
+pub fn no_results_hints(keymap: &Keymap, offered: usize, filtered: bool) -> Vec<Hint> {
     let mut out = Vec::new();
     let last = offered.min(PICK_RELAXATION.len());
     if last > 0 {
@@ -1240,13 +1261,22 @@ pub fn no_results_hints(keymap: &Keymap, offered: usize) -> Vec<Hint> {
             (Some(one), _) | (None, Some(one)) => Some(one),
             (None, None) => None,
         };
+        let label = if filtered {
+            "loosen a filter"
+        } else {
+            "drop a word"
+        };
         out.extend(key.map(|key| Hint {
             key,
-            label: "loosen a filter".to_owned(),
+            label: label.to_owned(),
             command: None,
         }));
     }
-    out.extend(hints::hint(keymap, CommandId::BackToWords, "clear filters"));
+    out.extend(if filtered {
+        hints::hint(keymap, CommandId::BackToWords, "clear filters")
+    } else {
+        hints::hint(keymap, CommandId::Search, "edit query")
+    });
     out
 }
 
@@ -3169,7 +3199,7 @@ mod tests {
             "Searched 18,204 messages \u{b7} 41 ms"
         );
         assert_eq!(
-            NO_RESULTS_BODY,
+            no_results_body(true, false),
             "Each line below loosens one filter and shows how many threads you would \
              get. Pick one, or press its number."
         );

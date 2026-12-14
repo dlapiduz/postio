@@ -80,8 +80,8 @@ pub use agent_access::{
 };
 pub use compose::{
     AttachmentFfi, ComposeError, DraftFfi, DraftKindFfi, DraftLabelFfi, InlineImageFfi, PastedFfi,
-    QuoteFoldFfi, composer_title, draft_saved_words, draft_summary, fold_quote, outgoing_shape,
-    recipient_summary, remind_meaning, remind_presets,
+    QuoteFoldFfi, composer_title, draft_saved_words, draft_summary, fold_quote,
+    max_attachment_bytes, outgoing_shape, recipient_summary, remind_meaning, remind_presets,
 };
 pub use contacts::{ContactFfi, ContactKindFfi, ExternalContactFfi, RecipientSuggestionFfi};
 pub use conversation::{
@@ -213,7 +213,7 @@ pub use list::{RowFfi, ScopeFfi};
 pub use logging::start_logging;
 pub use mailbox::{MailboxFfi, MailboxRoleFfi};
 pub use markdown_source::{
-    MarkdownClosedFfi, MarkdownEditFfi, MarkdownSource, RemoteAttachFfi, RemoteImageFfi,
+    DownloadedImage, MarkdownClosedFfi, MarkdownEditFfi, MarkdownSource, RemoteImageFfi,
     RemoteImageWordsFfi, attach_remote_image_into, in_markdown_view_for_now, markdown_quote_mark,
     markdown_source_strip, remote_image_words, remote_images, remote_images_warning,
     unlink_remote_image,

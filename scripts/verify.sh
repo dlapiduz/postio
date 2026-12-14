@@ -8,7 +8,7 @@
 #
 # Usage:
 #   scripts/verify.sh                # checks + affected suites
-#   scripts/verify.sh --fast         # checks + unit tests only (scripts/test-fast.sh)
+#   scripts/verify.sh --fast         # Rust units and fast Swift tests for direct Mac edits
 #   scripts/verify.sh --no-checks    # skip scripts/check.sh
 #   scripts/verify.sh --dry-run      # print what would run, without executing it
 set -euo pipefail
@@ -77,20 +77,18 @@ fi
 
 if [ "$TESTS" = "none" ]; then
     echo "no Rust test suites affected."
-    exit 0
-fi
-
-if [ "$FAST" = 1 ]; then
+elif [ "$FAST" = 1 ]; then
     run_cmd scripts/test-fast.sh
-    exit 0
-fi
-
-if [ -n "$TEST_ARGS" ]; then
+elif [ -n "$TEST_ARGS" ]; then
+    # The session tests launch the PDF helper. Cargo's test graph does not build that executable.
+    if [ "$TESTS" = all ] || [[ " $PACKAGES " == *" postio-session "* ]]; then
+        run_cmd cargo build -p postio-extract-helper --bin postio-extract-helper
+    fi
     # shellcheck disable=SC2086
     run_cmd cargo nextest run $TEST_ARGS --no-tests=pass
 fi
 
-if [ -n "$GTK_ARGS" ]; then
+if [ "$FAST" = 0 ] && [ -n "$GTK_ARGS" ]; then
     if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtk4 2>/dev/null; then
         # shellcheck disable=SC2086
         run_cmd cargo nextest run $GTK_ARGS --no-tests=pass
@@ -99,10 +97,12 @@ if [ -n "$GTK_ARGS" ]; then
     fi
 fi
 
-if printf '%s\n' "$CHANGED" | grep -q '^macos/'; then
-    if [ "$(uname -s)" = "Darwin" ] && [ -x scripts/macos-test.sh ]; then
-        run_cmd scripts/macos-test.sh
+if [ "$FAST" = 1 ]; then set -- --fast; fi
+MAC_INPUT=$(printf '%s\n' "$CHANGED" | python3 scripts/lib/mac_inputs.py "$@")
+if [ -n "$MAC_INPUT" ]; then
+    if [ "$(uname -s)" = "Darwin" ]; then
+        run_cmd scripts/macos-test.sh "$@"
     else
-        echo "macos/ changed; run scripts/macos-test.sh on a Mac host."
+        echo "$MAC_INPUT changed; run scripts/macos-test.sh on a Mac host."
     fi
 fi

@@ -81,15 +81,34 @@ impl BlobStore {
     ///
     /// [`Error::Io`] on a source or write failure; nothing is published and the partial file is
     /// deleted.
-    pub fn put_reader(&self, mut source: impl Read) -> Result<BlobId> {
+    pub fn put_reader(&self, source: impl Read) -> Result<BlobId> {
+        self.put_reader_with_len(source, None)
+    }
+
+    /// With an expected byte count, fail before publishing if the stream grows or shrinks.
+    pub fn put_reader_with_len(
+        &self,
+        mut source: impl Read,
+        expected: Option<u64>,
+    ) -> Result<BlobId> {
         let mut writer = self.writer()?;
         let mut buffer = vec![0u8; CHUNK];
 
+        let mut copied = 0_u64;
         loop {
             let read = source.read(&mut buffer).map_err(|source| Error::Io {
                 path: writer.path().to_path_buf(),
                 source,
             })?;
+            copied += read as u64;
+            if let Some(size) = expected
+                && (copied > size || (read == 0 && copied < size))
+            {
+                return Err(Error::Io {
+                    path: writer.path().to_path_buf(),
+                    source: io::Error::new(io::ErrorKind::InvalidData, "the file changed size"),
+                });
+            }
             if read == 0 {
                 break;
             }

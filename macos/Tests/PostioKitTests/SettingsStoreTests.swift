@@ -25,6 +25,49 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: path), "opening the window wrote a file")
     }
 
+    @Test func unreadableSettingsSurviveBothEditorsUntilTheFileCanBeReadAgain() throws {
+        let path = tempPath("unreadable")
+        let file = URL(fileURLWithPath: path)
+        let invalid = Data([0xff, 0x80])
+        try invalid.write(to: file)
+        let store = SettingsStore(path: path)
+        #expect(store.failure != nil)
+        store.applyFiltering(on: false)
+        store.write(text: "draft")
+        #expect(try Data(contentsOf: file) == invalid)
+
+        try "# restored\n[focus]\nfiltering = true\n".write(to: file, atomically: true, encoding: .utf8)
+        store.applyFiltering(on: false)
+        #expect(store.failure == nil)
+        #expect(store.text.contains("# restored"))
+        #expect(store.text.contains("filtering = false"))
+
+        try invalid.write(to: file)
+        store.applyFiltering(on: true)
+        #expect(store.failure != nil)
+        #expect(try Data(contentsOf: file) == invalid)
+    }
+
+    @Test func editingTheFileStopsWhenAnotherEditorChangesIt() throws {
+        let path = tempPath("editor-collision")
+        let store = SettingsStore(path: path)
+        store.write(text: "[focus")
+        store.write(text: "[focus]\n")
+        #expect(store.failure == nil)
+        let external = "# new setting\n[focus]\nfiltering = true\n"
+        try external.write(toFile: path, atomically: true, encoding: .utf8)
+        let unsaved = "[focus]\nfiltering = false\n"
+        store.write(text: unsaved)
+        store.applyFiltering(on: false)
+        #expect(store.unsaved)
+        #expect(store.failure != nil)
+        #expect(store.text == unsaved)
+        #expect(try String(contentsOfFile: path, encoding: .utf8) == external)
+        store.reload()
+        #expect(store.text == external)
+        #expect(store.failure == nil)
+    }
+
     @Test func changingOneSettingLandsInTheFileAndLeavesTheRestAlone() throws {
         let path = tempPath("patch")
         let original = "# mine\n[sync]\nidle = true\n\n[focus]\nmystery = 1\n"

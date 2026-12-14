@@ -39,8 +39,8 @@ impl Default for ReaderConfig {
 }
 
 pub fn save_zoom(path: &std::path::Path, percent: u16) -> Result<()> {
-    let original = std::fs::read_to_string(path).unwrap_or_default();
-    let mut config = crate::Config::from_toml_str(&original).unwrap_or_default();
+    let original = crate::Config::read_text_from_path(path)?;
+    let mut config = crate::Config::from_toml_str(&original)?;
     if config.reader.zoom == percent {
         return Ok(());
     }
@@ -66,6 +66,21 @@ mod tests {
 
     fn parse(text: &str) -> Config {
         toml::from_str(text).expect("a config")
+    }
+
+    #[test]
+    fn zoom_never_replaces_a_config_it_cannot_read_or_parse() {
+        let dir = tempfile::tempdir().expect("config folder");
+        let path = dir.path().join("config.toml");
+        for contents in [
+            b"# notes\n\xff".as_slice(),
+            b"[reader]\nzoom = \"unknown\"\n",
+            b"[unfinished",
+        ] {
+            std::fs::write(&path, contents).expect("existing file");
+            assert!(save_zoom(&path, 135).is_err());
+            assert_eq!(std::fs::read(&path).expect("original file"), contents);
+        }
     }
 
     #[test]

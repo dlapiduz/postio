@@ -415,6 +415,10 @@ pub enum UiEvent {
         /// The message it answers, or the draft's own message.
         message: Option<i64>,
     },
+    /// Replace the composer only after the preceding save request has captured its model.
+    FocusOpenDraft {
+        draft: crate::DraftFfi,
+    },
     /// Draw the *What to forward* chooser above To, or redraw it with the chosen card ringed. While
     /// it holds the keyboard, `1` `2` `3` resolve in `UiContext::ForwardChooser`.
     FocusForwardChooser {
@@ -616,6 +620,9 @@ pub enum UiEvent {
         shown: Option<crate::TranslationFfi>,
     },
     FocusWarningDismissed {
+        message: i64,
+    },
+    FocusPrint {
         message: i64,
     },
 }
