@@ -91,6 +91,10 @@ def main() -> int:
          and any("/debug/libpostio_ffi" in c for c in calls),
          f"exit {status}, cargo was asked: {calls}, {err}")
 
+    case("the build leaves generated Swift out of the formatter",
+         any("generate" in c.split() and "--no-format" in c.split() for c in calls),
+         f"cargo was asked: {calls}")
+
     if FAILURES:
         print("\nFAILED:", *FAILURES, sep="\n  ")
         return 1

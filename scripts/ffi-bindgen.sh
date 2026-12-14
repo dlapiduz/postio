@@ -48,7 +48,7 @@ fi
 
 mkdir -p "$OUT"
 cargo run -q -p postio-uniffi-bindgen ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} --bin uniffi-bindgen -- \
-    generate --library "$LIB" --language swift --out-dir "$OUT"
+    generate --no-format --library "$LIB" --language swift --out-dir "$OUT"
 
 echo "swift bindings -> $OUT"
 ls -1 "$OUT"
