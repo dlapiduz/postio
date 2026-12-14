@@ -146,6 +146,10 @@ public struct AddAccountSheet: View {
                    port: $model.imapPort, security: $model.imapSecurity)
             server("Outgoing (SMTP)", "smtp.example.com", host: $model.smtpHost,
                    port: $model.smtpPort, security: $model.smtpSecurity)
+            if ServerFfi.validPort(model.imapPort) == nil || ServerFfi.validPort(model.smtpPort) == nil {
+                Label("Enter a port between 1 and 65535.", systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+            }
             Label("Postio saves your password in your Mac’s Keychain.", systemImage: "lock")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -154,7 +158,7 @@ public struct AddAccountSheet: View {
 
     private func server(
         _ title: String, _ example: String, host: Binding<String>,
-        port: Binding<Int>, security: Binding<SecurityFfi>
+        port: Binding<String>, security: Binding<SecurityFfi>
     ) -> some View {
         HStack(spacing: PostioTokens.space3) {
             labelled(title) {
@@ -162,7 +166,7 @@ public struct AddAccountSheet: View {
                     .accessibilityLabel(title)
             }
             labelled("Port") {
-                TextField("", value: port, format: .number.grouping(.never))
+                TextField("", text: port)
                     .frame(width: 70)
                     .accessibilityLabel("\(title) port")
             }

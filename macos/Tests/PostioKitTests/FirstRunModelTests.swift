@@ -148,7 +148,7 @@ import Testing
         model.editing = true
         model.login = "custom-login"
         model.password = "test"
-        model.smtpPort = 65536
+        model.smtpPort = "65536"
         await model.connect()
         #expect(boundary.connected.isEmpty)
         model.address = "ada@hollis.invalid"

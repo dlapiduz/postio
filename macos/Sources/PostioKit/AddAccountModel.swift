@@ -26,8 +26,8 @@ public final class AddAccountModel: Identifiable {
             if route != .localStore { route = hint?.route ?? .imap }
             imapHost = hint?.imap.host ?? ""
             smtpHost = hint?.smtp.host ?? ""
-            imapPort = Int(hint?.imap.port ?? 993)
-            smtpPort = Int(hint?.smtp.port ?? 465)
+            imapPort = String(hint?.imap.port ?? 993)
+            smtpPort = String(hint?.smtp.port ?? 465)
             imapSecurity = hint?.imap.security ?? .tls
             smtpSecurity = hint?.smtp.security ?? .tls
             login = hint?.login ?? address
@@ -43,10 +43,10 @@ public final class AddAccountModel: Identifiable {
     public private(set) var signingIn = false
     public private(set) var signInMessage = ""
     public var imapHost = ""
-    public var imapPort = 993
+    public var imapPort = "993"
     public var imapSecurity: SecurityFfi = .tls
     public var smtpHost = ""
-    public var smtpPort = 465
+    public var smtpPort = "465"
     public var smtpSecurity: SecurityFfi = .tls
 
     public var storePath: String

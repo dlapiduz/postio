@@ -2,9 +2,14 @@ import Foundation
 import PostioFFI
 
 extension ServerFfi {
-    init?(host: String, checkedPort: Int, security: SecurityFfi) {
+    public static func validPort(_ value: String) -> UInt16? {
+        guard value.allSatisfy(\.isNumber), let port = UInt16(value), port > 0 else { return nil }
+        return port
+    }
+
+    init?(host: String, checkedPort: String, security: SecurityFfi) {
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !host.isEmpty, let port = UInt16(exactly: checkedPort), port != 0 else { return nil }
+        guard !host.isEmpty, let port = Self.validPort(checkedPort) else { return nil }
         self.init(host: host, port: port, security: security)
     }
 }
@@ -57,10 +62,10 @@ public final class FirstRunModel {
     public var editing = false
 
     public var imapHost = ""
-    public var imapPort = 993
+    public var imapPort = "993"
     public var imapSecurity: SecurityFfi = .tls
     public var smtpHost = ""
-    public var smtpPort = 465
+    public var smtpPort = "465"
     public var smtpSecurity: SecurityFfi = .tls
     public var login = ""
 
@@ -135,10 +140,10 @@ public final class FirstRunModel {
         lookedUp = asked
         discovered = card
         imapHost = card.imap.host
-        imapPort = Int(card.imap.port)
+        imapPort = String(card.imap.port)
         imapSecurity = card.imap.security
         smtpHost = card.smtp.host
-        smtpPort = Int(card.smtp.port)
+        smtpPort = String(card.smtp.port)
         smtpSecurity = card.smtp.security
         login = card.login
         editing = !card.found
@@ -175,8 +180,8 @@ public final class FirstRunModel {
     private func clearServers() {
         imapHost = ""
         smtpHost = ""
-        imapPort = 993
-        smtpPort = 465
+        imapPort = "993"
+        smtpPort = "465"
         imapSecurity = .tls
         smtpSecurity = .tls
     }

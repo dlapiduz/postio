@@ -80,9 +80,9 @@ import Testing
         let hint = providerHint(address: unknown)
 
         #expect(model.imapHost == hint.imap.host)
-        #expect(model.imapPort == Int(hint.imap.port))
-        #expect(model.smtpPort == Int(hint.smtp.port))
-        #expect(model.imapPort > 0, "a port field showing 0 asks an unanswerable question")
+        #expect(model.imapPort == String(hint.imap.port))
+        #expect(model.smtpPort == String(hint.smtp.port))
+        #expect(UInt16(model.imapPort) != 0, "a port field showing 0 asks an unanswerable question")
     }
 
     @Test func aCustomLoginAndDeliveryMethodReachTheAccount() throws {
@@ -91,7 +91,7 @@ import Testing
         model.next()
         model.imapHost = "imap.ostwald.invalid"
         model.smtpHost = "smtp.ostwald.invalid"
-        model.smtpPort = 587
+        model.smtpPort = "587"
         model.smtpSecurity = .startTls
         model.login = " username "
         model.password = "test"
@@ -106,16 +106,16 @@ import Testing
         model.address = unknown
         model.next()
         model.imapHost = "in.ostwald.invalid"
-        model.imapPort = 1993
+        model.imapPort = "1993"
         model.smtpHost = "out.ostwald.invalid"
-        model.smtpPort = 1465
+        model.smtpPort = "1465"
         model.password = "test"
         model.clientId = "test-client"
         model.clientSecret = "test-secret"
         model.back()
         model.next()
-        #expect(model.imapPort == 1993)
-        #expect(model.smtpPort == 1465)
+        #expect(model.imapPort == "1993")
+        #expect(model.smtpPort == "1465")
         #expect(model.canContinue)
 
         model.back()
@@ -133,13 +133,13 @@ import Testing
         model.imapHost = "in.ostwald.invalid"
         model.smtpHost = "out.ostwald.invalid"
         model.password = "test"
-        for bad in [-1, 0, 65536] {
+        for bad in ["", "abc", "9x3", "+1", "-1", "0", "65536"] {
             model.imapPort = bad
             #expect(!model.canContinue)
-            model.imapPort = 993
+            model.imapPort = "993"
             model.smtpPort = bad
             #expect(!model.canContinue)
-            model.smtpPort = 465
+            model.smtpPort = "465"
             #expect(model.canContinue)
         }
     }
