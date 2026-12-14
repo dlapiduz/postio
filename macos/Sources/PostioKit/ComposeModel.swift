@@ -507,6 +507,8 @@ public final class ComposeModel: Identifiable {
                     remoteStates[href] = nil
                     return
                 }
+                attachmentWrites += 1
+                defer { attachmentWrites -= 1 }
                 do {
                     let inserted = try await attach(edited, fetched.get())
                     draft = inserted.draft
@@ -750,6 +752,8 @@ public final class ComposeModel: Identifiable {
     @discardableResult
     private func finish(_ action: @escaping @MainActor (DraftFfi) async -> String?) -> Task<Void, Never>? {
         guard !isFinishing, !sent else { return nil }
+        // Send keeps a pending download as the link already shown in the warning.
+        cancelDownloads()
         isFinishing = true
         return enqueueWrite { [self] in
             defer { isFinishing = false }
@@ -759,7 +763,6 @@ public final class ComposeModel: Identifiable {
     }
 
     public func discard(through discard: @escaping @MainActor (Int64) async -> String?) async {
-        cancelDownloads()
         await finish { draft in
             guard draft.id != 0 else { return nil }
             return await discard(draft.id)
@@ -792,10 +795,7 @@ public final class ComposeModel: Identifiable {
 
     private var attachmentWrites = 0
 
-    public var changingAttachments: Bool {
-        attachmentWrites > 0 || (remoteStates.values.contains(.downloading)
-            && remoteImages.contains { remoteStates[$0.href] == .downloading })
-    }
+    public var changingAttachments: Bool { attachmentWrites > 0 }
 
     private static func refusal(_ error: Error) -> String {
         if case let ComposeError.Refused(message) = error { return message }

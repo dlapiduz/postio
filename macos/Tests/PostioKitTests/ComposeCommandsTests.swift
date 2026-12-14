@@ -135,6 +135,27 @@ import Testing
         #expect(!composer.changingAttachments)
     }
 
+    @Test(arguments: [false, true])
+    func sendWithADownloadInFlightUsesTheAdvertisedLink(scheduled: Bool) async throws {
+        let session = try PostioSession.openDemo("small")
+        defer { session.shutdown() }
+        let (composer, href) = withRemoteImage()
+        let download = composer.download(href) {
+            #expect(composer.remoteStates[href] == .downloading)
+            composer.send(at: scheduled ? 4_102_444_800_000 : nil, through: session)
+            #expect(composer.isFinishing)
+            #expect(composer.remoteStates.isEmpty)
+        } attach: { draft, _ in
+            Issue.record("The draft was already submitted with the link")
+            return InlineImageFfi(draft: draft, contentId: "", alt: "")
+        }
+        await download?.value
+        await composer.enqueueWrite {}.value
+        #expect(composer.status == "This message has no recipient yet.")
+        #expect(composer.remoteImages.map(\.href) == [href])
+        #expect(!composer.isFinishing && !composer.sent)
+    }
+
     @Test func aDownloadUsesTheLatestSavedRowAndLeavesAutosaveFree() async {
         let (composer, href) = withRemoteImage()
         #expect(composer.remoteImages.map(\.host) == ["example.com"])
@@ -149,7 +170,7 @@ import Testing
         #expect(composer.remoteStates[href] == .refused("Couldn't download from example.com"))
 
         let download = composer.download(href) {
-            #expect(composer.changingAttachments)
+            #expect(!composer.changingAttachments)
             await composer.enqueueWrite {
                 var first = composer.edited
                 first.id = 7
@@ -158,6 +179,7 @@ import Testing
             composer.subject = "Latest"
             composer.bodyHtml? += "<p>typed while it downloaded</p>"
         } attach: { snapshot, _ in
+            #expect(composer.changingAttachments)
             #expect(snapshot.id == 7)
             #expect(snapshot.subject == "Latest")
             #expect(snapshot.bodyHtml?.contains("typed while it downloaded") == true)
