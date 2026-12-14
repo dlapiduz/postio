@@ -186,3 +186,18 @@ async fn a_signed_message_wears_the_mark_that_opens_verification_and_an_ordinary
     assert!(session.focus_message_view(other, 1, 12).signed.is_none());
     session.shutdown();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn print_uses_the_message_under_the_cursor() {
+    let (session, id) = on_the_signed_message().await;
+    session.focus_point(position_of(&session, id));
+    session.invoke("print");
+    assert!(
+        heard(&session, 10, |event| matches!(
+            event,
+            UiEvent::FocusPrint { message } if *message == id
+        ))
+        .await
+    );
+    session.shutdown();
+}

@@ -21,8 +21,39 @@ public final class ReaderNavigationPolicy: NSObject, WKNavigationDelegate, WKUID
         self.openExternally = openExternally
     }
 
+    private var loading: CheckedContinuation<Void, Error>?
+
+    func loadForPrinting(_ html: String, in view: WKWebView) async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            loading = continuation
+            if view.loadHTMLString(html, baseURL: nil) == nil {
+                finish(.failure(CocoaError(.fileReadUnknown)))
+            }
+        }
+    }
+
+    private func finish(_ result: Result<Void, Error>) {
+        loading?.resume(with: result)
+        loading = nil
+    }
+
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        finish(.success(()))
         didFinish?(webView)
+    }
+
+    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        finish(.failure(error))
+    }
+
+    public func webView(
+        _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error
+    ) {
+        finish(.failure(error))
+    }
+
+    public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        finish(.failure(WKError(.webContentProcessTerminated)))
     }
 
     /// Async form deliberately: under Swift 6 the completion-handler overload only "nearly matches"

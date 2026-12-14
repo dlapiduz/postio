@@ -52,6 +52,11 @@ pub struct ReaderNoticeFfi {
     pub trackers: u32,
 }
 
+#[uniffi::export]
+pub fn print_unavailable() -> String {
+    postio_ui::reader::print::UNAVAILABLE.to_owned()
+}
+
 /// An address with its middle elided: `notices_at_…@relay.example.net`. Both ends identify the
 /// sender, so the middle goes (`postio_ui::format::middle_truncate`).
 #[uniffi::export]

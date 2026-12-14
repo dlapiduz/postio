@@ -42,6 +42,10 @@ async fn message(
 }
 
 async fn a_thread() -> (std::sync::Arc<Session>, i64, Vec<i64>) {
+    conversation(true).await
+}
+
+async fn conversation(pending: bool) -> (std::sync::Arc<Session>, i64, Vec<i64>) {
     let database = test_support::memory().await;
     let (thread, ids) = {
         let connection = database.connect().await.expect("a connection");
@@ -51,15 +55,6 @@ async fn a_thread() -> (std::sync::Arc<Session>, i64, Vec<i64>) {
         let threads = ThreadRepository::new(&connection);
         threads.create(&mut thread).await.expect("a thread");
 
-        let quinn = message(
-            &connection,
-            account.id,
-            inbox,
-            "quinn@example.org",
-            300,
-            None,
-        )
-        .await;
         let ada = message(
             &connection,
             account.id,
@@ -78,20 +73,54 @@ async fn a_thread() -> (std::sync::Arc<Session>, i64, Vec<i64>) {
             Some(r#"<p>Friday works.</p><img src="https://pixels.example.com/me.png" alt="">"#),
         )
         .await;
-        for message in [&ada, &mine, &quinn] {
-            threads
-                .add_message(thread.id, message.id)
-                .await
-                .expect("add");
+        let mut ids = vec![ada.id, mine.id];
+        if pending {
+            let quinn = message(
+                &connection,
+                account.id,
+                inbox,
+                "quinn@example.org",
+                300,
+                None,
+            )
+            .await;
+            ids.push(quinn.id);
+        }
+        for &id in &ids {
+            threads.add_message(thread.id, id).await.expect("add");
         }
         (
             thread.id.get(),
-            vec![ada.id.get(), mine.id.get(), quinn.id.get()],
+            ids.into_iter().map(|id| id.get()).collect(),
         )
     };
     let session =
         Session::open(SessionOptions::in_memory_with(database)).expect("a session over the store");
     (session, thread, ids)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn printing_one_message_includes_both_bodies_and_only_allowed_images() {
+    let (session, _, ids) = conversation(false).await;
+    session.allow_sender("ada@example.com".to_owned());
+    let document = session.print_document(ids[1]).await.expect("a print page");
+    assert_eq!(
+        document
+            .messages
+            .iter()
+            .map(|entry| entry.message)
+            .collect::<Vec<_>>(),
+        ids
+    );
+    let document = document.html;
+    assert!(document.contains(r#"<h1 class="postio-print-subject">The gate</h1>"#));
+    let first = document.find("Friday?").expect("the first message");
+    let second = document.find("Friday works.").expect("the second message");
+    assert!(first < second);
+    assert!(document.contains("pixels.example.com/ada.png"));
+    assert!(!document.contains("pixels.example.com/me.png"));
+    assert!(session.print_document(i64::MAX).await.is_none());
+    session.shutdown();
 }
 
 #[tokio::test(flavor = "multi_thread")]

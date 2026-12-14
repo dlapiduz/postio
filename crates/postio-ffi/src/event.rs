@@ -618,6 +618,9 @@ pub enum UiEvent {
     FocusWarningDismissed {
         message: i64,
     },
+    FocusPrint {
+        message: i64,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

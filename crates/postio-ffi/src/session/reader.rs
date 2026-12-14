@@ -16,6 +16,26 @@ fn no_store() -> crate::PartsError {
     }
 }
 
+fn assembled_document(
+    html: String,
+    messages: &[postio_ui::reader::thread::ThreadMessage],
+    caveats: impl IntoIterator<Item = Option<String>>,
+) -> crate::ThreadDocumentFfi {
+    crate::ThreadDocumentFfi {
+        html,
+        messages: messages
+            .iter()
+            .zip(caveats)
+            .map(|(message, caveat)| crate::ThreadAnchorFfi {
+                message: message.scope.parse().unwrap_or_default(),
+                anchor: postio_ui::reader::thread::message_anchor(&message.scope),
+                address: message.address.clone(),
+                caveat,
+            })
+            .collect(),
+    }
+}
+
 #[uniffi::export]
 impl Session {
     /// `thread` as one document, with each message's anchor. Blocks on the store, so off the main
@@ -23,6 +43,12 @@ impl Session {
     #[uniffi::method(name = "threadDocument")]
     pub fn thread_document_ffi(&self, thread: i64, reduced: Vec<i64>) -> crate::ThreadDocumentFfi {
         blocking(self.thread_document(thread, reduced))
+    }
+
+    /// A local print page, or `None` when the message is unavailable. Blocks on the store.
+    #[uniffi::method(name = "printDocument")]
+    pub fn print_document_ffi(&self, message: i64) -> Option<crate::ThreadDocumentFfi> {
+        blocking(self.print_document(message))
     }
 
     /// Read a conversation into the reading pane. Returns at once; `ConversationReady` says when to
@@ -506,19 +532,26 @@ impl Session {
             &chosen,
             &mut self.thread_renders.lock().expect("thread renders lock"),
         );
-        crate::ThreadDocumentFfi {
-            html,
-            messages: messages
-                .iter()
-                .zip(caveats)
-                .map(|(message, caveat)| crate::ThreadAnchorFfi {
-                    message: message.scope.parse().unwrap_or_default(),
-                    anchor: postio_ui::reader::thread::message_anchor(&message.scope),
-                    address: message.address.clone(),
-                    caveat,
-                })
-                .collect(),
+        assembled_document(html, &messages, caveats)
+    }
+
+    pub async fn print_document(&self, message: i64) -> Option<crate::ThreadDocumentFfi> {
+        let printed = self.client()?.print_messages(message.into()).await.ok()?;
+        if printed.messages.is_empty() {
+            return None;
         }
+        let allow = self.allow_list();
+        let html = postio_ui::reader::print::print_document(
+            &printed.subject,
+            &printed.messages,
+            |address| allow.is_allowed(address),
+            &mut self.thread_renders.lock().expect("thread renders lock"),
+        );
+        Some(assembled_document(
+            html,
+            &printed.messages,
+            std::iter::repeat(None),
+        ))
     }
 
     pub fn conversation(&self) -> Option<crate::ConversationFfi> {

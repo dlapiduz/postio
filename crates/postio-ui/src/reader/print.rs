@@ -1,6 +1,8 @@
 use super::document::RenderCache;
 use super::thread::ThreadMessage;
 
+pub const UNAVAILABLE: &str = "Postio could not prepare this message for printing.";
+
 pub fn print_document(
     subject: &str,
     messages: &[ThreadMessage],
