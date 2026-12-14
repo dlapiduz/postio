@@ -31,7 +31,12 @@ public struct FilterBarView: View {
         SectionBarLayout {
             tabStrip
             WrapLayout(spacing: 5) {
-                ForEach(query.buttons) { button in
+                // Lead with one-click filters so the first picker has room to
+                // open over the results without pointing at a different button.
+                ForEach(query.buttons.filter(\.isToggle)) { button in
+                    FilterButton(button: button) { query.tap(button.kind) }
+                }
+                ForEach(query.buttons.filter { !$0.isToggle }) { button in
                     FilterButton(button: button) { query.tap(button.kind) }
                         .background(anchor(button.kind))
                 }
