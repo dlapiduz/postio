@@ -27,10 +27,6 @@ command = "darken_message"
 context = "list"
 reason  = "bound, and act() has no arm for it; darkening a message is Classic's reader"
 [[gap]]
-command = "digest_like_this"
-context = "list"
-reason  = "bound, and act() has no arm for it; Focus offers it as a button inside the rule dialog"
-[[gap]]
 command = "history_back"
 context = "list"
 reason  = "a fresh window has no history: nothing was visited before the inbox"
@@ -165,27 +161,57 @@ command = "prev_reference"
 context = "digest"
 reason  = "CANDIDATE: the same unreachable keyboard (storyboards/list/digest-window-keeps-the-keyboard)"
 
+# A reader's automatic read mark used to change the frame even for an ignored key.
+[[gap]]
+command = "go_to_mail"
+context = "reader"
+reason  = "The open message is already in Mail."
+[[gap]]
+command = "dismiss_bill"
+context = "reader"
+reason  = "Only Today has a bill row to dismiss."
+[[gap]]
+command = "dismiss_order"
+context = "reader"
+reason  = "Only Today has an order row to dismiss."
+[[gap]]
+command = "expand_thread"
+context = "reader"
+reason  = "Right expands a row in the list. Here the message dialog owns the keyboard."
+[[gap]]
+command = "collapse_thread"
+context = "reader"
+reason  = "Left collapses a row in the list. Here the message dialog owns the keyboard."
+[[gap]]
+command = "toggle_fold"
+context = "reader"
+reason  = "Inherited from Conversation. Focus shows one message at a time, with no stack of bodies to fold."
+[[gap]]
+command = "expand_all"
+context = "reader"
+reason  = "Inherited from Conversation. Focus has no stack of folded messages to expand."
+[[gap]]
+command = "stop_digesting_sender"
+context = "reader"
+reason  = "This message is outside a digest. The sender has no digest rule to stop."
+[[gap]]
+command = "darken_message"
+context = "reader"
+reason  = "The seed is plain text. The legacy per-message darkening key has no Focus handler."
+[[gap]]
+command = "view_original"
+context = "reader"
+reason  = "The seed has no original HTML. Focus uses switch_treatment on the newsletter."
+[[gap]]
+command = "toggle_reader_view"
+context = "reader"
+reason  = "Focus uses switch_treatment on the newsletter. The legacy reader view key has no Focus handler."
+
 # -- composer: the composer's dialog over the inbox, empty
 [[gap]]
 command = "suggest_reply"
 context = "composer"
 reason  = "a new message has no thread to answer, and the demo has no model"
-[[gap]]
-command = "rewrite_shorter"
-context = "composer"
-reason  = "the demo has no model, and an empty draft has nothing to rewrite"
-[[gap]]
-command = "rewrite_friendlier"
-context = "composer"
-reason  = "the demo has no model, and an empty draft has nothing to rewrite"
-[[gap]]
-command = "rewrite_formal"
-context = "composer"
-reason  = "the demo has no model, and an empty draft has nothing to rewrite"
-[[gap]]
-command = "fix_grammar"
-context = "composer"
-reason  = "the demo has no model, and an empty draft has nothing to rewrite"
 [[gap]]
 command = "translate_reply"
 context = "composer"

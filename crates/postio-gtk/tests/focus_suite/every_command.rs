@@ -13,7 +13,7 @@ pub fn every_bound_command_shows_or_is_a_listed_gap() {
             &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../storyboards/gaps/focus.toml"),
         )
         .await
-        .expect("the gap list parses");
+        .expect("the command sweep completes");
         let unreached: Vec<String> = all
             .iter()
             .filter_map(|c| {

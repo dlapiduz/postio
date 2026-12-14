@@ -200,14 +200,24 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../storyboards/gaps/focus.toml");
         let gaps = load_gaps(&path).expect("the gap list parses");
         assert!(!gaps.is_empty(), "the gap list is at {}", path.display());
+        // Focus presses inherited bindings too. A Mac checking the Linux gap list
+        // would otherwise miss Linux-only keys and test commands bound only on Mac.
+        let commands = postio_core::Keymap::resolve_on(
+            &Default::default(),
+            postio_config::paths::Platform::Freedesktop,
+        );
+        let (keys, _) =
+            postio_ui::keymap::Keymap::from_commands_for(&commands, postio_core::Frontend::Focus);
         let dead: Vec<String> = gaps
             .iter()
             .filter(|gap| {
                 let Ok(context) = gap.context.parse::<postio_core::Context>() else {
                     return true;
                 };
-                !postio_core::registry::for_context(context)
-                    .any(|spec| spec.id.as_str() == gap.command)
+                let chain = postio_ui::keymap::KeyContext::from(context).chain();
+                !keys
+                    .entries()
+                    .any(|(layer, _, command)| chain.contains(&layer) && command == gap.command)
             })
             .map(|gap| format!("{} in {}", gap.command, gap.context))
             .collect();
