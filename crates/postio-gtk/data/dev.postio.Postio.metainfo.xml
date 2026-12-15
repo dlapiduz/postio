@@ -64,6 +64,49 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.1" date="2026-12-15" type="development">
+      <description>
+        <p>Postio 0.9.1 is an alpha. It puts one-time codes where you can copy them, makes the calendar editable from end to end, brings tables to the Mac's composer, and fixes a long list of things on the Mac.</p>
+        <p>**One-time codes**</p>
+        <ul>
+          <li>A sign-in or verification code shows on its row and in the open message, with a Copy code button beside it. Copying says so.</li>
+          <li>Mail with a code stays in the inbox while you need it, then moves to Trash 30 minutes after it arrived, even if Postio was closed in the meantime. Archive or move it yourself and it stays where you put it.</li>
+          <li>Only a code the message itself gives is picked up: never one from quoted history, a signature, hidden text or a link.</li>
+        </ul>
+        <p>**Calendar**</p>
+        <ul>
+          <li>The editor changes how an event repeats, whether it lasts all day, who is invited, its reminders and which calendar keeps it.</li>
+          <li>On someone else's event, mod+E opens your own reminders and a private note, which stays on this machine and is never sent.</li>
+          <li>A change to a repeating event asks which occurrences it is for as a step of its own, answered with 1, 2 or 3.</li>
+          <li>Quick add invites the people it names: "lunch with Ana" asks Contacts for Ana.</li>
+          <li>Work hours are a setting, under Settings ▸ Calendars, instead of 9 to 18 for everyone.</li>
+        </ul>
+        <p>**Today**</p>
+        <ul>
+          <li>Flights, hotels, appointments, delivery windows and bill amounts show on Today without a model turned on, under a date header with at-a-glance counts. An invitation can be answered from Today.</li>
+          <li>What has passed drops off, and duplicate orders are merged into one.</li>
+        </ul>
+        <p>**Mac**</p>
+        <ul>
+          <li>Tables and the format bar in the composer, and Markdown and inline pictures that behave as they do on Linux.</li>
+          <li>Print a conversation. It is drawn on this machine with remote pictures off.</li>
+          <li>Calendar answers to the pointer: click a day, open an event from a popover, right-click an event for its actions, and drag an event to move it or its lower edge to change its length. Nothing moves until you press Return.</li>
+          <li>Day's panel and Calendar's popovers are drawn, and a related mail opens from Day's panel.</li>
+          <li>New Event is in File on ⌘N, and the toolbar's New button follows the section you are in.</li>
+          <li>Search finds events alongside mail.</li>
+          <li>An account's calendars can be turned on from Settings.</li>
+          <li>Layout fixes at small window sizes across mail, search, contacts and calendar; focus follows the window in mail tables; actions hide under open panels; and the composer keeps its shortcuts, attachments and pictures with the right draft.</li>
+          <li>Account setup shows its two steps, keeps each server's login and TLS settings, and says when a port is out of range. Unsaved settings edits are protected.</li>
+          <li>Sending, autosave and discard no longer race: Send stays live while pictures download, native edits lock while a message sends, and a refused discard stays editable.</li>
+        </ul>
+        <p>**Sync and storage**</p>
+        <ul>
+          <li>Flag changes, moves, sends and downloads are checked against the stored message before they count as done, closing races where a change could be lost or made twice.</li>
+          <li>A draft discarded mid-upload no longer leaves a copy on the server.</li>
+          <li>Faster thread counts, folder lists and opening Focus on large mailboxes.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.0" date="2026-12-09" type="development">
       <description>
         <p>Postio 0.9.0 is an alpha. It adds Today, and help from a language model that runs on your own computer. Nothing from your mail leaves the machine: on a Mac, Postio uses the Mac's own model; on Linux, a model you run yourself. Every model feature is off until you turn it on in Settings, under Model.</p>
