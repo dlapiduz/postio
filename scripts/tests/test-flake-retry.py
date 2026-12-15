@@ -55,6 +55,13 @@ if printf '%s' "$*" | grep -q -- "nextest run" \
         echo "error: could not compile \\`postio-core\\`" >&2
         exit 100
     fi
+    if [ -f "$STUB_DIR/padded" ]; then
+        # A run past a thousand tests pads the counter to the total's width.
+        echo "        FAIL [  30.688s] ( 3801/10421) fake-crate::fake_suite tests::a_thing"
+        echo "     Summary [1123.898s] 10421 tests run: 10420 passed, 1 failed"
+        echo "        FAIL [  30.688s] ( 3801/10421) fake-crate::fake_suite tests::a_thing"
+        exit 100
+    fi
     if [ -f "$STUB_DIR/coloured" ]; then
         # What a runner prints: Actions forces colour, and nextest paints
         # the status, the binary and each segment of the test's path apart.
@@ -291,6 +298,17 @@ def main() -> int:
             "a coloured failure that passes alone is a flake",
             result.returncode == 0,
             f"exit {result.returncode}; output:\n{out}",
+        )
+
+    with tempfile.TemporaryDirectory() as directory:
+        stub_dir = stub(Path(directory), flags=("padded",))
+        result = run(stub_dir)
+        out = result.stdout + result.stderr
+        calls = (stub_dir / "calls").read_text(encoding="utf-8")
+        case(
+            "a counter padded with spaces is read, and its failure retried alone",
+            "binary_id(fake-crate::fake_suite) & test(=tests::a_thing)" in calls,
+            f"the padded failure was not retried:\n{calls}\n{out}",
         )
 
     with tempfile.TemporaryDirectory() as directory:
