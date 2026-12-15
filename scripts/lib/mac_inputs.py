@@ -13,8 +13,7 @@ DIRECT = re.compile(
     r"scripts/(macos-[\w-]+|ffi-bindgen)\.sh$|scripts/lib/mac_inputs\.py$)"
 )
 WORKSPACE = re.compile(
-    r"^(\.cargo/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|"
-    r"scripts/(linker|cc-wrapper|rustc-wrapper|install-shims)\.sh$)"
+    r"^(\.cargo/|Cargo\.(toml|lock)$|rust-toolchain\.toml$)"
 )
 
 

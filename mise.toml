@@ -58,11 +58,9 @@ gh = "2.98.0"
 # Reads that `gh` output, and the release scripts' own.
 jq = "1.8.1"
 
-# Not optional tooling: `.cargo/config.toml` wires sccache in through
-# `scripts/rustc-wrapper.sh` for every session on the machine, and the wrapper
-# pins the daemon's TMPDIR off the tmpfs. One shared daemon means one version
-# — a session on a different one restarts it under everybody else.
-sccache = "0.17.0"
+# The build cache: `mbx setup` once puts its cargo shim first on PATH, and
+# every cargo on the machine then shares one store (docs/gotchas/build.md).
+mr-boxington = "2.1.0"
 
 # Not pinned here, on purpose: `cargo-deny`, `cargo-fuzz`, `cargo-mutants` and
 # `cargo-llvm-cov`. Each is a from-source cargo build measured in minutes, all

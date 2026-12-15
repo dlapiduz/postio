@@ -37,8 +37,6 @@ jobs:
       - name: Install the fuzzing toolchain
         run: rustup toolchain install nightly-2026-08-24 --profile minimal
 
-      - name: Install the linker and cc shims
-        run: scripts/install-shims.sh
       - name: Test the checkers
         working-directory: fuzz
         run: cargo test
@@ -62,9 +60,6 @@ jobs:
       # with fuzz/rust-toolchain.toml.
       - name: Install the fuzzing toolchain
         run: rustup toolchain install nightly-2026-08-24 --profile minimal
-
-      - name: Install the linker and cc shims
-        run: scripts/install-shims.sh
 
       - name: Identify the compiler
         id: rust

@@ -175,7 +175,6 @@ class Sandbox:
         environment["STUB_DIR"] = str(self.stub)
         environment["POSTIO_WORKTREES"] = str(self.worktrees)
         environment["POSTIO_BATCH_DATE"] = DATE
-        environment["POSTIO_BATCH_SEED"] = "0"
         environment.update(env)
         return patience.run(
             ["bash", str(BATCH_LAND), *args],
