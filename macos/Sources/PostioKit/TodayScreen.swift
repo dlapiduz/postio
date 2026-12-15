@@ -12,27 +12,31 @@ public struct TodayScreen: View {
         if let screen = model.screen {
             VStack(spacing: 0) {
                 GeometryReader { geometry in
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 18) {
-                                header(screen.header)
-                                if geometry.size.width >= Self.twoColumnWidth {
-                                    twoColumnBody(screen)
-                                } else {
-                                    singleColumnBody(screen)
-                                }
-                            }
-                            .padding(.horizontal, 24)
-                            .padding(.vertical, 20)
-                            .frame(
-                                maxWidth: geometry.size.width >= Self.twoColumnWidth
-                                    ? Self.dashboardWidth : Self.column,
-                                alignment: .leading
-                            )
+                    let wide = geometry.size.width >= Self.twoColumnWidth
+                    let width = wide ? Self.dashboardWidth : Self.column
+                    VStack(spacing: 0) {
+                        TodayHeader(header: screen.header)
+                            .frame(maxWidth: width)
                             .frame(maxWidth: .infinity)
-                        }
-                        .onChange(of: Self.cursor(in: screen)) { _, index in
-                            if let index { proxy.scrollTo(LineId.row(index)) }
+                            .background(.bar)
+                        Divider()
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                Group {
+                                    if wide {
+                                        twoColumnBody(screen)
+                                    } else {
+                                        singleColumnBody(screen)
+                                    }
+                                }
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 12)
+                                .frame(maxWidth: width, alignment: .leading)
+                                .frame(maxWidth: .infinity)
+                            }
+                            .onChange(of: Self.cursor(in: screen)) { _, index in
+                                if let index { proxy.scrollTo(LineId.row(index)) }
+                            }
                         }
                     }
                 }
@@ -49,7 +53,7 @@ public struct TodayScreen: View {
         }
     }
 
-    static let column: CGFloat = 720
+    static let column: CGFloat = 840
     static let twoColumnWidth: CGFloat = 880
     static let dashboardWidth: CGFloat = 1120
 
@@ -97,67 +101,19 @@ public struct TodayScreen: View {
         }
     }
 
-    private func header(_ header: TodayHeaderFfi) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(header.dateLine.isEmpty ? "Today" : header.dateLine)
-                    .font(.system(size: 22, weight: .bold))
-                    .accessibilityAddTraits(.isHeader)
-                if !header.summary.isEmpty {
-                    Text(header.summary)
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            if !header.glance.isEmpty {
-                TodayChipWrap(spacing: 8) {
-                    ForEach(Array(header.glance.enumerated()), id: \.offset) { _, chip in
-                        glanceChip(chip)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func glanceChip(_ chip: TodayGlanceChipFfi) -> some View {
-        let tint = Self.toneColor(chip.tone)
-        return HStack(spacing: 5) {
-            Image(systemName: Self.glanceSymbol(chip.kind))
-                .font(.system(size: 11, weight: .semibold))
-            Text(chip.label)
-                .font(.system(size: 12, weight: .medium))
-                .monospacedDigit()
-        }
-        .foregroundStyle(chip.tone == .neutral ? AnyShapeStyle(.secondary) : AnyShapeStyle(tint))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(
-            Capsule()
-                .fill(chip.tone == .neutral ? Color.primary.opacity(0.05) : tint.opacity(0.11))
-        )
-        .overlay(
-            Capsule()
-                .strokeBorder(
-                    chip.tone == .neutral ? Color.primary.opacity(0.10) : tint.opacity(0.24),
-                    lineWidth: 0.75
-                )
-        )
-    }
-
     private func twoColumnBody(_ screen: TodayScreenFfi) -> some View {
         let split = Self.columns(of: screen)
-        return HStack(alignment: .top, spacing: 16) {
+        return HStack(alignment: .top, spacing: 30) {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(split.primary, id: \.kind) { part in
-                    card(part, loaded: screen.loaded)
+                    section(part, loaded: screen.loaded)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
 
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(split.secondary, id: \.kind) { part in
-                    card(part, loaded: screen.loaded)
+                    section(part, loaded: screen.loaded)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -167,19 +123,20 @@ public struct TodayScreen: View {
     private func singleColumnBody(_ screen: TodayScreenFfi) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(screen.parts, id: \.kind) { part in
-                card(part, loaded: screen.loaded)
+                section(part, loaded: screen.loaded)
             }
         }
     }
 
-    private func card(_ part: TodayPartFfi, loaded: Bool) -> some View {
+    private func section(_ part: TodayPartFfi, loaded: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: Self.partSymbol(part.kind))
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Self.partTint(part.kind))
+                    .accessibilityHidden(true)
                 Text(part.title)
-                    .font(.system(size: 13.5, weight: .bold))
+                    .font(.system(size: 15, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 if !part.subtitle.isEmpty {
@@ -189,15 +146,15 @@ public struct TodayScreen: View {
                         .monospacedDigit()
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 12)
+            .padding(.horizontal, 10)
+            .padding(.top, 6)
             .padding(.bottom, part.note.isEmpty ? 10 : 4)
 
             if !part.note.isEmpty {
                 Text(part.note)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 10)
                     .padding(.bottom, 10)
             }
 
@@ -208,7 +165,7 @@ public struct TodayScreen: View {
                     Text(part.empty)
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 10)
                         .padding(.vertical, 12)
                 }
             } else {
@@ -223,15 +180,6 @@ public struct TodayScreen: View {
                 }
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.65))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(.separator.opacity(0.75), lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     private func line(_ row: TodayRowFfi, part: TodayPartKindFfi) -> some View {
@@ -246,7 +194,7 @@ public struct TodayScreen: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(row.title)
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.system(size: 13.5, weight: part == .catchUp ? .medium : .semibold))
                         .lineLimit(1)
                     Spacer(minLength: 6)
                     if !row.meta.isEmpty {
@@ -260,7 +208,7 @@ public struct TodayScreen: View {
                 if row.badge != nil || !secondary.isEmpty {
                     HStack(spacing: 6) {
                         if let badge = row.badge {
-                            badgePill(badge)
+                            badgeLabel(badge)
                         }
                         if !secondary.isEmpty {
                             Text(secondary)
@@ -283,32 +231,29 @@ public struct TodayScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(row.cursor ? Color.accentColor.opacity(0.11) : .clear)
-        .overlay(alignment: .leading) {
-            if row.cursor { Rectangle().fill(Color.accentColor).frame(width: 3) }
+        .background(row.cursor ? Color.accentColor.opacity(0.08) : .clear, in: .rect(cornerRadius: 8))
+        .overlay {
+            if row.cursor { RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 2) }
         }
+        .help(row.accessible)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { model.open(row.index) }
         .onTapGesture { model.point(row.index) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.accessible)
+        .accessibilityAction { model.open(row.index) }
         .accessibilityAddTraits(row.cursor ? [.isSelected, .isButton] : .isButton)
     }
 
-    private func badgePill(_ badge: TodayBadgeFfi) -> some View {
-        let tint = Self.toneColor(badge.tone)
-        return Text(badge.label)
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(badge.tone == .neutral ? AnyShapeStyle(.secondary) : AnyShapeStyle(tint))
-            .padding(.horizontal, 6.5)
-            .padding(.vertical, 2)
-            .background(
-                Capsule()
-                    .fill(badge.tone == .neutral ? Color.primary.opacity(0.06) : tint.opacity(0.13))
-            )
+    private func badgeLabel(_ badge: TodayBadgeFfi) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(Self.toneColor(badge.tone)).frame(width: 6, height: 6)
+            Text(badge.label).font(.system(size: 12, weight: .medium))
+        }
+        .fixedSize()
     }
 
     private func progressTrack(stage: Int, tone: TodayBadgeToneFfi) -> some View {
@@ -376,45 +321,43 @@ public struct TodayScreen: View {
     }
 }
 
-private struct TodayChipWrap: Layout {
-    var spacing: CGFloat = 8
+struct TodayHeader: View {
+    let header: TodayHeaderFfi
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        var widest: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > 0 && x + size.width > maxWidth {
-                x = 0
-                y += rowHeight + spacing
-                rowHeight = 0
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 14) { heading }.fixedSize()
+                VStack(alignment: .leading, spacing: 4) { heading }
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            x += size.width + spacing
-            widest = max(widest, x - spacing)
-            rowHeight = max(rowHeight, size.height)
+            if !header.glance.isEmpty {
+                WrapLayout(spacing: 12) {
+                    ForEach(Array(header.glance.enumerated()), id: \.offset) { _, chip in
+                        HStack(spacing: 5) {
+                            Image(systemName: TodayScreen.glanceSymbol(chip.kind))
+                                .foregroundStyle(TodayScreen.toneColor(chip.tone))
+                                .accessibilityHidden(true)
+                            Text(chip.label).monospacedDigit()
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                    }
+                }
+            }
         }
-        return CGSize(width: min(maxWidth, widest), height: y + rowHeight)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    func placeSubviews(
-        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-    ) {
-        var x = bounds.minX
-        var y = bounds.minY
-        var rowHeight: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > bounds.minX && x + size.width > bounds.maxX {
-                x = bounds.minX
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
+    @ViewBuilder private var heading: some View {
+        Text(header.dateLine.isEmpty ? "Today" : header.dateLine)
+            .font(.system(size: 20, weight: .semibold))
+            .accessibilityAddTraits(.isHeader)
+        if !header.summary.isEmpty {
+            Text(header.summary)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
         }
     }
 }

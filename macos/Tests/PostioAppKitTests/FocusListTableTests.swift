@@ -1,5 +1,6 @@
 import AppKit
 import PostioFFI
+import SwiftUI
 import Testing
 
 @testable import PostioAppKit
@@ -52,6 +53,45 @@ struct FocusListTableTests {
         #expect(table.tableView.usesAutomaticRowHeights == false)
     }
 
+    @Test func aCoveredTableStaysMountedButCannotReceiveClicks() {
+        let table = Self.table([Self.row(1, marked: true)])
+        func page(_ covered: Bool) -> some View {
+            FocusListView(table: table).pageOverlay {
+                if covered { Text("Contacts") }
+            }
+        }
+        let host = NSHostingView(rootView: page(false))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.close() }
+        for covered in [false, true, false] {
+            host.rootView = page(covered)
+            host.layoutSubtreeIfNeeded()
+            #expect(table.scrollView.isDescendant(of: host))
+            let point = table.scrollView.convert(NSPoint(x: 48, y: 30), to: host.superview)
+            let hit = host.hitTest(point)
+            let hitsMail = hit?.isDescendant(of: table.scrollView) == true
+            #expect(hitsMail == !covered)
+        }
+    }
+
+    @Test func aBackgroundWindowKeepsTheCursorWithoutClaimingKeyboardFocus() {
+        for row in [FocusRowView(), ResultRowBackground()] as [MailRowBackground] {
+            row.isCursor = true
+            row.isEmphasized = true
+            #expect(row.cursorColor == .controlAccentColor)
+            row.isEmphasized = false
+            #expect(row.isCursor)
+            #expect(row.cursorColor == .secondaryLabelColor)
+            row.prepareForReuse()
+            #expect(!row.isCursor)
+        }
+    }
+
     @Test func aRowsHeightIsItsShapesOnceItsPageHasArrived() {
         let table = Self.table([Self.row(1), Self.row(2, marked: true)])
         table.pageArrived(0)
@@ -73,12 +113,89 @@ struct FocusListTableTests {
             "the greys fill the list rather than trailing off")
     }
 
+    @Test(arguments: [800, 1024, 1440])
+    func anInvitationReservesTheNoteBesideAccept(width: Int) throws {
+        let note = "Clashes with Offsite prep"
+        var row = Self.row(1)
+        row.marker = MarkerLineFfi(
+            chip: "Invite", spoken: "Invite", automated: false, date: "Wed 16 Dec · 10:00–10:45 AM",
+            quote: nil, status: nil, note: note, actions: [
+                FocusRowActionFfi(command: "accept_invite", label: "Accept"),
+                FocusRowActionFfi(command: "decline_invite", label: "Decline"),
+            ])
+        let cell = FocusRowCell()
+        cell.frame = NSRect(x: 0, y: 0, width: CGFloat(width), height: 72)
+        cell.show(FocusRowModel(row) { $0 == "accept_invite" ? "y" : "Y" }, picked: false)
+        cell.layoutSubtreeIfNeeded()
+        let label = try #require(cell.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == note })
+        let accept = try #require(cell.subviews.compactMap { $0 as? FocusActionButton }.first { !$0.isHidden })
+        #expect(label.frame.width >= label.intrinsicContentSize.width + 4)
+        let start = FocusRowMetrics.columns(width: Double(width)).subjectX
+        let date = Ink.width(try #require(row.marker?.date), Ink.date)
+        #expect(label.frame.minX - 20 - FocusRowMetrics.gap >= start + date)
+        #expect(label.frame.maxX < accept.frame.minX)
+        #expect(accept.frame.minX - label.frame.maxX <= 16)
+        #expect(cell.accessibilityLabel()?.contains(note) == true)
+        cell.show(FocusRowModel(Self.row(2)) { _ in nil }, picked: false)
+        #expect(label.isHidden || label.superview == nil)
+    }
+
+    @Test func aPressStaysWithItsMessageAcrossRepaintsAndReuse() throws {
+        let cell = FocusRowCell()
+        cell.frame = NSRect(x: 0, y: 0, width: 800, height: 72)
+        let first = FocusRowModel(Self.row(1, marked: true)) { _ in nil }
+        let next = FocusRowModel(Self.row(2, marked: true)) { _ in nil }
+        cell.show(first, picked: false)
+        cell.layoutSubtreeIfNeeded()
+        let reply = try #require(cell.accessibilityChildren()?.first as? FocusActionButton)
+        func mouse(_ type: NSEvent.EventType, x: CGFloat = 8) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type, location: reply.convert(NSPoint(x: x, y: 10), to: nil), modifierFlags: [],
+                timestamp: 0, windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        var calls: [String] = []
+        cell.onAction = { calls.append($0) }
+        reply.mouseDown(with: try mouse(.leftMouseDown))
+        cell.show(first, picked: true)
+        reply.mouseUp(with: try mouse(.leftMouseUp))
+        #expect(calls == ["reply"])
+        reply.mouseDown(with: try mouse(.leftMouseDown))
+        cell.show(next, picked: false)
+        reply.mouseDragged(with: try mouse(.leftMouseDragged))
+        reply.mouseUp(with: try mouse(.leftMouseUp))
+        #expect(calls == ["reply"])
+        reply.mouseDown(with: try mouse(.leftMouseDown))
+        reply.mouseUp(with: try mouse(.leftMouseUp, x: -1))
+        #expect(calls == ["reply"])
+        #expect(reply.accessibilityPerformPress())
+        #expect(calls == ["reply", "reply"])
+    }
+
     @Test func cellsAreReused() {
         let table = Self.table([Self.row(1)])
         let first = table.cell(reusing: nil)
         let again = table.cell(reusing: first)
         #expect(first === again)
         #expect(table.cellsCreated == 1)
+    }
+
+    @Test func reuseKeepsTheActionSymbolAndUpdatesItsShortcutAndSelection() throws {
+        let cell = FocusRowCell()
+        cell.show(FocusRowModel(Self.row(1, marked: true)) { _ in "r" }, picked: false)
+        let reply = try #require(cell.accessibilityChildren()?.first as? FocusActionButton)
+        let icon = try #require(cell.subviews.compactMap { $0 as? NSImageView }.first { !$0.isHidden })
+        let image = try #require(icon.image)
+        #expect(!cell.isAccessibilitySelected())
+        cell.show(FocusRowModel(Self.row(2, marked: true)) { _ in "e" }, picked: true)
+        #expect(icon.image === image)
+        #expect(cell.isAccessibilitySelected())
+        #expect(reply.accessibilityLabel()?.contains("key e") == true)
+        var changed = Self.row(2, marked: true)
+        changed.marker?.actions = [FocusRowActionFfi(command: "snooze", label: "Snooze")]
+        cell.show(FocusRowModel(changed) { _ in "b" }, picked: false)
+        #expect(icon.image !== image)
+        #expect(!cell.isAccessibilitySelected())
+        #expect(reply.accessibilityLabel()?.contains("Snooze") == true)
     }
 
     @Test func theCursorOpensOnTheFirstRow() {
@@ -117,7 +234,7 @@ struct FocusListTableTests {
         table.tableView.layoutSubtreeIfNeeded()
         let cell = table.tableView(table.tableView, viewFor: nil, row: 0) as? FocusRowCell
         #expect(cell?.codeButton.isHidden == false)
-        let reused = try! #require(table.cell(reusing: cell))
+        let reused = table.cell(reusing: cell)
         reused.show(
             FocusRowModel(Self.row(2), binding: { _ in nil }), picked: false, cursor: false)
         #expect(reused.codeButton.isHidden == true)

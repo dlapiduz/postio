@@ -122,6 +122,16 @@ struct ResultsModelTests {
                 footerRight: "", selected: 0, bulk: [], selectAll: nil, files: nil))
     }
 
+    @Test func theMatchSummaryHasItsOwnLineInsideAResult() {
+        var row = Self.row(0)
+        row.summary = "6 of 12 messages match"
+        row.countBadge = "12"
+        let size = measured(ResultRowView(row: row, selecting: false), width: 800)
+        #expect(size.width <= 800)
+        #expect(size.height >= 32)
+        #expect(size.height <= ResultsModel.Metrics.row)
+    }
+
     @Test func theEventsTabIsAListOfEventsThatOpenInCalendar() {
         let engine = Engine()
         let model = ResultsModel(engine: engine)

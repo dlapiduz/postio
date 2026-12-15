@@ -13,6 +13,7 @@ public struct ActionBarWords: Equatable, Sendable {
     }
 
     public struct Hint: Equatable, Sendable {
+        public let command: String?
         public let caps: [String]
         public let label: String
     }
@@ -66,7 +67,8 @@ public struct ActionBarWords: Equatable, Sendable {
         ]
         hints = said.compactMap { commands, label in
             let caps = commands.compactMap { KeyCapSpelling.cap(binding($0)) }
-            return caps.isEmpty ? nil : Hint(caps: caps, label: label)
+            guard !caps.isEmpty else { return nil }
+            return Hint(command: commands.count == 1 ? commands.first : nil, caps: caps, label: label)
         }
     }
 }
@@ -83,45 +85,67 @@ public struct ActionBar: View {
     public static let height: CGFloat = 44
 
     public var body: some View {
-        HStack(spacing: 6) {
-            Text(words.summary)
-                .font(.system(size: 14, weight: .bold).monospacedDigit())
-                .padding(.trailing, 10)
-                .accessibilityAddTraits(.updatesFrequently)
-            ForEach(words.actions, id: \.command) { action in
-                Button { run(action.command) } label: {
-                    HStack(spacing: 6) {
-                        Text(action.label).font(.system(size: 13.5, weight: .bold))
-                        if let cap = action.cap { KeyCap(cap) }
-                    }
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6).fill(
-                            action.isDefault ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear))
-                    )
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(action.cap.map { "\(action.label), key \($0)" } ?? action.label)
-            }
-            Spacer(minLength: 12)
-            ForEach(words.hints, id: \.label) { hint in
-                HStack(spacing: 4) {
-                    ForEach(hint.caps, id: \.self) { KeyCap($0) }
-                    Text(hint.label).font(.system(size: 13)).foregroundStyle(.secondary)
-                }
-                .padding(.leading, 6)
-                .accessibilityElement(children: .combine)
-            }
+        ViewThatFits(in: .horizontal) {
+            row(showKeys: true, showHints: true)
+            row(showKeys: true, showHints: false)
+            row(showKeys: false, showHints: false)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 16)
         .frame(height: Self.height)
         .frame(maxWidth: .infinity)
-        .background(.background)
+        .background(.bar)
         .overlay(alignment: .top) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Selection actions")
+    }
+
+    private func row(showKeys: Bool, showHints: Bool) -> some View {
+        HStack(spacing: 3) {
+            Text(words.summary)
+                .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                .lineLimit(1)
+                .help(words.summary)
+                .padding(.trailing, 10)
+                .accessibilityAddTraits(.updatesFrequently)
+            ForEach(words.actions, id: \.command) { action in
+                let name = action.cap.map { "\(action.label), key \($0)" } ?? action.label
+                Button { run(action.command) } label: {
+                    HStack(spacing: 5) {
+                        Text(action.label).fontWeight(action.isDefault ? .semibold : .medium)
+                        if showKeys, let cap = action.cap { KeyCap(cap) }
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(height: 28)
+                    .background(.quaternary.opacity(action.isDefault ? 1 : 0), in: .rect(cornerRadius: 6))
+                    .contentShape(Rectangle())
+                }
+                .fixedSize()
+                .help(name)
+                .accessibilityLabel(name)
+            }
+            Spacer(minLength: 8)
+            ForEach(words.hints.suffix(showHints ? words.hints.count : 1), id: \.label) { hint in
+                if let command = hint.command {
+                    Button { run(command) } label: { caption(hint) }
+                } else {
+                    caption(hint)
+                }
+            }
+        }
+        .font(.system(size: 13))
+        .buttonStyle(ChromeButtonStyle())
+    }
+
+    private func caption(_ hint: ActionBarWords.Hint) -> some View {
+        HStack(spacing: 4) {
+            ForEach(hint.caps, id: \.self) { KeyCap($0) }
+            Text(hint.label).font(.system(size: 12)).foregroundStyle(.secondary)
+        }
+        .fixedSize()
+        .padding(.horizontal, 6)
+        .frame(height: 28)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(hint.label), \(hint.caps.joined(separator: ", "))")
     }
 }

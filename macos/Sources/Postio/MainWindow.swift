@@ -38,30 +38,39 @@ struct MainWindow: View {
     }
 
     private var inbox: some View {
-        ZStack {
-            inboxColumn
-            // The list stays under Filtered so its scroll and cursor survive the way back.
+        inboxColumn.pageOverlay {
             if let filtered = engine.filtered, filtered.isOpen {
                 FilteredView(model: filtered, scope: engine.states.footer)
             }
-            // The inbox stays under the results, keeping its scroll, cursor and selection.
+        }
+        .pageOverlay {
             if let results = engine.results, results.isOpen, let table = engine.resultsTable,
                let query = engine.searchQuery
             {
                 ResultsPane(engine: engine, results: results, query: query, table: table)
             }
+        }
+        .pageOverlay {
             if let contacts = engine.contactsView, contacts.isOpen {
                 ContactsScreen(model: contacts)
             }
+        }
+        .pageOverlay {
             if let rules = engine.rulesList, rules.isOpen {
                 RulesListView(model: rules)
             }
+        }
+        .pageOverlay {
             if let calendar = engine.calendar, calendar.shownInMain {
                 CalendarScreen(model: calendar)
             }
+        }
+        .pageOverlay {
             if let today = engine.today, today.isOpen {
                 TodayScreen(model: today)
             }
+        }
+        .pageOverlay {
             if let io = engine.contactsIo, let sheet = io.sheet {
                 ContactsIoSheetView(sheet: sheet, model: io)
             }
@@ -114,7 +123,6 @@ struct MainWindow: View {
                     undo: { engine.run(Notice.undoCommand) },
                     dismiss: { engine.focus.dismissToast(token: $0) }
                 )
-                .padding(.bottom, engine.barHeightUnderToast)
             }
         }
         .overlay(alignment: .bottomTrailing) {
@@ -148,8 +156,7 @@ struct MainWindow: View {
             if let words = engine.actionBarWords {
                 ActionBar(words: words) { engine.run($0) }
                     .transition(.opacity)
-            }
-            if let footer = engine.states.footer {
+            } else if let footer = engine.states.footer {
                 ScopeFooter(words: ScopeFooterWords(footer))
             }
         }
@@ -222,7 +229,7 @@ private struct ResultsPane: View {
                 ResultsTableRepresentable(table: table)
                     .overlay {
                         if let none {
-                            NoResultsView(model: none)
+                            NoResultsView(model: none, query: query)
                                 .background(Color(nsColor: .textBackgroundColor))
                         }
                     }
@@ -454,8 +461,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     private static let lights: CGFloat = 86
     private static let gaps: CGFloat = 32
 
-    /// The sync label gives way while grown: the field covers its place. Only ever rebuilds what
-    /// comes before search -- removing search's own item ends its editing session mid-click.
+    // Removing search itself would end its editing session mid-click.
     private func grow(_ shown: Bool) {
         if showingResults {
             queryBox.editing = shown
@@ -463,7 +469,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         }
         guard shown != barOpen else { return }
         barOpen = shown
-        let leading = Self.inboxItems.dropLast().filter { !shown || ($0 != Self.sync && $0 != .space) }
+        let leading = shown ? [Self.compose, .flexibleSpace] : Array(Self.inboxItems.dropLast())
         while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
         for (index, identifier) in leading.enumerated() {
             toolbar.insertItem(withItemIdentifier: identifier, at: index)
@@ -473,7 +479,9 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
 
     private func layoutSearch() {
         guard !showingResults else { return }
-        searchBox.open(barOpen, windowWidth: window?.frame.width ?? 0)
+        let width = window?.frame.width ?? 0
+        syncText.fit(windowWidth: width)
+        searchBox.open(barOpen, windowWidth: width)
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {

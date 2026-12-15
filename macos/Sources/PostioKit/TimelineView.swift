@@ -36,21 +36,21 @@ public struct TimelineView: View {
     public var body: some View {
         HStack(alignment: .bottom, spacing: 20) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(countLine).font(.system(size: 13, weight: .bold)).foregroundStyle(.primary)
-                Text(subLine).font(.system(size: 12)).foregroundStyle(.tertiary)
+                Text(countLine).font(.system(size: 13, weight: .semibold)).foregroundStyle(.primary)
+                Text(subLine).font(.system(size: 12)).foregroundStyle(.secondary)
             }
             .lineLimit(1)
             .padding(.bottom, 4)
-            .frame(width: 210, alignment: .leading)
+            .frame(width: 196, alignment: .leading)
             MonthChart(months: months, barHeight: Self.barHeight, labelSize: 10.5, drag: drag)
                 .frame(maxWidth: .infinity)
             hintText
                 .font(.system(size: 12))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.trailing)
                 .lineSpacing(2)
                 .padding(.bottom, 6)
-                .frame(width: 230, alignment: .trailing)
+                .frame(width: 192, alignment: .trailing)
         }
         .padding(.leading, 20)
         .padding(.trailing, 16)
@@ -135,7 +135,7 @@ public struct MonthChart: View {
                         .allowsTightening(true)
                         .minimumScaleFactor(0.75)
                         .foregroundStyle(
-                            selected(at, month) ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                            selected(at, month) ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                         .frame(maxWidth: .infinity)
                         .accessibilityHidden(true)
                 }

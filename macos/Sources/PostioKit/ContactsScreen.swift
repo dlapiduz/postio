@@ -9,7 +9,10 @@ public struct ContactsScreen: View {
         self.model = model
     }
 
-    public static let listWidth: CGFloat = 440
+    static func listWidth(at width: CGFloat) -> CGFloat {
+        min(420, max(312, (width * 0.32).rounded()))
+    }
+
     public static let rowHeight: CGFloat = 52
     public static let letterHeight: CGFloat = 26
 
@@ -19,26 +22,31 @@ public struct ContactsScreen: View {
                 strip(view.strip)
                 Divider()
                 if let review = view.strip.review { reviewLine(review) }
-                HStack(spacing: 0) {
-                    list(view)
-                        .frame(width: Self.listWidth)
-                    Divider()
-                    if let edit = model.edit {
-                        ContactEditFormView(edit: edit, model: model)
+                GeometryReader { proxy in
+                    let directory = Self.listWidth(at: proxy.size.width)
+                    let compact = proxy.size.width - directory < 780
+                    HStack(spacing: 0) {
+                        list(view)
+                            .frame(width: directory)
+                        Divider()
+                        if let edit = model.edit {
+                            ContactEditFormView(edit: edit, model: model, compact: compact)
+                                .frame(maxWidth: .infinity)
+                        } else {
+                            ContactCardView(
+                                card: model.card, compact: compact, run: { model.run($0) },
+                                toggle: { model.toggle(switchAt: $0) },
+                                split: { model.split($0) }
+                            )
                             .frame(maxWidth: .infinity)
-                    } else {
-                        ContactCardView(
-                            card: model.card, run: { model.run($0) },
-                            toggle: { model.toggle(switchAt: $0) },
-                            split: { model.split($0) }
-                        )
-                        .frame(maxWidth: .infinity)
+                        }
                     }
                 }
                 Divider()
                 footer(view.footer)
             }
             .background(Color(nsColor: .textBackgroundColor))
+            .coveredByPanel(model.merge != nil)
             .overlay(alignment: .top) {
                 if let sheet = model.merge {
                     MergeSheetView(sheet: sheet, model: model)
@@ -51,43 +59,57 @@ public struct ContactsScreen: View {
     }
 
     private func strip(_ strip: ContactsStripFfi) -> some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 6) {
-                Text(strip.title).font(.system(size: 14.5, weight: .bold))
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+        SectionBarLayout {
+            HStack(spacing: 8) {
+                Text(strip.title).font(.system(size: 19, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
                 if let cap = KeyCapSpelling.cap(strip.key) { KeyCap(cap) }
+                Text(strip.total).foregroundStyle(.secondary)
             }
-            Text(strip.total).font(.system(size: 12.5)).foregroundStyle(.secondary)
             HStack(spacing: 2) {
                 ForEach(Array(strip.tabs.enumerated()), id: \.offset) { _, tab in
                     Button { model.choose(tab.tab) } label: {
                         HStack(spacing: 5) {
-                            Text(tab.title).font(.system(size: 12.5, weight: tab.on ? .bold : .medium))
+                            Text(tab.title).fontWeight(tab.on ? .semibold : .regular)
                             if let count = tab.count {
-                                Text(count).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                                Text(count).foregroundStyle(.secondary)
                             }
                         }
-                        .padding(.horizontal, 11)
+                        .padding(.horizontal, 9)
                         .frame(height: 26)
                         .background(
                             RoundedRectangle(cornerRadius: 6)
                                 .fill(tab.on ? Color(nsColor: .controlBackgroundColor) : .clear)
                                 .shadow(color: .black.opacity(tab.on ? 0.14 : 0), radius: 1, y: 1)
                         )
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(tab.on ? [.isSelected, .isButton] : .isButton)
+                    .buttonStyle(ChromeButtonStyle())
+                    .accessibilityAddTraits(tab.on ? .isSelected : [])
                 }
             }
             .padding(2)
-            .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary))
-            Spacer(minLength: 0)
-            filterField(strip)
-            newContact(strip)
+            .background(.quaternary, in: .rect(cornerRadius: 8))
+            .fixedSize()
+            HStack(spacing: 10) {
+                filterField(strip)
+                Button(action: model.startNew) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "person.badge.plus")
+                        Text(strip.newLabel)
+                        if let cap = KeyCapSpelling.cap(strip.newKey) { KeyCap(cap) }
+                    }
+                }
+                .buttonStyle(.bordered)
+                .disabled(!strip.newEnabled)
+                .accessibilityLabel(strip.newLabel)
+            }
         }
+        .font(.system(size: 13).monospacedDigit())
         .lineLimit(1)
-        .padding(.horizontal, 20)
-        .frame(height: 46)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
     }
 
     private func filterField(_ strip: ContactsStripFfi) -> some View {
@@ -103,47 +125,36 @@ public struct ContactsScreen: View {
             if let cap = KeyCapSpelling.cap(strip.filterKey) { KeyCap(cap) }
         }
         .padding(.horizontal, 8)
-        .frame(width: 240, height: 26)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .controlBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
-    }
-
-    private func newContact(_ strip: ContactsStripFfi) -> some View {
-        Button { model.startNew() } label: { newContactLabel(strip) }
-            .buttonStyle(.plain)
-            .disabled(!strip.newEnabled)
-    }
-
-    private func newContactLabel(_ strip: ContactsStripFfi) -> some View {
-        HStack(spacing: 6) {
-            Text(strip.newLabel).font(.system(size: 12.5, weight: .semibold))
-            if let cap = KeyCapSpelling.cap(strip.newKey) { KeyCap(cap) }
+        .frame(width: 220, height: 28)
+        .background(.background, in: .rect(cornerRadius: 6))
+        .overlay {
+            RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(filtering ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: filtering ? 2 : 1)
         }
-        .padding(.horizontal, 10)
-        .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.07)))
-        .opacity(strip.newEnabled ? 1 : 0.45)
     }
 
     private func reviewLine(_ line: ContactReviewLineFfi) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Circle().fill(.secondary).frame(width: 6, height: 6)
-                Text(line.lead).font(.system(size: 12.5, weight: .semibold))
-                Text(line.text).font(.system(size: 12.5)).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
+        HStack(spacing: 7) {
+            Image(systemName: "person.2").foregroundStyle(.secondary).accessibilityHidden(true)
+            Text(line.lead).fontWeight(.semibold)
+            Text(line.text).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Button(action: model.review) {
                 HStack(spacing: 6) {
-                    Text(line.button).font(.system(size: 12.5, weight: .semibold))
+                    Text(line.button).fontWeight(.medium)
                     if let cap = KeyCapSpelling.cap(line.key) { KeyCap(cap) }
                 }
-                .opacity(line.enabled ? 1 : 0.45)
+                .padding(.horizontal, 8)
+                .frame(height: 26)
+                .contentShape(Rectangle())
             }
-            .lineLimit(1)
-            .padding(.horizontal, 20)
-            .frame(height: 36)
-            .background(Color(nsColor: .windowBackgroundColor))
-            Divider()
+            .buttonStyle(ChromeButtonStyle())
+            .disabled(!line.enabled || model.edit != nil)
         }
+        .font(.system(size: 12.5))
+        .padding(.horizontal, 16)
+        .frame(minHeight: 36)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private func list(_ view: ContactsViewFfi) -> some View {
@@ -172,12 +183,13 @@ public struct ContactsScreen: View {
                 model.edit.map { form in
                     form.hints.map { FocusHintRow.Hint(cap: KeyCapSpelling.cap($0.key) ?? $0.key, label: $0.label) }
                 } ?? footer.hints.map { FocusHintRow.Hint(cap: KeyCapSpelling.cap($0.key) ?? $0.key, label: $0.label) })
+            .fitting
             Spacer(minLength: 0)
-            Text(footer.status).font(.system(size: 12)).foregroundStyle(.secondary)
+            Text(footer.status).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize()
         }
         .lineLimit(1)
         .padding(.horizontal, 20)
-        .frame(height: 30)
+        .frame(height: 34)
         .background(.bar)
     }
 }
@@ -223,29 +235,35 @@ struct ContactRowView: View {
                                 }
                             }
                             Text(row.address)
-                                .font(.system(size: 11.5, design: .monospaced))
-                                .foregroundStyle(.tertiary).lineLimit(1)
+                                .font(.system(size: 12)).foregroundStyle(.secondary)
+                                .lineLimit(1).truncationMode(.middle)
+                                .help(row.address)
                         }
-                        Spacer(minLength: 6)
+                        Spacer(minLength: 0)
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(row.when).font(.system(size: 12))
-                            Text(row.countLine).font(.system(size: 11.5)).foregroundStyle(.tertiary)
+                            Text(row.countLine).font(.system(size: 11.5)).foregroundStyle(.secondary)
                         }
                         .lineLimit(1)
+                        .fixedSize()
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 10)
                 } else {
                     Color.clear
                 }
             }
             .frame(height: ContactsScreen.rowHeight)
-            .background(selected ? Color.accentColor.opacity(0.08) : Color.clear)
-            .overlay(selected ? RoundedRectangle(cornerRadius: 0).strokeBorder(Color.accentColor, lineWidth: 2) : nil)
+            .background(selected ? Color.accentColor.opacity(0.08) : Color.clear, in: .rect(cornerRadius: 8))
+            .overlay {
+                if selected { RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 2) }
+            }
+            .padding(.horizontal, 5)
             .contentShape(Rectangle())
             .onTapGesture(perform: point)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { point() }
     }
 }
 

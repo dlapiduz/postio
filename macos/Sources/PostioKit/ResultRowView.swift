@@ -17,9 +17,9 @@ public struct ResultRowView: View {
 
     public enum Columns {
         public static let gutter: CGFloat = 28
-        public static let sender: CGFloat = 176
-        public static let folder: CGFloat = 96
-        public static let date: CGFloat = 62
+        public static let sender: CGFloat = 162
+        public static let folder: CGFloat = 82
+        public static let date: CGFloat = 54
         public static let gap: CGFloat = 12
         public static let leading: CGFloat = 12
         public static let trailing: CGFloat = 20
@@ -32,12 +32,13 @@ public struct ResultRowView: View {
                 sender(row).frame(width: Columns.sender, alignment: .leading)
                 content(row).frame(maxWidth: .infinity, alignment: .leading)
                 Text(row.folder)
-                    .font(.system(size: 11.5, design: .monospaced))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
                     .frame(width: Columns.folder, alignment: .trailing)
+                    .help(row.folder)
                 // A date never ends in an ellipsis: one with its year takes the room it needs.
                 Text(row.date)
-                    .font(.system(size: 12, weight: row.unread ? .bold : .regular).monospacedDigit())
+                    .font(.system(size: 12, weight: row.unread ? .semibold : .regular).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .fixedSize()
                     .frame(minWidth: Columns.date, alignment: .trailing)
@@ -79,7 +80,7 @@ public struct ResultRowView: View {
     private func sender(_ row: ResultRowFfi) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(row.sender)
-                .font(.system(size: 13.5, weight: row.unread ? .bold : .regular))
+                .font(.system(size: 13.5, weight: row.unread ? .semibold : .regular))
                 .foregroundStyle(.primary)
                 .truncationMode(.tail)
                 .contentShape(Rectangle())
@@ -87,7 +88,7 @@ public struct ResultRowView: View {
                     if let address = row.fromAddress { onName?(address) }
                 }
             if let reason = row.reason {
-                Text(reason).font(.system(size: 11.5)).foregroundStyle(.tertiary).truncationMode(.tail)
+                Text(reason).font(.system(size: 11.5)).foregroundStyle(.secondary).truncationMode(.tail)
             }
         }
     }
@@ -104,23 +105,22 @@ public struct ResultRowView: View {
                     labelPill(pill)
                 }
                 if row.attachments {
-                    Image(systemName: "paperclip").font(.system(size: 11)).foregroundStyle(.tertiary)
+                    Image(systemName: "paperclip").font(.system(size: 11)).foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                }
-                if let summary = row.summary {
-                    Text(summary).font(.system(size: 13)).foregroundStyle(.secondary)
                 }
                 if let badge = row.countBadge {
                     Text(badge)
                         .font(.system(size: 10.5).monospacedDigit())
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 4)
                         .frame(minWidth: 18, minHeight: 16)
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.separator, lineWidth: 1))
+                        .background(.quaternary, in: .rect(cornerRadius: 4))
                         .fixedSize()
                 }
             }
-            if row.summary == nil {
+            if let summary = row.summary {
+                Text(summary).font(.system(size: 12.5)).foregroundStyle(.secondary)
+            } else {
                 HStack(spacing: 8) {
                     if !row.sourceTag.isEmpty {
                         sourceChip(row.sourceTag, italic: row.sourceIsFile)
@@ -150,10 +150,8 @@ public struct ResultRowView: View {
                 .frame(width: 6, height: 6)
             Text(pill.name).font(.system(size: 11.5)).foregroundStyle(.secondary)
         }
-        .padding(.leading, 6)
-        .padding(.trailing, 7)
-        .frame(height: 18)
-        .overlay(Capsule().strokeBorder(.separator, lineWidth: 1))
+        .frame(maxWidth: 108)
+        .help(pill.name)
         .fixedSize()
     }
 }
@@ -178,7 +176,8 @@ public struct ResultChildView: View {
                 Text(sender)
                     .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
-                    .fixedSize()
+                    .frame(maxWidth: 96, alignment: .leading)
+                    .help(sender)
                 Text(tag)
                     .font(.system(size: 11))
                     .italic(tag.hasSuffix("file"))
@@ -195,7 +194,7 @@ public struct ResultChildView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize()
             case let .gap(text):
-                Text(text).font(.system(size: 12)).foregroundStyle(.tertiary)
+                Text(text).font(.system(size: 12)).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             case nil:
                 Spacer()
@@ -231,14 +230,14 @@ public struct ResultGroupHeaderView: View {
             Text(group?.title ?? "").font(.system(size: 12, weight: .bold)).foregroundStyle(.secondary)
             let tail = [group?.count, group?.note].compactMap { $0 }.filter { !$0.isEmpty }
             if !tail.isEmpty {
-                Text(tail.joined(separator: " \u{b7} ")).font(.system(size: 12)).foregroundStyle(.tertiary)
+                Text(tail.joined(separator: " \u{b7} ")).font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
         }
         .lineLimit(1)
         .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .frame(maxHeight: .infinity, alignment: .center)
+        .background(.quinary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(group?.accessible ?? "")
         .accessibilityAddTraits(.isHeader)

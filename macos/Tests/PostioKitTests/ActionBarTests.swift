@@ -62,6 +62,7 @@ struct ActionBarTests {
         #expect(hints?.first?.caps == ["x"])
         #expect(hints?[1].caps == ["⇧J", "⇧K"])
         #expect(hints?.last?.caps == [KeyCapSpelling.cap("Escape")!])
+        #expect(hints?.map(\.command) == ["toggle_selection", nil, "back"])
     }
 
     @Test func aHintWithNoKeyIsLeftOut() {

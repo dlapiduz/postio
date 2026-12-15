@@ -1,5 +1,6 @@
 import Foundation
 import PostioFFI
+import SwiftUI
 import Testing
 
 @testable import PostioKit
@@ -41,6 +42,33 @@ struct SearchQuerySyncTests {
 
     static func applied(_ model: SearchQueryModel, _ kind: FilterKindFfi) -> SearchQueryModel.Button? {
         model.buttons.first { $0.kind == kind }
+    }
+
+    @Test func narrowResultsReflowAllFiltersUnderTheTabs() {
+        let query = SearchQueryModel(engine: Engine())
+        query.apply(Self.query([]))
+        let labels: [(ResultsTabFfi, String)] = [
+            (.conversations, "Threads"), (.files, "Files"), (.people, "People"), (.events, "Events"),
+        ]
+        let tabs = labels.map { TabFfi(tab: $0.0, label: $0.1, count: "12", selected: $0.0 == .conversations, key: nil) }
+        let bar = FilterBarView(
+            query: query, tabs: tabs, order: .bestMatch, words: focusSearchWords(),
+            pickTab: { _ in }, pickOrder: { _ in })
+        let wide = measured(bar, width: 1440)
+        #expect(wide.height <= 48)
+        let narrow = measured(bar, width: 800)
+        #expect(narrow.width <= 800)
+        #expect(narrow.height >= wide.height + 26)
+        var filters = Self.buttons([.from: "From: Ada Moreno"])
+        for (index, key) in ["alt+f", "alt+t", "alt+d", "alt+w", "alt+l"].enumerated() {
+            filters[index].key = key
+        }
+        query.apply(.focusQuery(view: QueryViewFfi(
+            chips: [Self.chip(3, "from:", "ada")], words: "atlas", hint: "/ to edit",
+            hintKey: nil, ringed: false, buttons: filters)))
+        let applied = measured(bar, width: 800)
+        #expect(applied.width <= 800)
+        #expect(applied.height == narrow.height)
     }
 
     @Test func tappingAttachmentSendsItsToggle() {

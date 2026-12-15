@@ -44,16 +44,16 @@ public struct UndoPill: View {
     }
 
     public static let height: CGFloat = 46
-    public static let margin: CGFloat = 20
+    // Keep Undo still and clear of the keys when an action replaces the selection bar.
+    public static let margin = max(ScopeFooter.height, SearchFooter.height, ActionBar.height) + 8
 
     public var body: some View {
         let words = UndoPillWords(toast: toast, undoCap: undoCap)
-        HStack(spacing: 24) {
+        HStack(spacing: 36) {
             Text(words.text)
                 .font(.system(size: 14))
                 .foregroundStyle(.background)
-                .lineLimit(1)
-            Spacer(minLength: 0)
+                .fixedSize(horizontal: false, vertical: true)
             if let label = words.undo {
                 Button(action: undo) {
                     HStack(spacing: 7) {
@@ -67,15 +67,17 @@ public struct UndoPill: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .fixedSize()
                 .accessibilityLabel(words.cap.map { "\(label), key \($0)" } ?? label)
             }
         }
         .padding(.leading, 18)
         .padding(.trailing, words.undo == nil ? 18 : 7)
-        .frame(height: Self.height)
-        .frame(minWidth: 320)
-        .fixedSize()
-        .background(Capsule().fill(.primary))
+        .padding(.vertical, 7)
+        .frame(minHeight: Self.height)
+        .frame(minWidth: 280)
+        .background(RoundedRectangle(cornerRadius: Self.height / 2).fill(.primary))
+        .frame(maxWidth: 620)
         .shadow(radius: 8, y: 2)
         .padding(.bottom, Self.margin)
         .transition(.opacity)

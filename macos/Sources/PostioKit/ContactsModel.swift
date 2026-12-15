@@ -140,6 +140,11 @@ extension ContactsModel {
         edit = engine.focusContactEdit()
     }
 
+    public func review() {
+        guard view?.strip.review?.enabled == true, edit == nil, merge == nil else { return }
+        engine.invoke("contacts_suggestions")
+    }
+
     public func startNew() {
         guard view != nil, edit == nil else { return }
         engine.invoke("contact_new")

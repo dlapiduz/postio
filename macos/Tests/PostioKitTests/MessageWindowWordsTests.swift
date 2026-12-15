@@ -64,6 +64,28 @@ struct MessageWindowWordsTests {
         #expect(words.previous == "prev_message" && words.next == "next_message")
     }
 
+    @MainActor @Test func theThreadAlreadyShowsItsPositionAboveTheSubject() {
+        let view = Self.view()
+        let plain = MessageChromeWords(view: view, folds: false, binding: Self.binding)
+        let threaded = MessageChromeWords(view: view, folds: false, place: "Message 6 of 6", binding: Self.binding)
+        let single = measured(MessageTitleView(words: plain), width: 420)
+        let thread = measured(MessageTitleView(words: threaded), width: 420)
+        #expect(threaded.position == "Message 6 of 6")
+        #expect(thread.height < single.height)
+    }
+
+    @MainActor @Test func aShortSubjectFitsBesideLabelsAndALongSubjectStillWraps() {
+        let words = MessageHeaderWords(view: Self.view(), binding: Self.binding)
+        func heading(_ text: String) -> MessageHeading {
+            MessageHeading(subject: text, labels: words.labels, add: words.addLabel, run: { _ in })
+        }
+        let short = measured(heading(words.subject), width: 560)
+        let long = measured(heading(String(repeating: "Project schedule and budget ", count: 4)), width: 560)
+        #expect(short.height <= MessageRhythm.subjectLine + 2)
+        #expect(long.width <= 560)
+        #expect(long.height > MessageRhythm.subjectLine * 2 + MessageRhythm.pillHeight)
+    }
+
     @Test func aWideWindowDrawsEveryVerbAndNoMore() {
         let words = MessageChromeWords(view: Self.view(), folds: false, binding: Self.binding)
         #expect(words.row.map(\.label) == [
@@ -130,6 +152,41 @@ struct MessageWindowWordsTests {
         #expect(card?.actions.map(\.cap) == ["s"])
         #expect(card?.dismiss.label == "Dismiss" && card?.dismiss.cap == "-")
         #expect(words.attachments.map(\.name) == ["draft-v3.pdf"])
+    }
+
+    @Test(arguments: ["Clashes with Offsite prep", "Moved to Wed 10:00"])
+    func anInvitationNoteChangesTheReadersCard(_ note: String) {
+        let marker = MarkerLineFfi(
+            chip: "Invite", spoken: "Invite", automated: false, date: "Wed 10:00", quote: nil,
+            status: nil, note: note,
+            actions: [FocusRowActionFfi(command: "accept_invite", label: "Accept")])
+        let shown = MessageHeaderWords(view: Self.view(marker: marker), binding: Self.binding)
+        #expect(shown.card?.note == note)
+        #expect(shown.card?.actions.first?.command == "accept_invite")
+    }
+
+    @MainActor @Test func aLongSetOfLabelsWrapsBeforeItCrowdsTheAddButton() {
+        let words = MessageHeaderWords(view: Self.view(), binding: Self.binding)
+        let labels = (1...8).map { MessageHeaderWords.Pill(name: "Harbor project \($0)", colour: nil) }
+        let line = MessageLabelsLine(labels: labels, add: words.addLabel, run: { _ in })
+        let size = measured(line, width: 560)
+        #expect(size.width <= 560)
+        #expect(size.height >= MessageRhythm.pillHeight * 2)
+    }
+
+    @MainActor @Test func longConflictWrapsWithoutWideningTheReader() throws {
+        let marker = MarkerLineFfi(
+            chip: "Invite", spoken: "Invite", automated: false, date: "Wed 16 Dec · 10:00–10:45 AM",
+            quote: nil, status: nil, note: "Clashes with " + String(repeating: "design review ", count: 12),
+            actions: [
+                FocusRowActionFfi(command: "accept_invite", label: "Accept"),
+                FocusRowActionFfi(command: "decline_invite", label: "Decline"),
+            ])
+        let words = MessageHeaderWords(view: Self.view(marker: marker), binding: Self.binding)
+        let card = try #require(words.card)
+        let size = measured(MessageActionCard(card: card, run: { _ in }), width: 560)
+        #expect(size.width <= 560)
+        #expect(size.height > MessageRhythm.cardMinHeight)
     }
 
     @Test func noMarkerNoCard() {

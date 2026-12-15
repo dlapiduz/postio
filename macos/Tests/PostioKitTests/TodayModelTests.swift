@@ -35,6 +35,26 @@ struct TodayModelTests {
         loaded: true,
         footer: [FocusHintFfi(key: "Return", label: "open"), FocusHintFfi(key: "e", label: "done")])
 
+    @Test func theDateAndOverviewLeaveSpaceForTheCurrentRow() {
+        var header = Self.emptyHeader
+        header.summary = "Standup tomorrow at 9:30 AM"
+        header.glance = [
+            TodayGlanceChipFfi(kind: .calendar, label: "Tomorrow’s agenda", tone: .accent),
+            TodayGlanceChipFfi(kind: .flight, label: "1 flight", tone: .accent),
+            TodayGlanceChipFfi(kind: .package, label: "2 packages · 1 out today", tone: .success),
+            TodayGlanceChipFfi(kind: .bill, label: "1 bill · $142.50", tone: .neutral),
+            TodayGlanceChipFfi(kind: .needsYou, label: "8 need reply", tone: .accent),
+            TodayGlanceChipFfi(kind: .followUp, label: "2 awaiting reply", tone: .neutral),
+        ]
+        let overview = TodayHeader(header: header)
+        let compact = measured(overview, width: 800)
+        #expect(compact.width <= 800)
+        #expect(compact.height <= 100)
+        header.summary = String(repeating: "Tomorrow morning ", count: 10)
+        let long = measured(TodayHeader(header: header), width: 800)
+        #expect(long.width <= 800 && long.height > compact.height)
+    }
+
     @Test func todayOpensOnItsScreenAndClosesWithItsSurface() {
         let model = TodayModel(engine: Engine())
         #expect(!model.isOpen)
