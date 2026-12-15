@@ -20,8 +20,8 @@ check   = { overlay.kind = "finder", keyboard.region = "search" }
 [[step]]
 id      = "typed"
 type    = "what i missed"
-settle  = { until = { app.focus.dropdown.rows = "Nothing matches both filters | is:unread" } }
-check   = { overlay.kind = "finder", keyboard.region = "search", keyboard.typing = true, app.focus.dropdown.rows = "Nothing matches both filters | is:unread" }
+settle  = { until = { app.focus.dropdown.rows = "Nothing matches this search | is:unread" } }
+check   = { overlay.kind = "finder", keyboard.region = "search", keyboard.typing = true, app.focus.dropdown.rows = "Nothing matches this search | is:unread" }
 expect  = "A Suggested row holds one row reading is:unread, set like the Recent rows. The field still holds the person's own words."
 
 [[step]]
