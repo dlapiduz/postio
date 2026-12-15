@@ -171,12 +171,6 @@ system dependency from the list above is missing or too old. Check what you
 have against what's needed with `pkg-config --modversion gtk4` (and so on
 for the others).
 
-**`cargo build` fails with "linker `postio-linker` not found"**: the
-repository names its linker and C compiler as bare program names so one
-compile cache can serve every checkout. `scripts/install-local.sh` puts
-them on your `PATH` itself; a plain `cargo build` in a fresh clone needs
-`scripts/install-shims.sh` run once first.
-
 **The window fails to open, or opens with broken rendering**: only Wayland
 is verified. If you're on X11 and hit a rendering issue, try a Wayland
 session first, or force the X11 backend explicitly with

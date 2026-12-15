@@ -5,11 +5,10 @@
 - **`refs/stash` is repo-wide.** Commit work in progress instead. (enforced by: `.claude/hooks/guard-shared-tree.py`)
 - **`git commit --only <path>` skips untracked files and exits 0.** `git add` new files by name first.
 - **Append-only registries conflict on every rebase.** `CommandId`, the command registry, `CASES` and generated `docs/keybindings.md`: resolve one item at a time (concatenated hunks fuse literals), and `cargo check` before `rebase --continue`.
-- **sccache reads settings at server start.** A bare `sccache --show-stats` after `--stop-server` starts a 10 GiB default server that evicts the cache; use `scripts/sccache-restart.sh`. `SCCACHE_ERROR_LOG` needs `SCCACHE_LOG`. A wedged daemon shows idle old `rustc` processes and a frozen executed count; stopping it kills other sessions' compiles.
-- **A near-zero hit rate with `Cache write errors` climbing means the cache directory is gone.** `mkdir -p` the `Cache location` from `--show-stats` (macOS `~/Library/Caches/Mozilla.sccache`); no restart.
-- **Never set `CARGO_INCREMENTAL=1` with sccache.** Cargo caches the refusal in `target/.rustc_info.json`, so later builds fail with "incremental compilation is prohibited" even unset; delete that file. Leave it unset locally (incremental is about 4x faster per edit); CI sets `=0`.
-- **A profile or linker flag change evicts the shared compile cache for everyone.** Make it rarely, in one commit. For debugger line tables set `CARGO_PROFILE_DEV_DEBUG` for one build.
-- **Only `readelf -p .comment` shows which linker ran.** gcc obeys the last `-fuse-ld` and rustc appends its own; `scripts/linker.sh` puts mold last.
+- **Cargo runs through mbx, and any `rustc-wrapper` turns its caching off.** Leave `.cargo/config.toml` without one, and without a named linker or a link flag mbx cannot identify: those links bypass (`mbx explain --last` names why). A pull request's `mbx[cache]` line shows hits, misses and bypasses.
+- **`target` is a link into mbx's store.** Remove it with `rm target`; `rm -rf target/` empties a directory another build may share. mbx collects a target once its checkout is gone, so a moved tree drops the link and builds into a new one (`issue-claim.sh --reuse` does).
+- **mbx's `cache_dir` belongs on the checkouts' filesystem.** Across filesystems it cannot adopt a real `target/` or link restores, and every output is copied. The devbox keeps it on the build disk (`~/.config/mbx/config.toml`).
+- **A profile or link flag change misses mbx's cache for everyone.** Make it rarely, in one commit. For debugger line tables set `CARGO_PROFILE_DEV_DEBUG` for one build.
 - **`.cargo/config.toml` is copied into the Flatpak sandbox.** Neutralise a bare-name tool, path or machine-specific setting in `flatpak/dev.postio.Postio.json`'s `build-options.env`. `gh workflow run Release --ref main` builds the bundle without a tag.
 - **A compiling CI job uses `.github/actions/build-cache` and `build-cache-save`, never `actions/cache` on `target/`.** Bump the action's `epoch` when a codegen setting lies outside the key's inputs.
 - **GitHub path filters are not shell globs.** `*` stops at `/`; `'*.md'` matches only top-level files.

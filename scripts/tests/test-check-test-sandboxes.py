@@ -56,8 +56,9 @@ def main():
 '''
 
 
-def run_against(body: str) -> subprocess.CompletedProcess[str]:
-    """The check, over a tree holding one self-test with `body` in it."""
+def run_against(body: str, *, linked: bool = False) -> subprocess.CompletedProcess[str]:
+    """The check, over a tree holding one self-test with `body` in it; `linked` makes its
+    `target` a link into a build cache, as mbx does."""
     with tempfile.TemporaryDirectory(dir=SANDBOXES) as directory:
         root = Path(directory)
         (root / "scripts" / "checks").mkdir(parents=True)
@@ -66,6 +67,10 @@ def run_against(body: str) -> subprocess.CompletedProcess[str]:
         (root / "scripts" / "tests" / "test-example.py").write_text(body, encoding="utf-8")
         subprocess.run(["git", "init", "-q", "-b", "main", str(root)], check=True)
         (root / ".gitignore").write_text("/target\n", encoding="utf-8")
+        if linked:
+            store = root.parent / f"{root.name}-store"
+            store.mkdir()
+            (root / "target").symlink_to(store)
         return patience.run(
             [sys.executable, str(root / "scripts" / "checks" / CHECK.name)],
             capture_output=True,
@@ -95,6 +100,13 @@ def main() -> int:
         FAILURES.append(
             "a sandbox under target/ was refused, so the fix the check "
             f"recommends does not satisfy it:\n{fixed.stdout}{fixed.stderr}"
+        )
+
+    linked = run_against(FIXED, linked=True)
+    if linked.returncode != 0:
+        FAILURES.append(
+            "a target/ that is a link into mbx's store was called not ignored:\n"
+            f"{linked.stdout}{linked.stderr}"
         )
 
     if FAILURES:

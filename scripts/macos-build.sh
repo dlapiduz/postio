@@ -35,10 +35,6 @@ fi
 
 TARGET_DIR="${CARGO_TARGET_DIR:-target}"
 
-# `.cargo/config.toml` names `postio-cc` and `postio-linker` as bare programs (#1101); a session
-# that only runs this script never meets the scripts that install them.
-scripts/install-shims.sh
-
 # Bindings are generated every time, so generator and `uniffi` runtime match (#571); two targets
 # because SwiftPM cannot have a module map and Swift sources in one.
 echo "--- cargo: postio-ffi and Swift bindings ---"

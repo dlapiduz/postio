@@ -3,8 +3,7 @@
 
 `.cargo/config.toml` points `TMPDIR` at `target/tmp` (relative to the
 workspace) specifically so a test's temp directories land on disk rather
-than the host's tmpfs (`scripts/rustc-wrapper.sh` does the matching thing
-for sccache's own daemon). That fixed a memory problem, not a leak: dozens
+than the host's tmpfs. That fixed a memory problem, not a leak: dozens
 of test files create a `tempfile::tempdir()` and immediately call
 `.keep()` on it, or build a state directory under `std::env::temp_dir()`
 by hand, and nothing ever removes either. One afternoon of

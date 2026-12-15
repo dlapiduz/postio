@@ -142,8 +142,6 @@ def mac_checks(tree: Path, trigger: str | None) -> str:
             "the Mac suite runs locally before anything lands. Run scripts/batch-land.sh from the Mac.",
             2,
         )
-    if os.environ.get("POSTIO_BATCH_SEED", "1") != "0" and (tree / "scripts/worktree-seed.sh").exists():
-        subprocess.run([str(tree / "scripts/worktree-seed.sh"), str(tree)], check=False)
     for script in ("macos-build.sh", "macos-test.sh"):
         print(f"running scripts/{script} in {tree} ...", flush=True)
         if subprocess.run([str(tree / "scripts" / script)], cwd=tree).returncode != 0:

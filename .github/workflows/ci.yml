@@ -111,9 +111,6 @@ jobs:
       - name: cargo fmt --check
         run: cargo fmt --all --check
 
-      - name: Install the linker and cc shims
-        run: scripts/install-shims.sh
-
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
         with:
@@ -195,9 +192,6 @@ jobs:
 
       - name: Install Rust toolchain
         run: rustup show active-toolchain
-
-      - name: Install the linker and cc shims
-        run: scripts/install-shims.sh
 
       - name: Cache the mdbook binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

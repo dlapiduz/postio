@@ -53,11 +53,6 @@ jobs:
       - name: Install Rust toolchain
         run: rustup show active-toolchain
 
-      # Puts `postio-linker` and `postio-cc` on PATH (#1101), after rustup has made
-      # `$CARGO_HOME/bin`.
-      - name: Install the linker and cc shims
-        run: scripts/install-shims.sh
-
       # The cache key names the compiler: a key of Cargo.lock alone would restore 2 GB of artifacts
       # the new compiler discards.
       - name: Identify the compiler

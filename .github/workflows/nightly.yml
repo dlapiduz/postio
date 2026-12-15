@@ -96,9 +96,6 @@ jobs:
       - name: Install Rust toolchain
         run: rustup show active-toolchain
 
-      - name: Install the linker and cc shims
-        run: scripts/install-shims.sh
-
       # A component of the pinned toolchain, not a second toolchain, so
       # `check-toolchain-pinned.py`'s rule 2 does not apply.
       - name: Install llvm-tools

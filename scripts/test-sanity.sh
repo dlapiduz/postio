@@ -48,7 +48,6 @@ set -euo pipefail
 
 TREE=$(git rev-parse --show-toplevel)
 cd "$TREE"
-[ -x scripts/install-shims.sh ] && scripts/install-shims.sh
 [ -x scripts/jobserver.sh ] && eval "$(scripts/jobserver.sh env 2>/dev/null || true)"
 
 FILTER=""

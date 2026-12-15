@@ -129,12 +129,6 @@ runs:
         rustup show active-toolchain
         rustc --version && cargo clippy --version
 
-    # `.cargo/config.toml` names `postio-linker` and `postio-cc` rather than paths (#1101); they
-    # must resolve here too.
-    - name: Install the linker and cc shims
-      shell: bash
-      run: scripts/install-shims.sh
-
     # Written back by `.github/actions/build-cache-save`, from `main` only (#1710).
     - name: Restore the build cache
       if: inputs.build-cache == 'true'

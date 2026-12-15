@@ -12,12 +12,10 @@
 #   scripts/issue-claim.sh --reuse            # in this worktree, target warm (strict)
 #   scripts/issue-claim.sh --resume 42        # back to issue 42's branch: its PR went red
 #   scripts/issue-claim.sh --fresh            # a new worktree even from inside one
-#   scripts/issue-claim.sh --cold             # ...and do not seed its target/
 #   scripts/issue-claim.sh --ready-label ready-mac   # a different queue
 #
 # Run from inside a landed worktree, a plain claim reuses it and falls back to a fresh tree, saying
-# why, when reuse would strand something. A fresh tree's target/debug is seeded by copying the
-# newest sibling's (#1102).
+# why, when reuse would strand something. A fresh tree's build starts from mbx's cache.
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib/require-gh.sh"
@@ -72,7 +70,7 @@ lock_is_live() {
     fi
 }
 
-WANT=""; MILESTONE=""; LABEL=""; DRY=0; BASE="main"; REUSE=0; FRESH=0; COLD=0
+WANT=""; MILESTONE=""; LABEL=""; DRY=0; BASE="main"; REUSE=0; FRESH=0
 REUSE_IMPLICIT=0; RESUME=""
 SKIPPED_CLAIMED=""; SKIPPED_BRANCH=""; SKIPPED_WORKTREE=""
 while [ $# -gt 0 ]; do
@@ -84,7 +82,6 @@ while [ $# -gt 0 ]; do
         --dry-run)   DRY=1;          shift ;;
         --reuse)     REUSE=1;        shift ;;
         --fresh)     FRESH=1;        shift ;;
-        --cold)      COLD=1;         shift ;;
         --resume)    RESUME="$2";    shift 2 ;;
         [0-9]*)      WANT="$1";      shift ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -159,8 +156,6 @@ if [ -n "$RESUME" ]; then
     RESUME_BASE="$(gh pr list --head "$RESUME_BRANCH" --state open \
                    --json baseRefName --jq '.[0].baseRefName // empty' 2>/dev/null || true)"
     printf '%s\n' "${RESUME_BASE:-$BASE}" > "$(git -C "$RESUME_TREE" rev-parse --git-dir)/postio-base"
-    mkdir -p "$RESUME_TREE/target/tmp"
-    [ -x "$REPO_ROOT/scripts/install-shims.sh" ] && "$REPO_ROOT/scripts/install-shims.sh"
     gh issue edit "$RESUME" --add-assignee @me --add-label in-progress >/dev/null 2>&1 || true
     RESUME_PR="$(gh pr list --head "$RESUME_BRANCH" --state open --json number,url \
                  --jq '.[0] | "#\(.number) \(.url)"' 2>/dev/null || true)"
@@ -263,12 +258,6 @@ if [ "$REUSE" = 1 ] && ! vet_reuse; then
 fi
 
 mkdir -p "$WORKTREES" "$CLAIMS"
-
-source "$(dirname "${BASH_SOURCE[0]}")/lib/seed-target.sh"
-
-# What makes the bare `postio-linker` and `postio-cc` resolve (#1101). Guarded: the self-tests copy
-# this script into a sandbox without its neighbours.
-[ -x "$REPO_ROOT/scripts/install-shims.sh" ] && "$REPO_ROOT/scripts/install-shims.sh"
 
 # Shared config, so one line covers every worktree; a tree whose base predates .githooks has no hook
 # to run.
@@ -496,6 +485,11 @@ while IFS=$'\t' read -r NUM TITLE; do
             git -C "$REPO_ROOT" worktree move "$REUSE_TREE" "$TREE"
         fi
         git -C "$TREE" checkout --quiet -b "$BRANCH" "origin/$BASE"
+        # mbx files a managed target under its checkout's path, and collects it once that path is
+        # gone; a moved tree builds into a new one.
+        if [ -L "$TREE/target" ]; then
+            rm "$TREE/target"
+        fi
         # Moved, so every artifact of ours carries the old path (`env!("CARGO_MANIFEST_DIR")`); drop
         # them and keep the dependencies warm.
         drop_workspace_artifacts "$TREE/target"
@@ -523,28 +517,22 @@ while IFS=$'\t' read -r NUM TITLE; do
                 continue
             fi
         fi
-        # A seeded tree costs ~5 GB of real disk; seeding onto a disk that cannot hold it killed a
-        # landing with a misleading compile error (#1428).
-        # Below the floor the reaper's report says what holds the space (#1460). A warning, not a
-        # refusal: the tree may still fit.
+        # A landing on a full disk died with a misleading compile error (#1428). Below the floor the
+        # reaper's report says what holds the space (#1460). A warning, not a refusal.
         CLAIM_FREE_GB=$(( $(df -Pk "$WORKTREES" 2>/dev/null | awk 'NR==2 { print $4 }' || echo 0) / 1024 / 1024 ))
         if [ "${CLAIM_FREE_GB:-0}" -lt "${POSTIO_CLAIM_DISK_FLOOR_GB:-16}" ]; then
-            echo "warning: ${CLAIM_FREE_GB} GB free under $WORKTREES, and a seeded tree is about 5 GB of it." >&2
+            echo "warning: ${CLAIM_FREE_GB} GB free under $WORKTREES." >&2
             # Reclaimed rather than reported: the reaper frees build output of finished work.
             if [ -x "$REPO_ROOT/scripts/worktree-reap.sh" ]; then
                 "$REPO_ROOT/scripts/worktree-reap.sh" --reap >&2 || true
             fi
         fi
         git -C "$REPO_ROOT" worktree add --quiet -b "$BRANCH" "$TREE" "origin/$BASE"
-        seed_target "$TREE"
     fi
     # Recorded so `issue-land.sh` lands onto an initiative branch without a flag; forgetting it is a
     # merge to main (#290).
     # In the worktree's private git dir: per worktree, untracked, removed with it.
     printf '%s\n' "$BASE" > "$(git -C "$TREE" rev-parse --git-dir)/postio-base"
-    # `.cargo/config.toml` points TMPDIR at target/tmp and nothing else creates it in a fresh
-    # worktree; without this the first tempdir fails with NotFound (#178, #219).
-    mkdir -p "$TREE/target/tmp"
 
     gh issue edit "$NUM" --add-assignee @me --add-label in-progress >/dev/null
 
@@ -556,13 +544,9 @@ while IFS=$'\t' read -r NUM TITLE; do
     echo "  tree:   $TREE"
     echo "  branch: $BRANCH"
     if [ "$REUSE" = 1 ]; then
-        echo "  target: reused, already warm (moved from $REUSE_TREE; Postio's own crates rebuild, the deps do not)"
-    elif [ -n "$SEEDED" ]; then
-        echo "  target: seeded by copy from $SEEDED; only what differs rebuilds"
-    elif [ -n "$SEED_CANDIDATE" ]; then
-        echo "  target: cold -- every seed candidate's copy failed ($SEED_FAILURE); falling back to a cold build (deps come from the machine-wide sccache)"
+        echo "  target: reused (moved from $REUSE_TREE)"
     else
-        echo "  target: cold -- nothing to seed from (deps come from the machine-wide sccache)"
+        echo "  target: new; mbx restores what other trees built"
     fi
     echo
     echo "Work in that directory from here on:  cd $TREE"

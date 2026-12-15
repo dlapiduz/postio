@@ -76,8 +76,7 @@ def main() -> int:
     case("cargo-deny policy", "pull_request", ["deny.toml"], "yes", "no", "yes")
     case("the CI workflow itself", "pull_request", [".github/workflows/ci.yml"], "yes", "yes", "yes")
     case("the shared CI action", "pull_request", [".github/actions/rust-workspace/action.yml"], "yes", "no", "yes")
-    for script in ("linker.sh", "cc-wrapper.sh", "rustc-wrapper.sh", "headless-runner.sh",
-                   "install-shims.sh", "install-nextest.sh", "jobserver.sh",
+    for script in ("headless-runner.sh", "install-nextest.sh", "jobserver.sh",
                    "ci-drop-workspace-artifacts.sh", "lib/drop-workspace-artifacts.sh"):
         case(f"a build-affecting script: {script}", "pull_request", [f"scripts/{script}"], "yes", "no", "yes")
     case("a corpus fixture", "pull_request", ["crates/postio-model/tests/corpus/x.eml"], "yes", "no", "yes")

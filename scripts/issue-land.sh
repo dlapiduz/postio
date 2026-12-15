@@ -89,9 +89,6 @@ case " $* " in
         ;;
 esac
 
-# `.cargo/config.toml` names `postio-linker` and `postio-cc` (#1101); this puts them on PATH.
-# Guarded: the self-tests copy this file into a sandbox alone.
-[ -x "$TREE/scripts/install-shims.sh" ] && "$TREE/scripts/install-shims.sh"
 # The gates draw compile jobs from the machine-wide pool, not `jobs = 2` (#1104). Same guard.
 [ -x "$TREE/scripts/jobserver.sh" ] && eval "$("$TREE/scripts/jobserver.sh" env 2>/dev/null || true)"
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
