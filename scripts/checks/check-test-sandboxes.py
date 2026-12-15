@@ -68,8 +68,9 @@ def offenders() -> list[str]:
 
 def target_is_ignored() -> bool:
     """`target/` really is ignored, rather than assumed to be."""
+    # `target` itself: git refuses a path beyond a link, and mbx makes `target` one.
     result = subprocess.run(
-        ["git", "-C", str(ROOT), "check-ignore", "-q", "target/tmp/probe"],
+        ["git", "-C", str(ROOT), "check-ignore", "-q", "target"],
         capture_output=True,
     )
     return result.returncode == 0
