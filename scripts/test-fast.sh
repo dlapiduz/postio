@@ -42,7 +42,6 @@ set -euo pipefail
 
 TREE=$(git rev-parse --show-toplevel)
 cd "$TREE"
-[ -x scripts/install-shims.sh ] && scripts/install-shims.sh
 [ -x scripts/jobserver.sh ] && eval "$(scripts/jobserver.sh env 2>/dev/null || true)"
 # The XDG home nextest gives its runs, so a unit test cannot reach the person's config or store.
 # mise's shims read these too: pinned first, they still find its trust store and installs.

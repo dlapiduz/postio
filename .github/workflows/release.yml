@@ -489,9 +489,6 @@ jobs:
       - name: Install Rust toolchain
         run: rustup show active-toolchain
 
-      - name: Install the linker and cc shims
-        run: scripts/install-shims.sh
-
       # A release build of `postio-ffi`, so not CI's debug `macos-ffi` cache.
       - name: Restore the build cache
         uses: ./.github/actions/build-cache

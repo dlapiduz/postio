@@ -70,29 +70,20 @@ pinned by [`rust-toolchain.toml`](rust-toolchain.toml); with
 
 ```bash
 git clone https://github.com/dlapiduz/postio && cd postio
-scripts/install-shims.sh                     # once per machine, see below
 cargo test -p <the-crate-you-are-changing>   # the inner loop
 cargo clippy -p <crate> --all-targets -- -D warnings
 ```
 
-**`scripts/install-shims.sh` first.** `.cargo/config.toml` names the
-linker and the C compiler as bare program names (`postio-linker`,
-`postio-cc`) so that one compile cache serves every worktree (#1101). The
-claim, land, test and install scripts put them on `PATH` themselves; a
-plain `cargo build` in a fresh clone needs this once, or fails with
-"linker `postio-linker` not found".
-
 Optional, and worth it on a machine that builds this workspace often:
 
-- **`ccache` and `mold`** (`sudo dnf install ccache mold`, or `apt`).
-  ccache caches what the C build scripts in the dependency graph compile,
-  so a second target directory costs seconds instead of minutes (#736).
-  mold is selected by `scripts/linker.sh` whenever it is present, not for
-  speed (there is about a second of link to contest) but for memory: it
-  peaks well below lld, which matters on a workstation that links several
-  sessions at once (#1092). Without either, the build is unchanged.
+- **[mbx](https://mr-boxington.jdx.dev)**, the build cache: `mise install`
+  (or `cargo install mbx --locked`), then `mbx setup` and put the cargo
+  shim it names first on `PATH`. Every worktree then restores what another
+  already built, and its store keeps `target/` within a disk budget. Keep
+  its `cache_dir` on the filesystem that holds your checkouts, or restores
+  are copies. Without it, cargo builds as usual.
 - **[mise](https://mise.jdx.dev)** pins the tools the gates run on
-  (Python, `gh`, `jq`, `sccache`) in [`mise.toml`](mise.toml); `mise
+  (Python, `gh`, `jq`, `mbx`) in [`mise.toml`](mise.toml); `mise
   install` once, and everything resolves off `PATH` as before if you do not
   use it. It deliberately does not pin Rust or the system libraries.
 - **`cargo-nextest`** runs the integration tiers and cannot be pinned by

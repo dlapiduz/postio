@@ -83,7 +83,6 @@ def mac_build(script: str, *args: str) -> list[str]:
         for name in ("macos-build.sh", "macos-test.sh"):
             shutil.copy(SCRIPTS / name, tools / name)
         for name, body in {
-            "install-shims.sh": "exit 0",
             "ffi-bindgen.sh": 'touch "${!#}"/postio_ffi{FFI.h,FFI.modulemap,.swift}',
             "cargo": 'echo "cargo $*" >> "$CALLS"; if [[ "$*" == *postio-tokens* ]]; then touch "${!#}"; fi',
             "xcrun": "echo 26.0",

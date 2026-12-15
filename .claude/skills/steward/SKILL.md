@@ -62,13 +62,13 @@ Uncommitted work in the shared checkout is unprotected.
 The machine:
 
 ```bash
-uptime; df -h /home; du -sh ~/src/postio-worktrees/*/target 2>/dev/null | tail
+uptime; df -h /home; mbx cache stats
 pgrep -af 'rustc|cargo|target/debug/deps' | head
 scripts/jobserver.sh status
-scripts/sccache-restart.sh --check
+mbx doctor
 ```
 
-- **A wedged compile cache stops everything silently.** `--check` exits 3 when the daemon's `Compile requests executed` counter is frozen *and* compiles sit on it (the signature is both together). Restart with `scripts/sccache-restart.sh`, never by hand: a bare `sccache` starts a daemon with the default 10 GiB cap, which against this cache is permanent instant eviction (#1184, `docs/notes/2026-09-03-the-compile-cache-was-full-and-had-been-for-a-long-time.md`).
+- **A cold build everywhere means the cache stopped serving.** `mbx doctor` names a store or setup it cannot use, and `mbx explain --last` why the last build missed.
 - Compile jobs come from one machine-wide pool (`scripts/jobserver.sh`). Fewer free tokens than expected while nothing compiles means a killed cargo leaked them; `ensure` refills.
 - The headless runner kills a binary's process group after `POSTIO_TEST_WATCHDOG` and dumps thread wchans first; a hang you find in `pgrep` is worth pasting into the relevant issue.
 

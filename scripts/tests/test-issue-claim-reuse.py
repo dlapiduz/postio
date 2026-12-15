@@ -41,7 +41,7 @@ FIXTURE_ISSUES = [
         "labels": [{"name": "ready"}, {"name": "p2"}],
         "assignees": [],
     }
-    for number in (4242, 4243, 4245, 4247)
+    for number in (4242, 4243, 4245, 4247, 4249)
 ]
 
 GH_STUB = """#!/bin/bash
@@ -89,7 +89,7 @@ def world(base: Path) -> tuple[Path, Path]:
 
     git("init", "-q", "-b", "main", cwd=repo)
     (repo / "README.md").write_text("fixture repo\n", encoding="utf-8")
-    (repo / ".gitignore").write_text("target/\n.build/\n", encoding="utf-8")
+    (repo / ".gitignore").write_text("/target\n.build/\n", encoding="utf-8")
     git("add", "-A", cwd=repo)
     git("commit", "-q", "-m", "init", cwd=repo)
     origin = base / "origin.git"
@@ -158,7 +158,7 @@ def main() -> int:
             branch = git("rev-parse", "--abbrev-ref", "HEAD", cwd=moved).stdout.strip()
             if not branch.startswith("issue-4242-"):
                 fail("reuse", f"checked out {branch!r}, not the new issue's branch", result)
-            if "reused, already warm" not in result.stdout:
+            if "target: reused" not in result.stdout:
                 fail("reuse", "it did not say the target was reused", result)
 
         if FAILURES:
@@ -246,6 +246,25 @@ def main() -> int:
             )
         elif not (worktrees / "issue-4245" / "target" / "warm").is_file():
             fail("initiative", "target/ did not come along", result)
+
+        linked = worktrees / "issue-4248"
+        git("worktree", "add", "--quiet", "-b", "issue-4248-done", str(linked), "main", cwd=repo)
+        store = base / "mbx" / "targets" / "issue-4248"
+        store.mkdir(parents=True)
+        (store / "warm").write_text("another checkout may share this\n", encoding="utf-8")
+        (linked / "target").symlink_to(store)
+        result = claim(repo, base, stub_dir, "--reuse", "4249", cwd=linked)
+        moved = worktrees / "issue-4249"
+        if result.returncode != 0:
+            fail("linked target", "the claim failed", result)
+        elif (moved / "target").is_symlink() or (moved / "target").exists():
+            fail(
+                "linked target",
+                "the moved tree kept mbx's link, filed under a path that no longer exists",
+                result,
+            )
+        elif not (store / "warm").is_file():
+            fail("linked target", "dropping the link emptied the store behind it", result)
 
         gone = worktrees / "issue-4246"
         git("worktree", "add", "--quiet", "-b", "issue-4246-x", str(gone), "main", cwd=repo)

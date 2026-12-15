@@ -89,10 +89,6 @@ if [ -z "${POSTIO_SKIP_DEP_CHECK:-}" ]; then
     check_build_dependencies
 fi
 
-# `.cargo/config.toml` names `postio-linker` and `postio-cc` as bare programs (#1101); a fresh clone
-# has neither on PATH.
-"$here/scripts/install-shims.sh"
-
 echo "Building postio (release) — the first build takes a while..."
 # About says the commit beside the version when told it (postio-gtk's app::COMMIT); a copy without
 # .git builds without one.

@@ -85,7 +85,6 @@ export GTK_A11Y="${GTK_A11Y:-none}"     # quiets an at-spi warning on headless
 [ "$INSPECT" = 1 ] && export GTK_DEBUG=interactive
 
 cd "$TREE"
-[ -x scripts/install-shims.sh ] && scripts/install-shims.sh
 [ -x scripts/jobserver.sh ] && eval "$(scripts/jobserver.sh env 2>/dev/null || true)"
 if [ "$PROVISION" = 1 ]; then
     # Writes into $STATE, not your real store, because XDG_DATA_HOME is set above; the password

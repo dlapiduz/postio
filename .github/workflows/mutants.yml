@@ -84,9 +84,6 @@ jobs:
       - name: Install Rust toolchain
         run: rustup show active-toolchain
 
-      - name: Install the linker and cc shims
-        run: scripts/install-shims.sh
-
       - name: Identify the compiler
         id: rust
         run: echo "version=$(rustc --version | tr ' ()/' '----')" >> "$GITHUB_OUTPUT"

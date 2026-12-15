@@ -39,7 +39,7 @@ PATH_RULES: list[tuple[str, object]] = [
     (r"^\.config/", ALL),
     (r"^\.github/(workflows/ci\.yml|actions/)", ALL),
     # How every test binary is built, linked or set up to run.
-    (r"^scripts/(linker|cc-wrapper|rustc-wrapper|install-shims|install-nextest|test-home"
+    (r"^scripts/(install-nextest|test-home"
      r"|restore-mtimes)\.(sh|py)$", ALL),
     (r"^scripts/(headless-runner|test-headless)\.sh$", ["postio-gtk", "postio-widgets"]),
     (r"^docs/config\.md$", ["postio-config"]),

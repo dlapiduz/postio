@@ -66,7 +66,6 @@ case "$CORES" in ''|*[!0-9]*|0) die "--load-cores must be a positive integer, go
 
 if [ -z "${FLAKE_CHECK_CARGO:-}" ]; then
     cd "$(git rev-parse --show-toplevel)" || exit 3
-    [ -x scripts/install-shims.sh ] && scripts/install-shims.sh
     [ -x scripts/jobserver.sh ] && eval "$(scripts/jobserver.sh env 2>/dev/null || true)"
 fi
 
