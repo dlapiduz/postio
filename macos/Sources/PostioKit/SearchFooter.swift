@@ -44,13 +44,15 @@ public struct SearchFooter: View {
                 }
             } else {
                 FocusHintRow(hints.map { FocusHintRow.Hint(cap: $0.cap, label: $0.label) })
-                Text(right).font(.system(size: 12).monospacedDigit()).foregroundStyle(.tertiary).fixedSize()
+                    .fitting
+                Spacer(minLength: 0)
+                Text(right).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary).fixedSize()
             }
         }
         .lineLimit(1)
         .padding(.horizontal, 16)
         .frame(height: Self.height)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(.bar)
         .overlay(alignment: .top) { Rectangle().fill(.separator).frame(height: 1) }
     }
 }

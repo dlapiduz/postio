@@ -52,6 +52,28 @@ struct ContactsModelTests {
             total: total, filter: filter, loaded: true)
     }
 
+    @Test func theDirectoryLeavesRoomForAddressesAtTheMinimumWindowSize() {
+        #expect(800 - ContactsScreen.listWidth(at: 800) >= 480)
+        #expect(ContactsScreen.listWidth(at: 800) >= 310, "show a normal address alongside its message count")
+        #expect(ContactsScreen.listWidth(at: 1024) > ContactsScreen.listWidth(at: 800))
+        #expect(ContactsScreen.listWidth(at: 1440) <= 440)
+    }
+
+    @Test func reviewUsesTheSameCommandAsTheKeyboardOnlyWhenOffered() {
+        let engine = Engine()
+        let model = ContactsModel(engine: engine)
+        var page = Self.frame()
+        page.strip.review = ContactReviewLineFfi(
+            lead: "Worth a look", text: "Two matches", button: "Review", key: "g w", enabled: false)
+        model.apply(.focusContacts(view: page))
+        model.review()
+        #expect(engine.invoked.isEmpty)
+        page.strip.review?.enabled = true
+        model.apply(.focusContacts(view: page))
+        model.review()
+        #expect(engine.invoked == ["contacts_suggestions"])
+    }
+
     nonisolated static func row(_ name: String, letter: String? = nil) -> ContactRowViewFfi {
         ContactRowViewFfi(
             id: 1, avatar: AvatarFfi(text: "AM", rgb: 0xb0624a, round: true), name: name, tag: nil,

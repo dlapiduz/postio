@@ -64,4 +64,12 @@ struct NoResultsModelTests {
         model.apply(.focusRelaxations(view: Self.view()))
         #expect(model.view.map { NoResultsView.cap(for: $0.relaxations[0]) } == "1")
     }
+
+    @Test func filterSuggestionsStayReachableInAShortWindow() {
+        let model = NoResultsModel(engine: Engine())
+        model.apply(.focusRelaxations(view: Self.view()))
+        let query = SearchQueryModel(engine: SearchQuerySyncTests.Engine())
+        let size = measured(NoResultsView(model: model, query: query), width: 800, height: 230)
+        #expect(size.height <= 230)
+    }
 }

@@ -30,8 +30,8 @@ public struct ChromeButtonStyle: ButtonStyle {
 
         private var fill: Color {
             guard enabled else { return .clear }
-            if pressed { return Color(nsColor: PostioTokens.colorSelectedBg) }
-            if hovered { return Color(nsColor: PostioTokens.colorHoverBg) }
+            if pressed { return Color.primary.opacity(0.16) }
+            if hovered { return Color.primary.opacity(0.08) }
             return .clear
         }
     }

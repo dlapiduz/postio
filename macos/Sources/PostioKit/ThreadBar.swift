@@ -5,12 +5,11 @@ import SwiftUI
 // what it is told. The accent is for the current chip's ring and the unread dots only.
 
 public enum ThreadBarMetrics {
-    public static let height: CGFloat = 60
+    public static let height: CGFloat = 52
     public static let labelColumn: CGFloat = 66
-    public static let chip = CGSize(width: 72, height: 46)
+    public static let chip = CGSize(width: 72, height: 40)
     public static let chipRadius: CGFloat = 8
     public static let chipGap: CGFloat = 4
-    public static let avatar: CGFloat = 20
     public static let edge: CGFloat = 16
     public static let button: CGFloat = 88
     public static let buttonGap: CGFloat = 8
@@ -83,12 +82,13 @@ struct ThreadChipView: View {
                 message(initials: initials, label: label, current: current, unread: unread, matched: matched)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ChromeButtonStyle())
+            .help(label)
         case let .more(count, from, _):
             Button { more(from) } label: {
                 moreLabel(count).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ChromeButtonStyle())
         }
     }
 
@@ -96,37 +96,30 @@ struct ThreadChipView: View {
         -> some View
     {
         let shape = RoundedRectangle(cornerRadius: ThreadBarMetrics.chipRadius)
-        return VStack(spacing: 3) {
-            Text(initials)
-                .font(.system(size: 8.5, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: ThreadBarMetrics.avatar, height: ThreadBarMetrics.avatar)
-                .background(Circle().fill(.secondary))
-            Text(label)
-                .font(.system(size: 10.5, weight: current ? .semibold : .regular))
-                .foregroundStyle(current ? .primary : .secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .padding(.horizontal, 3)
-        }
-        .frame(width: ThreadBarMetrics.chip.width, height: ThreadBarMetrics.chip.height)
-        .background(shape.fill(current ? Color.accentColor.opacity(0.12) : .clear))
-        .overlay(shape.strokeBorder(current ? Color.accentColor : .clear, lineWidth: 2))
-        .overlay(alignment: .topTrailing) {
-            if unread {
-                Circle().fill(Color.accentColor).frame(width: 6, height: 6).padding(5)
+        return Text(label.isEmpty ? initials : label)
+            .font(.system(size: 11.5, weight: current ? .semibold : .regular).monospacedDigit())
+            .foregroundStyle(.primary)
+            .lineLimit(2)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 5)
+            .frame(width: ThreadBarMetrics.chip.width, height: ThreadBarMetrics.chip.height)
+            .background(shape.fill(current ? Color.accentColor.opacity(0.12) : .clear))
+            .overlay(shape.strokeBorder(current ? Color.accentColor : .clear, lineWidth: 2))
+            .overlay(alignment: .topTrailing) {
+                if unread {
+                    Circle().fill(Color.accentColor).frame(width: 6, height: 6).padding(5)
+                }
             }
-        }
-        .overlay(alignment: .topLeading) {
-            if matched {
-                Rectangle().fill(.yellow).frame(width: 6, height: 6).padding(5)
+            .overlay(alignment: .topLeading) {
+                if matched {
+                    Rectangle().fill(.yellow).frame(width: 6, height: 6).padding(5)
+                }
             }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            [label, current ? "shown" : nil, unread ? "unread" : nil, matched ? "matches" : nil]
-                .compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAddTraits(current ? .isSelected : [])
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(
+                [label, current ? "shown" : nil, unread ? "unread" : nil, matched ? "matches" : nil]
+                    .compactMap { $0 }.joined(separator: ", "))
+            .accessibilityAddTraits(current ? .isSelected : [])
     }
 
     private func moreLabel(_ count: UInt32) -> some View {
@@ -154,7 +147,7 @@ struct ThreadMenuButton: View {
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator, lineWidth: 1))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ChromeButtonStyle())
         .accessibilityLabel(label)
         .background(
             GeometryReader { proxy in

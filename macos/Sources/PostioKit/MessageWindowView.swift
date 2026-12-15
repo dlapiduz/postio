@@ -14,6 +14,7 @@ public struct MessageChromeWords: Equatable {
 
     public let title: String
     public let position: String
+    let showsPosition: Bool
     public let stepCap: String?
     public let previous = "prev_message"
     public let next = "next_message"
@@ -30,6 +31,7 @@ public struct MessageChromeWords: Equatable {
         }
         title = view.subject
         position = place ?? view.position
+        showsPosition = place == nil
         let caps = [previous, next].compactMap { KeyCapSpelling.cap(binding($0)) }
         stepCap = caps.isEmpty ? nil : caps.joined(separator: " ")
         let all = view.actions.map { action in
@@ -55,17 +57,21 @@ public struct MessageTitleView: View {
     public var body: some View {
         VStack(spacing: 1) {
             Text(words.title)
-                .font(.system(size: 13.5, weight: .bold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            Text(words.position)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
+            if words.showsPosition {
+                Text(words.position)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
         }
         .frame(maxWidth: 420)
-        .accessibilityElement(children: .combine)
+        .help(words.title)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(words.title), \(words.position)")
     }
 }
 
@@ -132,14 +138,19 @@ public struct MessageActionRow: View {
     public var body: some View {
         HStack(spacing: 0) {
             ForEach(words.row) { verb in
+                if verb.command == "archive" {
+                    Divider().frame(height: 16).padding(.horizontal, 4)
+                }
                 MessageVerbButton(verb: verb) { run(verb.command) }
             }
             if let more = words.more {
+                Spacer(minLength: 0)
                 MessageVerbButton(verb: more) { setMore(true) }
                     .popover(isPresented: moreBinding, arrowEdge: .bottom) { menu }
+            } else {
+                Spacer(minLength: 0)
+                    .popover(isPresented: moreBinding, arrowEdge: .bottom) { menu }
             }
-            Spacer(minLength: 0)
-                .popover(isPresented: words.more == nil ? moreBinding : .constant(false)) { menu }
         }
         .padding(.horizontal, 12)
         .frame(height: Self.height)
@@ -188,7 +199,14 @@ public struct MessageVerbButton: View {
     public var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Text(verb.label).font(.system(size: 13.5, weight: .medium))
+                if verb.command == "reply" {
+                    Image(systemName: "arrowshape.turn.up.left")
+                } else if verb.command == "archive" {
+                    Image(systemName: "archivebox")
+                }
+                Text(verb.label)
+                    .font(.system(size: 13, weight: verb.command == "reply" ? .semibold : .medium))
+                    .fixedSize()
                 if let cap = verb.cap { KeyCap(cap) }
             }
             .foregroundStyle(.primary)
@@ -197,6 +215,7 @@ public struct MessageVerbButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(ChromeButtonStyle())
+        .help(verb.label)
         .accessibilityLabel(verb.cap.map { "\(verb.label), key \($0)" } ?? verb.label)
         .background(
             GeometryReader { proxy in

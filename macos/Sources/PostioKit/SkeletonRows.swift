@@ -43,7 +43,7 @@ private struct SkeletonRow: View {
         HStack(spacing: 0) {
             bar(width: columns.senderWidth * 0.55, style: AnyShapeStyle(.tertiary))
                 .padding(.leading, FocusRowMetrics.senderX)
-            bar(width: FocusRowMetrics.subjectRoom * 0.8, style: AnyShapeStyle(.quaternary))
+            bar(width: (width - columns.subjectX) * 0.46, style: AnyShapeStyle(.quaternary))
                 .padding(.leading, columns.subjectX - FocusRowMetrics.senderX - columns.senderWidth * 0.55)
             Spacer(minLength: 0)
         }

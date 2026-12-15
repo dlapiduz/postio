@@ -71,6 +71,7 @@ import Testing
                 let tabs = [
                     SectionTabFfi(label: "Mail", command: "mail", key: "⌘1", selected: true),
                     SectionTabFfi(label: "Calendar", command: "calendar", key: "⌘2", selected: false),
+                    SectionTabFfi(label: "Today", command: "today", key: "⌘3", selected: false),
                 ]
                 let view = NSHostingView(rootView: SectionControl(tabs: tabs) { _ in })
                 sectionsView = view
@@ -136,6 +137,39 @@ import Testing
     static func frame(of box: NSView, in window: NSWindow) -> CGRect {
         window.contentView?.superview?.layoutSubtreeIfNeeded()
         return window.convertToScreen(box.convert(box.bounds, to: nil))
+    }
+
+    @Test func narrowSearchLeavesRoomForThreeSectionsAndSync() {
+        let (window, delegate) = Self.groupedWindow(width: 800)
+        defer { window.close() }
+        let box = delegate.box
+        box.restingCap = "⌘K"
+        box.restingPlaceholder = "Search mail or run a command"
+        box.open(false, windowWidth: 800)
+        _ = Self.frame(of: box, in: window)
+        let label = box.field.placeholderAttributedString?.size().width ?? 0
+        #expect(label > 0)
+        #expect(label <= box.field.bounds.width, "\(label) required in \(box.field.bounds.width)")
+        #expect(window.toolbar?.visibleItems?.contains { $0.itemIdentifier == GroupedDelegate.sync } == true)
+        #expect(box.fittingSize.width <= 258 + 2 * ToolbarSearchBox.inset)
+        delegate.syncText.fit(windowWidth: 800)
+        let synced = "Synced 10:21 PM"
+        delegate.syncText.show(SyncLabel(text: synced, mark: .synced))
+        _ = Self.frame(of: box, in: window)
+        #expect(delegate.syncText.field.stringValue.contains(synced))
+        #expect(window.toolbar?.visibleItems?.contains { $0.itemIdentifier == GroupedDelegate.sync } == true)
+        let progress = "Syncing 12,408 of 18,204"
+        delegate.syncText.show(SyncLabel(text: progress, mark: .syncing))
+        _ = Self.frame(of: box, in: window)
+        #expect(window.toolbar?.visibleItems?.contains { $0.itemIdentifier == GroupedDelegate.sync } == true)
+        #expect(delegate.syncText.field.accessibilityLabel() == progress)
+        #expect(delegate.syncText.field.toolTip == progress)
+        delegate.syncText.fit(windowWidth: 1024)
+        #expect(delegate.syncText.field.stringValue.contains(progress))
+        box.open(true, windowWidth: 800)
+        #expect(box.fittingSize.width >= CommandBarGeometry.fieldWidth(window: 800))
+        box.open(false, windowWidth: 1024)
+        #expect(box.fittingSize.width >= CommandBarGeometry.restingWidth)
     }
 
     @Test func atRestTheFieldSaysLessThanOpened() {

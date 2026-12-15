@@ -27,42 +27,30 @@ public struct FilterBarView: View {
         self.anchor = anchor
     }
 
-    public static let height: CGFloat = 46
-    static let fade: CGFloat = 32
-
     public var body: some View {
-        HStack(spacing: 6) {
-            // The tabs and Sort keep their size (squeezing made "Threads" "Thre…"); the filters
-            // give way, scrolling sideways under a fade.
-            tabStrip.fixedSize()
-            Rectangle().fill(.separator).frame(width: 1, height: 18).padding(.horizontal, 6)
-            ScrollView(.horizontal) {
-                HStack(spacing: 6) {
-                    ForEach(query.buttons) { button in
-                        FilterButton(button: button) { query.tap(button.kind) }
-                            .background(anchor(button.kind))
-                    }
+        SectionBarLayout {
+            tabStrip
+            WrapLayout(spacing: 5) {
+                // Lead with one-click filters so the first picker has room to
+                // open over the results without pointing at a different button.
+                ForEach(query.buttons.filter(\.isToggle)) { button in
+                    FilterButton(button: button) { query.tap(button.kind) }
                 }
-                .padding(.vertical, 4)
-                .padding(.trailing, Self.fade)
+                ForEach(query.buttons.filter { !$0.isToggle }) { button in
+                    FilterButton(button: button) { query.tap(button.kind) }
+                        .background(anchor(button.kind))
+                }
             }
-            .scrollIndicators(.never)
-            .mask(
-                HStack(spacing: 0) {
-                    Rectangle()
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: Self.fade)
-                })
-            Text(words.sort).font(.system(size: 12)).foregroundStyle(.tertiary).fixedSize()
-                .padding(.leading, 6)
-            sortMenu
+            HStack(spacing: 6) {
+                Text(words.sort).font(.system(size: 12)).foregroundStyle(.secondary)
+                sortMenu
+            }
         }
         .lineLimit(1)
-        .padding(.leading, 16)
-        .padding(.trailing, 14)
-        .frame(height: Self.height)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private var tabStrip: some View {
@@ -70,8 +58,8 @@ public struct FilterBarView: View {
             ForEach(tabs, id: \.tab) { tab in
                 Button { pickTab(tab.tab) } label: {
                     HStack(spacing: 6) {
-                        Text(tab.label).fontWeight(tab.selected ? .bold : .regular)
-                        Text(tab.count).foregroundStyle(.tertiary)
+                        Text(tab.label).fontWeight(tab.selected ? .semibold : .regular)
+                        Text(tab.count).foregroundStyle(.secondary)
                     }
                     .font(.system(size: 12.5))
                     .padding(.horizontal, 10)
@@ -83,7 +71,7 @@ public struct FilterBarView: View {
                     )
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ChromeButtonStyle())
                 .accessibilityAddTraits(tab.selected ? [.isSelected, .isButton] : .isButton)
                 .accessibilityLabel("\(tab.label), \(tab.count)")
             }
@@ -120,31 +108,37 @@ struct FilterButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
+                if button.applied {
+                    Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold))
+                }
                 Text(button.label)
                     .font(.system(size: 12.5, weight: button.applied ? .semibold : .regular))
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 190)
                 if !button.isToggle {
-                    Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold))
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.secondary)
                 }
-                if let cap = button.cap {
-                    KeyCap(cap)
+                if let cap = button.cap { KeyCap(cap) }
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 26)
+            .background(
+                button.applied ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.055),
+                in: .rect(cornerRadius: 6)
+            )
+            .overlay {
+                if button.open {
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(.tint, lineWidth: 2)
                 }
             }
-            .foregroundStyle(button.applied ? AnyShapeStyle(Color(nsColor: .textBackgroundColor)) : AnyShapeStyle(.primary))
-            .padding(.leading, 10)
-            .padding(.trailing, button.isToggle ? 10 : 8)
-            .frame(height: 28)
-            .background(Capsule().fill(button.applied ? AnyShapeStyle(.primary) : AnyShapeStyle(.clear)))
-            .overlay(
-                Capsule().strokeBorder(
-                    button.open ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator),
-                    lineWidth: button.open ? 2 : 1)
-                    .opacity(button.applied && !button.open ? 0 : 1)
-            )
-            .contentShape(Capsule())
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ChromeButtonStyle())
         .fixedSize()
+        .help(button.cap.map { "\(button.label)  \($0)" } ?? button.label)
+        .accessibilityLabel(button.label)
         .accessibilityAddTraits(button.applied ? [.isSelected, .isButton] : .isButton)
     }
 }

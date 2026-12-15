@@ -26,30 +26,28 @@ public struct ScopeFooter: View {
     public static var height: CGFloat { 34 }
 
     public var body: some View {
+        if !words.title.isEmpty { content }
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 14) {
                 Text(words.title)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
+                    .help(words.title)
                     .layoutPriority(3)
-                ForEach(words.hints) { hint in
-                    HStack(spacing: 5) {
-                        KeyCap(hint.cap)
-                        Text(hint.label).font(.system(size: 12)).foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("\(hint.label), key \(hint.cap)")
+                FocusHintRow(words.hints).fitting
                     .layoutPriority(2)
-                }
-                Spacer(minLength: 12)
+                Spacer(minLength: 0)
                 if let note = words.note {
                     Text(note)
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .layoutPriority(0)
+                        .help(note)
                 }
             }
             .lineLimit(1)

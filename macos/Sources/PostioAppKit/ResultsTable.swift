@@ -223,13 +223,10 @@ extension ResultsTable: NSTableViewDelegate {
     }
 }
 
-final class ResultRowBackground: NSTableRowView {
+final class ResultRowBackground: MailRowBackground {
     var isHeader = false { didSet { if isHeader != oldValue { needsDisplay = true } } }
-    var isCursor = false { didSet { if isCursor != oldValue { needsDisplay = true } } }
     var isChecked = false { didSet { if isChecked != oldValue { needsDisplay = true } } }
     var isChild = false { didSet { if isChild != oldValue { needsDisplay = true } } }
-
-    override var isFlipped: Bool { true }
 
     override func drawBackground(in dirtyRect: NSRect) {
         NSColor.textBackgroundColor.setFill()
@@ -242,36 +239,25 @@ final class ResultRowBackground: NSTableRowView {
                 .fill()
         }
         if isChecked {
-            NSColor.labelColor.withAlphaComponent(0.06).setFill()
-            bounds.fill()
-        }
-        if isCursor {
+            NSColor.labelColor.withAlphaComponent(0.085).setFill()
+            highlight.fill()
+        } else if isCursor {
             let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            NSColor.controlAccentColor
+            cursorColor
                 .withAlphaComponent(SearchRuns.focusFill(dark ? .dark : .light))
                 .setFill()
-            bounds.fill()
+            highlight.fill()
+        } else if !isHeader {
+            let pixel = 1 / (window?.backingScaleFactor ?? 1)
+            let start = ResultRowView.Columns.leading + ResultRowView.Columns.gutter + ResultRowView.Columns.gap
+            NSColor.separatorColor.setFill()
+            NSRect(x: start, y: bounds.height - pixel, width: max(0, bounds.width - start), height: pixel).fill()
         }
-        NSColor.separatorColor.setFill()
-        NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill()
-    }
-
-    override func drawSelection(in dirtyRect: NSRect) {}
-    override func drawSeparator(in dirtyRect: NSRect) {}
-
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard isCursor else { return }
-        let ring = NSBezierPath(rect: bounds.insetBy(dx: 1, dy: 1))
-        ring.lineWidth = 2
-        NSColor.controlAccentColor.setStroke()
-        ring.stroke()
     }
 
     override func prepareForReuse() {
         super.prepareForReuse()
         isHeader = false
-        isCursor = false
         isChecked = false
         isChild = false
     }

@@ -1,7 +1,17 @@
 import PostioFFI
+import SwiftUI
 import Testing
 
 @testable import PostioKit
+
+@MainActor
+func measured(_ view: some View, width: CGFloat, height: CGFloat? = nil) -> CGSize {
+    let renderer = ImageRenderer(content: view)
+    renderer.proposedSize = ProposedViewSize(width: width, height: height)
+    var result = CGSize.zero
+    renderer.render { size, _ in result = size }
+    return result
+}
 
 @MainActor
 @Suite struct FocusStatesTests {
@@ -32,6 +42,15 @@ import Testing
             EmptyShortcutFfi(key: "g a", words: "archive", command: "go_to_archive"),
             EmptyShortcutFfi(key: "c", words: "compose", command: "compose"),
         ])
+
+    @Test func recoveryExplainsWhatIsStillAvailableBesideTheAction() {
+        var banner = Self.signIn
+        banner.sentence += " You can still use the mail saved on this computer."
+        let strip = BannerStrip(words: BannerStripWords(banner), run: { _ in })
+        let size = measured(strip, width: 800)
+        #expect(size.width <= 800)
+        #expect(size.height > 42)
+    }
 
     @Test func aBannerIsHeldUntilTheControllerTakesItAway() {
         let states = FocusStates()
@@ -166,6 +185,14 @@ import Testing
         #expect(states.footer?.keys.map(\.cap) == ["j k", "e", "\u{21b5}"])
         #expect(states.footer?.keys.map(\.label) == ["move", "reply to this", "open here"])
         #expect(states.footer?.note?.hasSuffix(" act on the thread") == true)
+    }
+
+    @Test func anEmptyScopeGivesItsSpaceBackToTheWindow() {
+        let blank = FooterViewFfi(title: "", keys: [], note: nil)
+        let empty = measured(ScopeFooter(words: ScopeFooterWords(blank)), width: 800)
+        let active = measured(ScopeFooter(words: ScopeFooterWords(Self.child)), width: 800)
+        #expect(empty.height == 0)
+        #expect(active.height == ScopeFooter.height)
     }
 
     @Test func aRowThatStandsForOneMessageHasNoNote() {

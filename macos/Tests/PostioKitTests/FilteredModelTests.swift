@@ -45,7 +45,7 @@ struct FilteredModelTests {
             hints: [
                 FocusHintFfi(key: "x", label: "toggle"),
                 FocusHintFfi(key: "J/K", label: "extend"),
-                FocusHintFfi(key: "Escape", label: "clear"),
+                FocusHintFfi(key: "Escape", label: "clear", command: "back"),
             ])
     }
 
@@ -183,6 +183,7 @@ struct FilteredModelTests {
         #expect(model.bar?.actions.map(\.command) == ["restore_filtered", "toggle_read"])
         #expect(model.bar?.actions.map(\.isDefault) == [true, false])
         #expect(model.bar?.hints.map(\.label) == ["toggle", "extend", "clear"])
+        #expect(model.bar?.hints.map(\.command) == [nil, nil, "back"])
         #expect(model.bar?.hints[1].caps.count == 2, "J/K are two keycaps")
 
         #expect(model.apply(.focusFilteredSelection(selected: [], bar: nil)) == .selection)

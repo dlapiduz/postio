@@ -10,11 +10,12 @@ public final class KeyWindowTracker {
     /// Several compose windows can be open, so a verb must reach the one with the keyboard, or Send
     /// in one sends another.
     public private(set) var currentDraft: Int64?
+    private weak var owner: NSWindow?
 
     /// `nonisolated(unsafe)`: `deinit` is not actor-isolated, and removing an observer is safe from
     /// any thread.
     private nonisolated(unsafe) var observers: [NSObjectProtocol] = []
-    private nonisolated(unsafe) let center: NotificationCenter
+    private let center: NotificationCenter
 
     public init(center: NotificationCenter = .default) {
         self.center = center
@@ -39,14 +40,17 @@ public final class KeyWindowTracker {
     }
 
     private func became(_ window: NSWindow) {
+        // A system panel can also report becoming key while the editor still owns
+        // the keyboard. Its notification must not route composer commands to Mail.
+        if window.identifier == nil, owner?.isKeyWindow == true { return }
+        owner = window
         current = Self.role(of: window)
         currentDraft = Self.draft(of: window)
     }
 
     private func resigned(_ window: NSWindow) {
-        // Only if it is the one reported: two compose windows trade the keyboard, so "back to the
-        // list" is the one in front giving it up.
-        guard Self.role(of: window) == current else { return }
+        guard window === owner else { return }
+        owner = nil
         current = .main
         currentDraft = nil
     }

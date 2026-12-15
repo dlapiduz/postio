@@ -1,8 +1,7 @@
 import PostioFFI
 import SwiftUI
 
-/// Numbers match `postio_ui::focus_dialog::rhythm`, which GTK's dialog spaces by. An absent block
-/// takes the gap above it with it.
+/// An absent block takes the gap above it with it.
 public enum MessageRhythm {
     public static let top: CGFloat = 28
     public static let bannerToKicker: CGFloat = 16
@@ -72,6 +71,7 @@ public struct MessageHeaderWords: Equatable {
     public struct Card: Equatable {
         public let chip: String
         public let date: String?
+        public let note: String?
         public let quoted: String?
         public let sentence: String?
         public let status: String?
@@ -110,7 +110,7 @@ public struct MessageHeaderWords: Equatable {
         date = view.date
         card = view.marker.map { marker in
             Card(
-                chip: marker.chip, date: marker.date,
+                chip: marker.chip, date: marker.date, note: marker.note,
                 quoted: marker.quote.map { "\u{201c}\($0)\u{201d}" },
                 sentence: marker.quote, status: marker.status,
                 actions: marker.actions.map(key), dismiss: key(view.dismiss))
@@ -246,15 +246,7 @@ public struct MessageContentView<BodyView: View>: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
         case let .subject(subject):
-            Text(subject)
-                .font(.system(size: MessageRhythm.subjectSize, weight: .bold))
-                .lineSpacing(MessageRhythm.subjectLine - MessageRhythm.subjectSize - 5)
-                .foregroundStyle(.primary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-        case .labels:
-            MessageLabelsLine(labels: words.labels, add: words.addLabel, run: run)
+            MessageHeading(subject: subject, labels: words.labels, add: words.addLabel, run: run)
         case .sender:
             MessageSenderBlock(
                 fields: words.fields, date: words.date, replyTo: words.thread.replyTo,
@@ -309,7 +301,6 @@ public enum MessageBlock: Equatable, Identifiable {
     case matchBanner(MatchBannerFfi)
     case kicker(String)
     case subject(String)
-    case labels
     case sender
     case code(String)
     case senderWarning(String)
@@ -331,7 +322,6 @@ public enum MessageBlock: Equatable, Identifiable {
         case .matchBanner: "matchBanner"
         case .kicker: "kicker"
         case .subject: "subject"
-        case .labels: "labels"
         case .sender: "sender"
         case .code: "code"
         case .senderWarning: "senderWarning"
@@ -364,7 +354,7 @@ public enum MessageBlock: Equatable, Identifiable {
         if let banner = words.thread.banner { blocks.append(.olderBanner(banner)) }
         if let banner = words.thread.matchBanner { blocks.append(.matchBanner(banner)) }
         if !words.thread.kicker.isEmpty { blocks.append(.kicker(words.thread.kicker)) }
-        blocks += [.subject(words.subject), .labels]
+        blocks.append(.subject(words.subject))
         if let warning = words.warning { blocks.append(.warning(warning)) }
         blocks.append(.sender)
         if let code = words.code { blocks.append(.code(code)) }
@@ -396,7 +386,6 @@ public enum MessageBlock: Equatable, Identifiable {
             case .kicker: MessageRhythm.kickerToSubject
             default: MessageRhythm.markerToSubject
             }
-        case .labels: MessageRhythm.subjectToLabels
         case .sender: MessageRhythm.labelsToSender
         case .code:
             MessageRhythm.senderToCard
@@ -419,13 +408,45 @@ public enum MessageBlock: Equatable, Identifiable {
     }
 }
 
+struct MessageHeading: View {
+    let subject: String
+    let labels: [MessageHeaderWords.Pill]
+    let add: MessageHeaderWords.Key
+    let run: (String) -> Void
+
+    var body: some View {
+        let line = MessageLabelsLine(labels: labels, add: add, run: run)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                title
+                Spacer(minLength: 16)
+                line.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: MessageRhythm.subjectToLabels) {
+                title
+                line
+            }
+        }
+    }
+
+    private var title: some View {
+        Text(subject)
+            .font(.system(size: MessageRhythm.subjectSize, weight: .bold))
+            .lineSpacing(MessageRhythm.subjectLine - MessageRhythm.subjectSize - 5)
+            .foregroundStyle(.primary)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 struct MessageLabelsLine: View {
     let labels: [MessageHeaderWords.Pill]
     let add: MessageHeaderWords.Key
     let run: (String) -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
+        WrapLayout(spacing: 6) {
             ForEach(labels, id: \.name) { pill in
                 HStack(spacing: 6) {
                     Circle()
@@ -433,9 +454,10 @@ struct MessageLabelsLine: View {
                         .frame(width: MessageRhythm.pillDot, height: MessageRhythm.pillDot)
                     Text(pill.name).font(.system(size: 13)).foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 8)
+                .lineLimit(1)
+                .frame(maxWidth: MessageRhythm.column)
+                .help(pill.name)
                 .frame(height: MessageRhythm.pillHeight)
-                .overlay(Capsule().strokeBorder(.separator, lineWidth: 1))
             }
             Button { run(add.command) } label: {
                 HStack(spacing: 5) {
@@ -446,7 +468,7 @@ struct MessageLabelsLine: View {
                 .frame(height: MessageRhythm.pillHeight)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ChromeButtonStyle())
         }
     }
 }
@@ -470,7 +492,7 @@ struct MessageSenderBlock: View {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     Text(field.field)
                         .font(.system(size: 13))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .frame(width: labelColumn, alignment: .leading)
                     people(field, first: index == 0)
                         .help(field.all)
@@ -481,7 +503,7 @@ struct MessageSenderBlock: View {
                     Spacer(minLength: 12)
                     if index == 0 {
                         Text(date)
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.system(size: 12).monospacedDigit())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .fixedSize()
@@ -493,7 +515,7 @@ struct MessageSenderBlock: View {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     Text("Reply to")
                         .font(.system(size: 13))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .frame(width: labelColumn, alignment: .leading)
                     Text(replyTo)
                         .font(.system(size: 13.5))
@@ -506,7 +528,6 @@ struct MessageSenderBlock: View {
         }
         .padding(.vertical, MessageRhythm.senderPadding)
         .overlay(alignment: .top) { Rectangle().fill(.separator).frame(height: 1) }
-        .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
         .accessibilityElement(children: signed == nil ? .combine : .contain)
     }
 
@@ -517,15 +538,15 @@ struct MessageSenderBlock: View {
             if index > 0 { line = line + Text(" ") }
             if first, let name = person.name {
                 line = line
-                    + Text(name).font(.system(size: 13.5, weight: .semibold)).foregroundColor(.primary)
+                    + Text(name).font(.system(size: 14, weight: .semibold)).foregroundColor(.primary)
                     + Text(" ")
-                    + Text(person.address).font(.system(size: 12.5, design: .monospaced))
+                    + Text(person.address).font(.system(size: 13))
                     .foregroundColor(.secondary)
             } else if let name = person.name {
                 line = line + Text(name + comma).font(.system(size: 13.5)).foregroundColor(.primary)
             } else {
                 line = line
-                    + Text(person.address).font(.system(size: 12.5, design: .monospaced))
+                    + Text(person.address).font(.system(size: 13))
                     .foregroundColor(.primary)
                     + Text(comma).font(.system(size: 13.5)).foregroundColor(.primary)
             }
@@ -597,43 +618,40 @@ struct MessageActionCard: View {
     static func fill(_ scheme: ColorScheme) -> Double { scheme == .dark ? 0.12 : 0.08 }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Text(card.chip)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.accentColor)
-                .padding(.horizontal, 6)
-                .frame(height: 20)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 3).strokeBorder(Color.accentColor, lineWidth: 1))
-                .fixedSize()
-            if let date = card.date {
-                Text(date)
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(Color.accentColor)
-                    .fixedSize()
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Label(card.chip, systemImage: FocusRowModel.Marker.symbol(for: card.actions.first?.command))
+                        .fontWeight(.semibold)
+                        .fixedSize()
+                    if let date = card.date {
+                        Text(date).monospacedDigit()
+                    }
+                }
+                if let note = card.note {
+                    Label {
+                        Text(note).fontWeight(.semibold)
+                    } icon: {
+                        Image(systemName: "calendar.badge.exclamationmark")
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                    }
+                }
+                if let quoted = card.quoted { Text(quoted) }
+                if let status = card.status { Text(status).foregroundStyle(.secondary) }
             }
-            if let quoted = card.quoted {
-                Text(quoted)
-                    .font(.system(size: 13.5).italic())
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    // First claim on the card's width, or the stack splits evenly and the sentence
-                    // wraps beside empty space.
-                    .layoutPriority(1)
-            } else {
-                Spacer(minLength: 0)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 2) {
+                ForEach(card.actions, id: \.command) { key in
+                    button(key)
+                }
+                button(card.dismiss)
             }
-            if let status = card.status {
-                Text(status).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize()
-            }
-            ForEach(card.actions, id: \.command) { key in
-                button(key)
-            }
-            button(card.dismiss)
+            .fixedSize()
         }
-        .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 8))
+        .font(.system(size: 13))
+        .padding(EdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 6))
         .frame(minHeight: MessageRhythm.cardMinHeight)
         .background(
             RoundedRectangle(cornerRadius: MessageRhythm.cardRadius)
@@ -642,17 +660,19 @@ struct MessageActionCard: View {
     }
 
     private func button(_ key: MessageHeaderWords.Key) -> some View {
-        Button { run(key.command) } label: {
+        let prominent = key == card.actions.first
+        return Button { run(key.command) } label: {
             HStack(spacing: 5) {
-                Text(key.label).font(.system(size: 13.5, weight: .medium)).foregroundStyle(.primary)
+                Text(key.label).fontWeight(prominent ? .semibold : .medium)
                 if let cap = key.cap { KeyCap(cap) }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 7)
             .frame(height: 28)
+            .background(.background.opacity(prominent ? 0.85 : 0), in: .rect(cornerRadius: 6))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .fixedSize()
+        .buttonStyle(ChromeButtonStyle())
+        .accessibilityLabel(key.cap.map { "\(key.label), key \($0)" } ?? key.label)
     }
 }
 

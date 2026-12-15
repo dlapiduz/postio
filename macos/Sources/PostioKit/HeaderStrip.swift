@@ -57,86 +57,78 @@ public struct HeaderStrip<PlaceAnchor: View>: View {
         self.run = run
     }
 
-    public static var height: CGFloat { 36 }
-
     public var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Button { run(HeaderStripWords.Command.folders) } label: {
-                HStack(spacing: 4) {
-                    Text(words.place).font(.system(size: 15, weight: .bold))
+                HStack(spacing: 7) {
+                    Text(words.place).font(.system(size: 19, weight: .semibold))
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    if let cap = words.placeCap { KeyCap(cap) }
                 }
-                .foregroundStyle(.primary)
+                .padding(.horizontal, 6)
+                .frame(height: 30)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
             .background(placeAnchor)
+            .help(words.place)
             .accessibilityLabel("\(words.place), folders")
-            if let cap = words.placeCap { KeyCap(cap) }
             if let counts = words.counts {
-                Text(counts)
-                    .font(.system(size: 13).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                Text(counts).foregroundStyle(.secondary)
             }
-            Divider().frame(height: 16)
+            Spacer(minLength: 4)
             Button { run(HeaderStripWords.Command.hasAction) } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "flag").font(.system(size: 11))
-                    Text(words.hasAction).font(.system(size: 13, weight: .bold).monospacedDigit())
+                HStack(spacing: 5) {
+                    Image(systemName: words.hasActionOn ? "bolt.fill" : "bolt")
+                    Text(words.hasAction).fontWeight(.medium)
                     if let cap = words.hasActionCap { KeyCap(cap) }
                 }
-                .foregroundStyle(words.hasActionOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 .padding(.horizontal, 8)
-                .frame(height: 24)
+                .frame(height: 27)
                 .background(
-                    RoundedRectangle(cornerRadius: 6).fill(
-                        words.hasActionOn ? AnyShapeStyle(.tint.opacity(0.12)) : AnyShapeStyle(.quaternary))
+                    words.hasActionOn ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06),
+                    in: .rect(cornerRadius: 6)
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(.tint, lineWidth: 1)
-                        .opacity(words.hasActionOn ? 1 : 0)
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(words.hasActionOn ? .isSelected : [])
-            Spacer(minLength: 12)
-            if let filtered = words.filtered {
-                Button { run(HeaderStripWords.Command.filtered) } label: {
-                    HStack(spacing: 5) {
-                        Text(filtered).font(.system(size: 13).monospacedDigit())
-                        if let cap = words.filteredCap { KeyCap(cap) }
+                .overlay {
+                    if words.hasActionOn {
+                        RoundedRectangle(cornerRadius: 6).strokeBorder(.tint, lineWidth: 1)
                     }
-                    .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
+            }
+            .fixedSize()
+            .accessibilityAddTraits(words.hasActionOn ? .isSelected : [])
+            if let filtered = words.filtered {
+                link(filtered, words.filteredCap, HeaderStripWords.Command.filtered)
             }
             if let proposals = words.proposals {
-                Button { run(HeaderStripWords.Command.proposals) } label: {
-                    HStack(spacing: 5) {
-                        Text(proposals).font(.system(size: 13).monospacedDigit())
-                        if let cap = words.proposalsCap { KeyCap(cap) }
-                    }
-                    .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
+                link(proposals, words.proposalsCap, HeaderStripWords.Command.proposals)
             }
             if let rules = words.digestRules {
-                Button { run(HeaderStripWords.Command.digestRules) } label: {
-                    HStack(spacing: 5) {
-                        Text(rules).font(.system(size: 13).monospacedDigit())
-                        if let cap = words.digestRulesCap { KeyCap(cap) }
-                    }
-                    .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
+                link(rules, words.digestRulesCap, HeaderStripWords.Command.digestRules)
             }
         }
-        .padding(.horizontal, 20)
-        .frame(height: Self.height)
-        .frame(maxWidth: .infinity)
-        .background(.background)
+        .font(.system(size: 13).monospacedDigit())
+        .lineLimit(1)
+        .buttonStyle(ChromeButtonStyle())
+        .padding(.horizontal, 14)
+        .frame(height: 42)
+        .background(.bar)
         .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private func link(_ label: String, _ cap: String?, _ command: String) -> some View {
+        Button { run(command) } label: {
+            HStack(spacing: 5) {
+                Text(label)
+                if let cap { KeyCap(cap) }
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+        }
+        .help(cap.map { "\(label)  \($0)" } ?? label)
     }
 }
 

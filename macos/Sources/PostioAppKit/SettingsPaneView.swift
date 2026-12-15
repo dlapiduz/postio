@@ -161,9 +161,10 @@ public struct SettingsPaneView: View {
                 ForEach([GroupFfi.mail, GroupFfi.application], id: \.self) { group in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(settingsGroupLabel(group: group))
-                            .font(.system(size: 10, weight: .semibold))
-                            .kerning(0.6)
-                            .foregroundStyle(.tertiary)
+                            .font(.system(size: 11, weight: .semibold))
+                            .kerning(0.4)
+                            .foregroundStyle(.secondary)
+                            .accessibilityAddTraits(.isHeader)
                             .padding(.horizontal, 14)
                             .padding(.bottom, 4)
                         ForEach(store.sections(in: group), id: \.key) { section in
@@ -176,7 +177,7 @@ public struct SettingsPaneView: View {
         }
         // Fixed rather than resizable: a nav dragged to nothing is a bug report waiting.
         .frame(width: 214)
-        .background(.quaternary.opacity(0.35))
+        .background(.regularMaterial)
     }
 
     private func row(_ section: SettingsSectionFfi) -> some View {
@@ -186,9 +187,11 @@ public struct SettingsPaneView: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: symbol(for: section.key))
-                    .frame(width: 16)
+                    .frame(width: 18)
+                    .accessibilityHidden(true)
                     .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
                 Text(section.label)
+                    .fontWeight(selected ? .medium : .regular)
                     .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                 Spacer(minLength: 0)
                 if section.key == "accounts", !accounts.isEmpty {
@@ -206,7 +209,7 @@ public struct SettingsPaneView: View {
             // unselected row draws a clear background.
             .contentShape(RoundedRectangle(cornerRadius: 6))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ChromeButtonStyle())
         .padding(.horizontal, 8)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
@@ -223,6 +226,8 @@ public struct SettingsPaneView: View {
         case "privacy": return "lock.shield"
         case "mcp": return "terminal"
         case "contacts": return "person.2"
+        case "model": return "cpu"
+        case "calendars": return "calendar"
         default: return "doc.plaintext"
         }
     }
@@ -230,9 +235,17 @@ public struct SettingsPaneView: View {
     @ViewBuilder private var detail: some View {
         if let header = detailHeader {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(header.label).font(.system(size: 17, weight: .semibold))
-                    Text(header.description).font(.callout).foregroundStyle(.secondary)
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(header.label)
+                            .font(.system(size: 21, weight: .semibold))
+                            .accessibilityAddTraits(.isHeader)
+                        Text(header.description)
+                            .font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    if store.selected == "accounts" { accountButtons }
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 20)
@@ -290,6 +303,28 @@ public struct SettingsPaneView: View {
         }
     }
 
+    private var accountButtons: some View {
+        HStack(spacing: 6) {
+            Button {
+                adding = AddAccountModel()
+            } label: {
+                Label("Add an account", systemImage: "plus")
+            }
+            Button {
+                if let account = accountCursor.focused(in: accounts) {
+                    actions.askToRemove(account)
+                }
+            } label: {
+                Image(systemName: "minus")
+            }
+            .disabled(accountCursor.cursor == nil || actions.isBusy)
+            .help("Remove the selected account")
+            .accessibilityLabel("Remove the selected account")
+        }
+        .buttonStyle(.bordered)
+        .fixedSize()
+    }
+
     @ViewBuilder private var accountsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
             if accounts.isEmpty {
@@ -309,29 +344,6 @@ public struct SettingsPaneView: View {
                     }
                 }
             }
-            Divider()
-            HStack(spacing: 6) {
-                Button {
-                    adding = AddAccountModel()
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .help("Add an account")
-                .accessibilityLabel("Add an account")
-                Button {
-                    if let account = accountCursor.focused(in: accounts) {
-                        actions.askToRemove(account)
-                    }
-                } label: {
-                    Image(systemName: "minus")
-                }
-                .disabled(accountCursor.cursor == nil || actions.isBusy)
-                .help("Remove the selected account")
-                .accessibilityLabel("Remove the selected account")
-                Spacer()
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
         }
         .task(id: accounts.map(\.id)) {
             await refreshAccountWeights()
@@ -397,15 +409,16 @@ public struct SettingsPaneView: View {
                 accountCursor.put(cursor: open ? nil : account.id)
                 renamedTo = account.displayName
             } label: {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .center, spacing: 12) {
                     Text(account.initials)
                         .font(.system(size: 12, weight: .medium))
-                        .frame(width: 30, height: 30)
+                        .frame(width: 36, height: 36)
                         .background(Color.accentColor.opacity(0.22))
                         .clipShape(Circle())
-                    VStack(alignment: .leading, spacing: 3) {
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
-                            Text(account.address).font(.body)
+                            Text(account.address).font(.system(size: 14, weight: .semibold))
                             if let tag = AccountRow.tag(account) {
                                 Text(tag)
                                     .font(.system(.caption, design: .monospaced))
@@ -424,8 +437,9 @@ public struct SettingsPaneView: View {
                                     weight: accountWeights[account.id]
                                 )
                             )
-                                .font(.system(.caption, design: .monospaced))
+                                .font(.callout)
                                 .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: 0)
@@ -445,11 +459,16 @@ public struct SettingsPaneView: View {
                         )
                         .accessibilityHint(offer.reason)
                     }
+                    Image(systemName: open ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
-                .padding(.vertical, 10)
+                .padding(12)
+                .background(.quaternary.opacity(open ? 0.9 : 0.45), in: .rect(cornerRadius: 8))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ChromeButtonStyle())
             .accessibilityAddTraits(open ? [.isSelected] : [])
 
             if open {
@@ -1300,21 +1319,28 @@ public struct SettingsPaneView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Image(systemName: store.status.valid ? "checkmark.circle" : "exclamationmark.circle")
                 .foregroundStyle(store.status.valid ? Color.secondary : Color.red)
+                .accessibilityHidden(true)
             Text(store.footer)
-                .font(.system(.footnote, design: .monospaced))
+                .font(.callout)
                 .foregroundStyle(store.status.valid ? Color.secondary : Color.red)
-            Spacer()
+                .layoutPriority(1)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
             Text(PostioPath.abbreviated(store.path))
                 .font(.footnote)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .truncationMode(.head)
                 .lineLimit(1)
+                .frame(minWidth: 84, alignment: .trailing)
+                .help(store.path)
+                .textSelection(.enabled)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+        .background(.bar)
     }
 
     /// Applied to whatever the file says at the moment of the click, never to the copy this view
