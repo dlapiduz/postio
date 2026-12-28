@@ -15,6 +15,160 @@ use postio_storage::{BlobStore, Store};
 use postio_ui::reader::document::Absent;
 use postio_ui::reader::parts::{self, Node};
 
+/// Run after the body indexer subscribes. Returns the number of empty
+/// messages restored locally or returned to normal backfill.
+pub async fn repair_empty_bodies(
+    database: &Store,
+    blobs: &BlobStore,
+    events: &EventSink,
+) -> postio_storage::Result<usize> {
+    use postio_model::BodyState;
+    use postio_storage::WritePriority;
+    use postio_storage::repository::SettingsRepository;
+
+    const DONE: &str = "repair.empty_bodies";
+    let connection = database.connect_background().await?;
+    let settings = SettingsRepository::new(&connection);
+    if settings.get(DONE).await?.is_some() {
+        return Ok(0);
+    }
+    let messages = MessageRepository::new(&connection);
+    let mut before = i64::MAX;
+    let mut repaired = 0;
+    loop {
+        let candidates = messages.empty_body_candidates(before).await?;
+        if candidates.is_empty() {
+            break;
+        }
+        for (attachment, message) in candidates {
+            before = attachment;
+            let Some(mut row) = messages.get(message).await? else {
+                continue;
+            };
+            if !row.sync.body_state.has_body()
+                || !row
+                    .attachments
+                    .iter()
+                    .any(|part| part.id.get() == attachment)
+            {
+                continue;
+            }
+            let Some(mut body) = messages.body(message).await? else {
+                continue;
+            };
+            if body.text.is_some() || body.html.is_some() {
+                continue;
+            }
+            let mut preview = None;
+            if let [part] = row.attachments.as_slice()
+                && row.content_type.as_deref() == Some(&part.mime_type)
+                && part.part_headers.is_some()
+                && !body.headers_truncated
+                && let Some(block) = body.headers.as_deref()
+            {
+                // Only the original root headers distinguish an explicit
+                // attachment from the old default for a missing disposition.
+                let headers = postio_model::headers::parse_block(block);
+                if headers.get_all("Content-Disposition").iter().any(|value| {
+                    !value
+                        .split(';')
+                        .next()
+                        .unwrap_or_default()
+                        .trim()
+                        .eq_ignore_ascii_case("inline")
+                }) {
+                    continue;
+                }
+                if let Some(kind) = headers.get("Content-Type")
+                    && kind
+                        .split(';')
+                        .next()
+                        .is_some_and(|value| value.trim().eq_ignore_ascii_case(&part.mime_type))
+                {
+                    if let Some(parsed) = cached_text_root(blobs, part, kind) {
+                        body.text = parsed.body.text;
+                        body.html = parsed.body.html;
+                        body.encoding_problems |= parsed.encoding_problems;
+                        preview = parsed.preview;
+                    }
+                    if part.mime_type == "text/html" {
+                        row.html_part_id = part.part_id.clone();
+                        row.html_part_headers = part.part_headers.clone();
+                    } else {
+                        row.text_part_id = part.part_id.clone();
+                        row.text_part_headers = part.part_headers.clone();
+                    }
+                }
+            }
+            let account = row.account_id;
+            let (state, event) = if body.text.is_some() || body.html.is_some() {
+                (
+                    BodyState::Full,
+                    Event::BodyLoaded {
+                        account,
+                        message,
+                        sections: postio_model::fetch::Sections::Text,
+                    },
+                )
+            } else if row.server.uid.is_some() && row.server.remote_id.is_some() {
+                (
+                    BodyState::HeadersOnly,
+                    Event::BodyReachable { account, message },
+                )
+            } else {
+                continue;
+            };
+            let restored = {
+                let _permit = connection
+                    .write_gate()
+                    .acquire(WritePriority::Background)
+                    .await;
+                messages
+                    .restore_text_parts(&row, &body, state, preview.as_deref())
+                    .await?
+            };
+            if restored {
+                repaired += 1;
+                events.emit(event);
+                events.emit(Event::MessagesChanged {
+                    account,
+                    messages: vec![message],
+                });
+            }
+        }
+    }
+    let _permit = connection
+        .write_gate()
+        .acquire(WritePriority::Background)
+        .await;
+    settings.set(DONE, "1").await?;
+    Ok(repaired)
+}
+
+fn cached_text_root(
+    blobs: &BlobStore,
+    part: &postio_model::Attachment,
+    declared: &str,
+) -> Option<postio_model::mime::ParsedMessage> {
+    use std::io::Read;
+
+    // The payload is already transfer-decoded. Keep the charset without
+    // replaying quoted-printable or base64 over those bytes.
+    let mut entity = format!("Content-Type: {declared}\r\n\r\n").into_bytes();
+    let limit = postio_sync::backfill::BackfillPolicy::default().max_body_bytes?;
+    let bytes = blobs
+        .reader(part.blob_id.as_ref()?)
+        .ok()?
+        .take(limit + 1)
+        .read_to_end(&mut entity)
+        .ok()?;
+    if bytes as u64 > limit {
+        return None;
+    }
+    let parsed = postio_model::mime::try_parse(&entity).ok()?;
+    (!parsed.body.is_empty()).then_some(parsed)
+}
+
 /// A message's text and HTML, if downloaded; absent, not an error, for a `Partial` message.
 pub async fn load_body(connection: &postio_storage::Checkout, id: MessageId) -> MessageBody {
     let Ok(Some(stored)) = MessageRepository::new(connection).body(id).await else {

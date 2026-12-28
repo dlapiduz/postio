@@ -4,7 +4,7 @@
 //! No persisted queue: `body_state` on the message row is the durable record; no task or timer
 //! here.
 
-use postio_account::backend::{BackendError, BodyPart, MailBackend, VecSink};
+use postio_account::backend::{BackendError, BodyPart, MailBackend, UidSet, VecSink};
 use postio_account::cancel::CancelToken;
 use postio_model::fetch::{PayloadAsk, Sections};
 use postio_model::{BodyState, MailboxId, MessageId, Uid, mime};
@@ -1460,6 +1460,46 @@ async fn index_the_header_block(
     }
 }
 
+async fn recheck_text_sections(
+    backend: &dyn MailBackend,
+    request: &BodyRequest,
+    message: &mut postio_model::Message,
+    cancel: &CancelToken,
+) -> Result<bool> {
+    if message.sync.body_state.has_body()
+        || message.server.content_identity.is_some()
+        || message.text_part_id.is_some()
+        || message.html_part_id.is_some()
+        || !message.attachments.iter().any(|part| {
+            part.content_id.is_some()
+                && part.filename.is_none()
+                && matches!(part.mime_type.as_str(), "text/plain" | "text/html")
+        })
+    {
+        return Ok(false);
+    }
+    // Old rows collapsed an absent disposition and an explicit attachment.
+    // Only a fresh structure can tell which parts the sender meant to show.
+    let fresh = backend
+        .fetch_headers(&request.path, &UidSet::single(request.uid), None, cancel)
+        .await?
+        .into_iter()
+        .find(|row| row.remote_id == request.remote_id && row.uid == request.uid)
+        .ok_or_else(|| BackendError::NoSuchMessage {
+            mailbox: request.path.clone(),
+            uid: request.uid.get(),
+        })?;
+    let structure = fresh.structure.ok_or_else(|| BackendError::Protocol {
+        reason: "missing message structure when checking text sections".to_owned(),
+    })?;
+    structure.set_text_sections(message);
+    message.attachments.retain(|part| {
+        part.part_id.is_none()
+            || (part.part_id != message.text_part_id && part.part_id != message.html_part_id)
+    });
+    Ok(message.text_part_id.is_some() || message.html_part_id.is_some())
+}
+
 /// Fetches only the sections holding a message's own text, and decodes them. No raw blob is kept;
 /// the text is a column (ADR 0020).
 /// `BODY[1.1]` returns encoded bytes without headers, so the part headers kept on the row are
@@ -1476,6 +1516,7 @@ async fn fetch_text_parts(
     cancel: &CancelToken,
 ) -> Result<Outcome> {
     let messages = MessageRepository::new(connection);
+    let corrected = recheck_text_sections(backend, request, &mut message, cancel).await?;
     let wanted = [
         (
             message.text_part_id.clone(),
@@ -1602,14 +1643,20 @@ async fn fetch_text_parts(
         .acquire(WritePriority::Background)
         .await;
 
-    messages
-        .set_fetched(request.message, preview.as_deref(), None)
-        .await?;
-
-    // `partial` means text local, payloads not; the reader offers "download" rather than "open".
     let state = state_for(&message.attachments);
-
-    messages.set_body(request.message, &stored, state).await?;
+    if corrected {
+        if !messages
+            .restore_text_parts(&message, &stored, state, preview.as_deref())
+            .await?
+        {
+            return Ok(Outcome::Gone);
+        }
+    } else {
+        messages
+            .set_fetched(request.message, preview.as_deref(), None)
+            .await?;
+        messages.set_body(request.message, &stored, state).await?;
+    }
     let code_changed = messages
         .set_validation_code(request.message, validation_code.as_deref(), checked_at)
         .await?;

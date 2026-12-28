@@ -327,6 +327,15 @@ impl BodyStructure {
             .find(|part| part.mime_type() == "text/html" && part.is_body_text(&self.content_type))
     }
 
+    pub fn set_text_sections(&self, message: &mut Message) {
+        let plain = self.text_part();
+        let html = self.html_part();
+        message.text_part_id = plain.map(|part| part.section().to_owned());
+        message.text_part_headers = plain.map(PartNode::mime_headers);
+        message.html_part_id = html.map(|part| part.section().to_owned());
+        message.html_part_headers = html.map(PartNode::mime_headers);
+    }
+
     pub fn attachments(&self) -> impl Iterator<Item = &PartNode> {
         self.parts
             .iter()
@@ -392,12 +401,7 @@ impl FetchedMessage {
 
         if let Some(structure) = self.structure {
             message.content_type = Some(structure.content_type().to_owned());
-            // Only here are `BODYSTRUCTURE` and `Message` both in hand; the backfill names these
-            // sections instead of fetching the whole message (ADR 0017).
-            message.text_part_id = structure.text_part().map(|part| part.section().to_owned());
-            message.text_part_headers = structure.text_part().map(PartNode::mime_headers);
-            message.html_part_id = structure.html_part().map(|part| part.section().to_owned());
-            message.html_part_headers = structure.html_part().map(PartNode::mime_headers);
+            structure.set_text_sections(&mut message);
             message.attachments = structure.to_attachments(MessageId::UNASSIGNED);
         }
 

@@ -1238,6 +1238,70 @@ async fn backfilling_a_message_fetches_its_text_and_leaves_the_attachment_alone(
 }
 
 #[tokio::test]
+async fn stale_cid_sections_are_checked_against_the_server_before_reading() {
+    use postio_account::backend::{BodyStructure, PartNode};
+    use postio_model::{Disposition, Flag, test_corpus};
+
+    let parts = [
+        PartNode::new("1", "text/plain", 12).with_content_id("<plain@example.com>"),
+        PartNode::new("2", "text/html", 20).with_content_id("<html@example.com>"),
+        PartNode::new("3", "text/html", 30)
+            .with_content_id("<file@example.com>")
+            .with_disposition(Disposition::Attachment),
+    ];
+    let mail = MockMessage::new(test_corpus::load("multipart-alternative").bytes().to_vec())
+        .with_internal_date(at(1))
+        .with_structure(BodyStructure::from_parts(
+            "multipart/alternative",
+            parts.clone(),
+        ))
+        .with_part("1", b"Readable".to_vec())
+        .with_part("2", b"<p>Readable</p>".to_vec());
+    let inbox = MockMailbox::new(INBOX)
+        .uid_validity(UidValidity::new(VALIDITY))
+        .message(mail);
+    let backend = MockBackend::builder().mailbox(inbox).build();
+    backend.connect().await.unwrap();
+    let local = local().await;
+    let (id, uid) = headers(&local, &backend).await[0];
+    let messages = MessageRepository::new(&local.connection);
+    let mut old = messages.get(id).await.unwrap().unwrap();
+    old.text_part_id = None;
+    old.text_part_headers = None;
+    old.html_part_id = None;
+    old.html_part_headers = None;
+    old.flags.insert(Flag::Flagged);
+    old.attachments = parts.iter().map(|part| part.to_attachment(id)).collect();
+    let file = local.blobs.put(b"separate file").unwrap();
+    old.attachments[2].blob_id = Some(file.clone());
+    messages.update(&mut old).await.unwrap();
+
+    let before = backend.header_fetch_rows().len();
+    fetch_body(
+        &local.connection,
+        &local.blobs,
+        &backend,
+        &request(&local.inbox, id, uid, 4_096),
+        None,
+        None,
+        &CancelToken::new(),
+    )
+    .await
+    .unwrap();
+    let body = messages.body(id).await.unwrap().unwrap();
+    assert_eq!(body.text.as_deref(), Some("Readable"));
+    assert_eq!(body.html.as_deref(), Some("<p>Readable</p>"));
+    let recovered = messages.get(id).await.unwrap().unwrap();
+    assert_eq!(recovered.text_part_id.as_deref(), Some("1"));
+    assert_eq!(recovered.html_part_id.as_deref(), Some("2"));
+    assert_eq!(recovered.attachments.len(), 1);
+    assert_eq!(recovered.attachments[0].blob_id, Some(file));
+    assert_eq!(recovered.flags, old.flags);
+    assert!(recovered.raw_blob_id.is_none());
+    assert_eq!(&backend.header_fetch_rows()[before..], &[1]);
+}
+
+#[tokio::test]
 async fn a_message_with_no_attachments_is_full_once_its_text_is_local() {
     let inbox = MockMailbox::new(INBOX)
         .uid_validity(UidValidity::new(VALIDITY))
