@@ -77,12 +77,17 @@ pub fn absent_html(state: Absent) -> String {
                  there is nothing here to show. {retry}"
             ),
         ),
-        Absent::Empty => (
-            "This message has no body",
-            "Nothing arrived with it but the headers — that is the whole \
-             message, not a fault."
-                .to_owned(),
-        ),
+        Absent::Empty => {
+            let source = postio_core::registry::get(postio_core::CommandId::ViewSource);
+            (
+                "No message text to show",
+                format!(
+                    "Postio found no readable text or HTML. Press <kbd>{}</kbd> to open {}.",
+                    crate::hints::shortcut(source.default_binding),
+                    source.title,
+                ),
+            )
+        }
         Absent::Failed => (
             "This message could not be downloaded",
             "The server did not give up its body when Postio last asked. Its \
@@ -2065,6 +2070,16 @@ mod tests {
         let failed = absent_html(Absent::Failed);
         assert!(failed.contains("could not be downloaded"), "{failed}");
         assert!(!failed.contains("Downloading"), "{failed}");
+    }
+
+    #[test]
+    fn an_empty_reader_offers_the_original_without_claiming_only_headers_arrived() {
+        let html = absent_html(Absent::Empty);
+        let source = postio_core::registry::get(postio_core::CommandId::ViewSource);
+        assert!(html.contains(source.title), "{html}");
+        let keys = crate::hints::shortcut(source.default_binding);
+        assert!(html.contains(&format!("<kbd>{keys}</kbd>")), "{html}");
+        assert!(!html.contains("Nothing arrived") && !html.contains("not a fault"));
     }
 
     #[test]

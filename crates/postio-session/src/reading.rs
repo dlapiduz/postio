@@ -15,6 +15,163 @@ use postio_storage::{BlobStore, Store};
 use postio_ui::reader::document::Absent;
 use postio_ui::reader::parts::{self, Node};
 
+/// Run after the body indexer subscribes. Returns the number of empty
+/// messages restored locally or returned to normal backfill.
+pub async fn repair_empty_bodies(
+    database: &Store,
+    blobs: &BlobStore,
+    events: &EventSink,
+) -> postio_storage::Result<usize> {
+    use postio_model::BodyState;
+    use postio_storage::WritePriority;
+    use postio_storage::repository::SettingsRepository;
+
+    const DONE: &str = "repair.empty_bodies";
+    let connection = database.connect_background().await?;
+    let settings = SettingsRepository::new(&connection);
+    if settings.get(DONE).await?.is_some() {
+        return Ok(0);
+    }
+    let messages = MessageRepository::new(&connection);
+    let mut before = i64::MAX;
+    let mut repaired = 0;
+    loop {
+        let candidates = messages.empty_body_candidates(before).await?;
+        if candidates.is_empty() {
+            break;
+        }
+        let mut changed = std::collections::BTreeMap::<_, Vec<_>>::new();
+        for (attachment, message) in candidates {
+            before = attachment;
+            let Some(mut row) = messages.get(message).await? else {
+                continue;
+            };
+            if !row.sync.body_state.has_body()
+                || !row
+                    .attachments
+                    .iter()
+                    .any(|part| part.id.get() == attachment)
+            {
+                continue;
+            }
+            let Some(mut body) = messages.body(message).await? else {
+                continue;
+            };
+            if body.text.is_some() || body.html.is_some() {
+                continue;
+            }
+            let account = row.account_id;
+            let (state, preview, event) = match repair_root(blobs, &mut row, &mut body) {
+                Repair::Cached(preview) => (
+                    BodyState::Full,
+                    preview,
+                    Event::BodyLoaded {
+                        account,
+                        message,
+                        sections: postio_model::fetch::Sections::Text,
+                    },
+                ),
+                Repair::Fetch if row.server.uid.is_some() && row.server.remote_id.is_some() => (
+                    BodyState::HeadersOnly,
+                    None,
+                    Event::BodyReachable { account, message },
+                ),
+                _ => continue,
+            };
+            let restored = {
+                let _permit = connection
+                    .write_gate()
+                    .acquire(WritePriority::Background)
+                    .await;
+                messages
+                    .restore_text_parts(&row, &body, state, preview.as_deref())
+                    .await?
+            };
+            if restored {
+                repaired += 1;
+                events.emit(event);
+                changed.entry(account).or_default().push(message);
+            }
+        }
+        for (account, messages) in changed {
+            events.emit(Event::MessagesChanged { account, messages });
+        }
+    }
+    let _permit = connection
+        .write_gate()
+        .acquire(WritePriority::Background)
+        .await;
+    settings.set(DONE, "1").await?;
+    Ok(repaired)
+}
+
+enum Repair {
+    Cached(Option<String>),
+    Fetch,
+    Skip,
+}
+
+fn repair_root(
+    blobs: &BlobStore,
+    row: &mut postio_model::Message,
+    body: &mut postio_storage::repository::StoredBody,
+) -> Repair {
+    let [part] = row.attachments.as_slice() else {
+        return Repair::Fetch;
+    };
+    let Some(block) = body.headers.as_deref() else {
+        return Repair::Fetch;
+    };
+    if row.content_type.as_deref() != Some(&part.mime_type)
+        || part.part_headers.is_none()
+        || body.headers_truncated
+    {
+        return Repair::Fetch;
+    }
+    // Only the original root headers distinguish an explicit attachment
+    // from the old default for a missing disposition.
+    let headers = postio_model::headers::parse_block(block);
+    let token = |value: &str, expected: &str| {
+        value
+            .split(';')
+            .next()
+            .is_some_and(|kind| kind.trim().eq_ignore_ascii_case(expected))
+    };
+    if headers
+        .get_all("Content-Disposition")
+        .iter()
+        .any(|value| !token(value, "inline"))
+    {
+        return Repair::Skip;
+    }
+    let Some(kind) = headers
+        .get("Content-Type")
+        .filter(|value| token(value, &part.mime_type))
+    else {
+        return Repair::Fetch;
+    };
+    let repair = if let Some(blob) = part.blob_id.as_ref().filter(|blob| blobs.contains(blob)) {
+        let Some(parsed) = postio_sync::backfill::cached_text_part(blobs, blob, kind) else {
+            // Keep the existing payload reachable until a new fetch succeeds.
+            return Repair::Fetch;
+        };
+        body.text = parsed.body.text;
+        body.html = parsed.body.html;
+        body.encoding_problems |= parsed.encoding_problems;
+        Repair::Cached(parsed.preview)
+    } else {
+        Repair::Fetch
+    };
+    if part.mime_type == "text/html" {
+        row.html_part_id = part.part_id.clone();
+        row.html_part_headers = part.part_headers.clone();
+    } else {
+        row.text_part_id = part.part_id.clone();
+        row.text_part_headers = part.part_headers.clone();
+    }
+    repair
+}
+
 /// A message's text and HTML, if downloaded; absent, not an error, for a `Partial` message.
 pub async fn load_body(connection: &postio_storage::Checkout, id: MessageId) -> MessageBody {
     let Ok(Some(stored)) = MessageRepository::new(connection).body(id).await else {
@@ -156,8 +313,7 @@ pub async fn load_with_row(
         );
     }
 
-    // "No body" only when the parse says nothing went wrong: a guessed structure can come back with
-    // no text part (#287).
+    // A damaged structure can yield no text. Preserve the decode warning (#287).
     if stored.text.is_none() && stored.html.is_none() && !stored.encoding_problems {
         return (Body::Absent(Absent::Empty), Some(row));
     }

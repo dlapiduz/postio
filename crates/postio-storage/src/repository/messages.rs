@@ -1685,6 +1685,72 @@ impl<'a> MessageRepository<'a> {
         Ok(())
     }
 
+    /// Pages affected messages by attachment id, newest first. More than one
+    /// section can point to the same message.
+    pub async fn empty_body_candidates(&self, before: i64) -> Result<Vec<(i64, MessageId)>> {
+        sql::all(self.connection, EMPTY_BODY_CANDIDATES, [before], |row| {
+            Ok((row.int(0)?, MessageId::new(row.int(1)?)))
+        })
+        .await
+    }
+
+    /// Replaces a missing section map and its empty body atomically. Returns
+    /// false if another fetch has won or the location has changed.
+    pub async fn restore_text_parts(
+        &self,
+        message: &Message,
+        body: &StoredBody,
+        state: BodyState,
+        preview: Option<&str>,
+    ) -> Result<bool> {
+        sql::in_scope(self.connection, |connection| async move {
+            let id = message.id;
+            let changed = sql::execute(
+                &connection,
+                "UPDATE messages SET body_state = ?2, text_part_id = ?3, text_part_headers = ?4,
+                                     html_part_id = ?5, html_part_headers = ?6
+                  WHERE id = ?1 AND mailbox_id = ?7 AND remote_id IS ?8 AND body_state = ?9
+                    AND content_namespace IS NULL AND draft = 0 AND send_state IS NULL
+                    AND ((text_part_id IS NULL AND html_part_id IS NULL)
+                         OR (body_parsed_with = 0 AND text_part_id IS ?3 AND html_part_id IS ?5))
+                    AND EXISTS (SELECT 1 FROM message_contents c WHERE c.id = messages.content_id
+                                AND c.body_text IS NULL AND c.body_html IS NULL
+                                AND (?9 IN ('headers_only','not_fetched') OR c.body_headers IS ?10))",
+                bind![
+                    id.get(),
+                    state.as_str(),
+                    message.text_part_id,
+                    message.text_part_headers,
+                    message.html_part_id,
+                    message.html_part_headers,
+                    message.mailbox_id.get(),
+                    message.server.remote_id.as_ref().map(RemoteId::as_str),
+                    message.sync.body_state.as_str(),
+                    body.headers
+                ],
+            )
+            .await?;
+            if changed == 0 {
+                return Ok(false);
+            }
+            sql::execute(
+                &connection,
+                "DELETE FROM attachments WHERE message_id = ?1 AND part_id IN (?2, ?3)
+                    AND filename IS NULL AND content_id IS NOT NULL
+                    AND mime_type IN ('text/html', 'text/plain')",
+                bind![id.get(), message.text_part_id, message.html_part_id],
+            )
+            .await?;
+            let messages = MessageRepository::new(&connection);
+            messages.set_body(id, body, state).await?;
+            if preview.is_some() {
+                messages.set_fetched(id, preview, None).await?;
+            }
+            Ok(true)
+        })
+        .await
+    }
+
     /// Keyed to the message's current `MODSEQ`, so a message the server has since changed is no
     /// longer excluded (see [`body_failed`](Self::body_failed)). Only for a refusal about the
     /// message, never a dropped or timed-out connection (#1918).
@@ -2195,15 +2261,17 @@ impl<'a> MessageRepository<'a> {
     ) -> Result<Option<BackfillCandidate>> {
         let mut statement = sql::statement(
             self.connection,
-            &format!("SELECT messages.id, messages.uid, messages.size, messages.received_at,
+            &format!(
+                "SELECT messages.id, messages.uid, messages.size, messages.received_at,
                     mailboxes.path, messages.remote_id, messages.mailbox_id,
-                    mailboxes.role, MAX(0, messages.size - (SELECT COALESCE(SUM(attachments.size), 0) FROM attachments WHERE attachments.message_id = messages.id AND attachments.part_id IS NOT NULL))
+                    mailboxes.role, {BACKFILL_TEXT_SIZE}
                FROM messages JOIN mailboxes ON mailboxes.id = messages.mailbox_id
               WHERE messages.id = ?1
                 AND {condition}
                 AND messages.uid IS NOT NULL
                 AND messages.remote_id IS NOT NULL
-                AND messages.deleted_locally = 0"),
+                AND messages.deleted_locally = 0"
+            ),
         )
         .await?;
         crate::sql::first_of(&mut statement, [message_id.get()], |row| {
@@ -2284,6 +2352,32 @@ SELECT messages.id, messages.uid, messages.size, messages.received_at,
  ORDER BY messages.sort_at DESC
  LIMIT ?2";
 
+// Pin attachments first. Driving the join from messages scans and sorts
+// the mailbox on every page, including pages of a one-time repair.
+const EMPTY_BODY_CANDIDATES: &str = "
+SELECT a.id, a.message_id FROM attachments a CROSS JOIN messages m ON m.id = a.message_id
+ WHERE a.id < ?1 AND m.content_namespace IS NULL AND m.body_state IN ('partial', 'full')
+   AND m.draft = 0 AND m.send_state IS NULL AND m.deleted_locally = 0
+   AND ((m.text_part_id IS NULL AND m.html_part_id IS NULL
+         AND a.filename IS NULL AND a.content_id IS NOT NULL AND a.part_id IS NOT NULL
+         AND a.mime_type IN ('text/plain', 'text/html')
+         AND (m.content_type IN ('multipart/alternative', 'multipart/mixed', 'multipart/related')
+              OR (m.content_type = a.mime_type AND m.attachment_count = 1 AND a.part_id = '1')))
+        OR (m.body_parsed_with = 0 AND a.blob_id IS NOT NULL
+            AND (m.text_part_id IS NOT NULL OR m.html_part_id IS NOT NULL)))
+   AND EXISTS (SELECT 1 FROM message_contents c WHERE c.id = m.content_id
+               AND c.body_text IS NULL AND c.body_html IS NULL)
+ ORDER BY a.id DESC LIMIT 128";
+
+// The background size cap must include possible text until a fresh
+// structure resolves ambiguous parts.
+const BACKFILL_TEXT_SIZE: &str = "MAX(0, messages.size - (
+    SELECT COALESCE(SUM(a.size), 0) FROM attachments a
+     WHERE a.message_id = messages.id AND a.part_id IS NOT NULL
+       AND NOT (messages.text_part_id IS NULL AND messages.html_part_id IS NULL
+                AND a.filename IS NULL AND a.content_id IS NOT NULL
+                AND a.mime_type IN ('text/plain', 'text/html'))))";
+
 const NEEDING_PAYLOADS: &str = "\
 SELECT messages.id, messages.uid, messages.size, messages.received_at,
        mailboxes.path, messages.remote_id, mailboxes.role
@@ -2327,7 +2421,7 @@ fn backfill_arm(predicate: &str) -> String {
     format!(
         "SELECT messages.id, messages.uid, messages.size, messages.received_at, \
                 mailboxes.path, messages.remote_id, mailboxes.role, messages.sort_at, \
-                MAX(0, messages.size - (SELECT COALESCE(SUM(attachments.size), 0) FROM attachments WHERE attachments.message_id = messages.id AND attachments.part_id IS NOT NULL))
+                {BACKFILL_TEXT_SIZE}
            FROM messages JOIN mailboxes ON mailboxes.id = messages.mailbox_id
           WHERE messages.mailbox_id = ?1 AND {predicate}
             AND messages.uid IS NOT NULL
@@ -3501,6 +3595,11 @@ mod tests {
     async fn the_backfill_s_folder_walks_seek_an_index_and_never_sort() {
         let database = test_support::memory().await;
         let connection = database.connect().await.expect("checkout");
+        let plan = test_support::plan(&connection, EMPTY_BODY_CANDIDATES).await;
+        assert!(
+            !plan.contains("SCAN") && !test_support::sorts(&plan),
+            "{plan}"
+        );
         let mut walks: Vec<(String, String, &str)> = vec![
             (
                 "a header fetch".into(),

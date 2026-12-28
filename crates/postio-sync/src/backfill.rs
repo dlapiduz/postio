@@ -4,7 +4,7 @@
 //! No persisted queue: `body_state` on the message row is the durable record; no task or timer
 //! here.
 
-use postio_account::backend::{BackendError, BodyPart, MailBackend, VecSink};
+use postio_account::backend::{BackendError, BodyPart, MailBackend, UidSet, VecSink};
 use postio_account::cancel::CancelToken;
 use postio_model::fetch::{PayloadAsk, Sections};
 use postio_model::{BodyState, MailboxId, MessageId, Uid, mime};
@@ -56,12 +56,14 @@ pub enum AttachmentPolicy {
     Never,
 }
 
+const BACKGROUND_TEXT_BYTES: u64 = 5 * 1024 * 1024;
+
 impl Default for BackfillPolicy {
     /// Backfill up to five megabytes a message, so the background lane skips huge attachments.
     fn default() -> Self {
         Self {
             background: true,
-            max_body_bytes: Some(5 * 1024 * 1024),
+            max_body_bytes: Some(BACKGROUND_TEXT_BYTES),
             pause_on_metered: true,
             pause_when_active: true,
             seed_batch: 200,
@@ -1266,6 +1268,12 @@ async fn fetch_body_unmarked(
         return Ok(Outcome::Gone);
     };
 
+    if message.mailbox_id != request.mailbox
+        || message.server.remote_id.as_ref() != Some(&request.remote_id)
+    {
+        return Ok(Outcome::Gone);
+    }
+
     if matches!(request.want, Want::Text)
         && message.server.content_identity.is_some()
         && messages.has_reusable_content(request.message).await?
@@ -1460,6 +1468,67 @@ async fn index_the_header_block(
     }
 }
 
+/// The caller must verify the part is message text. Pass its Content-Type
+/// including charset. A missing, oversized or unreadable payload yields None.
+pub fn cached_text_part(
+    blobs: &BlobStore,
+    blob: &postio_model::BlobId,
+    declared: &str,
+) -> Option<mime::ParsedMessage> {
+    use std::io::Read;
+
+    // The payload is already transfer-decoded. Keep the charset without
+    // replaying quoted-printable or base64 over those bytes.
+    let mut entity = format!("Content-Type: {declared}\r\n\r\n").into_bytes();
+    let bytes = blobs
+        .reader(blob)
+        .ok()?
+        .take(BACKGROUND_TEXT_BYTES + 1)
+        .read_to_end(&mut entity)
+        .ok()?;
+    if bytes as u64 > BACKGROUND_TEXT_BYTES {
+        return None;
+    }
+    let parsed = mime::try_parse(&entity).ok()?;
+    (!parsed.body.is_empty()).then_some(parsed)
+}
+
+async fn recheck_text_sections(
+    backend: &dyn MailBackend,
+    request: &BodyRequest,
+    message: &mut postio_model::Message,
+    cancel: &CancelToken,
+) -> Result<bool> {
+    if message.sync.body_state.has_body()
+        || message.server.content_identity.is_some()
+        || message.text_part_id.is_some()
+        || message.html_part_id.is_some()
+        || !message.attachments.iter().any(|part| {
+            part.content_id.is_some()
+                && part.filename.is_none()
+                && matches!(part.mime_type.as_str(), "text/plain" | "text/html")
+        })
+    {
+        return Ok(false);
+    }
+    // Old rows collapsed an absent disposition and an explicit attachment.
+    // Only a fresh structure can tell which parts the sender meant to show.
+    let fresh = backend
+        .fetch_headers(&request.path, &UidSet::single(request.uid), None, cancel)
+        .await?
+        .into_iter()
+        .find(|row| row.remote_id == request.remote_id && row.uid == request.uid)
+        .ok_or_else(|| BackendError::NoSuchMessage {
+            mailbox: request.path.clone(),
+            uid: request.uid.get(),
+        })?;
+    let structure = fresh.structure.ok_or_else(|| BackendError::Protocol {
+        reason: "missing message structure when checking text sections".to_owned(),
+    })?;
+    structure.set_text_sections(message);
+    Ok(message.text_part_id.is_some() || message.html_part_id.is_some())
+}
+
 /// Fetches only the sections holding a message's own text, and decodes them. No raw blob is kept;
 /// the text is a column (ADR 0020).
 /// `BODY[1.1]` returns encoded bytes without headers, so the part headers kept on the row are
@@ -1476,6 +1545,7 @@ async fn fetch_text_parts(
     cancel: &CancelToken,
 ) -> Result<Outcome> {
     let messages = MessageRepository::new(connection);
+    let corrected = recheck_text_sections(backend, request, &mut message, cancel).await?;
     let wanted = [
         (
             message.text_part_id.clone(),
@@ -1493,8 +1563,30 @@ async fn fetch_text_parts(
     let mut encoding_problems = false;
     let mut bytes = 0u64;
 
+    let mut include = |parsed: mime::ParsedMessage| {
+        body.text = body.text.take().or(parsed.body.text);
+        body.html = body.html.take().or(parsed.body.html);
+        preview = preview.take().or(parsed.preview);
+        encoding_problems |= parsed.encoding_problems;
+    };
     for (section, headers) in wanted {
         let Some(section) = section else { continue };
+        if corrected
+            && let Some(index) = message
+                .attachments
+                .iter()
+                .position(|part| part.part_id.as_deref() == Some(section.as_str()))
+        {
+            let part = message.attachments.remove(index);
+            if let Some(blob) = part.blob_id
+                && let Some(headers) = headers.as_deref()
+                && let Some(kind) = postio_model::headers::parse_block(headers).get("Content-Type")
+                && let Some(parsed) = cached_text_part(blobs, &blob, kind)
+            {
+                include(parsed);
+                continue;
+            }
+        }
         // Fetched ahead with its batch, if it was (#1551); a miss costs only the round trip.
         let batched = prefetched
             .as_mut()
@@ -1533,14 +1625,7 @@ async fn fetch_text_parts(
             );
             mime::parse(&entity)
         });
-        if body.text.is_none() {
-            body.text = parsed.body.text;
-        }
-        if body.html.is_none() {
-            body.html = parsed.body.html;
-        }
-        preview = preview.or(parsed.preview);
-        encoding_problems |= parsed.encoding_problems;
+        include(parsed);
     }
 
     // Inline parts ride with the text (ADR 0017, #751): `cid:` images must appear since remote
@@ -1602,14 +1687,20 @@ async fn fetch_text_parts(
         .acquire(WritePriority::Background)
         .await;
 
-    messages
-        .set_fetched(request.message, preview.as_deref(), None)
-        .await?;
-
-    // `partial` means text local, payloads not; the reader offers "download" rather than "open".
     let state = state_for(&message.attachments);
-
-    messages.set_body(request.message, &stored, state).await?;
+    if corrected {
+        if !messages
+            .restore_text_parts(&message, &stored, state, preview.as_deref())
+            .await?
+        {
+            return Ok(Outcome::Gone);
+        }
+    } else {
+        messages
+            .set_fetched(request.message, preview.as_deref(), None)
+            .await?;
+        messages.set_body(request.message, &stored, state).await?;
+    }
     let code_changed = messages
         .set_validation_code(request.message, validation_code.as_deref(), checked_at)
         .await?;
@@ -1756,9 +1847,11 @@ async fn fetch_payloads(
         .acquire(WritePriority::Background)
         .await;
 
-    // Commit point for this axis: re-read, since what matters is whether every part is local,
-    // including ones not asked for.
-    if let Some(settled) = messages.get(request.message).await? {
+    // A payload can beat the text fetch. Promoting a row before the words
+    // arrive would remove it from the text queue permanently.
+    if let Some(settled) = messages.get(request.message).await?
+        && settled.sync.body_state.has_body()
+    {
         let state = state_for(&settled.attachments);
         if settled.sync.body_state != state {
             messages.set_body_state(request.message, state).await?;
