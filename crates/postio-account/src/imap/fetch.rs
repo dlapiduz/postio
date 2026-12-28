@@ -809,7 +809,7 @@ mod tests {
         assert_eq!(parts[0].mime_type(), "text/plain");
         assert_eq!(parts[0].charset(), Some("us-ascii"));
         assert_eq!(parts[0].size(), 120);
-        assert!(parts[0].is_body_text());
+        assert_eq!(structure.text_part(), Some(&parts[0]));
     }
 
     #[test]
@@ -856,11 +856,7 @@ mod tests {
             attachment_part("report.pdf", 4554),
         ]));
 
-        let attachment = structure
-            .parts()
-            .iter()
-            .find(|part| !part.is_body_text())
-            .expect("an attachment part");
+        let attachment = structure.attachments().next().expect("an attachment part");
 
         assert_eq!(attachment.section(), "2");
         assert_eq!(attachment.mime_type(), "application/pdf");

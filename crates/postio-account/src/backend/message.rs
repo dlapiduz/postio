@@ -166,7 +166,7 @@ pub struct PartNode {
     size: u64,
     filename: Option<String>,
     content_id: Option<String>,
-    disposition: Disposition,
+    disposition: Option<Disposition>,
 }
 
 impl PartNode {
@@ -179,7 +179,7 @@ impl PartNode {
             size,
             filename: None,
             content_id: None,
-            disposition: Disposition::Attachment,
+            disposition: None,
         }
     }
 
@@ -194,7 +194,7 @@ impl PartNode {
     }
 
     pub fn with_disposition(mut self, disposition: Disposition) -> Self {
-        self.disposition = disposition;
+        self.disposition = Some(disposition);
         self
     }
 
@@ -252,15 +252,18 @@ impl PartNode {
     }
 
     pub fn disposition(&self) -> &Disposition {
-        &self.disposition
+        self.disposition
+            .as_ref()
+            .unwrap_or(&Disposition::Attachment)
     }
 
-    /// A `text/plain` or `text/html` part with no filename and no `Content-ID`. `inline`
-    /// disposition does not disqualify it: senders put it on the message itself (#751).
-    pub fn is_body_text(&self) -> bool {
+    fn is_body_text(&self, root: &str) -> bool {
         matches!(self.mime_type.as_str(), "text/plain" | "text/html")
             && self.filename.is_none()
-            && self.content_id.is_none()
+            && matches!(self.disposition, None | Some(Disposition::Inline))
+            // A single text entity can have its own Content-ID. In a multipart
+            // message the same section number can identify an embedded resource.
+            && (self.content_id.is_none() || self.mime_type == root)
     }
 
     pub fn to_attachment(&self, message_id: MessageId) -> Attachment {
@@ -269,7 +272,7 @@ impl PartNode {
         // Bare: angle brackets of the header value dropped so ids compare against a `cid:` URL
         // (#751).
         attachment.set_content_id(self.content_id.as_deref());
-        attachment.disposition = self.disposition.clone();
+        attachment.disposition = self.disposition().clone();
         attachment.part_id = Some(self.section.clone());
         // Stored now: only here are `BODYSTRUCTURE` and `Attachment` both in hand, else it costs a
         // `[section.MIME]` round trip per part (ADR 0017).
@@ -309,17 +312,19 @@ impl BodyStructure {
     pub fn text_part(&self) -> Option<&PartNode> {
         self.parts
             .iter()
-            .find(|part| part.mime_type() == "text/plain" && part.is_body_text())
+            .find(|part| part.mime_type() == "text/plain" && part.is_body_text(&self.content_type))
     }
 
     pub fn html_part(&self) -> Option<&PartNode> {
         self.parts
             .iter()
-            .find(|part| part.mime_type() == "text/html" && part.is_body_text())
+            .find(|part| part.mime_type() == "text/html" && part.is_body_text(&self.content_type))
     }
 
     pub fn attachments(&self) -> impl Iterator<Item = &PartNode> {
-        self.parts.iter().filter(|part| !part.is_body_text())
+        self.parts
+            .iter()
+            .filter(|part| !part.is_body_text(&self.content_type))
     }
 
     pub fn to_attachments(&self, message_id: MessageId) -> Vec<Attachment> {

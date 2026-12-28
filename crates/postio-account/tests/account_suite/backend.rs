@@ -1545,6 +1545,30 @@ fn the_two_ingest_paths_agree_about_an_inline_disposed_body() {
 }
 
 #[test]
+fn a_content_id_can_identify_the_message_itself() {
+    use postio_account::backend::BodyStructure;
+
+    for kind in ["text/html", "text/plain"] {
+        let root = PartNode::new("1", kind, 100).with_content_id("<body@example.com>");
+        for (part, is_body) in [
+            (root.clone(), true),
+            (root.clone().with_disposition(Disposition::Inline), true),
+            (root.clone().with_filename("report.txt"), false),
+            (root.with_disposition(Disposition::Attachment), false),
+        ] {
+            let structure = BodyStructure::from_parts(kind, [part]);
+            let selected = if kind == "text/html" {
+                structure.html_part()
+            } else {
+                structure.text_part()
+            };
+            assert_eq!(selected.is_some(), is_body, "{structure:?}");
+            assert_eq!(structure.attachments().count(), usize::from(!is_body));
+        }
+    }
+}
+
+#[test]
 fn an_inline_part_the_html_references_is_not_the_body() {
     // A part with a `Content-ID` is referenced from the body, so it is never the body.
     let structure = postio_account::backend::BodyStructure::from_parts(
