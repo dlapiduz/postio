@@ -56,12 +56,14 @@ pub enum AttachmentPolicy {
     Never,
 }
 
+const BACKGROUND_TEXT_BYTES: u64 = 5 * 1024 * 1024;
+
 impl Default for BackfillPolicy {
     /// Backfill up to five megabytes a message, so the background lane skips huge attachments.
     fn default() -> Self {
         Self {
             background: true,
-            max_body_bytes: Some(5 * 1024 * 1024),
+            max_body_bytes: Some(BACKGROUND_TEXT_BYTES),
             pause_on_metered: true,
             pause_when_active: true,
             seed_batch: 200,
@@ -1266,6 +1268,12 @@ async fn fetch_body_unmarked(
         return Ok(Outcome::Gone);
     };
 
+    if message.mailbox_id != request.mailbox
+        || message.server.remote_id.as_ref() != Some(&request.remote_id)
+    {
+        return Ok(Outcome::Gone);
+    }
+
     if matches!(request.want, Want::Text)
         && message.server.content_identity.is_some()
         && messages.has_reusable_content(request.message).await?
@@ -1460,6 +1468,31 @@ async fn index_the_header_block(
     }
 }
 
+/// The caller must verify the part is message text. Pass its Content-Type
+/// including charset. A missing, oversized or unreadable payload yields None.
+pub fn cached_text_part(
+    blobs: &BlobStore,
+    blob: &postio_model::BlobId,
+    declared: &str,
+) -> Option<mime::ParsedMessage> {
+    use std::io::Read;
+
+    // The payload is already transfer-decoded. Keep the charset without
+    // replaying quoted-printable or base64 over those bytes.
+    let mut entity = format!("Content-Type: {declared}\r\n\r\n").into_bytes();
+    let bytes = blobs
+        .reader(blob)
+        .ok()?
+        .take(BACKGROUND_TEXT_BYTES + 1)
+        .read_to_end(&mut entity)
+        .ok()?;
+    if bytes as u64 > BACKGROUND_TEXT_BYTES {
+        return None;
+    }
+    let parsed = mime::try_parse(&entity).ok()?;
+    (!parsed.body.is_empty()).then_some(parsed)
+}
+
 async fn recheck_text_sections(
     backend: &dyn MailBackend,
     request: &BodyRequest,
@@ -1493,10 +1526,6 @@ async fn recheck_text_sections(
         reason: "missing message structure when checking text sections".to_owned(),
     })?;
     structure.set_text_sections(message);
-    message.attachments.retain(|part| {
-        part.part_id.is_none()
-            || (part.part_id != message.text_part_id && part.part_id != message.html_part_id)
-    });
     Ok(message.text_part_id.is_some() || message.html_part_id.is_some())
 }
 
@@ -1534,8 +1563,30 @@ async fn fetch_text_parts(
     let mut encoding_problems = false;
     let mut bytes = 0u64;
 
+    let mut include = |parsed: mime::ParsedMessage| {
+        body.text = body.text.take().or(parsed.body.text);
+        body.html = body.html.take().or(parsed.body.html);
+        preview = preview.take().or(parsed.preview);
+        encoding_problems |= parsed.encoding_problems;
+    };
     for (section, headers) in wanted {
         let Some(section) = section else { continue };
+        if corrected
+            && let Some(index) = message
+                .attachments
+                .iter()
+                .position(|part| part.part_id.as_deref() == Some(section.as_str()))
+        {
+            let part = message.attachments.remove(index);
+            if let Some(blob) = part.blob_id
+                && let Some(headers) = headers.as_deref()
+                && let Some(kind) = postio_model::headers::parse_block(headers).get("Content-Type")
+                && let Some(parsed) = cached_text_part(blobs, &blob, kind)
+            {
+                include(parsed);
+                continue;
+            }
+        }
         // Fetched ahead with its batch, if it was (#1551); a miss costs only the round trip.
         let batched = prefetched
             .as_mut()
@@ -1574,14 +1625,7 @@ async fn fetch_text_parts(
             );
             mime::parse(&entity)
         });
-        if body.text.is_none() {
-            body.text = parsed.body.text;
-        }
-        if body.html.is_none() {
-            body.html = parsed.body.html;
-        }
-        preview = preview.or(parsed.preview);
-        encoding_problems |= parsed.encoding_problems;
+        include(parsed);
     }
 
     // Inline parts ride with the text (ADR 0017, #751): `cid:` images must appear since remote

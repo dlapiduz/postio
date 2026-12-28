@@ -59,64 +59,23 @@ pub async fn repair_empty_bodies(
             if body.text.is_some() || body.html.is_some() {
                 continue;
             }
-            let mut preview = None;
-            if let [part] = row.attachments.as_slice()
-                && row.content_type.as_deref() == Some(&part.mime_type)
-                && part.part_headers.is_some()
-                && !body.headers_truncated
-                && let Some(block) = body.headers.as_deref()
-            {
-                // Only the original root headers distinguish an explicit
-                // attachment from the old default for a missing disposition.
-                let headers = postio_model::headers::parse_block(block);
-                if headers.get_all("Content-Disposition").iter().any(|value| {
-                    !value
-                        .split(';')
-                        .next()
-                        .unwrap_or_default()
-                        .trim()
-                        .eq_ignore_ascii_case("inline")
-                }) {
-                    continue;
-                }
-                if let Some(kind) = headers.get("Content-Type")
-                    && kind
-                        .split(';')
-                        .next()
-                        .is_some_and(|value| value.trim().eq_ignore_ascii_case(&part.mime_type))
-                {
-                    if let Some(parsed) = cached_text_root(blobs, part, kind) {
-                        body.text = parsed.body.text;
-                        body.html = parsed.body.html;
-                        body.encoding_problems |= parsed.encoding_problems;
-                        preview = parsed.preview;
-                    }
-                    if part.mime_type == "text/html" {
-                        row.html_part_id = part.part_id.clone();
-                        row.html_part_headers = part.part_headers.clone();
-                    } else {
-                        row.text_part_id = part.part_id.clone();
-                        row.text_part_headers = part.part_headers.clone();
-                    }
-                }
-            }
             let account = row.account_id;
-            let (state, event) = if body.text.is_some() || body.html.is_some() {
-                (
+            let (state, preview, event) = match repair_root(blobs, &mut row, &mut body) {
+                Repair::Cached(preview) => (
                     BodyState::Full,
+                    preview,
                     Event::BodyLoaded {
                         account,
                         message,
                         sections: postio_model::fetch::Sections::Text,
                     },
-                )
-            } else if row.server.uid.is_some() && row.server.remote_id.is_some() {
-                (
+                ),
+                Repair::Fetch if row.server.uid.is_some() && row.server.remote_id.is_some() => (
                     BodyState::HeadersOnly,
+                    None,
                     Event::BodyReachable { account, message },
-                )
-            } else {
-                continue;
+                ),
+                _ => continue,
             };
             let restored = {
                 let _permit = connection
@@ -145,28 +104,71 @@ pub async fn repair_empty_bodies(
     Ok(repaired)
 }
 
-fn cached_text_root(
-    blobs: &BlobStore,
-    part: &postio_model::Attachment,
-    declared: &str,
-) -> Option<postio_model::mime::ParsedMessage> {
-    use std::io::Read;
+enum Repair {
+    Cached(Option<String>),
+    Fetch,
+    Skip,
+}
 
-    // The payload is already transfer-decoded. Keep the charset without
-    // replaying quoted-printable or base64 over those bytes.
-    let mut entity = format!("Content-Type: {declared}\r\n\r\n").into_bytes();
-    let limit = postio_sync::backfill::BackfillPolicy::default().max_body_bytes?;
-    let bytes = blobs
-        .reader(part.blob_id.as_ref()?)
-        .ok()?
-        .take(limit + 1)
-        .read_to_end(&mut entity)
-        .ok()?;
-    if bytes as u64 > limit {
-        return None;
+fn repair_root(
+    blobs: &BlobStore,
+    row: &mut postio_model::Message,
+    body: &mut postio_storage::repository::StoredBody,
+) -> Repair {
+    let [part] = row.attachments.as_slice() else {
+        return Repair::Fetch;
+    };
+    let Some(block) = body.headers.as_deref() else {
+        return Repair::Fetch;
+    };
+    if row.content_type.as_deref() != Some(&part.mime_type)
+        || part.part_headers.is_none()
+        || body.headers_truncated
+    {
+        return Repair::Fetch;
     }
-    let parsed = postio_model::mime::try_parse(&entity).ok()?;
-    (!parsed.body.is_empty()).then_some(parsed)
+    // Only the original root headers distinguish an explicit attachment
+    // from the old default for a missing disposition.
+    let headers = postio_model::headers::parse_block(block);
+    let token = |value: &str, expected: &str| {
+        value
+            .split(';')
+            .next()
+            .is_some_and(|kind| kind.trim().eq_ignore_ascii_case(expected))
+    };
+    if headers
+        .get_all("Content-Disposition")
+        .iter()
+        .any(|value| !token(value, "inline"))
+    {
+        return Repair::Skip;
+    }
+    let Some(kind) = headers
+        .get("Content-Type")
+        .filter(|value| token(value, &part.mime_type))
+    else {
+        return Repair::Fetch;
+    };
+    let repair = if let Some(blob) = part.blob_id.as_ref().filter(|blob| blobs.contains(blob)) {
+        let Some(parsed) = postio_sync::backfill::cached_text_part(blobs, blob, kind) else {
+            // Keep the existing payload reachable until a new fetch succeeds.
+            return Repair::Fetch;
+        };
+        body.text = parsed.body.text;
+        body.html = parsed.body.html;
+        body.encoding_problems |= parsed.encoding_problems;
+        Repair::Cached(parsed.preview)
+    } else {
+        Repair::Fetch
+    };
+    if part.mime_type == "text/html" {
+        row.html_part_id = part.part_id.clone();
+        row.html_part_headers = part.part_headers.clone();
+    } else {
+        row.text_part_id = part.part_id.clone();
+        row.text_part_headers = part.part_headers.clone();
+    }
+    repair
 }
 
 /// A message's text and HTML, if downloaded; absent, not an error, for a `Partial` message.

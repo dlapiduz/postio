@@ -142,6 +142,7 @@ async fn repair_empty_bodies_without_promoting_ambiguous_parts() {
     let blob = blobs.put(&mime::decode_entity(raw).unwrap()).unwrap();
     let lost = blobs.put(b"no longer present").unwrap();
     blobs.remove(&lost).unwrap();
+    let unreadable = blobs.put(b"").unwrap();
     let multipart = headers::block_of(test_corpus::load("multipart-alternative").bytes()).unwrap();
     let mut ids = Vec::new();
     for (i, (payload, kind, headers)) in [
@@ -154,6 +155,7 @@ async fn repair_empty_bodies_without_promoting_ambiguous_parts() {
         ),
         (Some(&blob), "multipart/alternative", multipart.text),
         (Some(&lost), "text/html", block.clone()),
+        (Some(&unreadable), "text/html", block.clone()),
     ]
     .into_iter()
     .enumerate()
@@ -186,8 +188,8 @@ async fn repair_empty_bodies_without_promoting_ambiguous_parts() {
         ids.push(id);
     }
     let mut raced = postio_model::Message::new(account.id, inbox, jiff::Timestamp::UNIX_EPOCH);
-    raced.server.uid = Some(Uid::new(6));
-    raced.server.remote_id = Some(RemoteId::new("1:6"));
+    raced.server.uid = Some(Uid::new(7));
+    raced.server.remote_id = Some(RemoteId::new("1:7"));
     raced.content_type = Some("multipart/mixed".into());
     raced.text_part_id = Some("1".into());
     let mut file = postio_account::backend::PartNode::new("2", "application/pdf", 20)
@@ -241,7 +243,13 @@ async fn repair_empty_bodies_without_promoting_ambiguous_parts() {
         pending.iter().any(|row| row.message_id == early),
         "downloading a file never fetched the text"
     );
-    assert_eq!(pending.len(), 4);
+    let retry = messages.get(ids[5]).await.unwrap().unwrap();
+    assert_eq!(
+        retry.attachments.first().and_then(|a| a.blob_id.as_ref()),
+        Some(&unreadable),
+        "keep the existing payload until its replacement is durable"
+    );
+    assert_eq!(pending.len(), 5);
     let changes = std::iter::from_fn(|| updates.try_next()).collect::<Vec<_>>();
     assert!(changes.iter().any(|event| matches!(event,
         postio_core::Event::BodyLoaded { message, .. } if *message == ids[0])));

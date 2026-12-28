@@ -897,8 +897,9 @@ async fn a_message_the_server_has_no_body_for_is_remembered() {
     let backend = server(2).await;
     let local = local().await;
     let rows = headers(&local, &backend).await;
-    let (id, _) = rows[0];
-    let outcome = try_body(&local, &backend, id, 9_999)
+    let (id, uid) = rows[1];
+    let after_expunge = server(1).await;
+    let outcome = try_body(&local, &after_expunge, id, uid)
         .await
         .expect("settled");
     assert!(matches!(outcome, Outcome::Failed { .. }), "{outcome:?}");
@@ -1244,7 +1245,9 @@ async fn stale_cid_sections_are_checked_against_the_server_before_reading() {
 
     let parts = [
         PartNode::new("1", "text/plain", 12).with_content_id("<plain@example.com>"),
-        PartNode::new("2", "text/html", 20).with_content_id("<html@example.com>"),
+        PartNode::new("2", "text/html", 20)
+            .with_content_id("<html@example.com>")
+            .with_encoding("base64"),
         PartNode::new("3", "text/html", 30)
             .with_content_id("<file@example.com>")
             .with_disposition(Disposition::Attachment),
@@ -1255,8 +1258,7 @@ async fn stale_cid_sections_are_checked_against_the_server_before_reading() {
             "multipart/alternative",
             parts.clone(),
         ))
-        .with_part("1", b"Readable".to_vec())
-        .with_part("2", b"<p>Readable</p>".to_vec());
+        .with_part("1", b"Readable".to_vec());
     let inbox = MockMailbox::new(INBOX)
         .uid_validity(UidValidity::new(VALIDITY))
         .message(mail);
@@ -1272,12 +1274,13 @@ async fn stale_cid_sections_are_checked_against_the_server_before_reading() {
     old.html_part_headers = None;
     old.flags.insert(Flag::Flagged);
     old.attachments = parts.iter().map(|part| part.to_attachment(id)).collect();
+    old.attachments[1].blob_id = Some(local.blobs.put(b"<p>Readable</p>").unwrap());
     let file = local.blobs.put(b"separate file").unwrap();
     old.attachments[2].blob_id = Some(file.clone());
     messages.update(&mut old).await.unwrap();
 
     let before = backend.header_fetch_rows().len();
-    fetch_body(
+    let outcome = fetch_body(
         &local.connection,
         &local.blobs,
         &backend,
@@ -1288,6 +1291,11 @@ async fn stale_cid_sections_are_checked_against_the_server_before_reading() {
     )
     .await
     .unwrap();
+    assert_eq!(
+        outcome,
+        Outcome::stored(8),
+        "only the plain part was missing"
+    );
     let body = messages.body(id).await.unwrap().unwrap();
     assert_eq!(body.text.as_deref(), Some("Readable"));
     assert_eq!(body.html.as_deref(), Some("<p>Readable</p>"));
@@ -1299,6 +1307,29 @@ async fn stale_cid_sections_are_checked_against_the_server_before_reading() {
     assert_eq!(recovered.flags, old.flags);
     assert!(recovered.raw_blob_id.is_none());
     assert_eq!(&backend.header_fetch_rows()[before..], &[1]);
+}
+
+#[tokio::test]
+async fn a_queued_fetch_for_an_old_location_cannot_replace_the_current_body() {
+    let backend = server(1).await;
+    let local = local().await;
+    let (id, uid) = headers(&local, &backend).await[0];
+    let mut stale = request(&local.inbox, id, uid, 4_096);
+    stale.remote_id = postio_model::RemoteId::new("2:1");
+    let before = backend.calls();
+    let outcome = fetch_body(
+        &local.connection,
+        &local.blobs,
+        &backend,
+        &stale,
+        None,
+        None,
+        &CancelToken::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome, Outcome::Gone);
+    assert_eq!(backend.calls(), before);
 }
 
 #[tokio::test]
