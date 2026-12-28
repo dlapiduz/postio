@@ -19,6 +19,7 @@ use io_imap::types::fetch::Section;
 use io_imap::types::fetch::{MacroOrMessageDataItemNames, MessageDataItem, MessageDataItemName};
 use io_imap::types::flag::FlagFetch;
 use io_imap::types::sequence::SequenceSet;
+use postio_model::attachment::bare_content_id;
 use postio_model::{
     Disposition, EmailAddress, Flag, FlagSet, ModSeq, RfcMessageId, Uid, UidValidity,
 };
@@ -506,7 +507,7 @@ fn address_from_wire(address: WireAddress<'static>) -> Option<EmailAddress> {
 
 fn body_structure_from_wire(wire: &WireBodyStructure<'static>) -> BodyStructure {
     let mut parts = Vec::new();
-    flatten(wire, &[], &mut parts);
+    flatten(wire, &[], Position::Body, &mut parts);
     BodyStructure::from_parts(root_content_type(wire), parts)
 }
 
@@ -524,13 +525,55 @@ fn root_content_type(wire: &WireBodyStructure<'static>) -> String {
     }
 }
 
-fn flatten(structure: &WireBodyStructure<'static>, path: &[u32], out: &mut Vec<PartNode>) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Position {
+    Body,
+    Sibling,
+    Resource,
+}
+
+fn flatten(
+    structure: &WireBodyStructure<'static>,
+    path: &[u32],
+    position: Position,
+    out: &mut Vec<PartNode>,
+) {
     match structure {
-        WireBodyStructure::Multi { bodies, .. } => {
+        WireBodyStructure::Multi {
+            bodies,
+            subtype,
+            extension_data,
+        } => {
+            let kind = istring_to_string(subtype).to_ascii_lowercase();
+            let extension = extension_data.as_ref();
+            let attached = extension
+                .and_then(|data| data.tail.as_ref())
+                .and_then(|tail| tail.disposition.as_ref())
+                .is_some_and(|(kind, _)| !istring_to_string(kind).eq_ignore_ascii_case("inline"));
+            // A related root can itself have an ID. The start parameter
+            // overrides the default of the first part (RFC 2387).
+            let root = match extension
+                .and_then(|data| parameter(&data.parameter_list, "start"))
+                .and_then(|id| bare_content_id(&id))
+            {
+                None => Some(0),
+                Some(id) => bodies.as_ref().iter().position(|part| {
+                    matches!(part, WireBodyStructure::Single { body, .. }
+                        if nstring_to_string(body.basic.id.clone())
+                            .and_then(|raw| bare_content_id(&raw)).as_ref() == Some(&id))
+                }),
+            };
             for (index, child) in bodies.as_ref().iter().enumerate() {
+                let child_position = match kind.as_str() {
+                    _ if attached || position == Position::Resource => Position::Resource,
+                    "related" if root != Some(index) => Position::Resource,
+                    "alternative" | "related" => position,
+                    "mixed" if index == 0 => position,
+                    _ => Position::Sibling,
+                };
                 let mut child_path = path.to_vec();
                 child_path.push(u32::try_from(index + 1).unwrap_or(u32::MAX));
-                flatten(child, &child_path, out);
+                flatten(child, &child_path, child_position, out);
             }
         }
         WireBodyStructure::Single {
@@ -538,7 +581,13 @@ fn flatten(structure: &WireBodyStructure<'static>, path: &[u32], out: &mut Vec<P
             extension_data,
         } => {
             let section = section_string(path);
-            out.push(part_node(&section, body, extension_data.as_ref()));
+            let mut node = part_node(&section, body, extension_data.as_ref());
+            node.body_position = Some(match position {
+                Position::Body => true,
+                Position::Sibling => node.content_id().is_none(),
+                Position::Resource => false,
+            });
+            out.push(node);
 
             if let SpecificFields::Message { body_structure, .. } = &body.specific {
                 flatten_encapsulated(body_structure, path, out);
@@ -554,11 +603,11 @@ fn flatten_encapsulated(
     out: &mut Vec<PartNode>,
 ) {
     match structure {
-        WireBodyStructure::Multi { .. } => flatten(structure, path, out),
+        WireBodyStructure::Multi { .. } => flatten(structure, path, Position::Resource, out),
         WireBodyStructure::Single { .. } => {
             let mut child_path = path.to_vec();
             child_path.push(1);
-            flatten(structure, &child_path, out);
+            flatten(structure, &child_path, Position::Resource, out);
         }
     }
 }
@@ -836,6 +885,46 @@ mod tests {
             attachment_part("report.pdf", 20),
         ]));
         assert_eq!(mixed.content_type(), "multipart/mixed");
+    }
+
+    #[test]
+    fn content_ids_on_alternatives_and_related_roots_do_not_hide_the_body() {
+        fn text(kind: &'static str, id: &'static str) -> WireBodyStructure<'static> {
+            let mut part = text_part(40);
+            if let WireBodyStructure::Single { body, .. } = &mut part {
+                body.basic.id = NString::try_from(id).unwrap();
+                body.specific = SpecificFields::Text {
+                    subtype: IString::try_from(kind).unwrap(),
+                    number_of_lines: 1,
+                };
+            }
+            part
+        }
+        let html = text("html", "<body@example.com>");
+        let fragment = text("html", "<fragment@example.com>");
+        for (start, expected) in [(None, "1.2.1"), (Some("<body@example.com>"), "1.2.2")] {
+            let related = WireBodyStructure::Multi {
+                bodies: Vec1::try_from(vec![fragment.clone(), html.clone()]).unwrap(),
+                subtype: IString::try_from("RELATED").unwrap(),
+                extension_data: start.map(|value| MultiPartExtensionData {
+                    parameter_list: vec![(
+                        IString::try_from("start").unwrap(),
+                        IString::try_from(value).unwrap(),
+                    )],
+                    tail: None,
+                }),
+            };
+            let alternatives = WireBodyStructure::Multi {
+                bodies: Vec1::try_from(vec![text("plain", "<text@example.com>"), related]).unwrap(),
+                subtype: IString::try_from("alternative").unwrap(),
+                extension_data: None,
+            };
+            let structure =
+                body_structure_from_wire(&multipart(vec![alternatives, fragment.clone()]));
+            assert_eq!(structure.text_part().map(PartNode::section), Some("1.1"));
+            assert_eq!(structure.html_part().map(PartNode::section), Some(expected));
+            assert_eq!(structure.attachments().count(), 2);
+        }
     }
 
     #[test]

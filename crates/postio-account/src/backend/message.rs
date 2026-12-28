@@ -167,6 +167,7 @@ pub struct PartNode {
     filename: Option<String>,
     content_id: Option<String>,
     disposition: Option<Disposition>,
+    pub(crate) body_position: Option<bool>,
 }
 
 impl PartNode {
@@ -180,6 +181,7 @@ impl PartNode {
             filename: None,
             content_id: None,
             disposition: None,
+            body_position: None,
         }
     }
 
@@ -261,9 +263,13 @@ impl PartNode {
         matches!(self.mime_type.as_str(), "text/plain" | "text/html")
             && self.filename.is_none()
             && matches!(self.disposition, None | Some(Disposition::Inline))
-            // A single text entity can have its own Content-ID. In a multipart
-            // message the same section number can identify an embedded resource.
-            && (self.content_id.is_none() || self.mime_type == root)
+            // Flat section lists lack nested subtypes and related start parameters.
+            && self.body_position.unwrap_or_else(|| {
+                self.content_id.is_none()
+                    || self.mime_type == root
+                    || (root == "multipart/alternative" && !self.section.contains('.'))
+                    || (matches!(root, "multipart/mixed" | "multipart/related") && self.section == "1")
+            })
     }
 
     pub fn to_attachment(&self, message_id: MessageId) -> Attachment {

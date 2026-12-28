@@ -1498,8 +1498,12 @@ fn a_text_html_part_disposed_inline_is_still_the_body() {
     let structure = postio_account::backend::BodyStructure::from_parts(
         "multipart/alternative",
         [
-            PartNode::new("1", "text/plain", 30).with_disposition(Disposition::Inline),
-            PartNode::new("2", "text/html", 90).with_disposition(Disposition::Inline),
+            PartNode::new("1", "text/plain", 30)
+                .with_content_id("<plain@example.com>")
+                .with_disposition(Disposition::Inline),
+            PartNode::new("2", "text/html", 90)
+                .with_content_id("<html@example.com>")
+                .with_disposition(Disposition::Inline),
         ],
     );
 
@@ -1570,7 +1574,6 @@ fn a_content_id_can_identify_the_message_itself() {
 
 #[test]
 fn an_inline_part_the_html_references_is_not_the_body() {
-    // A part with a `Content-ID` is referenced from the body, so it is never the body.
     let structure = postio_account::backend::BodyStructure::from_parts(
         "multipart/related",
         [
