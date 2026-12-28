@@ -1739,6 +1739,39 @@ fn a_payload_is_fetched_when_it_is_opened_and_not_before() {
 }
 
 #[tokio::test]
+async fn opening_an_attachment_first_leaves_the_text_queued() {
+    let inbox = MockMailbox::new(INBOX)
+        .uid_validity(UidValidity::new(VALIDITY))
+        .message(with_a_payload(1, "statement.pdf"));
+    let backend = MockBackend::builder().mailbox(inbox).build();
+    backend.connect().await.unwrap();
+    let local = local().await;
+    let (id, uid) = headers(&local, &backend).await[0];
+    let mut first = request(&local.inbox, id, uid, 4_096);
+    first.want = Want::Payloads(vec!["2".into()]);
+    fetch_body(
+        &local.connection,
+        &local.blobs,
+        &backend,
+        &first,
+        None,
+        None,
+        &CancelToken::new(),
+    )
+    .await
+    .unwrap();
+
+    let messages = MessageRepository::new(&local.connection);
+    let stored = messages.get(id).await.unwrap().unwrap();
+    assert!(stored.attachments[0].is_downloaded());
+    assert_eq!(stored.sync.body_state, BodyState::HeadersOnly);
+    assert_eq!(
+        messages.needing_backfill(local.inbox.id, 1).await.unwrap()[0].message_id,
+        id
+    );
+}
+
+#[tokio::test]
 async fn opening_an_attachment_fetches_the_part_and_records_where_it_landed() {
     let inbox = MockMailbox::new(INBOX)
         .uid_validity(UidValidity::new(VALIDITY))

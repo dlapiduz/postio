@@ -1756,9 +1756,11 @@ async fn fetch_payloads(
         .acquire(WritePriority::Background)
         .await;
 
-    // Commit point for this axis: re-read, since what matters is whether every part is local,
-    // including ones not asked for.
-    if let Some(settled) = messages.get(request.message).await? {
+    // A payload can beat the text fetch. Promoting a row before the words
+    // arrive would remove it from the text queue permanently.
+    if let Some(settled) = messages.get(request.message).await?
+        && settled.sync.body_state.has_body()
+    {
         let state = state_for(&settled.attachments);
         if settled.sync.body_state != state {
             messages.set_body_state(request.message, state).await?;
