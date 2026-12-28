@@ -54,7 +54,7 @@ fn spawn_idle_passes_core(wiring: &Wiring) {
             }
         });
     }
-    repair_the_header_blocks(wiring);
+    repair_cached_mail(wiring);
     catch_up_the_header_index(wiring);
     build_contacts(wiring);
     reclaim_disk(wiring);
@@ -280,15 +280,17 @@ fn enforce_ceiling_with(
     });
 }
 
-/// `messages.body_headers` was NULL on every row until #884, so without this `header:` answers "no
-/// such mail" across an existing mailbox.
-/// `spawn_blocking`, once per start: a synchronous blob read and header parse per message that
-/// nothing waits on.
-/// Runs after the index catch-up, which a searcher waits on. Later passes cost one query that finds
-/// nothing.
-pub fn repair_the_header_blocks(wiring: &Wiring) {
+fn repair_cached_mail(wiring: &Wiring) {
     let (database, blobs) = (wiring.database.clone(), wiring.blobs.clone());
+    let events = wiring.events.clone();
     wiring.runtime.spawn(async move {
+        match postio_session::reading::repair_empty_bodies(&database, &blobs, &events).await {
+            Ok(repaired) if repaired > 0 => {
+                tracing::info!(repaired, "restored or requeued missing message bodies")
+            }
+            Err(error) => tracing::warn!(%error, "could not repair missing message bodies"),
+            Ok(_) => {}
+        }
         if let Err(error) = postio_session::repair_header_blocks(&database, &blobs).await {
             // Recoverable: `header:` is a little less complete until the next start.
             tracing::warn!(%error, "could not rebuild the stored header blocks");
@@ -298,7 +300,7 @@ pub fn repair_the_header_blocks(wiring: &Wiring) {
 
 /// `header:` matches `message_headers`, derived from `messages.body_headers` (ADR 0025 Q2), so
 /// existing stores have blocks with no rows.
-/// Runs after [`repair_the_header_blocks`], which writes the blocks this one reads; both are
+/// Runs after `repair_cached_mail`, which writes the blocks this one reads; both are
 /// spawned, so the order is a head start, not a guarantee.
 /// `spawn_blocking`, once per start; later passes cost one query that finds nothing.
 pub fn catch_up_the_header_index(wiring: &Wiring) {
