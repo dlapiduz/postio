@@ -82,8 +82,8 @@ pub fn absent_html(state: Absent) -> String {
             (
                 "No message text to show",
                 format!(
-                    "Postio found no readable text or HTML. Press <kbd>{}</kbd> to check the original in {}.",
-                    crate::hints::short(source.default_binding),
+                    "Postio found no readable text or HTML. Press <kbd>{}</kbd> to open {}.",
+                    crate::hints::shortcut(source.default_binding),
                     source.title,
                 ),
             )
@@ -2077,7 +2077,8 @@ mod tests {
         let html = absent_html(Absent::Empty);
         let source = postio_core::registry::get(postio_core::CommandId::ViewSource);
         assert!(html.contains(source.title), "{html}");
-        assert!(html.contains(&format!("<kbd>{}</kbd>", source.default_binding)));
+        let keys = crate::hints::shortcut(source.default_binding);
+        assert!(html.contains(&format!("<kbd>{keys}</kbd>")), "{html}");
         assert!(!html.contains("Nothing arrived") && !html.contains("not a fault"));
     }
 

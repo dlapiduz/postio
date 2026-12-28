@@ -251,6 +251,18 @@ async fn repair_empty_bodies_without_promoting_ambiguous_parts() {
     );
     assert_eq!(pending.len(), 5);
     let changes = std::iter::from_fn(|| updates.try_next()).collect::<Vec<_>>();
+    let refreshes: Vec<_> = changes
+        .iter()
+        .filter_map(|event| match event {
+            postio_core::Event::MessagesChanged { messages, .. } => Some(messages.len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        refreshes,
+        [6],
+        "one list refresh per batch for this account"
+    );
     assert!(changes.iter().any(|event| matches!(event,
         postio_core::Event::BodyLoaded { message, .. } if *message == ids[0])));
     assert!(changes.iter().any(|event| matches!(event,

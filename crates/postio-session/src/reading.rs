@@ -40,6 +40,7 @@ pub async fn repair_empty_bodies(
         if candidates.is_empty() {
             break;
         }
+        let mut changed = std::collections::BTreeMap::<_, Vec<_>>::new();
         for (attachment, message) in candidates {
             before = attachment;
             let Some(mut row) = messages.get(message).await? else {
@@ -89,11 +90,11 @@ pub async fn repair_empty_bodies(
             if restored {
                 repaired += 1;
                 events.emit(event);
-                events.emit(Event::MessagesChanged {
-                    account,
-                    messages: vec![message],
-                });
+                changed.entry(account).or_default().push(message);
             }
+        }
+        for (account, messages) in changed {
+            events.emit(Event::MessagesChanged { account, messages });
         }
     }
     let _permit = connection
@@ -312,8 +313,7 @@ pub async fn load_with_row(
         );
     }
 
-    // "No body" only when the parse says nothing went wrong: a guessed structure can come back with
-    // no text part (#287).
+    // A damaged structure can yield no text. Preserve the decode warning (#287).
     if stored.text.is_none() && stored.html.is_none() && !stored.encoding_problems {
         return (Body::Absent(Absent::Empty), Some(row));
     }
