@@ -532,6 +532,31 @@ enum Position {
     Resource,
 }
 
+fn related_root(
+    bodies: &[WireBodyStructure<'static>],
+    parameters: &[(IString<'static>, IString<'static>)],
+) -> Option<usize> {
+    let Some(start) = parameter(parameters, "start").and_then(|id| bare_content_id(&id)) else {
+        return Some(0);
+    };
+    if let Some(index) = bodies.iter().position(|part| {
+        matches!(part, WireBodyStructure::Single { body, .. }
+            if nstring_to_string(body.basic.id.clone())
+                .and_then(|raw| bare_content_id(&raw)).as_ref() == Some(&start))
+    }) {
+        return Some(index);
+    }
+    // BODYSTRUCTURE omits IDs on multipart containers. The related
+    // type can still identify a unique root without guessing (RFC 2387).
+    let kind = parameter(parameters, "type")?;
+    let mut candidates = bodies.iter().enumerate().filter(|(_, part)| {
+        matches!(part, WireBodyStructure::Multi { .. })
+            && root_content_type(part).eq_ignore_ascii_case(&kind)
+    });
+    let (index, _) = candidates.next()?;
+    candidates.next().is_none().then_some(index)
+}
+
 fn flatten(
     structure: &WireBodyStructure<'static>,
     path: &[u32],
@@ -550,18 +575,9 @@ fn flatten(
                 .and_then(|data| data.tail.as_ref())
                 .and_then(|tail| tail.disposition.as_ref())
                 .is_some_and(|(kind, _)| !istring_to_string(kind).eq_ignore_ascii_case("inline"));
-            // A related root can itself have an ID. The start parameter
-            // overrides the default of the first part (RFC 2387).
-            let root = match extension
-                .and_then(|data| parameter(&data.parameter_list, "start"))
-                .and_then(|id| bare_content_id(&id))
-            {
-                None => Some(0),
-                Some(id) => bodies.as_ref().iter().position(|part| {
-                    matches!(part, WireBodyStructure::Single { body, .. }
-                        if nstring_to_string(body.basic.id.clone())
-                            .and_then(|raw| bare_content_id(&raw)).as_ref() == Some(&id))
-                }),
+            let root = match (kind.as_str(), extension) {
+                ("related", Some(data)) => related_root(bodies.as_ref(), &data.parameter_list),
+                _ => Some(0),
             };
             for (index, child) in bodies.as_ref().iter().enumerate() {
                 let child_position = match kind.as_str() {
@@ -924,6 +940,34 @@ mod tests {
             assert_eq!(structure.text_part().map(PartNode::section), Some("1.1"));
             assert_eq!(structure.html_part().map(PartNode::section), Some(expected));
             assert_eq!(structure.attachments().count(), 2);
+        }
+    }
+
+    #[test]
+    fn a_related_start_can_name_a_multipart_with_no_id_in_bodystructure() {
+        let alternatives = WireBodyStructure::Multi {
+            bodies: Vec1::try_from(vec![text_part(40)]).unwrap(),
+            subtype: IString::try_from("alternative").unwrap(),
+            extension_data: None,
+        };
+        for (count, expected) in [(1, Some("2.1")), (2, None)] {
+            let mut children = vec![text_part(12)];
+            children.extend(std::iter::repeat_n(alternatives.clone(), count));
+            let related = WireBodyStructure::Multi {
+                bodies: Vec1::try_from(children).unwrap(),
+                subtype: IString::try_from("related").unwrap(),
+                extension_data: Some(MultiPartExtensionData {
+                    parameter_list: [
+                        ("start", "<group@example.com>"),
+                        ("type", "MULTIPART/alternative"),
+                    ]
+                    .map(|(k, v)| (IString::try_from(k).unwrap(), IString::try_from(v).unwrap()))
+                    .to_vec(),
+                    tail: None,
+                }),
+            };
+            let structure = body_structure_from_wire(&related);
+            assert_eq!(structure.text_part().map(PartNode::section), expected);
         }
     }
 
