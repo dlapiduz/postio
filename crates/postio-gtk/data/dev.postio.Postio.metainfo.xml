@@ -64,6 +64,17 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.2" date="2026-12-28" type="development">
+      <description>
+        <p>Postio 0.9.2 is an alpha. It fixes a problem that made some emails look empty even when their text was already on your device.</p>
+        <ul>
+          <li>Postio now recognizes a message body even when the sender gives it a Content-ID. Earlier versions could mistake the plain text or HTML for an attachment.</li>
+          <li>After you update, Postio checks affected messages in the background. It restores text from the local cache when it can identify the message body. If it needs more information, it checks with your mail server during normal sync.</li>
+          <li>Opening an attachment first no longer stops the message text from loading.</li>
+          <li>If Postio still finds no readable text, the reader shows how to open Source and verification with Shift+V.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.1" date="2026-12-15" type="development">
       <description>
         <p>Postio 0.9.1 is an alpha. It puts one-time codes where you can copy them, makes the calendar editable from end to end, brings tables to the Mac's composer, and fixes a long list of things on the Mac.</p>
