@@ -7,6 +7,7 @@ use crate::support::{self, Fixture};
 
 pub fn match_a_list_or_a_search_instead_previews_and_saves_the_typed_query() {
     crate::gtk_case(async {
+        postio_model::clock::freeze(support::now().to_zoned_datetime(jiff::tz::TimeZone::UTC));
         let fixture = Fixture::empty().await;
         fixture
             .file_from_list(
