@@ -38,18 +38,21 @@ fn rfc_message_id_is_normalized_but_keeps_angle_brackets() {
 
 #[test]
 fn flags_have_exactly_one_canonical_representation() {
-    assert_eq!(Flag::parse("\\Seen"), Flag::Seen);
-    assert_eq!(Flag::parse("\\SEEN"), Flag::Seen);
-    assert_eq!(Flag::parse("\\Deleted"), Flag::Deleted);
-    assert_eq!(Flag::parse("$Forwarded"), Flag::Forwarded);
-    assert_eq!(Flag::parse("$forwarded"), Flag::Forwarded);
-    assert_eq!(Flag::parse("$Junk"), Flag::Junk);
-    assert_eq!(Flag::parse("$NotJunk"), Flag::NotJunk);
-    assert_eq!(Flag::parse("Work"), Flag::Keyword("Work".into()));
-
-    assert_eq!(Flag::Seen.as_str(), "\\Seen");
-    assert_eq!(Flag::Forwarded.as_str(), "$Forwarded");
-    assert_eq!(Flag::Keyword("Work".into()).as_str(), "Work");
+    for (flag, spelling) in [
+        (Flag::Seen, "\\Seen"),
+        (Flag::Answered, "\\Answered"),
+        (Flag::Flagged, "\\Flagged"),
+        (Flag::Deleted, "\\Deleted"),
+        (Flag::Draft, "\\Draft"),
+        (Flag::Recent, "\\Recent"),
+        (Flag::Forwarded, "$Forwarded"),
+        (Flag::Junk, "$Junk"),
+        (Flag::NotJunk, "$NotJunk"),
+    ] {
+        assert_eq!(Flag::parse(spelling.to_ascii_uppercase()), flag);
+        assert_eq!(Flag::parse(spelling.to_ascii_lowercase()), flag);
+        assert_eq!(flag.to_string(), spelling);
+    }
 }
 
 #[test]
@@ -99,8 +102,13 @@ fn recent_is_transient_and_never_persisted() {
 
 #[test]
 fn keywords_are_case_insensitive_so_a_set_holds_one_of_them() {
-    let flags = FlagSet::from_iter([Flag::parse("Work"), Flag::parse("work")]);
+    let mut flags = FlagSet::new();
+    assert!(flags.is_empty());
+    flags.extend([Flag::parse("Work"), Flag::parse("work")]);
     assert_eq!(flags.len(), 1);
+    assert_eq!(flags.iter().next().unwrap().as_str(), "Work");
+    let lookup = std::collections::HashSet::<_>::from_iter(&flags);
+    assert!(lookup.contains(&Flag::Keyword("WORK".into())));
 }
 
 #[test]
@@ -275,18 +283,13 @@ fn message_convenience_accessors() {
         jiff::Timestamp::from_second(5).unwrap()
     );
 
-    message.attachments.push(Attachment {
-        id: AttachmentId::UNASSIGNED,
-        message_id: MessageId::UNASSIGNED,
-        filename: Some("a.pdf".into()),
-        mime_type: "application/pdf".into(),
-        size: 1,
-        content_id: None,
-        disposition: Disposition::Attachment,
-        part_id: None,
-        part_headers: None,
-        blob_id: None,
-    });
+    let mut file = Attachment::new(message.id, "application/pdf", 1);
+    assert_eq!(file.display_name(), "attachment");
+    assert_eq!(file.extension(), None);
+    file.filename = Some("receipt.final.PDF".into());
+    assert_eq!(file.display_name(), "receipt.final.PDF");
+    assert_eq!(file.extension(), Some("pdf".into()));
+    message.attachments.push(file);
     assert!(message.has_attachments());
     assert!(!message.attachments[0].is_downloaded());
     assert!(!message.attachments[0].is_inline());
