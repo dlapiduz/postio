@@ -114,11 +114,10 @@ impl Session {
         blocking(self.remove_account(account))
     }
 
-    /// Tell the engine whether the machine has a connection, pushed down from Swift's
-    /// `NWPathMonitor`.
+    /// Returns true only when the machine comes back online.
     #[uniffi::method(name = "setOffline")]
-    pub fn set_offline_ffi(&self, offline: bool) {
-        self.set_offline(offline);
+    pub fn set_offline_ffi(&self, offline: bool) -> bool {
+        self.set_offline(offline)
     }
 
     #[uniffi::method(name = "isOffline")]
@@ -854,15 +853,16 @@ impl Session {
         }
     }
 
-    pub fn set_offline(&self, offline: bool) {
+    pub fn set_offline(&self, offline: bool) -> bool {
         let ordering = std::sync::atomic::Ordering::SeqCst;
         let was = self.offline.swap(offline, ordering);
 
-        // Only the transition back: `NWPathMonitor` repeats itself, and reconnecting on each repeat
-        // would hammer a flapping connection.
-        if was && !offline {
+        // Wi-Fi quality changes repeat the online report. Only a recovery should retry mail.
+        let returned = was && !offline;
+        if returned {
             self.reconnect();
         }
+        returned
     }
 
     fn tell_engines<F, Fut>(&self, tell: F) -> u32

@@ -472,12 +472,15 @@ struct MessageWindowModelTests {
         model.apply(.switchTreatment)
         await model.settled()
         let documents = source.documents.count
-        model.bodyLanded(8)
+        let revision = model.bodyRevision
+        model.refreshBody(8, loaded: true)
         await model.settled()
         #expect(source.documents.count == documents, "a body nobody is reading")
-        model.bodyLanded(7)
+        #expect(model.bodyRevision == revision)
+        model.refreshBody(7, loaded: true)
         await model.settled()
         #expect(source.documents.count == documents + 1)
+        #expect(model.bodyRevision == revision + 1, "inline images can arrive without changing HTML")
         #expect(source.documents.last?.0 == 7)
         #expect(source.documents.last?.1 == .appColours, "the treatment chosen stays")
         #expect(source.views.last?.0 == 7, "its chips too: a fetch replaces them")
@@ -493,10 +496,13 @@ struct MessageWindowModelTests {
         model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
         await model.settled()
         let documents = source.documents.count
+        let revision = model.bodyRevision
         model.networkReturned()
         await model.settled()
         #expect(source.documents.count == documents + 1)
         #expect(source.documents.last?.0 == 7)
+        #expect(model.keepsScroll)
+        #expect(model.bodyRevision == revision, "an unchanged page should stay on screen")
     }
 
     @Test func aStepTheControllerTookShowsItsMessageInPlace() async {

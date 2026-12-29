@@ -550,14 +550,14 @@ public final class MessageWindowModel {
         report(moreOpen, find.isOpen)
     }
 
-    public func bodyLanded(_ message: Int64) {
+    public func refreshBody(_ message: Int64, loaded: Bool) {
         guard place != nil, shown == message else { return }
-        bodyRevision &+= 1
+        if loaded { bodyRevision &+= 1 }
         read(message, keepingScroll: displayed == message)
     }
 
     public func networkReturned() {
-        if let shown { bodyLanded(shown) }
+        if let shown { refreshBody(shown, loaded: false) }
     }
 
     public func bodyDrawn(_ message: Int64) {

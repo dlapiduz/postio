@@ -524,9 +524,8 @@ public final class PostioSession {
 
     public nonisolated func readerFont(_ name: String) -> Data? { inner.readerFont(name: name) }
 
-    /// Safe to call repeatedly with the same answer: coming back online nudges a reconnect on the
-    /// other side, and `NWPathMonitor` repeats itself.
-    public func setOffline(_ offline: Bool) { inner.setOffline(offline: offline) }
+    /// Returns true only when the network comes back online.
+    public func setOffline(_ offline: Bool) -> Bool { inner.setOffline(offline: offline) }
 
     @discardableResult
     public func systemWillSleep() -> UInt32 { inner.systemWillSleep() }
