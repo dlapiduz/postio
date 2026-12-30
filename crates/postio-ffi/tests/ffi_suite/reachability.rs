@@ -30,7 +30,10 @@ fn coming_back_online_asks_the_engine_to_try_again() {
     session.set_offline(true);
     let before = session.reconnects_for_test();
 
-    session.set_offline(false);
+    assert!(
+        session.set_offline_ffi(false),
+        "retry the open message once"
+    );
     assert_eq!(
         session.reconnects_for_test(),
         before + 1,
@@ -44,11 +47,11 @@ fn nothing_is_nudged_when_the_state_did_not_change() {
     // `NWPathMonitor` repeats itself; reconnecting on every repeat would hammer the server on a
     // flapping connection.
     let session = session();
-    session.set_offline(false);
+    assert!(!session.set_offline_ffi(false));
     let before = session.reconnects_for_test();
 
-    session.set_offline(false);
-    session.set_offline(false);
+    assert!(!session.set_offline_ffi(false));
+    assert!(!session.set_offline_ffi(false));
     assert_eq!(
         session.reconnects_for_test(),
         before,
@@ -61,7 +64,7 @@ fn nothing_is_nudged_when_the_state_did_not_change() {
 fn going_offline_is_never_a_nudge() {
     let session = session();
     let before = session.reconnects_for_test();
-    session.set_offline(true);
+    assert!(!session.set_offline_ffi(true));
     assert_eq!(
         session.reconnects_for_test(),
         before,
