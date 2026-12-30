@@ -211,12 +211,12 @@ final class Engine {
             sleep.start(
                 slept: { [weak self] in self?.session?.systemWillSleep() },
                 woke: { [weak self] in self?.session?.systemDidWake() })
-            // The boundary absorbs repeats; no debounce here.
             reachability.start { [weak self] offline in
                 Task { @MainActor in
-                    self?.session?.setOffline(offline)
-                    self?.vouch()
-                    if !offline { self?.messageWindow?.networkReturned() }
+                    guard let self, let session = self.session else { return }
+                    let returned = session.setOffline(offline)
+                    self.vouch()
+                    if returned { self.messageWindow?.networkReturned() }
                 }
             }
         case let .failure(error):
@@ -1702,10 +1702,10 @@ final class Engine {
             if let shown = source?.message, messages.contains(shown) { source?.refresh() }
         case .messagesRemoved, .messageListChanged, .mailboxesChanged:
             mailMoved()
-        case let .bodyLoaded(_, message), let .bodyFailed(_, message),
-             let .bodyReachable(_, message):
-            messageWindow?.bodyLanded(message)
-            if source?.message == message { source?.refresh() }
+        case let .bodyLoaded(_, message):
+            refreshBody(message, loaded: true)
+        case let .bodyFailed(_, message), let .bodyReachable(_, message):
+            refreshBody(message, loaded: false)
         case let .reindexProgress(_, done, total):
             settingsActions.reindexProgressed(done: done, total: total)
         case let .focusConfirm(confirm):
@@ -1913,6 +1913,11 @@ final class Engine {
             return true
         }
         return false
+    }
+
+    private func refreshBody(_ message: Int64, loaded: Bool) {
+        messageWindow?.refreshBody(message, loaded: loaded)
+        if source?.message == message { source?.refresh() }
     }
 
     private func mailMoved() {
