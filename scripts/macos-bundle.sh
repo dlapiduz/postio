@@ -7,7 +7,7 @@
 # certificate is in the keychain.
 #
 # Usage:
-#   scripts/macos-bundle.sh [--release]
+#   scripts/macos-bundle.sh [--release | --local]
 #   POSTIO_CODESIGN_IDENTITY="Apple Development: you@example.com (TEAMID)" \
 #       scripts/macos-bundle.sh
 set -euo pipefail
@@ -16,12 +16,15 @@ REPO_ROOT=$(git -C "$(dirname "${BASH_SOURCE[0]}")/.." rev-parse --show-toplevel
 cd "$REPO_ROOT"
 
 CONFIG=debug
+APP="macos/build/Postio.app"
 for arg in "$@"; do
     case "$arg" in
         --release) CONFIG=release ;;
+        --local) APP="macos/build/local/Postio Local.app" ;;
         *) echo "unknown argument: $arg" >&2; exit 2 ;;
     esac
 done
+if [ "$#" -gt 1 ]; then echo "choose one bundle type" >&2; exit 2; fi
 
 BINARY="macos/.build/$CONFIG/Postio"
 if [ ! -x "$BINARY" ]; then
@@ -30,12 +33,17 @@ if [ ! -x "$BINARY" ]; then
     exit 1
 fi
 
-APP="macos/build/Postio.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 cp "$BINARY" "$APP/Contents/MacOS/Postio"
 cp macos/Resources/Info.plist "$APP/Contents/Info.plist"
+if [ "${1:-}" = --local ]; then
+    plutil -replace CFBundleDisplayName -string "Postio Local" "$APP/Contents/Info.plist"
+    plutil -replace CFBundleName -string "Postio Local" "$APP/Contents/Info.plist"
+    revision=$(git describe --always --dirty --exclude '*' --abbrev=9)
+    plutil -insert PostioRevision -string "$revision" "$APP/Contents/Info.plist"
+fi
 
 # The attachment-text helper is read in its own process, killed at its deadline
 # (specs/010-focus-search D28); the indexer looks beside its own executable.
@@ -116,5 +124,6 @@ if [ "$IDENTITY" = "-" ]; then
 fi
 
 echo "$APP"
+if [ "${1:-}" = --local ]; then exit 0; fi
 echo
 echo "Run it with:  open $APP"
