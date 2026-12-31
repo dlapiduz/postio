@@ -488,10 +488,9 @@ async fn folding_across_accounts_adds_only_the_partner_search_unified_pays() {
     .await;
     let folded = page.iter().filter(|group| group.members.len() > 1).count();
     assert_eq!(folded, 1, "the fixture folds one row");
-    // The page's three statements, the partner search's five, one per folded row's counts, and one
-    // reading the page's mutes (spec 013).
+    // Three for the page, one for mutes, two for copies and one count per folded row.
     assert!(
-        counts.statements <= 3 + 1 + 5 + folded,
+        counts.statements <= 3 + 1 + 2 + folded,
         "a two-account Focus page took {} statements: {counts:?}",
         counts.statements
     );
@@ -1290,11 +1289,26 @@ async fn a_conversation_in_two_inboxes_counts_once_in_each_figure() {
     );
 
     assert!(
-        unread_counts.statements <= 1 + 5,
-        "folding the unread figure took {unread_counts:?}"
+        unread_counts.statements <= 2 && unread_counts.rows <= 2,
+        "the unread badge must read only aggregate counts: {unread_counts:?}"
     );
+    for (copy, remaining) in [(grace_launch, unread), (ada_launch, unread - 1)] {
+        MessageRepository::new(&connection)
+            .set_flags(
+                copy,
+                &[postio_model::Flag::Seen].into_iter().collect(),
+                postio_storage::repository::FlagSource::Local,
+            )
+            .await
+            .expect("read one copy");
+        assert_eq!(
+            threads.focus_unread(&inboxes).await.expect("the unread"),
+            remaining,
+            "a row stays unread until its last unread copy is read"
+        );
+    }
     assert!(
-        marked_counts.statements <= 1 + 5,
+        marked_counts.statements <= 1 + 2,
         "folding the has-action figure took {marked_counts:?}"
     );
 }
