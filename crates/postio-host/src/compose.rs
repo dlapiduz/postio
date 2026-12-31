@@ -596,6 +596,12 @@ pub async fn focus_counts(
     database: &Store,
 ) -> Result<postio_client::protocol::FocusCounts, postio_model::listing::StoreError> {
     let counted = async {
+        // This check borrows its own reader. Concurrent refreshes would deadlock
+        // if each held one reader while waiting for another.
+        let model_filing_stopped =
+            postio_session::focus::model_filing_stopped(database, jiff::Timestamp::now())
+                .await
+                .unwrap_or(false);
         let connection = database.read().await?;
         let threads = postio_storage::repository::ThreadRepository::new(&connection);
         let inboxes = threads.unified_inboxes().await?;
@@ -610,12 +616,7 @@ pub async fn focus_counts(
             filtered_today: postio_storage::repository::FilterDecisionRepository::new(&connection)
                 .count_since(midnight)
                 .await?,
-            model_filing_stopped: postio_session::focus::model_filing_stopped(
-                database,
-                jiff::Timestamp::now(),
-            )
-            .await
-            .unwrap_or(false),
+            model_filing_stopped,
         })
     };
     counted.await.map_err(|error| {
@@ -853,6 +854,17 @@ pub fn remote_refusal(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn focus_counts_finish_with_one_reader_available() {
+        let database = postio_storage::test_support::memory().await;
+        let _page = database.read().await.expect("page");
+        let _mailboxes = database.read().await.expect("mailboxes");
+        tokio::time::timeout(std::time::Duration::from_secs(1), focus_counts(&database))
+            .await
+            .expect("the last reader cannot wait for another reader")
+            .expect("counts");
+    }
 
     fn file(name: &str, bytes: &[u8]) -> (tempfile::TempDir, std::path::PathBuf) {
         let dir = tempfile::tempdir().expect("a directory");
