@@ -2,11 +2,8 @@ import AppKit
 import os
 import PostioKit
 
-/// Every item shows its accelerator and none has a key equivalent: dispatch is `KeyMonitor`'s, and
-/// two things claiming one keystroke is a race (ADR 0019 Q4). The accelerator is drawn in an
-/// attributed title, so it can be absent for `g g`. SwiftUI mutates the existing `mainMenu` in
-/// place, dropping submenus it does not know, so identity is no test; the shape is. No notification
-/// fires late enough, so the menu is watched for items arriving and leaving (#1262).
+/// With a session, Postio commands display their shortcuts and leave dispatch to the key monitor
+/// (ADR 0019 Q4). Before it starts, AppKit handles Quit as a standard menu item.
 @MainActor
 public enum MenuBar {
     public static func install(
@@ -111,6 +108,7 @@ public enum MenuBar {
         case .selectAll: return standard(#selector(NSText.selectAll(_:)), "a")
         case .about: return standard(#selector(NSApplication.orderFrontStandardAboutPanel(_:)), "")
         case .hide: return standard(#selector(NSApplication.hide(_:)), "h")
+        case .quit: return standard(#selector(NSApplication.terminate(_:)), "q")
         case .close: return standard(#selector(NSWindow.performClose(_:)), "w")
         case .minimize: return standard(#selector(NSWindow.performMiniaturize(_:)), "m")
         case .zoom: return standard(#selector(NSWindow.performZoom(_:)), "")

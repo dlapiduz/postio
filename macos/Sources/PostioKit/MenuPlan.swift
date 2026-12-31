@@ -9,7 +9,7 @@ public enum MenuPlan {
             case command
             case undo, redo
             case cut, copy, paste, selectAll
-            case about, hide, close, minimize, zoom
+            case about, hide, quit, close, minimize, zoom
         }
 
         public let command: String?
@@ -163,25 +163,25 @@ public enum MenuPlan {
 
 
 extension MenuPlan {
-    /// The standard items every Mac application has are put around the registry's menus. Compose is
-    /// titled "New Message"; Close ⌘W is AppKit's (a window closes on that chord only through a
-    /// menu item); Undo is run by `UndoRouter` so a text field keeps its own; the registry's Quit
-    /// replaces AppKit's.
+    /// Pass nil until the session's key monitor is active. An empty binding list can mean
+    /// a command was deliberately unbound.
     public static func bar(
         commands: [CommandSpecFfi] = PostioRegistry.commands,
         menus: [MenuFfi] = PostioFFI.menus(),
-        bindings: (String) -> [String]
+        bindings: ((String) -> [String])?
     ) -> [Menu] {
-        let planned = build(commands: commands, menus: menus, bindings: bindings)
+        let planned = build(commands: commands, menus: menus, bindings: bindings ?? { _ in [] })
         var bar: [Menu] = []
         let appMenu = planned.first { $0.section == .app }
         let app = appMenu?.items ?? []
-        let quit = app.filter { $0.command == Standard.quit }
+        let quit = app.filter { $0.command == Intercepted.quit }.map { item in
+            bindings == nil ? Item(command: nil, title: item.title, shortcut: "⌘Q", role: .quit) : item
+        }
         bar.append(
             Menu(
                 title: appMenu?.title ?? "Postio",
                 items: [Item(command: nil, title: "About Postio", shortcut: nil, role: .about)]
-                    + app.filter { $0.command != Standard.quit }
+                    + app.filter { $0.command != Intercepted.quit }
                     + [Item(command: nil, title: "Hide Postio", shortcut: "⌘H", role: .hide)]
                     + quit,
                 section: .app))
@@ -230,7 +230,6 @@ extension MenuPlan {
 
     enum Standard {
         static let undo = "undo"
-        static let quit = "quit"
         static let compose = "compose"
         static let newEvent = "new_event"
     }

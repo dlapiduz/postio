@@ -43,7 +43,7 @@ final class Engine {
         PostioSession.startLogging()
         // Before the store: a bar installed after it was AppKit's stock one for the whole Keychain
         // wait (#1262).
-        installMenuBar()
+        mountMenuBar()
         openStore()
     }
 
@@ -202,7 +202,7 @@ final class Engine {
             // keymap to ask: a monitor that swallowed keys to answer nothing
             // would make the unavailable screen unusable as well as empty.
             installKeyboard(session)
-            installMenuBar()
+            mountMenuBar()
             clock.start { [weak self] in
                 guard let session = self?.session else { return }
                 session.setHourCycle(ClockTicker.hourCycle())
@@ -1945,16 +1945,12 @@ final class Engine {
         self?.session?.bindings(for: command) ?? []
     }
 
-    /// Accelerators come from the session's keymap and are absent before one exists; dispatch is
-    /// the key monitor's.
-    private func installMenuBar() {
-        menuPlan.rebuild()
-        mountMenuBar()
-    }
-
     private func mountMenuBar() {
         MenuBar.install(
-            menus: { [weak self] in self?.menuPlan.menus ?? [] },
+            menus: { [weak self] in
+                guard let self else { return [] }
+                return self.keys == nil ? MenuPlan.bar(bindings: nil) : self.menuPlan.menus
+            },
             available: { [weak self] id in
                 guard let self else { return false }
                 guard let session else {

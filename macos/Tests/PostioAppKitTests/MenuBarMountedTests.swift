@@ -55,6 +55,27 @@ import Testing
         #expect(paste.keyEquivalentModifierMask == .command)
     }
 
+    @Test func quitWorksWithoutAStoreAndYieldsToTheSessionKeymap() throws {
+        func quit(_ menus: [MenuPlan.Menu]) throws -> NSMenuItem {
+            MenuBar.install(menus: { menus }, available: { _ in true }, run: { _ in })
+            let items = NSApp.mainMenu?.items.first?.submenu?.items ?? []
+            let quits = items.filter { $0.title.hasPrefix("Quit") }
+            #expect(quits.count == 1)
+            return try #require(quits.first)
+        }
+
+        let startup = try quit(MenuPlan.bar(bindings: nil))
+        #expect(startup.keyEquivalent == "q")
+        #expect(startup.keyEquivalentModifierMask == .command)
+        #expect(startup.action == #selector(NSApplication.terminate(_:)))
+
+        for keys in [[], ["cmd+shift+q"]] {
+            let active = try quit(MenuPlan.bar(bindings: { $0 == Intercepted.quit ? keys : [] }))
+            #expect(active.keyEquivalent.isEmpty)
+            #expect(active.representedObject as? String == Intercepted.quit)
+        }
+    }
+
     @Test func aBarSwiftUiEditedInPlaceComesBack() async throws {
         try #require(
             windowServerVerdict(isCI: isCI, hasWindowServer: hasWindowServer) != .fail,
