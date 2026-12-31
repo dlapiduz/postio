@@ -215,8 +215,20 @@ shasum -a 256 --check --ignore-missing SHA256SUMS
 gh attestation verify postio-0.5.0-macos-arm64.zip --repo dlapiduz/postio
 ```
 
-To build it from the checkout instead, you need Xcode (Swift 6) and the
-pinned Rust toolchain:
+For a local build, install Xcode (Swift 6) and the pinned Rust toolchain.
+From your worktree, run one of these commands.
+
+```bash
+scripts/macos-dev.sh             # test and bundle, leaving the running app alone
+scripts/macos-dev.sh --accounts  # also switch to Postio Local with your real mail
+```
+
+The second command quits Postio normally after the checks pass. It leaves
+`/Applications/Postio.app` in place. Quit Postio Local and reopen the installed
+app to switch back. Both apps share your accounts and data. Use this only on
+a checkout you trust. See [the Mac guide](macos/CLAUDE.md) for signing and test coverage.
+
+To build and bundle separately, run these steps.
 
 ```bash
 scripts/macos-build.sh      # cargo, the bindings, then swift build

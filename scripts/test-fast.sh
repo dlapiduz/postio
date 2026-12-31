@@ -49,7 +49,8 @@ export MISE_CONFIG_DIR="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mis
 export MISE_STATE_DIR="${MISE_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/mise}"
 export MISE_DATA_DIR="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
 export MISE_CACHE_DIR="${MISE_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/mise}"
-eval "$(scripts/test-home.sh --export)"
+isolated=$(scripts/test-home.sh --export)
+eval "$isolated"
 
 BASE=$(cat "$(git rev-parse --git-dir)/postio-base" 2>/dev/null || echo main)
 
@@ -84,9 +85,7 @@ echo
 STARTED=$(date +%s)
 RAN=0
 for crate in $CRATES; do
-    [ -d "$TREE/crates/$crate" ] || continue
-    # A crate with no lib target (postio-bench, a binary-only crate) is skipped rather than failing
-    # the run.
+    [ -f "$TREE/crates/$crate/src/lib.rs" ] || continue
     echo "--- $crate ---"
     if [ -n "$FILTER" ]; then
         cargo test -p "$crate" --lib -- "$FILTER"

@@ -4,6 +4,22 @@ Swift over the same Rust engine, through the UniFFI boundary in `crates/postio-f
 
 ## Build loops (the wrong one wastes minutes)
 
+For everyday changes run `scripts/macos-dev.sh --accounts` in the same worktree.
+It runs the changed crates' library tests and the Swift suite except the six
+on-device model measurements, then builds and signs the debug app. Full checks
+still run at landing. Omit `--accounts` to stop after signing.
+
+With `--accounts`, the script asks Postio to quit normally and checks that the
+process running from `~/Library/Developer/Postio/Postio Local.app` finished
+launching. It prints the source revision, process ID and timings. The installed
+app stays in `/Applications`. Quit Postio Local before reopening it. Both use
+the same live store, so changes to mail and any database migrations persist.
+
+`POSTIO_CODESIGN_IDENTITY` takes precedence. Otherwise the dev command uses
+the installed Postio certificate if its signing identity is available on this
+Mac, falling back to ad hoc signing. The first build in a worktree fills two
+Swift caches. Keep that worktree for subsequent edits.
+
 ```bash
 scripts/macos-build.sh               # incremental app build, including edits to Swift
 scripts/macos-bundle.sh              # assemble Postio.app with its helper binaries
