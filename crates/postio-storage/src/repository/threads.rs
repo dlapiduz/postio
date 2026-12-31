@@ -78,16 +78,6 @@ impl ThreadGroup {
     }
 }
 
-/// A disabled account drops out silently (ADR 0005 Q10). Applied to the partner search as well as
-/// the page: a disabled thread that absorbed its enabled partner would fold a visible row into an
-/// invisible one.
-fn enabled_account(alias: &str) -> String {
-    format!(
-        "{alias}account_id IN \
-         (SELECT id FROM accounts WHERE enabled = 1 AND pending_deletion = 0)"
-    )
-}
-
 fn sort_key(cursor: ThreadCursor) -> (jiff::Timestamp, i64) {
     (cursor.last_at, cursor.id)
 }
@@ -104,6 +94,35 @@ fn prefixed_thread_columns(alias: &str) -> String {
         .map(|column| format!("{alias}.{}", column.trim()))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+fn partners_sql(ids: &str) -> String {
+    let window = postio_model::subject::COALESCING_WINDOW_DAYS * 24 * 60 * 60 * 1_000;
+    // The message-id index starts with account_id. Drive both probes from each page
+    // thread and other enabled account or the planner walks the archive per page.
+    let source = "threads a CROSS JOIN accounts ac";
+    let eligible = format!(
+        "a.id IN ({ids}) AND ac.id <> a.account_id
+           AND ac.enabled = 1 AND ac.pending_deletion = 0
+           AND t.account_id = ac.id AND t.message_count > 0"
+    );
+    format!(
+        "SELECT a.id, {columns} FROM {source}
+           CROSS JOIN messages m ON m.account_id = ac.id
+                          AND m.rfc_message_id = (
+                              SELECT nullif(r.rfc_message_id, '') FROM messages r
+                               WHERE r.thread_id = a.id AND r.{MEMBER}
+                               ORDER BY r.received_at, r.id LIMIT 1
+                          )
+           JOIN threads t ON t.id = m.thread_id
+          WHERE {eligible}
+         UNION
+         SELECT a.id, {columns} FROM {source}
+           CROSS JOIN threads t ON t.subject = a.subject
+                         AND t.last_at BETWEEN a.last_at - {window} AND a.last_at + {window}
+          WHERE {eligible} AND a.subject <> ''",
+        columns = prefixed_thread_columns("t")
+    )
 }
 
 impl ThreadListQuery {
@@ -918,28 +937,8 @@ impl<'a> ThreadRepository<'a> {
         Ok(merged)
     }
 
-    async fn threads_by_id(&self, ids: &[ThreadId]) -> Result<Vec<Thread>> {
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut statement = sql::statement(
-            self.connection,
-            &format!(
-                "SELECT {THREAD_COLUMNS} FROM threads WHERE id IN ({})",
-                placeholders(ids.len(), 1)
-            ),
-        )
-        .await?;
-        sql::mapped(
-            &mut statement,
-            ids.iter().map(|id| id.get()).collect::<Vec<_>>(),
-            read_thread,
-        )
-        .await
-    }
-
     /// Each group of copies of one conversation is one row, by the rule [`Self::folded_page`] folds
-    /// by; members come newest first, the first being the one the row is drawn from. Five
+    /// by; members come newest first, the first being the one the row is drawn from. Two
     /// statements with several inboxes, none with one.
     async fn fold_in_view(
         &self,
@@ -951,8 +950,7 @@ impl<'a> ThreadRepository<'a> {
             return Ok(counted.iter().map(|member| vec![*member]).collect());
         }
         let ids: Vec<ThreadId> = counted.iter().map(|(_, thread)| *thread).collect();
-        let threads = self.threads_by_id(&ids).await?;
-        let candidates = self.group_partners_for(&threads).await?;
+        let candidates = self.group_partners_for(&ids).await?;
         let mut accounts: HashMap<ThreadId, AccountId> = counted
             .iter()
             .map(|(account, thread)| (*thread, *account))
@@ -1068,8 +1066,7 @@ impl<'a> ThreadRepository<'a> {
         raw: &[(AccountId, ThreadListRow)],
     ) -> Result<HashMap<ThreadId, Vec<Partner>>> {
         let ids: Vec<ThreadId> = raw.iter().filter_map(|(_, row)| row.id).collect();
-        let threads = self.threads_by_id(&ids).await?;
-        let candidates = self.group_partners_for(&threads).await?;
+        let candidates = self.group_partners_for(&ids).await?;
         let mut wanted: Vec<ThreadId> = candidates
             .values()
             .flatten()
@@ -1103,8 +1100,7 @@ impl<'a> ThreadRepository<'a> {
     /// What a whole-view selection over Focus's inbox takes back out when a row is deselected (spec
     /// 007, T167): every copy has to stay with the row.
     pub async fn with_folded_copies(&self, threads: &[ThreadId]) -> Result<Vec<ThreadId>> {
-        let found = self.threads_by_id(threads).await?;
-        let partners = self.group_partners_for(&found).await?;
+        let partners = self.group_partners_for(threads).await?;
         let mut all: Vec<ThreadId> = threads.to_vec();
         for copies in partners.values() {
             all.extend(copies.iter().map(|thread| thread.id));
@@ -1114,131 +1110,24 @@ impl<'a> ThreadRepository<'a> {
         Ok(all)
     }
 
-    /// Three statements for the whole page, not per thread: the per-thread version was the unified
-    /// page's entire cost.
-    async fn group_partners_for(&self, page: &[Thread]) -> Result<HashMap<ThreadId, Vec<Thread>>> {
+    async fn group_partners_for(
+        &self,
+        page: &[ThreadId],
+    ) -> Result<HashMap<ThreadId, Vec<Thread>>> {
         let mut partners: HashMap<ThreadId, Vec<Thread>> = HashMap::new();
-        let mut seen: HashMap<ThreadId, std::collections::HashSet<ThreadId>> = HashMap::new();
         if page.is_empty() {
             return Ok(partners);
         }
-        let ids: Vec<i64> = page.iter().map(|thread| thread.id.get()).collect();
-        let placeholders = std::iter::repeat_n("?", ids.len())
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        let mut roots: HashMap<String, Vec<&Thread>> = HashMap::new();
-        {
-            let mut statement = sql::statement(
-                self.connection,
-                &format!(
-                    "SELECT thread_id, rfc_message_id FROM (
-                     SELECT thread_id, rfc_message_id,
-                            row_number() OVER (PARTITION BY thread_id
-                                               ORDER BY received_at, id) AS rank
-                       FROM messages
-                      WHERE thread_id IN ({placeholders}) AND {MEMBER}
-                 ) WHERE rank = 1"
-                ),
-            )
-            .await?;
-            let rows = sql::mapped(&mut statement, ids.clone(), |row| {
-                Ok((
-                    ThreadId::new(row.col::<i64>(0)?),
-                    row.col::<Option<String>>(1)?,
-                ))
-            })
-            .await?;
-            for (thread_id, root) in rows {
-                if let (Some(root), Some(thread)) = (
-                    root.filter(|root| !root.is_empty()),
-                    page.iter().find(|thread| thread.id == thread_id),
-                ) {
-                    roots.entry(root).or_default().push(thread);
-                }
-            }
-        }
-
-        if !roots.is_empty() {
-            let root_keys: Vec<&String> = roots.keys().collect();
-            let root_placeholders = std::iter::repeat_n("?", root_keys.len())
-                .collect::<Vec<_>>()
-                .join(", ");
-            let mut statement = sql::statement(
-                self.connection,
-                &format!(
-                    "SELECT DISTINCT m.rfc_message_id, {columns} FROM threads t
-                   JOIN messages m ON m.thread_id = t.id
-                  WHERE m.rfc_message_id IN ({root_placeholders})
-                    AND t.message_count > 0 AND {enabled}",
-                    columns = prefixed_thread_columns("t"),
-                    enabled = enabled_account("t.")
-                ),
-            )
-            .await?;
-            let rows = sql::mapped(
-                &mut statement,
-                root_keys.iter().map(|key| key.as_str()).collect::<Vec<_>>(),
-                |row| {
-                    let root: String = row.col(0)?;
-                    let mut candidate = read_thread_offset(row, 1)?;
-                    candidate.message_ids = Vec::new();
-                    Ok((root, candidate))
-                },
-            )
-            .await?;
-            for (root, candidate) in rows {
-                for thread in roots.get(root.as_str()).into_iter().flatten() {
-                    if candidate.account_id != thread.account_id
-                        && seen.entry(thread.id).or_default().insert(candidate.id)
-                    {
-                        partners
-                            .entry(thread.id)
-                            .or_default()
-                            .push(candidate.clone());
-                    }
-                }
-            }
-        }
-
-        let subjects: Vec<&str> = page
-            .iter()
-            .filter_map(|thread| thread.subject.as_deref())
-            .filter(|subject| !subject.is_empty())
-            .collect();
-        if !subjects.is_empty() {
-            let window_millis =
-                postio_model::subject::COALESCING_WINDOW_DAYS * 24 * 60 * 60 * 1_000;
-            let subject_placeholders = std::iter::repeat_n("?", subjects.len())
-                .collect::<Vec<_>>()
-                .join(", ");
-            let mut statement = sql::statement(
-                self.connection,
-                &format!(
-                    "SELECT {THREAD_COLUMNS} FROM threads
-                  WHERE subject IN ({subject_placeholders}) AND message_count > 0
-                    AND {enabled}",
-                    enabled = enabled_account("")
-                ),
-            )
-            .await?;
-            let rows = sql::mapped(&mut statement, subjects.clone(), read_thread).await?;
-            for candidate in rows {
-                for thread in page {
-                    if thread.subject.as_deref() == candidate.subject.as_deref()
-                        && candidate.account_id != thread.account_id
-                        && (candidate.last_at.as_millisecond() - thread.last_at.as_millisecond())
-                            .abs()
-                            <= window_millis
-                        && seen.entry(thread.id).or_default().insert(candidate.id)
-                    {
-                        partners
-                            .entry(thread.id)
-                            .or_default()
-                            .push(candidate.clone());
-                    }
-                }
-            }
+        let query = partners_sql(&placeholders(page.len(), 1));
+        let rows = sql::all(
+            self.connection,
+            &query,
+            page.iter().map(|id| id.get()).collect::<Vec<_>>(),
+            |row| Ok((ThreadId::new(row.col(0)?), read_thread_offset(row, 1)?)),
+        )
+        .await?;
+        for (thread, partner) in rows {
+            partners.entry(thread).or_default().push(partner);
         }
         Ok(partners)
     }
@@ -1316,7 +1205,7 @@ impl<'a> ThreadRepository<'a> {
     ///
     /// Several: a conversation received at two addresses is one row by the partner search of
     /// [`Self::folded_page`], and [`ThreadGroup::members`] names both copies. With one inbox the
-    /// search is not asked; with more a page adds five statements and one per folded row's counts.
+    /// search is skipped. Several inboxes add up to two statements and one per folded row's counts.
     ///
     /// `offset` counts rows from the cursor, with the caveat [`Self::page_at`] carries.
     pub async fn focus_page_at(
@@ -1921,7 +1810,7 @@ impl<'a> ThreadRepository<'a> {
 
     /// One statement, sought through each inbox's index. With several accounts a conversation
     /// unread at two addresses is one row (T168): the unread conversations are folded by the page's
-    /// partner search, five statements more.
+    /// partner search, two statements more.
     pub async fn focus_unread(&self, inboxes: &[(AccountId, MailboxId)]) -> Result<u32> {
         if inboxes.is_empty() {
             return Ok(0);
@@ -3056,6 +2945,25 @@ fn read_thread(row: &Row) -> Result<Thread> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_page_seeks_copies_by_message_id_and_subject_across_accounts() {
+        let database = crate::test_support::memory().await;
+        let connection = database.connect().await.expect("checkout");
+        for size in [1, 100] {
+            let query = partners_sql(&placeholders(size, 1));
+            let plan = crate::test_support::plan(&connection, &query).await;
+            for seek in [
+                "(account_id=? AND rfc_message_id=?)",
+                "(account_id=? AND subject=?",
+            ] {
+                assert!(
+                    plan.contains(seek),
+                    "a page of {size} must seek {seek}: {plan}"
+                );
+            }
+        }
+    }
 
     #[tokio::test]
     async fn counting_shared_threads_seeks_partners_in_the_other_account() {

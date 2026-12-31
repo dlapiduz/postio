@@ -488,10 +488,9 @@ async fn folding_across_accounts_adds_only_the_partner_search_unified_pays() {
     .await;
     let folded = page.iter().filter(|group| group.members.len() > 1).count();
     assert_eq!(folded, 1, "the fixture folds one row");
-    // The page's three statements, the partner search's five, one per folded row's counts, and one
-    // reading the page's mutes (spec 013).
+    // Three for the page, one for mutes, two for copies and one count per folded row.
     assert!(
-        counts.statements <= 3 + 1 + 5 + folded,
+        counts.statements <= 3 + 1 + 2 + folded,
         "a two-account Focus page took {} statements: {counts:?}",
         counts.statements
     );
@@ -1290,11 +1289,11 @@ async fn a_conversation_in_two_inboxes_counts_once_in_each_figure() {
     );
 
     assert!(
-        unread_counts.statements <= 1 + 5,
+        unread_counts.statements <= 1 + 2,
         "folding the unread figure took {unread_counts:?}"
     );
     assert!(
-        marked_counts.statements <= 1 + 5,
+        marked_counts.statements <= 1 + 2,
         "folding the has-action figure took {marked_counts:?}"
     );
 }
