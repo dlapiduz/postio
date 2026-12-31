@@ -291,7 +291,16 @@ fn folder_count_sql(membership: Membership, mailbox: &str) -> String {
     )
 }
 
-fn absorbed_sql(membership: Membership, inboxes: usize) -> String {
+fn absorbed_sql(membership: Membership, inboxes: usize, unread_only: bool) -> String {
+    // Both sides must be unread. A read copy can head a row whose older copy
+    // still contributes to the badge.
+    let member = |alias: &str| {
+        let mut test = membership.test(alias);
+        if unread_only {
+            test.push_str(&format!(" AND {alias}seen = 0"));
+        }
+        test
+    };
     let inbox_marks = placeholders(inboxes, 1);
     let account_marks = placeholders(inboxes, inboxes + 1);
     let window_millis = postio_model::subject::COALESCING_WINDOW_DAYS * 24 * 60 * 60 * 1_000;
@@ -301,7 +310,7 @@ fn absorbed_sql(membership: Membership, inboxes: usize) -> String {
         "EXISTS (SELECT 1 FROM messages b INDEXED BY idx_messages_thread_mailbox
                   WHERE b.thread_id = tb.id AND b.mailbox_id IN ({inbox_marks})
                     AND {} AND (b.sort_at, b.id) > (a.sort_at, a.id))",
-        membership.test("b.")
+        member("b.")
     );
     format!(
         "WITH inbox_threads AS (
@@ -340,7 +349,7 @@ fn absorbed_sql(membership: Membership, inboxes: usize) -> String {
                      )
                  )
          )",
-        membership_test = membership.test(""),
+        membership_test = member(""),
     )
 }
 
@@ -890,7 +899,7 @@ impl<'a> ThreadRepository<'a> {
         if inboxes.len() < 2 {
             return Ok(total.max(0) as u32);
         }
-        let absorbed = self.absorbed(Membership::Folder, &inboxes).await?;
+        let absorbed = self.absorbed(Membership::Folder, &inboxes, false).await?;
         Ok((total - absorbed).max(0) as u32)
     }
 
@@ -900,11 +909,12 @@ impl<'a> ThreadRepository<'a> {
         &self,
         membership: Membership,
         inboxes: &[(AccountId, MailboxId)],
+        unread_only: bool,
     ) -> Result<i64> {
         if inboxes.len() < 2 {
             return Ok(0);
         }
-        let query = absorbed_sql(membership, inboxes.len());
+        let query = absorbed_sql(membership, inboxes.len(), unread_only);
         let mut arguments: Vec<i64> = Vec::with_capacity(inboxes.len() * 2);
         arguments.extend(inboxes.iter().map(|(_, inbox)| inbox.get()));
         arguments.extend(inboxes.iter().map(|(account, _)| account.get()));
@@ -1526,12 +1536,30 @@ impl<'a> ThreadRepository<'a> {
     /// of each's own. With one inbox nothing folds; with more the fold is counted as in
     /// [`Self::unified_count`], over the same membership.
     pub async fn focus_count(&self, inboxes: &[(AccountId, MailboxId)]) -> Result<u32> {
+        self.focus_total(inboxes, false).await
+    }
+
+    /// Counts a conversation once if any of its copies in view is unread.
+    pub async fn focus_unread(&self, inboxes: &[(AccountId, MailboxId)]) -> Result<u32> {
+        self.focus_total(inboxes, true).await
+    }
+
+    async fn focus_total(
+        &self,
+        inboxes: &[(AccountId, MailboxId)],
+        unread_only: bool,
+    ) -> Result<u32> {
         if inboxes.is_empty() {
             return Ok(0);
         }
+        let query = if unread_only {
+            self.explain_focus_unread(inboxes.len())
+        } else {
+            self.explain_focus_count(inboxes.len())
+        };
         let count: i64 = sql::one(
             self.connection,
-            &self.explain_focus_count(inboxes.len()),
+            &query,
             inboxes
                 .iter()
                 .map(|(_, inbox)| inbox.get())
@@ -1539,10 +1567,12 @@ impl<'a> ThreadRepository<'a> {
             |row| row.col(0),
         )
         .await?;
-        if inboxes.len() < 2 {
-            return Ok(count.max(0) as u32);
+        if count < 2 {
+            return Ok(count as u32);
         }
-        let absorbed = self.absorbed(Membership::Focus, inboxes).await?;
+        let absorbed = self
+            .absorbed(Membership::Focus, inboxes, unread_only)
+            .await?;
         Ok((count - absorbed).max(0) as u32)
     }
 
@@ -1805,59 +1835,6 @@ impl<'a> ThreadRepository<'a> {
             since = inboxes + 1,
             now = inboxes + 2,
             old = inboxes + 3,
-        )
-    }
-
-    /// One statement, sought through each inbox's index. With several accounts a conversation
-    /// unread at two addresses is one row (T168): the unread conversations are folded by the page's
-    /// partner search, two statements more.
-    pub async fn focus_unread(&self, inboxes: &[(AccountId, MailboxId)]) -> Result<u32> {
-        if inboxes.is_empty() {
-            return Ok(0);
-        }
-        let arguments: Vec<i64> = inboxes.iter().map(|(_, inbox)| inbox.get()).collect();
-        if inboxes.len() < 2 {
-            let count: i64 = sql::one(
-                self.connection,
-                &self.explain_focus_unread(inboxes.len()),
-                arguments,
-                |row| row.col(0),
-            )
-            .await?;
-            return Ok(count.max(0) as u32);
-        }
-        // Several inboxes: fold the unread conversations as the page does, so one unread at two
-        // addresses counts once (T168).
-        let unread: Vec<(i64, Option<i64>)> = sql::all(
-            self.connection,
-            &self.explain_focus_unread_rows(inboxes.len()),
-            arguments,
-            |row| Ok((row.col(0)?, row.col(1)?)),
-        )
-        .await?;
-        let lone = unread.iter().filter(|(_, thread)| thread.is_none()).count();
-        let conversations: Vec<(AccountId, ThreadId)> = unread
-            .iter()
-            .filter_map(|(account, thread)| {
-                thread.map(|thread| (AccountId::new(*account), ThreadId::new(thread)))
-            })
-            .collect();
-        let rows = self
-            .fold_in_view(Membership::Focus, inboxes, &conversations)
-            .await?
-            .len();
-        Ok((lone + rows) as u32)
-    }
-
-    pub fn explain_focus_unread_rows(&self, inboxes: usize) -> String {
-        format!(
-            "SELECT DISTINCT messages.account_id,
-                    messages.thread_id,
-                    CASE WHEN messages.thread_id IS NULL THEN messages.id ELSE 0 END
-               FROM messages
-              WHERE messages.mailbox_id IN ({}) AND messages.seen = 0 AND {}",
-            placeholders(inboxes, 1),
-            Membership::Focus.test("messages.")
         )
     }
 
@@ -2969,8 +2946,13 @@ mod tests {
     async fn counting_shared_threads_seeks_partners_in_the_other_account() {
         let database = crate::test_support::memory().await;
         let connection = database.connect().await.expect("checkout");
-        for scope in [Membership::Folder, Membership::Focus] {
-            let plan = crate::test_support::plan(&connection, &absorbed_sql(scope, 2)).await;
+        for (scope, unread) in [
+            (Membership::Folder, false),
+            (Membership::Focus, false),
+            (Membership::Focus, true),
+        ] {
+            let plan =
+                crate::test_support::plan(&connection, &absorbed_sql(scope, 2, unread)).await;
             for seek in [
                 "(account_id=? AND subject=?",
                 "(account_id=? AND rfc_message_id=?)",
